@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_DEAL_ROWS } from '@partner-desk/core';
+import { describe, expect, it, vi } from 'vitest';
+import { MAX_DEAL_ROWS, newCompanyFacts } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
-import type { Actor } from './actor';
+import { ownerOf, type Actor } from './actor';
 import { addDeal, changeDeal, importDeals, readDeals, removeDeal } from './deals';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN, NOT_FOUND_FILE } from './result';
@@ -83,10 +83,50 @@ describe('readDeals', () => {
     expect(deps.events.events).toEqual([]);
   });
 
+  it('with withCurrency and no Company facts file answers currency null, makes no file in any store and records nothing', async () => {
+    const { deps, dealId } = await withDeal();
+    let created = 0;
+    for (const store of Object.values(deps) as unknown[]) {
+      const s = store as { create?: (...args: unknown[]) => Promise<unknown> } | null;
+      if (s && typeof s.create === 'function') {
+        const create = s.create.bind(s);
+        s.create = async (...args: unknown[]) => { created++; return create(...args); };
+      }
+    }
+    const r = await readDeals(deps, owner, { companyId, withCurrency: true });
+    expect(r.ok && r.value.currency).toBeNull();
+    expect(r.ok && r.value.value.deals.map((d) => d.id)).toEqual([dealId]);
+    expect(await deps.directory.companyFacts(companyId)).toBeNull();
+    expect(created).toBe(0);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('with withCurrency answers the Company facts file’s currency, and without it no currency at all', async () => {
+    const { deps } = await withDeal();
+    const made = await deps.companyFacts.create(ownerOf(owner), companyId, { ...newCompanyFacts(companyId), currency: 'USD' });
+    await deps.directory.addCompanyFacts({ companyId, ownerUserId: owner.userId, fileId: made.fileId });
+    const r = await readDeals(deps, owner, { companyId, withCurrency: true });
+    expect(r.ok && r.value.currency).toBe('USD');
+    const plain = await readDeals(deps, owner, { companyId });
+    expect(plain.ok && 'currency' in plain.value).toBe(false);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('with withCurrency answers null when the Company facts read throws, and the deals still come', async () => {
+    const { deps, dealId } = await withDeal();
+    const made = await deps.companyFacts.create(ownerOf(owner), companyId, newCompanyFacts(companyId));
+    await deps.directory.addCompanyFacts({ companyId, ownerUserId: owner.userId, fileId: made.fileId });
+    vi.spyOn(deps.companyFacts, 'read').mockRejectedValue(new Error('boom'));
+    const r = await readDeals(deps, owner, { companyId, withCurrency: true });
+    expect(r.ok && r.value.currency).toBeNull();
+    expect(r.ok && r.value.value.deals.map((d) => d.id)).toEqual([dealId]);
+  });
+
   it('calls bad input invalid', async () => {
     const { deps } = await setup();
     expect(await readDeals(deps, owner, { companyId, extra: 1 })).toMatchObject({ ok: false, error: 'invalid' });
     expect(await readDeals(deps, owner, { companyId: 'x' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await readDeals(deps, owner, { companyId, withCurrency: false })).toMatchObject({ ok: false, error: 'invalid' });
   });
 });
 

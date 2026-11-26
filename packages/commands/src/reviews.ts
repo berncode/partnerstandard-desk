@@ -19,7 +19,7 @@ import type { MapEntry } from './directory';
 import {
   horizonOf, lastProgress, mapActorOf, noteChange, ownerToday, ownMap, recordFor, recordIn, startedOn, writeSummary, type RecordRead,
 } from './map-shared';
-import { logQuietly, refused } from './shared';
+import { factsCurrency, logQuietly, refused } from './shared';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { ownCompanyOnly } from './own-company';
 
@@ -202,7 +202,7 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoD
     const deals = read.snapshot.value.deals;
     if (!deals.some((d) => d.partnerId === entry.partnerId)) return NO_DEALS;
     const counts = dealCounts(deals, entry.partnerId, from, until);
-    const factsOf = caseCurrency === null ? null : await factsCurrency(deps, entry);
+    const factsOf = caseCurrency === null ? null : await factsCurrency(deps, entry.companyId, (facts) => facts.ownerUserId === entry.ownerUserId);
     const sameCurrency = caseCurrency === null || factsOf === null || factsOf === caseCurrency;
     return {
       prefill: { dealsWon: counts.won, openDeals: counts.open, openValue: sameCurrency ? counts.openValue : null },
@@ -212,14 +212,6 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoD
     logQuietly(deps, 'review_deals_read_failed', { mapId, error: error instanceof Error ? error.name : 'unknown' });
     return NO_DEALS;
   }
-}
-
-/** The Company facts currency, or null when the file is missing or can't be read. */
-async function factsCurrency(deps: Deps, entry: MapEntry): Promise<Currency | null> {
-  const facts = await deps.directory.companyFacts(entry.companyId);
-  if (!facts || facts.ownerUserId !== entry.ownerUserId) return null;
-  const read = await deps.companyFacts.read({ fileId: facts.fileId });
-  return read.ok ? read.snapshot.value.currency : null;
 }
 
 /** Everything the review page shows of a review (or of none yet), from a MAP and its partner record as read. */

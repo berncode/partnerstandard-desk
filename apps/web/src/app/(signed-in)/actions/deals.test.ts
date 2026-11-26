@@ -1,4 +1,5 @@
-import { addDeal, changePartner, readPartners, type Actor } from '@partner-desk/commands';
+import { addDeal, changePartner, ownerOf, readPartners, type Actor } from '@partner-desk/commands';
+import { newCompanyFacts } from '@partner-desk/core';
 import { makeTestDeps } from '@partner-desk/commands/testing';
 import { COPY } from '@partner-desk/copy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,11 +56,14 @@ describe('dealsRead', () => {
 });
 
 describe('dealsRead with the currency', () => {
-  it('answers the Company facts currency next to the deals, and null when the facts can’t be read', async () => {
+  it('answers the Company facts currency next to the deals, and null without a Company facts file, which it never makes', async () => {
     await partnerType('reseller');
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: 'EUR' });
-    vi.spyOn(state.deps.companyFacts, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Not now.' });
     expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: null });
+    expect(await state.deps.directory.companyFacts(COMPANY)).toBeNull();
+    const made = await state.deps.companyFacts.create(ownerOf(anna), COMPANY, { ...newCompanyFacts(COMPANY), currency: 'GBP' });
+    await state.deps.directory.addCompanyFacts({ companyId: COMPANY, ownerUserId: anna.userId, fileId: made.fileId });
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: 'GBP' });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [] });
   });
 });
 

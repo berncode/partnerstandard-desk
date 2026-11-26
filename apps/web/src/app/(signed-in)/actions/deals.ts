@@ -1,6 +1,6 @@
 'use server';
 
-import { addDeal, changeDeal, importDeals, invalid, readCompanyFacts, readDeals, removeDeal } from '@partner-desk/commands';
+import { addDeal, changeDeal, importDeals, invalid, readDeals, removeDeal } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook } from '@partner-desk/core';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -18,34 +18,21 @@ const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).s
 
 /**
  * The company's deals (of one partner type with `partnerId`). Before the first deal there is no file: an empty list.
- * With `withCurrency`, also the Company facts currency the deals' values are in, read through its command: null when it
- * can't be read, and the deals still come [builder's call: only the screens that show a value ask for it, so removing a
- * partner type, which only counts the deals, costs no second read].
+ * With `withCurrency`, also the Company facts currency the deals' values are in, as the command reads it: null when it
+ * isn't known, and no Company facts file is ever made for it [builder's call: only the screens that show a value ask
+ * for it, so removing a partner type, which only counts the deals, costs no second read].
  */
 export async function dealsRead(input: unknown): Promise<RemoteOutcome<{ deals: Deal[]; currency?: Currency | null }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = readInput.safeParse(input ?? {});
     if (!parsed.success) return refused(invalid());
     const { partnerId, withCurrency } = parsed.data;
-    const company = await companyId();
-    const [read, currency] = await Promise.all([
-      readDeals(deps, actor, { companyId: company }),
-      withCurrency ? factsCurrency(() => readCompanyFacts(deps, actor, { companyId: company })) : Promise.resolve(undefined),
-    ]);
+    const read = await readDeals(deps, actor, { companyId: await companyId(), ...(withCurrency ? { withCurrency } : {}) });
     if (!read.ok) return refused(read);
-    const deals = partnerId === undefined ? read.value.value.deals : read.value.value.deals.filter((d) => d.partnerId === partnerId);
+    const { value, currency } = read.value;
+    const deals = partnerId === undefined ? value.deals : value.deals.filter((d) => d.partnerId === partnerId);
     return { ok: true, deals, ...(currency !== undefined ? { currency } : {}) };
   });
-}
-
-/** The Company facts currency, or null when the facts can't be read. */
-async function factsCurrency(read: () => ReturnType<typeof readCompanyFacts>): Promise<Currency | null> {
-  try {
-    const facts = await read();
-    return facts.ok ? facts.value.value.currency : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Adds one deal (`{ values }`, with its `partnerId`). The first deal makes the company's Deals file. */

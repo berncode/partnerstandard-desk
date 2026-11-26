@@ -729,6 +729,14 @@ describe('readReview offers values from the deals list', () => {
     expect(read.prefill).toMatchObject({ dealsWon: 2, openDeals: 1, openValue: 5000 });
   });
 
+  it('keeps the counts and offers the open value when the Company facts read throws (currency unknown)', async () => {
+    const { deps, m } = await withDeals();
+    vi.spyOn(deps.companyFacts, 'read').mockRejectedValue(new Error('boom'));
+    const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(read.prefill).toMatchObject({ dealsWon: 2, openDeals: 1, openValue: 5000 });
+    expect(read.dealsHint).toEqual({ won: 2, wonByPartner: 1 });
+  });
+
   it('without a business case there is no currency to compare, and Company facts is not read', async () => {
     const deps = await setup();
     const m = await withMap(deps);

@@ -1,6 +1,6 @@
 // The deals a company works on with its partners: one Deals file per company, made on its first deal (the deals list's
 // spec, issue 7). Reading never makes it; adding, importing and removing are a person's, changing a deal an agent's too.
-import { applyDealChange, applyDealChanges, MAX_DEAL_ROWS, type DealBook, type DealChange, type PartnerBook } from '@partner-desk/core';
+import { applyDealChange, applyDealChanges, MAX_DEAL_ROWS, type Currency, type DealBook, type DealChange, type PartnerBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { CreatedFile, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -10,13 +10,13 @@ import type { Deps } from './deps';
 import { DuplicateEntry } from './directory';
 import { ownCompanyOnly } from './own-company';
 import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
-import { refused } from './shared';
+import { factsCurrency, refused } from './shared';
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
 const id = z.string().min(1).max(64);
 /** A deal's fields as a person or an agent sends them; core checks each one when the change is applied. */
 const fields = z.record(z.string(), z.unknown());
-const readInput = z.object({ companyId }).strict();
+const readInput = z.object({ companyId, withCurrency: z.literal(true).optional() }).strict();
 const addInput = z.object({ companyId, values: fields }).strict();
 const changeInput = z.object({ companyId, id, patch: fields, expectedUpdatedAt: z.string().max(64).nullable().optional() }).strict();
 const removeInput = z.object({ companyId, id }).strict();
@@ -106,17 +106,28 @@ async function makeDealBook(deps: Deps, actor: Actor, company: string): Promise<
   }
 }
 
-/** Reads the company's deals. Before the first deal there is no file: an empty book, and nothing is made. */
-export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<Snapshot<DealBook>>> {
+/** The deals as read, and with `withCurrency` the Company facts currency their values are in (null when not known). */
+export type DealsRead = Snapshot<DealBook> & { currency?: Currency | null };
+
+/**
+ * Reads the company's deals. Before the first deal there is no file: an empty book, and nothing is made. With
+ * `withCurrency`, also the Company facts currency, read through the directory and the store: no Company facts file is
+ * made, no event recorded, and a file that is missing, not the actor's to read or can't be read answers null.
+ */
+export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<DealsRead>> {
   const parsed = readInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const company = parsed.data.companyId;
+  const { companyId: company, withCurrency } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.read');
   if (!target.ok) return target;
-  if (!target.entry) return ok({ value: { companyId: company, deals: [] }, issues: [] });
+  const currency = withCurrency
+    ? factsCurrency(deps, company, (facts) => isOwner(actor, facts) && can(actor, 'companyFacts.read', facts))
+    : null;
+  const withIt = async (snapshot: Snapshot<DealBook>): Promise<DealsRead> => (withCurrency ? { ...snapshot, currency: await currency } : snapshot);
+  if (!target.entry) return ok(await withIt({ value: { companyId: company, deals: [] }, issues: [] }));
   const read = await deps.dealBooks.read({ fileId: target.entry.fileId });
   // A read records no event (the owner, 2026-11-14).
-  return read.ok ? ok(withCompany(read.snapshot, company)) : fromStore(read);
+  return read.ok ? ok(await withIt(withCompany(read.snapshot, company))) : fromStore(read);
 });
 
 /** Adds one deal to a partner. The first deal makes the company's Deals file; a deal core refuses makes none. */
