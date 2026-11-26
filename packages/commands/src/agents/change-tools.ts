@@ -273,7 +273,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
     description: 'Changes a deal\'s customer, customer website, name, value, status, closing day, who brought it, our owner, the partner\'s '
       + 'owner or next step. Fields you leave out stay as they are. Get the dealId from list_deals and send its updatedAt as '
       + 'expectedUpdatedAt: if it changed since, the answer is a conflict and nothing is written; read the deals again. '
-      + 'Answers the deal. A won or lost deal needs its closedOn day.',
+      + 'Answers the deal. Setting status to won or lost without closedOn uses today\'s date; pass closedOn to give another date. '
+      + 'Setting status to open clears closedOn.',
     input: z.object({
       dealId: id, expectedUpdatedAt: z.string().max(64).optional().describe('The updatedAt of the deal, as list_deals gave it.'),
       customer: z.string().min(1).max(DEAL_CUSTOMER_MAX).optional(), customerWebsite: z.string().max(DEAL_WEBSITE_MAX).optional(),

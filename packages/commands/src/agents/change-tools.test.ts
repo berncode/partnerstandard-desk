@@ -9,7 +9,7 @@ import { changeMap, readMap, startMap } from '../maps';
 import { changeMarket, createMarket, readMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
 import { createProgram, readCompanyFacts } from '../programs';
-import { makeTestDeps } from '../testing';
+import { makeTestDeps, TEST_NOW } from '../testing';
 import { agentContext, type AgentContext } from './context';
 import { AGENT_TOOLS, findTool, runTool } from './tools';
 
@@ -195,6 +195,16 @@ describe('update_deal', () => {
     expect(answer.deal).toMatchObject({ id: f.dealId, name: 'Pilot', value: 5000, status: 'won', customer: 'Kestrel Bakery', updatedBy: 'Desk Agent for Anna' });
     expect((await dealsOf(deps))[0]).toMatchObject({ name: 'Pilot', value: 5000, ourOwner: before.ourOwner, nextStep: before.nextStep });
     expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+  });
+
+  it('sets closedOn to the clock\'s day for won without one, keeps a given day, and clears it for open', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const closedOn = async (input: Record<string, unknown>) =>
+      (value(await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input })) as { deal: { closedOn: string | null } }).deal.closedOn;
+    expect(await closedOn({ status: 'won' })).toBe(TEST_NOW.slice(0, 10));
+    expect(await closedOn({ status: 'won', closedOn: '2026-10-01' })).toBe('2026-10-01');
+    expect(await closedOn({ status: 'open' })).toBeNull();
   });
 
   it('is refused at level read and writes nothing', async () => {
