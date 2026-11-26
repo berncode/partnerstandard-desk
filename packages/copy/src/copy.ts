@@ -1277,13 +1277,17 @@ export const COPY = {
   MAP_DUE: 'Due',
   MAP_NONE_AGREED: 'None agreed yet.',
   /** Remove a partner type with a MAP, or a new Partners file with MAPs (spec 5.6). */
-  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number) => {
+  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number, deals = 0) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? '1 business case' : `${cases} business cases`] : []),
       ...(maps > 0 ? [maps === 1 ? 'a MAP' : `${maps} MAPs`] : []),
+      ...(deals > 0 ? [deals === 1 ? '1 deal' : `${deals} deals`] : []),
     ];
-    return `${company} has ${parts.join(' and ')} as ${typeWithArticle(typeLabel)}.`;
+    const list = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(' and ');
+    return `${company} has ${list} as ${typeWithArticle(typeLabel)}.`;
   },
+  /** Removing a partner type that has deals: they are rows, not files, so they go with it and nothing asks. */
+  DEALS_REMOVED_WITH_TYPE: (deals: number) => (deals === 1 ? 'The deal is removed with it.' : 'The deals are removed with it.'),
   ITEMS_WHAT_HAPPENS: (cases: number, maps: number) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? 'the case' : 'the cases'] : []),

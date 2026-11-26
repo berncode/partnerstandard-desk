@@ -16,6 +16,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { caseCreate, caseList, caseRows } from '@/app/(signed-in)/actions/cases';
+import { dealsRead } from '@/app/(signed-in)/actions/deals';
 import { mapArea, mapDelete, mapList, mapStart } from '@/app/(signed-in)/actions/maps';
 import { reviewArea } from '@/app/(signed-in)/actions/reviews';
 import { marketRead } from '@/app/(signed-in)/actions/markets';
@@ -68,13 +69,14 @@ const START_MAP: StartMap = (input) => mapStart(input);
 const DELETE_MAP: DeleteMapAction = (input) => mapDelete(input);
 const NO_PROPOSALS: ProposalHead[] = [];
 
-/** How many business cases and MAPs a partner type has, or why that can't be said now. */
-async function countItems(partnerId: string): Promise<{ ok: true; cases: number; maps: number } | { ok: false; message: string }> {
+/** How many business cases, MAPs and deals a partner type has, or why that can't be said now. */
+async function countItems(partnerId: string): Promise<{ ok: true; cases: number; maps: number; deals: number } | { ok: false; message: string }> {
   try {
-    const [cases, maps] = await Promise.all([caseList({ partnerId }), mapList({ partnerId })]);
+    const [cases, maps, deals] = await Promise.all([caseList({ partnerId }), mapList({ partnerId }), dealsRead({ partnerId })]);
     if (!cases.ok) return { ok: false, message: cases.message };
     if (!maps.ok) return { ok: false, message: maps.message };
-    return { ok: true, cases: cases.cases.length, maps: maps.maps.length };
+    if (!deals.ok) return { ok: false, message: deals.message };
+    return { ok: true, cases: cases.cases.length, maps: maps.maps.length, deals: deals.deals.length };
   } catch {
     return { ok: false, message: COPY.ACTION_FAILED };
   }
@@ -153,9 +155,9 @@ export function PartnerPage({
   // The open type is the address's: a tab click puts it there with pushState, which useSearchParams follows.
   const section = sectionForType(sections, useSearchParams().get('type'));
   const [adding, setAdding] = useState(false);
-  /** The partner type the confirm dialog asks about, as it was when Remove was pressed, and how many cases and MAPs it has. */
+  /** The partner type the confirm dialog asks about, as it was when Remove was pressed, and how many cases, MAPs and deals it has. */
   const [removing, setRemoving] = useState<{
-    partnerId: string; partnerType: PartnerType; company: string; last: boolean; cases: number; maps: number;
+    partnerId: string; partnerType: PartnerType; company: string; last: boolean; cases: number; maps: number; deals: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -172,10 +174,10 @@ export function PartnerPage({
   };
 
   /**
-   * Remove: first how many business cases and MAPs the partner type has (the dialog asks what happens to them, spec
+   * Remove: first how many business cases, MAPs and deals the partner type has (the dialog asks what happens to them, spec
    * 5.5, MAP spec 5.6), then the dialog. Pressed twice, it asks once.
    */
-  const askRemove = async (target: Omit<NonNullable<typeof removing>, 'cases' | 'maps'>) => {
+  const askRemove = async (target: Omit<NonNullable<typeof removing>, 'cases' | 'maps' | 'deals'>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -186,7 +188,7 @@ export function PartnerPage({
       toast.error(counted.message);
       return;
     }
-    setRemoving({ ...target, cases: counted.cases, maps: counted.maps });
+    setRemoving({ ...target, cases: counted.cases, maps: counted.maps, deals: counted.deals });
   };
 
   /** Mark signed with the MAP's open dates moved (spec 5.3): the signing alone, sent with `shiftMapDates`. */
@@ -196,23 +198,24 @@ export function PartnerPage({
 
   /**
    * The partner type, and with the company's last one the company and its contacts, in one save. Undo brings all of
-   * them back, but only without cases or a MAP: they would not come back with it [builder's call]. `fate`: what happens
-   * to its cases and its MAP. Pressed twice, it still sends one.
+   * them back, but only without cases, a MAP or deals: they would not come back with it [builder's call]. `fate`: what
+   * happens to its cases and its MAP (deals are rows and always go). Pressed twice, it still sends one.
    */
   const remove = async (fate?: CasesFate) => {
     if (!removing || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     const left = sections.filter((item) => item.id !== removing.partnerId);
+    const { deals } = removing;
     const saved = await editor.applyMany(
       deleteSectionChanges(book, removing.partnerId),
       { remove: true, ...(fate ? { items: fate } : {}) },
-      fate ? {} : { label: COPY.PARTNER_TYPE_REMOVED },
+      fate || removing.deals > 0 ? {} : { label: COPY.PARTNER_TYPE_REMOVED },
     );
     busyRef.current = false;
     setBusy(false);
     setRemoving(null);
-    if (saved.ok && fate) toast(COPY.PARTNER_TYPE_REMOVED);
+    if (saved.ok && (fate || deals > 0)) toast(COPY.PARTNER_TYPE_REMOVED);
     const next = left[0];
     if (saved.ok && next) choose(next.partnerType);
   };
@@ -311,7 +314,10 @@ export function PartnerPage({
       {removing && removing.cases + removing.maps === 0 && (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
           title={COPY.REMOVE_TYPE_TITLE(removing.company, PARTNER_TYPE_LABELS[removing.partnerType])}
-          text={removing.last ? COPY.REMOVE_LAST_TYPE_TEXT(removing.company) : COPY.REMOVE_TYPE_TEXT(removing.company)}
+          text={removing.deals > 0
+            ? `${COPY.REMOVE_TYPE_ITEMS(removing.company, PARTNER_TYPE_LABELS[removing.partnerType], 0, 0, removing.deals)} ${COPY.DEALS_REMOVED_WITH_TYPE(removing.deals)} ${
+              removing.last ? COPY.REMOVE_LAST_TYPE_CASES_TEXT(removing.company) : COPY.REMOVE_TYPE_TEXT(removing.company)}`
+            : removing.last ? COPY.REMOVE_LAST_TYPE_TEXT(removing.company) : COPY.REMOVE_TYPE_TEXT(removing.company)}
           action={COPY.REMOVE} onConfirm={() => void remove()} />
       )}
       {/* With cases or a MAP (spec 5.5, 5.6): how many, that closing or exiting keeps everything, then what happens to them. */}
@@ -320,10 +326,11 @@ export function PartnerPage({
           <DialogContent title={COPY.REMOVE_TYPE_TITLE(removing.company, PARTNER_TYPE_LABELS[removing.partnerType])}
             description={removing.last ? COPY.REMOVE_LAST_TYPE_CASES_TEXT(removing.company) : COPY.REMOVE_TYPE_TEXT(removing.company)}>
             <p className="mt-3 text-sm font-medium">
-              {removing.maps > 0
-                ? COPY.REMOVE_TYPE_ITEMS(removing.company, PARTNER_TYPE_LABELS[removing.partnerType], removing.cases, removing.maps)
+              {removing.maps > 0 || removing.deals > 0
+                ? COPY.REMOVE_TYPE_ITEMS(removing.company, PARTNER_TYPE_LABELS[removing.partnerType], removing.cases, removing.maps, removing.deals)
                 : COPY.REMOVE_TYPE_CASES(removing.company, PARTNER_TYPE_LABELS[removing.partnerType], removing.cases)}
             </p>
+            {removing.deals > 0 && <p className="mt-1 text-sm text-ink-2">{COPY.DEALS_REMOVED_WITH_TYPE(removing.deals)}</p>}
             <p className="mt-1 text-sm text-ink-2">{COPY.CLOSE_KEEPS_EVERYTHING}</p>
             <CasesChoice count={removing.cases} maps={removing.maps} busy={busy} onChoose={(fate) => void remove(fate)} onCancel={() => setRemoving(null)} />
           </DialogContent>

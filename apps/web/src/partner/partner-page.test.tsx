@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
   partnerChange: vi.fn(), partnerImport: vi.fn(), partnerRemoveType: vi.fn(), marketRead: vi.fn(), proposalAccept: vi.fn(), proposalReject: vi.fn(),
-  caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
+  dealsRead: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -28,6 +28,7 @@ vi.mock('@/app/(signed-in)/actions/markets', () => ({
   marketRead: actions.marketRead, marketChange: vi.fn(), marketExclusionsImport: vi.fn(),
 }));
 vi.mock('@/app/(signed-in)/actions/cases', () => ({ caseList: actions.caseList, caseRows: actions.caseRows, caseCreate: actions.caseCreate }));
+vi.mock('@/app/(signed-in)/actions/deals', () => ({ dealsRead: actions.dealsRead }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
@@ -42,6 +43,7 @@ beforeEach(() => {
   actions.caseList.mockResolvedValue({ ok: true, cases: [] });
   actions.caseRows.mockResolvedValue({ ok: true, rows: [] });
   actions.mapList.mockResolvedValue({ ok: true, maps: [] });
+  actions.dealsRead.mockResolvedValue({ ok: true, deals: [] });
   actions.mapArea.mockResolvedValue({ ok: true, state: { kind: 'none' } });
   actions.reviewArea.mockResolvedValue({ ok: true, state: { kind: 'none' } });
 });
@@ -229,6 +231,65 @@ describe('removing a partner type', () => {
     expect(within(dialog).getByRole('button', { name: 'Move the file to the Drive trash' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Keep the file in Drive' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('Either way, its links stop working.');
+  });
+
+  it('with only deals names them in the plain dialog, says they go with it, and offers no undo', async () => {
+    const two = { ...lastOnly, partners: [...lastOnly.partners, aPartner({ id: 'p_tech', partnerType: 'technology', desk: none })] };
+    const server = serverFor(two);
+    actions.dealsRead.mockResolvedValue({ ok: true, deals: [{ id: 'd_aaaaaa' }, { id: 'd_bbbbbb' }] });
+    const user = userEvent.setup();
+    render(<PartnerPage initial={{ value: two, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    await user.click(screen.getByRole('button', { name: 'Remove Reseller' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Acme GmbH as a reseller?' });
+    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123' });
+    expect(dialog).toHaveTextContent('Acme GmbH has 2 deals as a reseller.');
+    expect(dialog).toHaveTextContent(COPY.DEALS_REMOVED_WITH_TYPE(2));
+    expect(dialog).toHaveTextContent(COPY.REMOVE_TYPE_TEXT('Acme GmbH'));
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(server.book().partners.map((p) => p.id)).toEqual(['p_tech']));
+    expect(actions.partnerRemoveType).toHaveBeenCalledWith({ partnerId: 'p_abc123', expected: ['p_abc123'] });
+    // The deals don't come back with an undo, so none is offered.
+    expect(sonner.toast).toHaveBeenCalledWith(COPY.PARTNER_TYPE_REMOVED);
+    expect(sonner.toast.mock.calls.some(([, options]) => (options as { action?: unknown } | undefined)?.action)).toBe(false);
+  });
+
+  it('with one deal on the company’s last type says so without an undo promise', async () => {
+    serverFor(lastOnly);
+    actions.dealsRead.mockResolvedValue({ ok: true, deals: [{ id: 'd_aaaaaa' }] });
+    const user = userEvent.setup();
+    render(<PartnerPage initial={{ value: lastOnly, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    await user.click(screen.getByRole('button', { name: 'Remove Reseller' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Acme GmbH as a reseller?' });
+    expect(dialog).toHaveTextContent('Acme GmbH has 1 deal as a reseller.');
+    expect(dialog).toHaveTextContent(COPY.REMOVE_LAST_TYPE_CASES_TEXT('Acme GmbH'));
+    expect(dialog).not.toHaveTextContent('undo');
+  });
+
+  it('with cases, a MAP and deals names all three, and the choice is still about the files', async () => {
+    const server = serverFor(lastOnly);
+    actions.caseList.mockResolvedValue({ ok: true, cases: [{ caseId: 'case_1' }] });
+    actions.mapList.mockResolvedValue({ ok: true, maps: [{ mapId: 'map_aaaaaaaaaa' }] });
+    actions.dealsRead.mockResolvedValue({ ok: true, deals: [{ id: 'd_aaaaaa' }, { id: 'd_bbbbbb' }, { id: 'd_cccccc' }] });
+    const user = userEvent.setup();
+    render(<PartnerPage initial={{ value: lastOnly, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    await user.click(screen.getByRole('button', { name: 'Remove Reseller' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Acme GmbH as a reseller?' });
+    expect(dialog).toHaveTextContent('Acme GmbH has 1 business case, a MAP and 3 deals as a reseller.');
+    expect(dialog).toHaveTextContent('What happens to the case and the MAP?');
+    await user.click(within(dialog).getByRole('button', { name: 'Move the files to the Drive trash' }));
+    await waitFor(() => expect(server.book().accounts).toEqual([]));
+    expect(actions.partnerRemoveType).toHaveBeenCalledWith({ partnerId: 'p_abc123', expected: ['p_abc123', 'e_abc123', 'a_abc123'], items: 'trash' });
+  });
+
+  it('says why and opens nothing when the deals can’t be counted', async () => {
+    serverFor(lastOnly);
+    actions.dealsRead.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Not now.' });
+    const user = userEvent.setup();
+    render(<PartnerPage initial={{ value: lastOnly, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    await user.click(screen.getByRole('button', { name: 'Remove Reseller' }));
+    await waitFor(() => expect(sonner.toast.error).toHaveBeenCalledWith('Not now.'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(actions.partnerRemoveType).not.toHaveBeenCalled();
   });
 
   it('says why and opens nothing when the cases can’t be counted', async () => {
