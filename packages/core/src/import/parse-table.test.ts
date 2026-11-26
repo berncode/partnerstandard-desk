@@ -136,3 +136,16 @@ describe('parseTable', () => {
     expect(parseTable('| Foo | Bar |\n|---|---|\n| a | b |')).toEqual({ ok: false, message: NO_TABLE });
   });
 });
+
+describe('parseTable with another set of columns', () => {
+  const orders = { columns: ['Order', 'Total'], required: 'Order', aliases: { Ref: 'Order' } };
+
+  it('reads the headers and aliases of the given columns, in any case', () => {
+    const out = parseTable('ref;TOTAL\nA-1;5', orders);
+    expect(out).toEqual({ ok: true, table: { headers: ['ref', 'TOTAL'], rows: [['A-1', '5']] } });
+  });
+
+  it('does not read a table of the partner import', () => {
+    expect(parseTable('Company\tWebsite\nAcme\tacme.example', orders).ok).toBe(false);
+  });
+});

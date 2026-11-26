@@ -59,6 +59,12 @@ export const COPY = {
   TYPE_FIXED: 'The partner type can’t change. Add the right type, then delete the wrong one.',
   /** A text field of a deal over its limit. */
   DEAL_TOO_LONG: (max: number) => `Keep this to ${max} characters or fewer.`,
+  /** A pasted deal row the app can't read. `allowed` lists the labels it does read. */
+  DEAL_IMPORT_BAD_VALUE: (value: string) => `We couldn’t read “${value}” as a number. Use digits only, like 12000.`,
+  DEAL_IMPORT_BAD_STATUS: (value: string, allowed: string) => `“${value}” isn’t a status. Use one of: ${allowed}.`,
+  DEAL_IMPORT_BAD_DATE: (value: string) => `We couldn’t read “${value}” as a date. Use the form 2026-12-31.`,
+  DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
+  DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then delete this one.',
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',

@@ -14,22 +14,53 @@ export const NO_TABLE = COPY.NO_TABLE;
 
 const key = (header: string) => header.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-const COLUMN_BY_KEY = new Map<string, ImportColumn>([
-  ...IMPORT_COLUMNS.map((column) => [key(column), column] as const),
-  ['companyname', 'Company'], ['name', 'Company'], ['url', 'Website'], ['web', 'Website'],
-]);
+/**
+ * The columns a table is read by: their names, the one a header row must have, and other names for them. An alias is
+ * a header (any case, spacing or punctuation) and the column it names.
+ */
+export interface TableColumns {
+  columns: readonly string[];
+  required: string;
+  aliases?: Record<string, string>;
+}
+
+/** The partner import's columns. */
+const IMPORT_TABLE: TableColumns = {
+  columns: IMPORT_COLUMNS,
+  required: 'Company',
+  aliases: { 'Company name': 'Company', Name: 'Company', URL: 'Website', Web: 'Website' },
+};
+
+const lookups = new WeakMap<TableColumns, Map<string, string>>();
+
+function lookupFor(table: TableColumns): Map<string, string> {
+  let lookup = lookups.get(table);
+  if (!lookup) {
+    lookup = new Map([
+      ...table.columns.map((column) => [key(column), column] as const),
+      ...Object.entries(table.aliases ?? {}).map(([alias, column]) => [key(alias), column] as const),
+    ]);
+    lookups.set(table, lookup);
+  }
+  return lookup;
+}
+
+/** The column of `table` a header names, ignoring case, spaces and punctuation; null for any other header. */
+export function columnIn(table: TableColumns, header: string): string | null {
+  return lookupFor(table).get(key(header)) ?? null;
+}
 
 /** The import column a header names, ignoring case, spaces and punctuation; null for any other header. */
 export function columnFor(header: string): ImportColumn | null {
-  return COLUMN_BY_KEY.get(key(header)) ?? null;
+  return columnIn(IMPORT_TABLE, header) as ImportColumn | null;
 }
 
 type Format = '|' | '\t' | ';' | ',';
 
-/** A header names the company and at least one other import column. */
-function isHeader(cells: string[]): boolean {
-  const columns = new Set(cells.map(columnFor).filter((c) => c !== null));
-  return columns.has('Company') && columns.size >= 2;
+/** A header names the required column and at least one other column. */
+function isHeader(cells: string[], table: TableColumns): boolean {
+  const columns = new Set(cells.map((cell) => columnIn(table, cell)).filter((c) => c !== null));
+  return columns.has(table.required) && columns.size >= 2;
 }
 
 /** Splits a Markdown table line on unescaped pipes, without the outer pipes; `\|` becomes `|`. */
@@ -83,13 +114,13 @@ function delimitedRecords(text: string, delimiter: string): string[][] {
 const firstRecord = (line: string, delimiter: string) => delimitedRecords(line, delimiter)[0] ?? [line];
 
 /** The format whose split of `line` makes it a header, or null. Pipes win, then tab, then `;` or `,`. */
-function headerFormat(line: string): Format | null {
-  if (hasPipe(line)) return isHeader(pipeCells(line)) ? '|' : null;
-  if (line.includes('\t')) return isHeader(firstRecord(line, '\t')) ? '\t' : null;
+function headerFormat(line: string, table: TableColumns): Format | null {
+  if (hasPipe(line)) return isHeader(pipeCells(line), table) ? '|' : null;
+  if (line.includes('\t')) return isHeader(firstRecord(line, '\t'), table) ? '\t' : null;
   const semicolon = firstRecord(line, ';');
   const comma = firstRecord(line, ',');
   const [format, cells]: [Format, string[]] = semicolon.length > comma.length ? [';', semicolon] : [',', comma];
-  return isHeader(cells) ? format : null;
+  return isHeader(cells, table) ? format : null;
 }
 
 function markdownRows(lines: string[]): string[][] {
@@ -108,11 +139,12 @@ const fit = (row: string[], width: number) => (row.length >= width ? row : [...r
 /**
  * Finds the first table with a non-empty row in pasted AI output: a Markdown table, TSV, or CSV with `;` or `,`.
  * A header without rows, such as the one in the copied prompt, is skipped. Cells are trimmed.
+ * Without `columns` the table is read by the partner import's columns; with them, by those.
  */
-export function parseTable(text: string): { ok: true; table: ParsedTable } | { ok: false; message: string } {
+export function parseTable(text: string, columns: TableColumns = IMPORT_TABLE): { ok: true; table: ParsedTable } | { ok: false; message: string } {
   const lines = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   for (const [index, line] of lines.entries()) {
-    const format = headerFormat(line);
+    const format = headerFormat(line, columns);
     if (!format) continue;
     const [headers = [], ...rows] = format === '|'
       ? [pipeCells(line), ...markdownRows(lines.slice(index + 1))]
