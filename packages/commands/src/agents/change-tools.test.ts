@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DECISION_CHANGES, DECISION_COMMANDS, OWNER_ONLY_COMMANDS, type CommandName } from '../access';
 import type { Actor, AgentActor, AgentLevel } from '../actor';
 import { createCase, readCase } from '../cases';
+import { addDeal, readDeals } from '../deals';
 import { changeMap, readMap, startMap } from '../maps';
 import { changeMarket, createMarket, readMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
@@ -88,8 +89,9 @@ async function withEverything(deps: TestDeps, actor: Actor, companyId: string, c
   const { programId } = value(await createProgram(deps, actor, { companyId, partnerType: 'reseller', from: 'fresh' }));
   await partnerChange(deps, actor, companyId, { kind: 'update', entity: 'partner', id: partnerId, patch: { programId } });
   const { caseId } = value(await createCase(deps, actor, { companyId, partnerId }));
+  const dealId = value(await addDeal(deps, actor, { companyId, values: { partnerId, customer: 'Kestrel Bakery', name: 'Rollout' } })).entityId;
   deps.events.events.length = 0;
-  return { accountId, partnerId, contactId, mapId, personId, milestoneId, activityId, marketId, hypothesisId, caseId };
+  return { accountId, partnerId, contactId, mapId, personId, milestoneId, activityId, marketId, hypothesisId, caseId, dealId };
 }
 
 type Fixture = Awaited<ReturnType<typeof withEverything>>;
@@ -157,6 +159,13 @@ const CHANGES: Record<string, { input: (deps: TestDeps, f: Fixture) => Promise<R
     },
     commands: ['companyFacts.read', 'companyFacts.save'],
   },
+  update_deal: {
+    input: async (deps, f) => {
+      const deal = value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.deals.find((d) => d.id === f.dealId)!;
+      return { dealId: f.dealId, expectedUpdatedAt: deal.updatedAt, value: 9000, nextStep: 'Send the quote' };
+    },
+    commands: ['deals.change'],
+  },
   add_webhook: { input: async () => ({ url: 'https://hooks.example.com/in', events: ['partner.signed'] }), commands: ['webhooks.create'] },
   delete_webhook: {
     input: async (deps) => {
@@ -166,6 +175,81 @@ const CHANGES: Record<string, { input: (deps: TestDeps, f: Fixture) => Promise<R
     commands: ['webhooks.delete'],
   },
 };
+
+describe('update_deal', () => {
+  const dealsOf = async (deps: TestDeps) => value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.deals;
+
+  it('is PATCH /deals/{dealId} at level change', () => {
+    const t = findTool('update_deal')!;
+    expect(t.level).toBe('change');
+    expect(t.rest).toEqual({ method: 'PATCH', path: '/deals/{dealId}' });
+  });
+
+  it('changes only the fields sent, answers the deal, and stamps the agent', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = (await dealsOf(deps))[0]!;
+    const answer = value(await runTool(ctx, 'update_deal', {
+      dealId: f.dealId, expectedUpdatedAt: before.updatedAt, name: 'Pilot', value: 5000, status: 'won', closedOn: '2026-10-01',
+    })) as { deal: { id: string; name: string; value: number; status: string; updatedBy: string; customer: string } };
+    expect(answer.deal).toMatchObject({ id: f.dealId, name: 'Pilot', value: 5000, status: 'won', customer: 'Kestrel Bakery', updatedBy: 'Desk Agent for Anna' });
+    expect((await dealsOf(deps))[0]).toMatchObject({ name: 'Pilot', value: 5000, ourOwner: before.ourOwner, nextStep: before.nextStep });
+    expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+  });
+
+  it('is refused at level read and writes nothing', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, nextStep: 'Call' });
+    expect(result).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('refuses a key it does not take, a patch with nothing in it, and a partner or a company', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    for (const input of [
+      { dealId: f.dealId, nextStep: 'x', color: 'red' },
+      { dealId: f.dealId },
+      { dealId: f.dealId, partnerId: 'pa_other' },
+      { dealId: f.dealId, nextStep: 'x', companyId: BEN_CO },
+      { nextStep: 'x' },
+    ]) {
+      const result = await runTool(ctx, 'update_deal', input);
+      expect({ input, error: result.ok ? 'ok' : result.error }).toEqual({ input, error: 'invalid' });
+    }
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('answers a conflict for an old expectedUpdatedAt, and not found for a deal that is not there', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const stale = await runTool(ctx, 'update_deal', { dealId: f.dealId, expectedUpdatedAt: '2020-01-01T00:00:00.000Z', nextStep: 'x' });
+    expect(stale).toMatchObject({ ok: false, error: 'conflict', message: COPY.AGENT_CONFLICT });
+    const missing = await runTool(ctx, 'update_deal', { dealId: 'd_nothing', nextStep: 'x' });
+    expect(missing).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('passes a core refusal on as invalid, with the field named', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    // Blank after trimming: the tool's schema lets it pass, core refuses it.
+    const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, customer: '   ' });
+    expect(result).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await dealsOf(deps))[0]!.customer).toBe('Kestrel Bakery');
+  });
+
+  it('is never reached for Ben\'s deals', async () => {
+    const { deps, ctx } = await setup('change');
+    await withEverything(deps, anna, ANNA_CO);
+    const theirs = await withEverything(deps, ben, BEN_CO, 'Theirs');
+    const result = await runTool(ctx, 'update_deal', { dealId: theirs.dealId, nextStep: 'x' });
+    expect(result).toEqual(await runTool(ctx, 'update_deal', { dealId: 'd_nothing', nextStep: 'x' }));
+    expect(result).toMatchObject({ ok: false, error: 'not_found' });
+  });
+});
 
 describe('the change tools', () => {
   it('are the ones of spec 5.2 and the webhook ones of spec 7.1, at level change, never GET', () => {

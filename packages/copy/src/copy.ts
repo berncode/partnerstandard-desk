@@ -251,9 +251,9 @@ export const COPY = {
   AGENT_ALLOW_RETURN_APP: (scheme: string) => `After you allow it, you go back to an app on this device (${scheme}).`,
   AGENT_ALLOW_LEVEL: 'What it can do',
   AGENT_LEVEL_READ: 'Read only',
-  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs and reviews.',
+  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews and deals.',
   AGENT_LEVEL_CHANGE: 'Read and change',
-  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
+  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
   AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',

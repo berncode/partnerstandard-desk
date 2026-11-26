@@ -4,14 +4,16 @@
 // those fields, so an agent's input never reaches a command with one, whatever `can` would allow.
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, ACTIVITY_TITLE_MAX, CALL_KINDS, CASE_SOURCES, CATEGORIES, caseSchema, companyFactsSchema,
+  DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STATUSES, DEAL_WEBSITE_MAX,
   HOW_MARKET_BUYS, isoDateSchema, PERSON_ROLES, SCORE_KEYS, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX,
-  type Activity, type CaseSource, type Call, type Hypothesis, type MapChange, type MarketInfo, type Milestone, type PartnerBook,
+  type Activity, type CaseSource, type Call, type Deal, type Hypothesis, type MapChange, type MarketInfo, type Milestone, type PartnerBook,
   type PartnerChange, type ScoreKey,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, TOPICS, type Topic } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { z } from 'zod';
 import { readCase, saveCase } from '../cases';
+import { changeDeal } from '../deals';
 import { changeMap } from '../maps';
 import { changeMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
@@ -264,6 +266,30 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       if (!out.ok) return out;
       const activity = out.value.snapshot.value.activities.find((a) => a.id === input.activityId);
       return activity ? ok({ activity }) : NOT_THERE;
+    },
+  }),
+  tool({
+    name: 'update_deal', title: 'Update a deal', level: 'change', rest: { method: 'PATCH', path: '/deals/{dealId}' },
+    description: 'Changes a deal\'s customer, customer website, name, value, status, closing day, who brought it, our owner, the partner\'s '
+      + 'owner or next step. Fields you leave out stay as they are. Get the dealId from list_deals and send its updatedAt as '
+      + 'expectedUpdatedAt: if it changed since, the answer is a conflict and nothing is written; read the deals again. '
+      + 'Answers the deal. A won or lost deal needs its closedOn day.',
+    input: z.object({
+      dealId: id, expectedUpdatedAt: z.string().max(64).optional().describe('The updatedAt of the deal, as list_deals gave it.'),
+      customer: z.string().min(1).max(DEAL_CUSTOMER_MAX).optional(), customerWebsite: z.string().max(DEAL_WEBSITE_MAX).optional(),
+      name: z.string().max(DEAL_NAME_MAX).optional(), value: z.number().min(0).nullable().optional(),
+      status: z.enum(DEAL_STATUSES).optional(), closedOn: date.optional(), broughtBy: z.enum(DEAL_BROUGHT_BY).optional(),
+      ourOwner: z.string().max(DEAL_OWNER_MAX).optional(), partnerOwnerId: id.nullable().optional(),
+      nextStep: z.string().max(DEAL_NEXT_STEP_MAX).optional(),
+    }).strict().refine(setsSomething(['dealId', 'expectedUpdatedAt']), nothing),
+    run: async (ctx, input): Promise<CommandResult<{ deal: Deal }>> => {
+      const out = forAgent(await changeDeal(ctx.deps, ctx.actor, {
+        companyId: ctx.companyId, id: input.dealId, patch: given(input, ['dealId', 'expectedUpdatedAt']),
+        ...(input.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: input.expectedUpdatedAt } : {}),
+      }));
+      if (!out.ok) return out;
+      const deal = out.value.snapshot.value.deals.find((d) => d.id === input.dealId);
+      return deal ? ok({ deal }) : NOT_THERE;
     },
   }),
   tool({
