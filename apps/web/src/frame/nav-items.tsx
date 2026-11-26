@@ -1,7 +1,7 @@
 'use client';
 
 import { COPY } from '@partner-desk/copy';
-import { BookOpen, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Layers, ListChecks, Phone, Settings, Store, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Handshake, Layers, ListChecks, Phone, Settings, Store, Users, type LucideIcon } from 'lucide-react';
 import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/business-cases', label: COPY.NAV_BUSINESS_CASES, Icon: BriefcaseBusiness },
       { href: '/plans', label: COPY.NAV_PLANS, Icon: ListChecks },
+      { href: '/deals', label: COPY.NAV_DEALS, Icon: Handshake },
       { href: '/reviews', label: COPY.NAV_REVIEWS, Icon: CalendarCheck },
     ],
   },

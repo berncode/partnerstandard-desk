@@ -1753,6 +1753,15 @@ export const COPY = {
   DEAL_NOBODY: 'Nobody',
   DEAL_REMOVE_TITLE: 'Remove this deal?',
   DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it still counts.',
+  /** The Deals page, every deal of every partner (the deals list's spec). */
+  NAV_DEALS: 'Deals',
+  DEALS_SUBTITLE: 'The deals you work on together with your partners. Open ones come first.',
+  DEALS_CRM_NOTE: 'If you also keep these deals in a CRM, this list is a second record until the two are joined through the API or a connection.',
+  DEALS_EMPTY: 'No deals yet. You add a deal on a partner, under Deals we work on together.',
+  DEALS_FILTER: 'Show deals',
+  DEALS_LIST: 'Deals',
+  DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
+  DEALS_REMOVED_PARTNER: 'Removed partner',
   /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */
   DEALS_PASTE: 'Paste a table',
   DEALS_IMPORT_TITLE: 'Paste a table of deals',
