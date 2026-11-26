@@ -1,6 +1,7 @@
 import { readDeals, readPartners } from '@partner-desk/commands';
 import { dealRemove } from '@/app/(signed-in)/actions/deals';
-import { DealsPage, type DealPartner } from '@/deals/deals-page';
+import { DealsPage } from '@/deals/deals-page';
+import { dealsPageData } from '@/deals/deals-read';
 import { LoadProblem } from '@/markets/load-problem';
 import { actorFor, companyFor, requireOwner } from '@/server/runtime';
 
@@ -17,11 +18,7 @@ export async function DealsLoader() {
   const [deals, book] = await Promise.all([
     readDeals(deps, actor, { companyId, withCurrency: true }), readPartners(deps, actor, { companyId }),
   ]);
-  if (!deals.ok) return <LoadProblem failure={deals} next={PATH} storage={session.storage} />;
-  if (!book.ok) return <LoadProblem failure={book} partnersFile next={PATH} storage={session.storage} />;
-  const partners: DealPartner[] = book.value.value.partners.flatMap((p) => {
-    const account = book.value.value.accounts.find((a) => a.id === p.accountId);
-    return account ? [{ id: p.id, accountId: account.id, company: account.company, partnerType: p.partnerType }] : [];
-  });
-  return <DealsPage deals={deals.value.value.deals} currency={deals.value.currency ?? null} partners={partners} remove={dealRemove} />;
+  const data = dealsPageData(deals, book);
+  if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;
+  return <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove} />;
 }

@@ -1760,6 +1760,7 @@ export const COPY = {
   DEALS_EMPTY: 'No deals yet. You add a deal on a partner, under Deals we work on together.',
   DEALS_FILTER: 'Show deals',
   DEALS_LIST: 'Deals',
+  /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
   DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
   DEALS_REMOVED_PARTNER: 'Removed partner',
   /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */

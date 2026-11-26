@@ -38,6 +38,8 @@ export function DealsPage({ deals: initial, currency, partners, remove }: {
   const viewer = useViewer();
   const [deals, setDeals] = useState(initial);
   // The filter lives in the address (as Partners' does) and works on the list already loaded.
+  // [builder's call] It is local state, written to the address with replaceState, so Back doesn't step through filters.
+  // Costs if wrong: Back leaves the page instead of the last filter.
   const given = useSearchParams().get('status');
   const [filter, setFilter] = useState<Filter>(() => filterOf(given));
   const [removing, setRemoving] = useState<Deal | null>(null);
@@ -59,6 +61,7 @@ export function DealsPage({ deals: initial, currency, partners, remove }: {
   };
 
   if (deals.length === 0) {
+    // [builder's call] The empty state still shows the CRM note, and no filter. Costs if wrong: one line removed.
     return (
       <div className="grid gap-3">
         <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
@@ -88,6 +91,8 @@ export function DealsPage({ deals: initial, currency, partners, remove }: {
         <ul aria-label={COPY.DEALS_LIST} className="divide-y divide-line rounded-xl border border-line bg-surface">
           {shown.map((deal) => {
             const partner = partnerOf(deal);
+            // [builder's call] The row is this page's own compact layout, not DealRow read-only (a tall multi-field card).
+            // Costs if wrong: a row changes look, and the two layouts must be kept in step.
             return (
               <li key={deal.id} className="grid items-start gap-x-4 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_minmax(0,1.4fr)]">
                 <div className="min-w-0">
