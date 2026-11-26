@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError }) }));
+import { toast } from 'sonner';
 
 const { DealsArea } = await import('./deals-area');
 const { renderPartner } = await import('./test-harness');
@@ -49,11 +50,15 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
     }),
     change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input })),
     remove: vi.fn(async ({ id }: { id: string }) => write({ kind: 'delete', id })),
+    importDeals: vi.fn(async ({ changes }: { partnerId: string; changes: DealChange[] }) => {
+      for (const change of changes) write(change);
+      return { ok: true as const, snapshot: { value: book, issues: [] }, added: changes.length };
+    }),
   };
 }
 
 type Server = ReturnType<typeof server>;
-const ui = (s: Server) => <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} />;
+const ui = (s: Server) => <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} />;
 const rowOf = async (customer: string) => {
   const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
   const items = await within(region).findAllByRole('listitem');
@@ -262,5 +267,33 @@ describe('DealsArea for a company server’s viewer (owner, 2026-11-14)', () => 
     expect(within(region).queryAllByRole('button')).toEqual([]);
     expect(within(region).queryAllByRole('combobox')).toEqual([]);
     expect(within(region).queryAllByRole('textbox')).toEqual([]);
+    expect(within(region).queryByRole('button', { name: COPY.DEALS_PASTE })).toBeNull();
+  });
+});
+
+describe('DealsArea: Paste a table', () => {
+  it('is not offered when the section is read-only', async () => {
+    renderPartner(ui(server()), signed, { readOnly: true });
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    await within(region).findByText(COPY.DEALS_AREA_EMPTY);
+    expect(within(region).queryByRole('button', { name: COPY.DEALS_PASTE })).toBeNull();
+  });
+
+  it('adds the pasted deals, says how many, and reads the list again', async () => {
+    const s = server();
+    renderPartner(ui(s), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    await userEvent.click(await within(region).findByRole('button', { name: COPY.DEALS_PASTE }));
+    const dialog = await screen.findByRole('dialog', { name: COPY.DEALS_IMPORT_TITLE });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: COPY.DEALS_IMPORT_PASTE }), { target: { value: 'Customer,Deal\nContoso,Rollout\nFabrikam,Pilot' } });
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.SHOW_PREVIEW }));
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) }));
+    expect(s.importDeals).toHaveBeenCalledTimes(1);
+    expect(s.importDeals.mock.calls[0]![0].partnerId).toBe('p_abc123');
+    expect(await rowOf('Contoso')).toBeInTheDocument();
+    expect(await rowOf('Fabrikam')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(vi.mocked(toast)).toHaveBeenCalledWith(COPY.DEALS_IMPORTED(2));
+    expect(s.load).toHaveBeenCalledTimes(2);
   });
 });

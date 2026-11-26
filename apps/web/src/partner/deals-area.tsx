@@ -5,10 +5,11 @@
 import { applyDealChange, sortDeals, type Currency, type Deal, type DealBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
-import { Plus } from 'lucide-react';
+import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
+import { DealsImportDialog, type ImportDeals } from '@/deals/deals-import-dialog';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
 import { useViewer } from '@/storage-context';
 import { Button } from '@/ui/button';
@@ -23,6 +24,7 @@ import { usePartner } from './partner-context';
 export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; currency?: Currency | null }>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+export type { ImportDeals };
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 
 type List = { status: 'failed'; message: string } | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean };
@@ -45,7 +47,9 @@ const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Prom
  * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
  * server last answered it; a refused save puts the field back and says why at it.
  */
-export function DealsArea({ load, add, change, remove }: { load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal }) {
+export function DealsArea({ load, add, change, remove, importDeals }: {
+  load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals;
+}) {
   const { account, partner, book, readOnly } = usePartner();
   const partnerId = partner.id;
   // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
@@ -57,6 +61,7 @@ export function DealsArea({ load, add, change, remove }: { load: LoadDeals; add:
   const [reads, setReads] = useState(0);
   const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
   const [adding, setAdding] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [removing, setRemoving] = useState<Deal | null>(null);
   const [busy, setBusy] = useState(false);
   // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
@@ -161,10 +166,18 @@ export function DealsArea({ load, add, change, remove }: { load: LoadDeals; add:
   return (
     <Section title={COPY.DEALS_AREA_TITLE}
       actions={list.status === 'ready' && !viewer && !adding ? (
-        <Button variant="primary" size="sm" disabled={readOnly} onClick={() => setAdding(true)}>
-          <Plus className="h-4 w-4" aria-hidden />
-          {COPY.ADD_DEAL}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {!readOnly && (
+            <Button size="sm" onClick={() => setPasting(true)}>
+              <ClipboardPaste className="h-4 w-4" aria-hidden />
+              {COPY.DEALS_PASTE}
+            </Button>
+          )}
+          <Button variant="primary" size="sm" disabled={readOnly} onClick={() => setAdding(true)}>
+            <Plus className="h-4 w-4" aria-hidden />
+            {COPY.ADD_DEAL}
+          </Button>
+        </div>
       ) : undefined}>
       {list.status === 'failed' && <p role="alert" className="text-sm text-danger">{list.message}</p>}
       {list.status === 'ready' && (
@@ -184,6 +197,10 @@ export function DealsArea({ load, add, change, remove }: { load: LoadDeals; add:
               </ul>
             )}
         </>
+      )}
+      {list.status === 'ready' && !locked && (
+        <DealsImportDialog open={pasting} onOpenChange={setPasting} partnerId={partnerId} deals={list.deals} importDeals={importDeals}
+          onRefused={reload} onImported={(added) => { toast(COPY.DEALS_IMPORTED(added)); reload(); }} />
       )}
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
