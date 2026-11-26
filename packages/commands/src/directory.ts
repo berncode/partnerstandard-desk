@@ -109,6 +109,9 @@ export type JobMap = MapEntry & { mapId: string; notify: MapNotifyState };
 /** Which file belongs to whom. `testing.ts` has a memory version; `@partner-desk/platform` has the Turso one. */
 export interface Directory {
   partnerBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null>;
+  dealBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null>;
+  /** Throws `DuplicateEntry` when the company already has a Deals file (or the file id is known). */
+  addDealBook(entry: { companyId: string; ownerUserId: string; fileId: string }): Promise<void>;
   market(marketId: string): Promise<{ fileId: string; ownerUserId: string; companyId: string; displayName: string } | null>;
   markets(companyId: string): Promise<MarketListing[]>;
   /** Throws `DuplicateEntry` when the market id or the file id is already known. */

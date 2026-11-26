@@ -28,6 +28,14 @@ export const partnerBooks = sqliteTable('partner_books', {
   createdAt: text('created_at').notNull(),
 });
 
+/** The Deals workbook of a company: one file per company, found by company id. Ids only. */
+export const dealBooks = sqliteTable('deal_books', {
+  companyId: text('company_id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull(),
+  fileId: text('file_id').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const markets = sqliteTable('markets', {
   id: text('id').primaryKey(),
   companyId: text('company_id').notNull(),

@@ -27,6 +27,7 @@ export interface MemoryDirectory extends Directory {
 
 export function createMemoryDirectory(): MemoryDirectory {
   const books = new Map<string, { fileId: string; ownerUserId: string }>();
+  const dealBooks = new Map<string, { fileId: string; ownerUserId: string }>();
   const facts = new Map<string, { fileId: string; ownerUserId: string }>();
   // A Map keeps insertion order: the programs list oldest first, as Turso does.
   const programs = new Map<string, ProgramEntry>();
@@ -46,6 +47,13 @@ export function createMemoryDirectory(): MemoryDirectory {
     books,
     async partnerBook(companyId) {
       return books.get(companyId) ?? null;
+    },
+    async dealBook(companyId) {
+      return dealBooks.get(companyId) ?? null;
+    },
+    async addDealBook({ companyId, ownerUserId, fileId }) {
+      if (dealBooks.has(companyId) || [...dealBooks.values()].some((b) => b.fileId === fileId)) throw new DuplicateEntry();
+      dealBooks.set(companyId, { fileId, ownerUserId });
     },
     async market(marketId) {
       const m = markets.get(marketId);

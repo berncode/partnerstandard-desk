@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import { DuplicateEntry } from './directory';
+import { createMemoryDirectory } from './testing';
+
+describe('the memory directory: Deals files', () => {
+  it('finds a company’s Deals file, and a second one for the company or the file is a DuplicateEntry', async () => {
+    const directory = createMemoryDirectory();
+    expect(await directory.dealBook('co_a')).toBeNull();
+    await directory.addDealBook({ companyId: 'co_a', ownerUserId: 'u1', fileId: 'fd' });
+    expect(await directory.dealBook('co_a')).toEqual({ fileId: 'fd', ownerUserId: 'u1' });
+    await expect(directory.addDealBook({ companyId: 'co_a', ownerUserId: 'u2', fileId: 'fd2' })).rejects.toBeInstanceOf(DuplicateEntry);
+    await expect(directory.addDealBook({ companyId: 'co_b', ownerUserId: 'u2', fileId: 'fd' })).rejects.toBeInstanceOf(DuplicateEntry);
+    expect(await directory.dealBook('co_b')).toBeNull();
+  });
+});

@@ -24,6 +24,7 @@ describe('schema', () => {
     expect(actual).toEqual({
       companies: ['created_at', 'id', 'name', 'owner_user_id', 'timezone'],
       partner_books: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
+      deal_books: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
       markets: ['archived_at', 'company_id', 'created_at', 'display_name', 'file_id', 'id', 'owner_user_id'],
       programs: ['company_id', 'created_at', 'display_name', 'file_id', 'id', 'owner_user_id', 'partner_type'],
       company_facts: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
