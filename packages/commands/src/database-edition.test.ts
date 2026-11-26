@@ -2,8 +2,8 @@
 // old Partners file, put the file in the trash: its row and its content stay, and every screen reads it as gone.
 import { describe, expect, it } from 'vitest';
 import {
-  createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseMapStore, createDatabaseMarketStore, createDatabasePartnerBookStore,
-  createDatabaseProgramStore, MemoryFileLock, MemoryWorkFiles, serializeApplies,
+  createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseDealBookStore, createDatabaseMapStore, createDatabaseMarketStore,
+  createDatabasePartnerBookStore, createDatabaseProgramStore, MemoryFileLock, MemoryWorkFiles, serializeApplies,
 } from '@partner-desk/storage';
 import { PARTNERS_LAYOUT, workbookRawAccess, workFilesTarget } from '@partner-desk/storage/test-support';
 import type { Actor } from './actor';
@@ -40,6 +40,7 @@ async function setup() {
     companyFacts: serializeApplies(createDatabaseCompanyFactsStore(options), lock),
     cases: serializeApplies(createDatabaseCaseStore(options), lock),
     maps: serializeApplies(createDatabaseMapStore(options), lock),
+    dealBooks: serializeApplies(createDatabaseDealBookStore(options), lock),
   };
   await deps.companies.rename('u1', 'Halden');
   await readPartners(deps, owner, { companyId });

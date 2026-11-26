@@ -10,8 +10,8 @@ import {
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
 } from '@partner-desk/platform';
 import {
-  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryMapStore, createMemoryMarketStore, createMemoryPartnerBookStore,
-  createMemoryProgramStore, createReadCache, MemoryFileLock, serializeApplies, type OwnerContext,
+  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
+  createMemoryPartnerBookStore, createMemoryProgramStore, createReadCache, MemoryFileLock, serializeApplies, type OwnerContext,
 } from '@partner-desk/storage';
 import { createSheetMetaCache, GoogleClient } from '@partner-desk/storage/google';
 import type { BetterAuthPlugin } from 'better-auth';
@@ -75,6 +75,7 @@ function shared(): Shared {
         companyFacts: serializeApplies(createMemoryCompanyFactsStore(), lock),
         cases: serializeApplies(createMemoryCaseStore(), lock),
         maps: serializeApplies(createMemoryMapStore(), lock),
+        dealBooks: serializeApplies(createMemoryDealBookStore(), lock),
       },
       // The database edition's files; hosted, nothing reaches this table (plan 13).
       workFiles: new SqliteWorkFiles(db),

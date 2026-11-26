@@ -3,8 +3,8 @@ import {
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import {
-  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryMapStore, createMemoryMarketStore, createMemoryPartnerBookStore,
-  createMemoryProgramStore,
+  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
+  createMemoryPartnerBookStore, createMemoryProgramStore,
 } from '@partner-desk/storage';
 import type { CompanyNameLookup, CompanyNames } from './companies';
 import type { Deps } from './deps';
@@ -715,6 +715,7 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     companyFacts: createMemoryCompanyFactsStore(),
     cases: createMemoryCaseStore(),
     maps: createMemoryMapStore(),
+    dealBooks: createMemoryDealBookStore(),
     directory: createMemoryDirectory(),
     shareLinks: createMemoryShareLinks(),
     reviewLinks: createMemoryReviewLinks(),

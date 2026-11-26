@@ -7,7 +7,8 @@ import { schema, SqliteWorkFiles, TursoCompanies, TursoFileLock, TursoMapEvents,
 import { createTestDb } from '@partner-desk/platform/testing';
 import { COPY } from '@partner-desk/copy';
 import {
-  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryMapStore, createMemoryMarketStore, createMemoryPartnerBookStore, createMemoryProgramStore,
+  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
+  createMemoryPartnerBookStore, createMemoryProgramStore,
   createDatabasePartnerBookStore, createReadCache, MemoryFileLock,
 } from '@partner-desk/storage';
 import { createSheetMetaCache, GoogleClient } from '@partner-desk/storage/google';
@@ -46,7 +47,7 @@ beforeEach(async () => {
     memory: {
       partnerBooks: createMemoryPartnerBookStore(), markets: createMemoryMarketStore(),
       programs: createMemoryProgramStore(), companyFacts: createMemoryCompanyFactsStore(), cases: createMemoryCaseStore(),
-      maps: createMemoryMapStore(),
+      maps: createMemoryMapStore(), dealBooks: createMemoryDealBookStore(),
     },
     log: (event, ids) => { logged.push([event, ids]); },
     // Hosted: nothing may reach the database edition's files. Any call fails the test (plan 13, task 10).

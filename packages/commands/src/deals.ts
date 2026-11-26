@@ -1,0 +1,241 @@
+// The deals a company works on with its partners: one Deals file per company, made on its first deal (the deals list's
+// spec, issue 7). Reading never makes it; adding, importing and removing are a person's, changing a deal an agent's too.
+import { applyDealChange, applyDealChanges, MAX_DEAL_ROWS, type DealBook, type DealChange, type PartnerBook } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import type { CreatedFile, Snapshot } from '@partner-desk/storage';
+import { z } from 'zod';
+import { can, type CommandName } from './access';
+import { actorLabel, ownerOf, type Actor } from './actor';
+import type { Deps } from './deps';
+import { DuplicateEntry } from './directory';
+import { ownCompanyOnly } from './own-company';
+import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
+import { refused } from './shared';
+
+const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
+const id = z.string().min(1).max(64);
+/** A deal's fields as a person or an agent sends them; core checks each one when the change is applied. */
+const fields = z.record(z.string(), z.unknown());
+const readInput = z.object({ companyId }).strict();
+const addInput = z.object({ companyId, values: fields }).strict();
+const changeInput = z.object({ companyId, id, patch: fields, expectedUpdatedAt: z.string().max(64).nullable().optional() }).strict();
+const removeInput = z.object({ companyId, id }).strict();
+/**
+ * An import's rows, as the screen built them from the preview: adds only, at most `MAX_DEAL_ROWS`. An empty import is
+ * refused, so it never makes a file with nothing in it [builder's call].
+ */
+const importInput = z.object({
+  companyId, partnerId: id, changes: z.array(z.object({ kind: z.literal('add'), values: fields }).strict()).min(1).max(MAX_DEAL_ROWS),
+}).strict();
+
+type DealsEntry = { fileId: string; ownerUserId: string };
+
+/** The book with the company id the directory names: `_meta` can be edited by hand. */
+const withCompany = (snapshot: Snapshot<DealBook>, company: string): Snapshot<DealBook> => ({
+  ...snapshot, value: { ...snapshot.value, companyId: company },
+});
+
+const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor: actorLabel(actor) });
+
+/**
+ * The company's Deals file for `command`, or null before its first deal. Someone who doesn't own it can't tell it
+ * exists. Before the first deal the Partners file stands in: a company whose Partners file is someone else's is "not
+ * found" too, and the access check runs on it (on the actor's own files when there is none either).
+ */
+async function dealsEntry(
+  deps: Deps, actor: Actor, company: string, command: CommandName,
+): Promise<{ ok: true; entry: DealsEntry | null } | Failure> {
+  const entry = await deps.directory.dealBook(company);
+  if (entry) {
+    if (!isOwner(actor, entry)) return NOT_FOUND_FILE;
+    return can(actor, command, entry) ? { ok: true, entry } : FORBIDDEN;
+  }
+  const partners = await deps.directory.partnerBook(company);
+  if (partners && !isOwner(actor, partners)) return NOT_FOUND_FILE;
+  return can(actor, command, partners ?? { ownerUserId: actor.userId }) ? { ok: true, entry: null } : FORBIDDEN;
+}
+
+/**
+ * The company's Partners file as it is now, for the checks of a deal's partner and partner's owner: read straight from
+ * the store, so it records no read and never makes the file (as `readPartners` would). No file, or one that can't be
+ * read: the store's own answer, and nothing is written.
+ */
+async function partnerBookOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; book: PartnerBook } | Failure> {
+  const entry = await deps.directory.partnerBook(company);
+  if (!entry || !isOwner(actor, entry)) return NOT_FOUND_FILE;
+  if (!can(actor, 'partners.read', entry)) return FORBIDDEN;
+  const read = await deps.partnerBooks.read({ fileId: entry.fileId });
+  return read.ok ? { ok: true, book: read.snapshot.value } : fromStore(read);
+}
+
+/**
+ * A deal's partner is a row of this company's Partners tab, and its partner's owner, when set, one of the people of
+ * that partner's account. Null when both hold. A partner's owner who isn't there reads "This item no longer exists"
+ * (COPY.GONE), as for any row that is gone [builder's call].
+ */
+function checkReferences(book: PartnerBook, partnerId: unknown, partnerOwnerId: unknown): Failure | null {
+  const partner = book.partners.find((p) => p.id === partnerId);
+  if (!partner) return refused('partnerId', COPY.PARTNER_GONE);
+  if (partnerOwnerId === undefined || partnerOwnerId === null) return null;
+  return book.people.some((p) => p.id === partnerOwnerId && p.accountId === partner.accountId) ? null : refused('partnerOwnerId', COPY.GONE);
+}
+
+/**
+ * Makes the company's Deals file, on its first deal. Only a person, never an agent: `can` refuses an agent adding or
+ * importing already, and this holds even so. Two first adds at once end with one file; the loser's is thrown away and
+ * the winner's is used.
+ */
+async function makeDealBook(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; fileId: string } | Failure> {
+  if (actor.kind !== 'owner') return FORBIDDEN;
+  let created: CreatedFile;
+  try {
+    created = await deps.dealBooks.create(ownerOf(actor), company);
+  } catch (error) {
+    return createFailed(error);
+  }
+  try {
+    await deps.directory.addDealBook({ companyId: company, ownerUserId: actor.userId, fileId: created.fileId });
+    return { ok: true, fileId: created.fileId };
+  } catch (error) {
+    await deps.dealBooks.discard({ fileId: created.fileId });
+    if (!(error instanceof DuplicateEntry)) throw error;
+    // A second first add won the race: add to the winner's file, and ours is gone.
+    const winner = await deps.directory.dealBook(company);
+    if (!winner) throw error;
+    return isOwner(actor, winner) ? { ok: true, fileId: winner.fileId } : NOT_FOUND_FILE;
+  }
+}
+
+/** Reads the company's deals. Before the first deal there is no file: an empty book, and nothing is made. */
+export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<Snapshot<DealBook>>> {
+  const parsed = readInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const company = parsed.data.companyId;
+  const target = await dealsEntry(deps, actor, company, 'deals.read');
+  if (!target.ok) return target;
+  if (!target.entry) return ok({ value: { companyId: company, deals: [] }, issues: [] });
+  const read = await deps.dealBooks.read({ fileId: target.entry.fileId });
+  // A read records no event (the owner, 2026-11-14).
+  return read.ok ? ok(withCompany(read.snapshot, company)) : fromStore(read);
+});
+
+/** Adds one deal to a partner. The first deal makes the company's Deals file; a deal core refuses makes none. */
+export const addDeal = ownCompanyOnly(async function addDeal(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook>; entityId: string }>> {
+  const parsed = addInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, values } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'deals.add');
+  if (!target.ok) return target;
+  const partners = await partnerBookOf(deps, actor, company);
+  if (!partners.ok) return partners;
+  const references = checkReferences(partners.book, values.partnerId, values.partnerOwnerId);
+  if (references) return references;
+  const change: DealChange = { kind: 'add', values };
+  const stamp = stampOf(deps, actor);
+  let fileId = target.entry?.fileId;
+  if (fileId === undefined) {
+    const tried = applyDealChange({ companyId: company, deals: [] }, change, stamp);
+    if (!tried.ok) return fromStore(tried);
+    const made = await makeDealBook(deps, actor, company);
+    if (!made.ok) return made;
+    fileId = made.fileId;
+  }
+  const out = await deps.dealBooks.apply({ fileId }, change, stamp);
+  if (!out.ok) return fromStore(out);
+  // An add always names the row it made.
+  if (out.entityId === null) throw new Error('deal_add_without_id');
+  await record(deps, actor, 'deals.add', fileId, [out.entityId]);
+  return ok({ snapshot: withCompany(out.snapshot, company), entityId: out.entityId });
+});
+
+/**
+ * Changes one deal. Only a new partner's owner needs the Partners file (one read); a deal's partner never changes, and
+ * core refuses a patch that tries.
+ */
+export const changeDeal = ownCompanyOnly(async function changeDeal(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook> }>> {
+  const parsed = changeInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, id: dealId, patch, expectedUpdatedAt } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'deals.change');
+  if (!target.ok) return target;
+  if (!target.entry) return NOT_FOUND_FILE;
+  const { fileId } = target.entry;
+  if (patch.partnerOwnerId !== undefined && patch.partnerOwnerId !== null && !('partnerId' in patch)) {
+    const current = await deps.dealBooks.read({ fileId });
+    if (!current.ok) return fromStore(current);
+    const deal = current.snapshot.value.deals.find((d) => d.id === dealId);
+    // A deal that is gone is the store's to refuse, as for any other patch.
+    if (deal) {
+      const partners = await partnerBookOf(deps, actor, company);
+      if (!partners.ok) return partners;
+      const references = checkReferences(partners.book, deal.partnerId, patch.partnerOwnerId);
+      if (references) return references;
+    }
+  }
+  const change: DealChange = { kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}) };
+  const out = await deps.dealBooks.apply({ fileId }, change, stampOf(deps, actor));
+  if (!out.ok) return fromStore(out);
+  await record(deps, actor, 'deals.change', fileId, [dealId]);
+  return ok({ snapshot: withCompany(out.snapshot, company) });
+});
+
+/** Removes one deal. A person's, never an agent's. */
+export const removeDeal = ownCompanyOnly(async function removeDeal(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook> }>> {
+  const parsed = removeInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, id: dealId } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'deals.remove');
+  if (!target.ok) return target;
+  if (!target.entry) return NOT_FOUND_FILE;
+  const { fileId } = target.entry;
+  const out = await deps.dealBooks.apply({ fileId }, { kind: 'delete', id: dealId }, stampOf(deps, actor));
+  if (!out.ok) return fromStore(out);
+  await record(deps, actor, 'deals.remove', fileId, [dealId]);
+  return ok({ snapshot: withCompany(out.snapshot, company) });
+});
+
+/**
+ * A pasted table's deals for one partner, in one write or none. The screen built the changes from the preview, and
+ * still nothing is trusted: every one is an add for `partnerId`, there are at most `MAX_DEAL_ROWS`, the partner and
+ * every partner's owner are checked, and the first import makes the Deals file only when core takes every row.
+ */
+export const importDeals = ownCompanyOnly(async function importDeals(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook>; added: number }>> {
+  const parsed = importInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, partnerId, changes: rows } = parsed.data;
+  if (rows.some((row) => row.values.partnerId !== partnerId)) return invalid();
+  const target = await dealsEntry(deps, actor, company, 'deals.import');
+  if (!target.ok) return target;
+  const partners = await partnerBookOf(deps, actor, company);
+  if (!partners.ok) return partners;
+  const partner = checkReferences(partners.book, partnerId, null);
+  if (partner) return partner;
+  for (const [index, row] of rows.entries()) {
+    const references = checkReferences(partners.book, partnerId, row.values.partnerOwnerId);
+    // As for a refusal at apply time: how many rows came before the one refused.
+    if (references) return { ...references, valid: index };
+  }
+  const changes: DealChange[] = rows.map((row) => ({ kind: 'add', values: row.values }));
+  const stamp = stampOf(deps, actor);
+  let fileId = target.entry?.fileId;
+  if (fileId === undefined) {
+    const tried = applyDealChanges({ companyId: company, deals: [] }, changes, stamp);
+    if (!tried.ok) return fromStore(tried);
+    const made = await makeDealBook(deps, actor, company);
+    if (!made.ok) return made;
+    fileId = made.fileId;
+  }
+  const out = await deps.dealBooks.applyMany({ fileId }, changes, stamp);
+  if (!out.ok) return fromStore(out);
+  const added = out.entityIds.filter((entityId): entityId is string => entityId !== null);
+  await record(deps, actor, 'deals.import', fileId, added);
+  return ok({ snapshot: withCompany(out.snapshot, company), added: added.length });
+});
