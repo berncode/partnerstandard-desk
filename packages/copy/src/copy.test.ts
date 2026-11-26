@@ -30,6 +30,11 @@ describe('the app’s words', () => {
     expect(COPY.MAP_ALERT_SOMEONE).toBe('Someone with a link');
   });
 
+  it('says remove for a deal, as the deals section does, and that a value is a number however it is written', () => {
+    expect(COPY.DEAL_PARTNER_FIXED).toBe('A deal can’t move to another partner. Add it to the right partner, then remove this one.');
+    expect(COPY.DEAL_IMPORT_BAD_VALUE('12k')).toBe('We couldn’t read “12k” as a number. Use a number, like 12000.');
+  });
+
   it('names the source for a company you worked with before', () => {
     expect(SOURCE_LABELS.existing_partner).toBe('Existing partner');
   });

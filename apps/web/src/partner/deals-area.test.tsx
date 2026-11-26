@@ -1,0 +1,266 @@
+// @vitest-environment jsdom
+import { applyDealChange, type Deal, type DealBook, type DealChange } from '@partner-desk/core';
+import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
+import { COPY } from '@partner-desk/copy';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError }) }));
+
+const { DealsArea } = await import('./deals-area');
+const { renderPartner } = await import('./test-harness');
+const { StorageProvider } = await import('@/storage-context');
+const { PreviewProvider } = await import('@/ui/preview');
+
+const SERVER_TODAY = '2026-11-27';
+const signed = sampleBook({ partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })] });
+const unsigned = sampleBook();
+const area = () => screen.queryByRole('region', { name: COPY.DEALS_AREA_TITLE });
+
+function deal(over: Partial<Deal> = {}): Deal {
+  return {
+    id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
+    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-11-20T09:00:00.000Z',
+    updatedBy: 'Anna', ...over,
+  };
+}
+
+/** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
+function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start };
+  let second = 0;
+  let ids = 0;
+  const write = (change: DealChange) => {
+    const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna', newId: () => `d_new00${++ids}` };
+    const out = applyDealChange(book, change, stamp);
+    if (!out.ok) return { ok: false as const, error: out.error, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+    book = out.value;
+    return { ok: true as const, snapshot: { value: book, issues: [] }, entityId: out.entityId };
+  };
+  return {
+    load: vi.fn(async ({ partnerId }: { partnerId: string }) => ({
+      ok: true as const, deals: book.deals.filter((d) => d.partnerId === partnerId), currency,
+    })),
+    add: vi.fn(async ({ values }: { values: Record<string, unknown> }) => {
+      const out = write({ kind: 'add', values });
+      return out.ok ? { ...out, entityId: out.entityId! } : out;
+    }),
+    change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input })),
+    remove: vi.fn(async ({ id }: { id: string }) => write({ kind: 'delete', id })),
+  };
+}
+
+type Server = ReturnType<typeof server>;
+const ui = (s: Server) => <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} />;
+const rowOf = async (customer: string) => {
+  const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+  const items = await within(region).findAllByRole('listitem');
+  const found = items.find((item) => within(item).queryByRole('button', { name: `${COPY.DEAL_FIELD_CUSTOMER}: ${customer}` }) ?? within(item).queryByText(customer));
+  if (!found) throw new Error(`no row for ${customer}`);
+  return found;
+};
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('DealsArea: when it shows', () => {
+  it('shows for a signed partner type, even with no deal yet', async () => {
+    const s = server();
+    renderPartner(ui(s), signed);
+    expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    expect(s.load).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true });
+  });
+
+  it('shows for an unsigned partner type that already has a deal', async () => {
+    renderPartner(ui(server([deal()])), unsigned);
+    expect(await rowOf('Northwind')).toBeInTheDocument();
+  });
+
+  it('never shows for an unsigned partner type with no deal: not while it reads, not after', async () => {
+    const s = server();
+    let answer: (value: Awaited<ReturnType<Server['load']>>) => void = () => {};
+    s.load.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    renderPartner(ui(s), unsigned);
+    expect(area()).toBeNull();
+    answer({ ok: true, deals: [], currency: 'EUR' });
+    await waitFor(() => expect(s.load).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(area()).toBeNull();
+  });
+
+  it('shows nothing and reads nothing in a preview', () => {
+    const s = server([deal()]);
+    renderPartner(<PreviewProvider pathname="/partners/a_abc123">{ui(s)}</PreviewProvider>, signed);
+    expect(area()).toBeNull();
+    expect(s.load).not.toHaveBeenCalled();
+  });
+
+  it('says why the deals can’t be shown', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Not now.' } as never);
+    renderPartner(ui(s), signed);
+    expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByRole('alert')).toHaveTextContent('Not now.');
+  });
+});
+
+describe('DealsArea: the deals', () => {
+  it('with no Deals file shows the empty state and calls nothing that writes', async () => {
+    const s = server();
+    renderPartner(ui(s), signed);
+    expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    expect(s.add).not.toHaveBeenCalled();
+    expect(s.change).not.toHaveBeenCalled();
+    expect(s.remove).not.toHaveBeenCalled();
+  });
+
+  it('adds a deal with only a customer, and shows the new row with status Open', async () => {
+    const s = server();
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    await user.click(await screen.findByRole('button', { name: COPY.ADD_DEAL }));
+    await user.type(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_CUSTOMER }), 'Kestrel Bakery');
+    await user.click(screen.getByRole('button', { name: COPY.ADD }));
+    const row = await rowOf('Kestrel Bakery');
+    expect(s.add).toHaveBeenCalledWith({ values: { partnerId: 'p_abc123', customer: 'Kestrel Bakery' } });
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveValue('open');
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveDisplayValue('Open');
+    expect(screen.queryByText(COPY.DEALS_AREA_EMPTY)).toBeNull();
+  });
+
+  it('says at the field why a deal can’t be added', async () => {
+    const s = server();
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    await user.click(await screen.findByRole('button', { name: COPY.ADD_DEAL }));
+    await user.click(screen.getByRole('button', { name: COPY.ADD }));
+    expect(await screen.findByText(COPY.REQUIRED('Customer'))).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_CUSTOMER })).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows Closed on with the server’s today once won, and hides it again when open', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    expect(within(row).queryByText(COPY.DEAL_FIELD_CLOSED_ON)).toBeNull();
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'won');
+    expect(await within(row).findByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: 27 Nov 2026` })).toBeInTheDocument();
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { status: 'won' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'open');
+    await waitFor(() => expect(within(row).queryByText(COPY.DEAL_FIELD_CLOSED_ON)).toBeNull());
+    // The second change was sent with the time of the first one's answer.
+    expect(s.change).toHaveBeenLastCalledWith({ id: 'd_aaaaaa', patch: { status: 'open' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` });
+  });
+
+  it('lets the person change the close date', async () => {
+    const s = server([deal({ status: 'won', closedOn: '2026-11-02' })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.click(within(row).getByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: 2 Nov 2026` }));
+    const input = within(row).getByLabelText(COPY.DEAL_FIELD_CLOSED_ON);
+    fireEvent.change(input, { target: { value: '2026-11-05' } });
+    fireEvent.blur(input);
+    expect(await within(row).findByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: 5 Nov 2026` })).toBeInTheDocument();
+    expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ patch: { closedOn: '2026-11-05' } }));
+  });
+
+  it('saves a text field on its own, and shows a refused save’s message at its field', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.click(within(row).getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: ${COPY.EMPTY_VALUE}` }));
+    await user.type(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }), 'Demo on Friday{Enter}');
+    expect(await within(row).findByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Demo on Friday` })).toBeInTheDocument();
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { nextStep: 'Demo on Friday' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+
+    s.change.mockResolvedValueOnce({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { ourOwner: 'Not that one.' } } as never);
+    await user.click(within(row).getByRole('button', { name: `${COPY.DEAL_FIELD_OUR_OWNER}: ${COPY.EMPTY_VALUE}` }));
+    await user.type(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_OUR_OWNER }), 'Sam{Enter}');
+    expect(await within(row).findByText('Not that one.')).toBeInTheDocument();
+    // The refused value is not kept as if it were saved.
+    expect(within(row).getByRole('button', { name: `${COPY.DEAL_FIELD_OUR_OWNER}: ${COPY.EMPTY_VALUE}` })).toBeInTheDocument();
+  });
+
+  it('shows the value in the Company facts currency, and as a plain number when that is not known', async () => {
+    const { unmount } = renderPartner(ui(server([deal({ value: 12000 })])), signed, { readOnly: true });
+    expect(await within(await rowOf('Northwind')).findByText('€12,000')).toBeInTheDocument();
+    unmount();
+    renderPartner(ui(server([deal({ value: 12000 })], null)), signed, { readOnly: true });
+    expect(await within(await rowOf('Northwind')).findByText('12,000')).toBeInTheDocument();
+  });
+
+  it('saves a value typed in, once the person leaves the field', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.type(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE }), '12,000');
+    expect(s.change).not.toHaveBeenCalled();
+    await user.tab();
+    await waitFor(() => expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ patch: { value: 12000 } })));
+  });
+
+  it('offers as partner’s owner the people of this partner’s company and Nobody; an owner deleted since shows Nobody', async () => {
+    const book = sampleBook({
+      partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })],
+      accounts: [anAccount(), anAccount({ id: 'a_other1', company: 'Other AG' })],
+      people: [person(), person({ id: 'e_other1', accountId: 'a_other1', name: 'Olaf Other' })],
+    });
+    const s = server([deal(), deal({ id: 'd_bbbbbb', customer: 'Moss Cafe', partnerOwnerId: 'e_gone00' })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), book);
+    const row = await rowOf('Northwind');
+    const owner = within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_PARTNER_OWNER });
+    expect(within(owner).getAllByRole('option').map((o) => o.textContent)).toEqual([COPY.DEAL_NOBODY, 'Eva Roth']);
+    expect(owner).toHaveDisplayValue(COPY.DEAL_NOBODY);
+    expect(within(await rowOf('Moss Cafe')).getByRole('combobox', { name: COPY.DEAL_FIELD_PARTNER_OWNER })).toHaveDisplayValue(COPY.DEAL_NOBODY);
+    await user.selectOptions(owner, 'e_abc123');
+    await waitFor(() => expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'd_aaaaaa', patch: { partnerOwnerId: 'e_abc123' } })));
+    await user.selectOptions(owner, '');
+    await waitFor(() => expect(s.change).toHaveBeenLastCalledWith(expect.objectContaining({ patch: { partnerOwnerId: null } })));
+  });
+
+  it('on a conflict says so with the shared message and reads the list again', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    s.load.mockResolvedValueOnce({ ok: true, deals: [deal({ status: 'lost', closedOn: '2026-11-21', updatedAt: '2026-11-21T09:00:00.000Z' })], currency: 'EUR' });
+    s.change.mockResolvedValueOnce({ ok: false, error: 'conflict', message: COPY.CONFLICT } as never);
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'won');
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CONFLICT));
+    expect(s.load).toHaveBeenCalledTimes(2);
+    await waitFor(async () => expect(within(await rowOf('Northwind')).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveValue('lost'));
+  });
+
+  it('removes a deal once the person confirms', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.click(within(row).getByRole('button', { name: COPY.REMOVE }));
+    const dialog = await screen.findByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE });
+    expect(dialog).toHaveTextContent(COPY.DEAL_REMOVE_TEXT);
+    await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
+    expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    expect(s.remove).toHaveBeenCalledWith({ id: 'd_aaaaaa' });
+  });
+});
+
+describe('DealsArea for a company server’s viewer (owner, 2026-11-14)', () => {
+  it('shows a viewer the rows and no control that changes them', async () => {
+    const s = server([deal({ name: 'Rollout', value: 5000, status: 'won', closedOn: '2026-11-02', ourOwner: 'Sam', partnerOwnerId: 'e_abc123', nextStep: 'Invoice' })]);
+    renderPartner(<StorageProvider storage="database" viewer>{ui(s)}</StorageProvider>, signed, { readOnly: true });
+    const row = await rowOf('Northwind');
+    for (const text of ['Northwind', 'Rollout', '€5,000', 'Won', '2 Nov 2026', 'The partner', 'Sam', 'Eva Roth', 'Invoice']) {
+      expect(within(row).getByText(text)).toBeInTheDocument();
+    }
+    const region = screen.getByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(within(region).queryAllByRole('button')).toEqual([]);
+    expect(within(region).queryAllByRole('combobox')).toEqual([]);
+    expect(within(region).queryAllByRole('textbox')).toEqual([]);
+  });
+});

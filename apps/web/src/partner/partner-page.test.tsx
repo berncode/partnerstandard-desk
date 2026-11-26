@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
   partnerChange: vi.fn(), partnerImport: vi.fn(), partnerRemoveType: vi.fn(), marketRead: vi.fn(), proposalAccept: vi.fn(), proposalReject: vi.fn(),
-  dealsRead: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
+  dealsRead: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -28,7 +28,9 @@ vi.mock('@/app/(signed-in)/actions/markets', () => ({
   marketRead: actions.marketRead, marketChange: vi.fn(), marketExclusionsImport: vi.fn(),
 }));
 vi.mock('@/app/(signed-in)/actions/cases', () => ({ caseList: actions.caseList, caseRows: actions.caseRows, caseCreate: actions.caseCreate }));
-vi.mock('@/app/(signed-in)/actions/deals', () => ({ dealsRead: actions.dealsRead }));
+vi.mock('@/app/(signed-in)/actions/deals', () => ({
+  dealsRead: actions.dealsRead, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
+}));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
@@ -495,5 +497,19 @@ describe('proposals on the partner page', () => {
     await user.click(within(proposal).getByRole('button', { name: 'Reject' }));
     expect(card()).toHaveTextContent('Rejected');
     await waitFor(() => expect(actions.proposalReject).toHaveBeenCalledWith({ proposalId: 'prp_abc123' }));
+  });
+});
+
+describe('the deals on the partner page', () => {
+  it('shows a signed partner type’s deals after its MAP and before its business reviews, read with their currency', async () => {
+    const signed = { value: { ...initial.value, partners: [aPartner({ desk: none, signedDate: '2026-09-15', stage: 'onboarding', step: null })] }, issues: [] };
+    render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(deals).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true });
+    const map = screen.getByRole('region', { name: COPY.MAP_TITLE });
+    const reviews = screen.getByRole('region', { name: COPY.REVIEW_AREA_TITLE });
+    expect(map.compareDocumentPosition(deals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(deals.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

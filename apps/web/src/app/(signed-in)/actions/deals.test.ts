@@ -13,7 +13,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { dealsRead } = await import('./deals');
+const { dealAdd, dealChange, dealRemove, dealsImport, dealsRead } = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -51,5 +51,48 @@ describe('dealsRead', () => {
     expect(await dealsRead({ companyId: COMPANY })).toMatchObject({ ok: false, error: 'invalid' });
     state.session = null;
     expect(await dealsRead({})).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
+describe('dealsRead with the currency', () => {
+  it('answers the Company facts currency next to the deals, and null when the facts can’t be read', async () => {
+    await partnerType('reseller');
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: 'EUR' });
+    vi.spyOn(state.deps.companyFacts, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Not now.' });
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: null });
+  });
+});
+
+describe('the deal writes', () => {
+  it('add, change and remove a deal of the signed-in person’s own company', async () => {
+    const partnerId = await partnerType('reseller');
+    const added = await dealAdd({ values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!added.ok) throw new Error(added.message);
+    const deal = added.snapshot.value.deals.find((d) => d.id === added.entityId)!;
+    expect(deal).toMatchObject({ customer: 'Kestrel Bakery', status: 'open', closedOn: null });
+    const won = await dealChange({ id: deal.id, patch: { status: 'won' }, expectedUpdatedAt: deal.updatedAt });
+    expect(won.ok && won.snapshot.value.deals[0]).toMatchObject({ status: 'won', closedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    // Changed since the screen read it (the test clock stands still, so an older time stands for that).
+    expect(await dealChange({ id: deal.id, patch: { status: 'lost' }, expectedUpdatedAt: '2020-01-01T00:00:00.000Z' }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    const removed = await dealRemove({ id: deal.id });
+    expect(removed.ok && removed.snapshot.value.deals).toEqual([]);
+  });
+
+  it('imports a partner’s deals in one write', async () => {
+    const partnerId = await partnerType('reseller');
+    const changes = ['Kestrel Bakery', 'Moss Cafe'].map((customer) => ({ kind: 'add', values: { partnerId, customer } }));
+    const imported = await dealsImport({ partnerId, changes });
+    expect(imported.ok && imported.added).toBe(2);
+  });
+
+  it('takes the company from the session, never from the input, and answers auth when signed out', async () => {
+    const partnerId = await partnerType('reseller');
+    expect(await dealAdd({ companyId: 'co_bbbbbbbbbb', values: { partnerId, customer: 'X' } })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealChange({ companyId: 'co_bbbbbbbbbb', id: 'd_aaaaaa', patch: {} })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealRemove({ companyId: 'co_bbbbbbbbbb', id: 'd_aaaaaa' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealsImport({ companyId: 'co_bbbbbbbbbb', partnerId, changes: [] })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    expect(await dealAdd({ values: { partnerId, customer: 'X' } })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 });

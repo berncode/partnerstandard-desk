@@ -1,0 +1,239 @@
+'use client';
+
+// The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
+// and removed. Shown for a signed partner type, and for one not signed yet that already has a deal.
+import { applyDealChange, sortDeals, type Currency, type Deal, type DealBook } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import type { Snapshot } from '@partner-desk/storage';
+import { Plus } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { DealRow, type DealPatch } from '@/deals/deal-row';
+import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
+import { useViewer } from '@/storage-context';
+import { Button } from '@/ui/button';
+import { cn } from '@/ui/cn';
+import { ConfirmDialog } from '@/ui/confirm-dialog';
+import { controlClass } from '@/ui/control';
+import type { CommitOutcome } from '@/ui/inline-text';
+import { Section } from '@/ui/pieces';
+import { usePreviewPathname } from '@/ui/preview';
+import { usePartner } from './partner-context';
+
+export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; currency?: Currency | null }>>;
+export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
+export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+
+type List = { status: 'failed'; message: string } | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean };
+
+const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
+/** A refusal that means the list on screen is out of date: it is read again. */
+const STALE = new Set(['conflict', 'not_found']);
+
+/** What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. */
+function check(deal: Deal, patch: DealPatch): CommitOutcome {
+  const out = applyDealChange({ companyId: '', deals: [deal] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+}
+
+/** Runs a write, answering a failure when the server can't be reached. */
+const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Promise<RemoteOutcome<V>> => write().catch(() => FAILED);
+
+/**
+ * The section. Its deals are read when the tab opens (with the Company facts currency their values are in), and again
+ * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
+ * server last answered it; a refused save puts the field back and says why at it.
+ */
+export function DealsArea({ load, add, change, remove }: { load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal }) {
+  const { account, partner, book, readOnly } = usePartner();
+  const partnerId = partner.id;
+  // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
+  const preview = usePreviewPathname() !== null;
+  const viewer = useViewer();
+  const locked = viewer || readOnly;
+  // The list as last read, and for which partner type: another type's list counts as still loading.
+  const [read, setRead] = useState<{ partnerId: string; list: List } | null>(null);
+  const [reads, setReads] = useState(0);
+  const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Deal | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
+  const confirmed = useRef(new Map<string, string | null>());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const list = read?.partnerId === partnerId ? read.list : null;
+
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    load({ partnerId, withCurrency: true })
+      .then((answer): List => (answer.ok ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false } : { status: 'failed', message: answer.message }))
+      .catch((): List => ({ status: 'failed', message: COPY.ACTION_FAILED }))
+      .then((next) => {
+        if (!live) return;
+        if (next.status === 'ready') confirmed.current = new Map(next.deals.map((d) => [d.id, d.updatedAt]));
+        setRead((before) => {
+          if (next.status !== 'ready') return { partnerId, list: next };
+          // [builder's call] Once shown, the section stays while the page is open, even when its last deal is removed.
+          const had = before?.partnerId === partnerId && before.list.status === 'ready' && before.list.hadDeals;
+          return { partnerId, list: { ...next, hadDeals: had || next.deals.length > 0 } };
+        });
+      });
+    return () => { live = false; };
+  }, [load, partnerId, preview, reads]);
+
+  const reload = () => setReads((n) => n + 1);
+  /** Puts `deals` in place of the list's, keeping everything else. */
+  const setDeals = (edit: (deals: Deal[]) => Deal[]) => setRead((before) => {
+    if (!before || before.partnerId !== partnerId || before.list.status !== 'ready') return before;
+    const deals = edit(before.list.deals);
+    return { partnerId, list: { ...before.list, deals, hadDeals: before.list.hadDeals || deals.length > 0 } };
+  });
+  const replace = (id: string, next: (deal: Deal) => Deal) => setDeals((deals) => deals.map((d) => (d.id === id ? next(d) : d)));
+  const setFieldErrors = (id: string, fields: Record<string, string> | null, clear: readonly string[] = []) => setErrors((before) => {
+    const kept = Object.fromEntries(Object.entries(before[id] ?? {}).filter(([field]) => !clear.includes(field)));
+    return { ...before, [id]: { ...kept, ...(fields ?? {}) } };
+  });
+  /** Says why a write was refused, where no field shows it; a stale list is read again. */
+  const sayRefused = (failure: RemoteFailure) => {
+    toast.error(failure.message);
+    if (STALE.has(failure.error)) reload();
+  };
+
+  /** A field changed: on screen at once, then saved after the saves before it. */
+  const update = (id: string, patch: DealPatch): CommitOutcome => {
+    const before = list?.status === 'ready' ? list.deals.find((d) => d.id === id) : undefined;
+    if (!before) return { ok: false, message: COPY.GONE };
+    const checked = check(before, patch);
+    if (!checked.ok) return checked;
+    const fields = Object.keys(patch);
+    replace(id, (d) => ({ ...d, ...patch }));
+    setFieldErrors(id, null, fields);
+    queue.current = queue.current.then(async () => {
+      // The deal's Updated as the server last answered it: the saves before this one have answered by now.
+      if (!confirmed.current.has(id)) return;
+      const answer = await attempt(() => change({ id, patch, expectedUpdatedAt: confirmed.current.get(id) ?? null }));
+      if (answer.ok) {
+        const saved = answer.snapshot.value.deals.find((d) => d.id === id);
+        if (saved) {
+          confirmed.current.set(id, saved.updatedAt);
+          replace(id, () => saved);
+        }
+        return;
+      }
+      // Refused: the fields go back to what was saved, and the field says why (or a toast, for no field of the row).
+      replace(id, (d) => ({ ...d, ...Object.fromEntries(fields.map((field) => [field, before[field as keyof Deal]])) }));
+      const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([field]) => field in before));
+      if (Object.keys(own).length > 0 && !STALE.has(answer.error)) setFieldErrors(id, own);
+      else sayRefused(answer);
+    });
+    return { ok: true };
+  };
+
+  const confirmRemove = async () => {
+    if (!removing || busy) return;
+    setBusy(true);
+    const answer = await attempt(() => remove({ id: removing.id }));
+    setBusy(false);
+    setRemoving(null);
+    if (answer.ok) {
+      confirmed.current.delete(removing.id);
+      setDeals((deals) => deals.filter((d) => d.id !== removing.id));
+    } else sayRefused(answer);
+  };
+
+  if (preview || !list) {
+    // While the first read runs: a signed partner type's section says it is loading; an unsigned one shows nothing yet,
+    // so a partner with no deals never sees it come and go [builder's call].
+    if (preview || !partner.signedDate) return null;
+    return (
+      <Section title={COPY.DEALS_AREA_TITLE}>
+        <p aria-busy="true" className="text-sm text-ink-3">{COPY.DEALS_AREA_LOADING}</p>
+      </Section>
+    );
+  }
+  // [builder's call] A list that can't be read is said only where the section shows anyway: on a signed partner type.
+  const shown = partner.signedDate !== null || (list.status === 'ready' && list.hadDeals);
+  if (!shown) return null;
+
+  const people = book.people.filter((p) => p.accountId === account.id);
+  return (
+    <Section title={COPY.DEALS_AREA_TITLE}
+      actions={list.status === 'ready' && !viewer && !adding ? (
+        <Button variant="primary" size="sm" disabled={readOnly} onClick={() => setAdding(true)}>
+          <Plus className="h-4 w-4" aria-hidden />
+          {COPY.ADD_DEAL}
+        </Button>
+      ) : undefined}>
+      {list.status === 'failed' && <p role="alert" className="text-sm text-danger">{list.message}</p>}
+      {list.status === 'ready' && (
+        <>
+          {adding && !locked && (
+            <AddDealForm partnerId={partnerId} add={add} onClose={() => setAdding(false)}
+              onAdded={(deal) => { confirmed.current.set(deal.id, deal.updatedAt); setDeals((deals) => [deal, ...deals]); setAdding(false); }} />
+          )}
+          {list.deals.length === 0
+            ? !adding && <p className="text-sm text-ink-3">{COPY.DEALS_AREA_EMPTY}</p>
+            : (
+              <ul className="divide-y divide-line rounded-lg border border-line">
+                {list.deals.map((deal) => (
+                  <DealRow key={deal.id} deal={deal} currency={list.currency} people={people} readOnly={locked} errors={errors[deal.id]}
+                    onChange={(patch) => update(deal.id, patch)} onRemove={() => setRemoving(deal)} />
+                ))}
+              </ul>
+            )}
+        </>
+      )}
+      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
+        title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
+    </Section>
+  );
+}
+
+/**
+ * Add deal: the customer is all it needs [builder's call: the other fields are then filled in on the row]. Escape or
+ * Cancel closes it; a refusal says why at the field.
+ */
+function AddDealForm({ partnerId, add, onAdded, onClose }: {
+  partnerId: string; add: AddDeal; onAdded: (deal: Deal) => void; onClose: () => void;
+}) {
+  const [customer, setCustomer] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const errorId = useId();
+
+  const submit = async () => {
+    if (pending) return;
+    const values = { partnerId, customer: customer.trim() };
+    const checked = applyDealChange({ companyId: '', deals: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
+    setPending(true);
+    const answer = await attempt(() => add({ values }));
+    setPending(false);
+    if (!answer.ok) return setError(answer.fieldErrors?.customer ?? answer.message);
+    const deal = answer.snapshot.value.deals.find((d) => d.id === answer.entityId);
+    if (deal) onAdded(deal);
+    else onClose();
+  };
+
+  return (
+    <form aria-label={COPY.ADD_DEAL} noValidate className="mb-3 flex flex-wrap items-start gap-2 rounded-xl bg-surface-2/60 p-3"
+      onSubmit={(e) => { e.preventDefault(); void submit(); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <div className="grid min-w-0 flex-1 basis-64 gap-1">
+        <label className="grid gap-1 text-xs font-medium text-ink-3">
+          {COPY.DEAL_FIELD_CUSTOMER}
+          <input autoFocus type="text" value={customer} className={cn(controlClass, 'disabled:opacity-70')} disabled={pending}
+            aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+            onChange={(e) => { setCustomer(e.target.value); setError(null); }} />
+        </label>
+        {error && <p id={errorId} className="text-xs text-danger">{error}</p>}
+      </div>
+      <div className="flex gap-2 pt-5">
+        <Button type="submit" variant="primary" size="sm" disabled={pending} aria-busy={pending || undefined}>{COPY.ADD}</Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>{COPY.CANCEL}</Button>
+      </div>
+    </form>
+  );
+}

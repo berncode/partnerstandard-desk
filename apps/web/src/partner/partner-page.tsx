@@ -1,8 +1,8 @@
 'use client';
 
 // One company, with a tab for each partner type. The company facts and the people sit above the tabs.
-// The open type holds the stepper, the end of the partnership, its program and level, its business cases, its MAP, its
-// markets and the recruitment work.
+// The open type holds the stepper, the end of the partnership, its program and level, its business cases, its MAP, the
+// deals it works on with us, its markets and the recruitment work.
 import {
   applyPartnerChanges, deleteSectionChanges, proposalViews, sectionsOf,
   type PartnerBook, type PartnerChange, type ProposalHead, type ProposalView,
@@ -16,7 +16,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { caseCreate, caseList, caseRows } from '@/app/(signed-in)/actions/cases';
-import { dealsRead } from '@/app/(signed-in)/actions/deals';
+import { dealAdd, dealChange, dealRemove, dealsRead } from '@/app/(signed-in)/actions/deals';
 import { mapArea, mapDelete, mapList, mapStart } from '@/app/(signed-in)/actions/maps';
 import { reviewArea } from '@/app/(signed-in)/actions/reviews';
 import { marketRead } from '@/app/(signed-in)/actions/markets';
@@ -41,6 +41,7 @@ import { AccountHeader } from './account-header';
 import { AddTypeDialog } from './add-type-dialog';
 import { Calls } from './calls';
 import { CaseArea, type LoadCaseRows } from './case-area';
+import { DealsArea, type AddDeal, type ChangeDeal, type LoadDeals, type RemoveDeal } from './deals-area';
 import { DeskCheck } from './desk-check';
 import { AccountDetails, SectionFacts } from './details';
 import { Header } from './header';
@@ -65,6 +66,10 @@ const MARKETS: MarketAccess = { read: (marketId) => marketRead(marketId), remote
 const LOAD_CASE_ROWS: LoadCaseRows = (input) => caseRows(input);
 const LOAD_MAP_AREA: LoadMapArea = (input) => mapArea(input);
 const LOAD_REVIEW_AREA: LoadReviewArea = (input) => reviewArea(input);
+const LOAD_DEALS: LoadDeals = (input) => dealsRead(input);
+const ADD_DEAL: AddDeal = (input) => dealAdd(input);
+const CHANGE_DEAL: ChangeDeal = (input) => dealChange(input);
+const REMOVE_DEAL: RemoveDeal = (input) => dealRemove(input);
 const START_MAP: StartMap = (input) => mapStart(input);
 const DELETE_MAP: DeleteMapAction = (input) => mapDelete(input);
 const NO_PROPOSALS: ProposalHead[] = [];
@@ -292,6 +297,7 @@ export function PartnerPage({
               <ProgramCard />
               <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />
               <MapArea />
+              <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} />
               <ReviewArea />
               <div id="market-links"><MarketLinks /></div>
               <SectionFacts />
