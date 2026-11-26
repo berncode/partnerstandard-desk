@@ -57,6 +57,10 @@ export const COPY = {
   /** A second section of one type on an account. `typeLabel` is the partner type's label, as PARTNER_TYPE_LABELS has it. */
   ALREADY_THIS_TYPE: (company: string, typeLabel: string) => `${company} is already ${typeWithArticle(typeLabel)}.`,
   TYPE_FIXED: 'The partner type can’t change. Add the right type, then delete the wrong one.',
+  /** A text field of a deal over its limit. */
+  DEAL_TOO_LONG: (max: number) => `Keep this to ${max} characters or fewer.`,
+  /** A deal stays with the partner it was added to. */
+  DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then delete this one.',
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',

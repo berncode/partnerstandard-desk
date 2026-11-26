@@ -1,0 +1,39 @@
+import type { IsoDate, IsoDateTime } from '../partners/types';
+
+export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
+export type DealStatus = (typeof DEAL_STATUSES)[number];
+export const DEAL_BROUGHT_BY = ['partner', 'us'] as const;
+export type DealBroughtBy = (typeof DEAL_BROUGHT_BY)[number];
+export type DealEntity = 'deal';
+
+export interface Deal {
+  /** 'd_' + 6 characters. */
+  id: string;
+  /** A Partners row: one partner type of one company. Fixed after add. */
+  partnerId: string;
+  /** Required, 1 to 200 characters. */
+  customer: string;
+  /** '' when none. */
+  customerWebsite: string;
+  /** The field "Deal". '' when none; at most 120. */
+  name: string;
+  /** 0 or more, in the Company facts currency. */
+  value: number | null;
+  status: DealStatus;
+  /** Null while open; set while won or lost. */
+  closedOn: IsoDate | null;
+  broughtBy: DealBroughtBy;
+  /** A typed name, '' when none; at most 120. */
+  ourOwner: string;
+  /** A People id of the partner's account. */
+  partnerOwnerId: string | null;
+  /** One line, at most 300. */
+  nextStep: string;
+  updatedAt: IsoDateTime | null;
+  updatedBy: string;
+}
+
+export interface DealBook {
+  companyId: string;
+  deals: Deal[];
+}

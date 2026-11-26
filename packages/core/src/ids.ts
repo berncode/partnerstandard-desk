@@ -1,8 +1,9 @@
+import type { DealEntity } from './deals/types';
 import type { MarketEntity } from './markets/types';
 import type { PartnerEntity } from './partners/types';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
-const PREFIX: Record<PartnerEntity | MarketEntity, string> = {
+const PREFIX: Record<PartnerEntity | MarketEntity | DealEntity, string> = {
   account: 'a',
   partner: 'p',
   person: 'e',
@@ -14,6 +15,7 @@ const PREFIX: Record<PartnerEntity | MarketEntity, string> = {
   hypothesis: 'h',
   exclusion: 'x',
   change: 'g',
+  deal: 'd',
 };
 
 export function randomSuffix(length = 6): string {
@@ -21,7 +23,7 @@ export function randomSuffix(length = 6): string {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
-export function newId(kind: PartnerEntity | MarketEntity): string {
+export function newId(kind: PartnerEntity | MarketEntity | DealEntity): string {
   return `${PREFIX[kind]}_${randomSuffix()}`;
 }
 
