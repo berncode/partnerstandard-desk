@@ -530,8 +530,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         table: {
           head: ['Level', 'It can', 'For example'],
           rows: [
-            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs and reviews.', '“Summarize where Tallis Cloud stands.”'],
-            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and fill in reviews.', '“Mark the webinar plan done.”'],
+            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs, reviews and deals.', '“Summarize where Tallis Cloud stands.”'],
+            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and deals, and fill in reviews.', '“Mark the webinar plan done.”'],
             [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a step or stage, closing, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
