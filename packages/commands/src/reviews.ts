@@ -2,7 +2,7 @@
 // and list a company's reviews. A review lives in its partnership's MAP file, so these read and write the MAP through
 // its store, with the MAP's own checks. A person with a link reaches none of them (Review Focus 1).
 import {
-  caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, daysBetween, horizonWork, isOpen, isoDateSchema,
+  caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, daysBetween, horizonWork, isOpen, isoDateSchema,
   joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, stageSuggestion, summarizeMap, targetsFor,
   type Activity, type BusinessCase, type CaseAgainstActual, type CategoryNumber, type Currency, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
   type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
@@ -64,7 +64,13 @@ export interface ReviewRead {
   people: MapPerson[];
   /** What the scorecard checks: the last review's next targets, else the business case's (spec 5.4). */
   targets: ScoreTargets;
+  /**
+   * What the scorecard offers while an actual is empty: the category number and the money of the deals won, and the three
+   * counted from the deals list (`dealsWon`, `openDeals`, `openValue`; null when it isn't offered, see `dealsHint`).
+   */
   prefill: ScoreTargets;
+  /** The deals won in the horizon, and the ones the partner brought; null when no value is offered from the deals list. */
+  dealsHint: { won: number; wonByPartner: number } | null;
   /**
    * What one new deal is worth in the case year of the review, by the case: what we bill and what the partner earns.
    * The page prefills those two numbers from the deals won as they are typed. Null with no usable case.
@@ -174,6 +180,48 @@ async function scoreTargetsOf(
   return { caseOptions, picked, c, horizon, from, targets };
 }
 
+const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }, hint: null } as const;
+
+/**
+ * The values the deals list offers the scorecard for the horizon `from` to `until`: deals won, open deals and their
+ * value. Offered only when the partner type has at least one deal on the list, whatever its status: a company that
+ * keeps no deals of this partner in Desk is never offered 0 [builder's call: owner's ruling for this task]. The open
+ * value is in the Company facts currency, so it is held back when the case's currency is known and differs; Company
+ * facts is read only then, and one that can't be read counts as unknown. A Deals file that can't be read offers
+ * nothing: the review never fails for it. Read through the directory and the store, so no event is recorded.
+ */
+async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoDate, until: IsoDate, caseCurrency: Currency | null) {
+  try {
+    const book = await deps.directory.dealBook(entry.companyId);
+    if (!book || book.ownerUserId !== entry.ownerUserId) return NO_DEALS;
+    const read = await deps.dealBooks.read({ fileId: book.fileId });
+    if (!read.ok) {
+      logQuietly(deps, 'review_deals_read_failed', { mapId, error: read.error });
+      return NO_DEALS;
+    }
+    const deals = read.snapshot.value.deals;
+    if (!deals.some((d) => d.partnerId === entry.partnerId)) return NO_DEALS;
+    const counts = dealCounts(deals, entry.partnerId, from, until);
+    const factsOf = caseCurrency === null ? null : await factsCurrency(deps, entry);
+    const sameCurrency = caseCurrency === null || factsOf === null || factsOf === caseCurrency;
+    return {
+      prefill: { dealsWon: counts.won, openDeals: counts.open, openValue: sameCurrency ? counts.openValue : null },
+      hint: { won: counts.won, wonByPartner: counts.wonByPartner },
+    };
+  } catch (error) {
+    logQuietly(deps, 'review_deals_read_failed', { mapId, error: error instanceof Error ? error.name : 'unknown' });
+    return NO_DEALS;
+  }
+}
+
+/** The Company facts currency, or null when the file is missing or can't be read. */
+async function factsCurrency(deps: Deps, entry: MapEntry): Promise<Currency | null> {
+  const facts = await deps.directory.companyFacts(entry.companyId);
+  if (!facts || facts.ownerUserId !== entry.ownerUserId) return null;
+  const read = await deps.companyFacts.read({ fileId: facts.fileId });
+  return read.ok ? read.snapshot.value.currency : null;
+}
+
 /** Everything the review page shows of a review (or of none yet), from a MAP and its partner record as read. */
 async function reviewRead(
   deps: Deps, at: { mapId: string; entry: MapEntry; facts: RecordRead; plan: MapPlan; today: IsoDate },
@@ -191,6 +239,9 @@ async function reviewRead(
   const activeSellers = facts.book.people.filter((p) => p.accountId === facts.partner.accountId && p.activeSeller).length;
   // One deal's worth, as `prefill` counts it: null when there is no usable case.
   const one = prefill({ activeSellers, type: entry.partnerType, dealsWon: 1, c, year });
+  // The deals list's values, for the horizon under review; the quiet read (no case read either) offers none.
+  const caseCurrency = c?.offer.currency ?? null;
+  const offered = cases ? await dealsOffer(deps, mapId, entry, horizon.plan.info.startDate, horizon.until, caseCurrency) : NO_DEALS;
 
   return {
     mapId, partnerName: facts.record.partnerName, partnerType: entry.partnerType, record: facts.record, info,
@@ -200,9 +251,11 @@ async function reviewRead(
     objectives: joined.objectives, milestones: joined.milestones, exitTriggers: joined.exitTriggers, people: joined.people,
     health: summarizeMap(joined, today, lastProgress(entry)),
     targets,
-    prefill: prefill({
-      activeSellers, type: entry.partnerType, dealsWon: numbers.find((n) => n.key === 'dealsWon')?.actual ?? null, c, year,
-    }),
+    prefill: {
+      ...prefill({ activeSellers, type: entry.partnerType, dealsWon: numbers.find((n) => n.key === 'dealsWon')?.actual ?? null, c, year }),
+      ...offered.prefill,
+    },
+    dealsHint: offered.hint,
     perDeal: one.weBill === null || one.weBill === undefined ? null : { weBill: one.weBill, partnerEarns: one.partnerEarns ?? 0 },
     categoryNumber: categoryNumberOf(entry.partnerType),
     case: picked ? { caseId: picked.caseId, title: picked.title } : null,
@@ -210,7 +263,7 @@ async function reviewRead(
     caseAgainstActual: signedDate === null ? null : caseAgainstActual({
       held: held.map((r) => ({ review: r, numbers: numbersOf(r.id) })), c, signedDate, asOf: today,
     }),
-    caseCurrency: c?.offer.currency ?? null,
+    caseCurrency,
     held,
     heldAnswers: Object.fromEntries(held.map((r) => [r.id, joined.reviewItems
       .filter((i) => i.reviewId === r.id && i.kind === 'hypothesis' && i.answer !== null).map((i) => i.answer!)])),

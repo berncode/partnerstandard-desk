@@ -1055,6 +1055,14 @@ export const COPY = {
   REVIEW_NOTE_OF: (name: string) => `${name}: note`,
   REVIEW_NO_SOURCE: 'No source',
   REVIEW_USE_VALUE: (value: string) => `Use ${value}`,
+  /** The deals won row's hint: what the deals list holds for the horizon, and how many of those the partner brought. */
+  REVIEW_DEALS_HINT: (won: number, wonByPartner: number) => {
+    if (won === 0) return 'None on the deals list';
+    const by = wonByPartner === 0 ? 'none brought by the partner'
+      : wonByPartner === won ? (won === 1 ? 'brought by the partner' : 'all brought by the partner')
+        : `${wonByPartner} brought by the partner`;
+    return `${won} on the deals list, ${by}`;
+  },
   REVIEW_NOT_A_NUMBER: 'Type a number, like 12000 or 12.5.',
   REVIEW_NO_CASE: 'No business case',
   REVIEW_NO_CASE_TEXT: 'There are no targets from a business case. Type them yourself.',
