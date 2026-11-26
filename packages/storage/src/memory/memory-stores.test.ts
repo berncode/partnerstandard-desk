@@ -2,6 +2,7 @@ import { SHEET_COPY } from '@partner-desk/copy';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runCaseStoreContract } from '../case-store.contract';
 import { runCompanyFactsStoreContract } from '../company-facts-store.contract';
+import { runDealBookStoreContract } from '../deal-book-store.contract';
 import { runMapStoreContract } from '../map-store.contract';
 import { runMarketStoreContract } from '../market-store.contract';
 import { runProgramStoreContract } from '../program-store.contract';
@@ -10,6 +11,7 @@ import { newCompanyFacts } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { createMemoryCompanyFactsStore, createMemoryProgramStore, editMemoryFileByHand, memoryProgramOutputs, showMemoryRowIssues } from './program-stores';
 import { createMemoryCaseStore } from './case-store';
+import { createMemoryDealBookStore } from './deal-book-store';
 import { createMemoryMapStore } from './map-store';
 import { createMemoryMarketStore } from './market-store';
 import { createMemoryPartnerBookStore, markMemoryBookOld, memoryTrashedPartnerFiles, resetMemoryBookTestState } from './partner-book-store';
@@ -22,6 +24,7 @@ runProgramStoreContract('memory', () => ({ store: createMemoryProgramStore(), ow
 runCompanyFactsStoreContract('memory', () => ({ store: createMemoryCompanyFactsStore(), owner }));
 runCaseStoreContract('memory', () => ({ store: createMemoryCaseStore(), owner }));
 runMapStoreContract('memory', () => ({ store: createMemoryMapStore(), owner }));
+runDealBookStoreContract('memory', () => ({ store: createMemoryDealBookStore(), owner }));
 
 describe('a version 1 Partners file in memory', () => {
   const store = createMemoryPartnerBookStore();

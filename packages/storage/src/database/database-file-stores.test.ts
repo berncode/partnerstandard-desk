@@ -3,13 +3,16 @@ import { emptyFigures, newCompanyFacts, programSheet, publicBlocks, publicPlain 
 import { COPY } from '@partner-desk/copy';
 import { runCaseStoreContract, sampleCase } from '../case-store.contract';
 import { runCompanyFactsStoreContract, sampleFacts } from '../company-facts-store.contract';
+import { runDealBookStoreContract } from '../deal-book-store.contract';
 import { StoreFailure } from '../errors';
 import { runProgramStoreContract, sampleProgram } from '../program-store.contract';
 import type { Workbook } from '../sheet-codec/grid';
 import { FIGURES } from '../sheet-codec/case-records';
 import { PROGRAM_SHEET_TAB, PUBLIC_TAB } from '../sheet-codec/program-layout';
-import { workbookSettingsRawAccess } from '../hand-edits';
+import { workbookRawAccess, workbookSettingsRawAccess } from '../hand-edits';
+import { DEALS_LAYOUT } from '../sheet-codec/layouts';
 import { createDatabaseCaseStore } from './case-store';
+import { createDatabaseDealBookStore } from './deal-book-store';
 import { workFilesTarget } from './hand-edit-target';
 import { MemoryWorkFiles } from './memory-work-files';
 import { createDatabaseCompanyFactsStore, createDatabaseProgramStore } from './program-store';
@@ -28,6 +31,10 @@ const withRaw = <S>(make: (files: MemoryWorkFiles) => S) => () => {
 runProgramStoreContract('database (memory port)', withRaw((files) => createDatabaseProgramStore(options(files))));
 runCompanyFactsStoreContract('database (memory port)', withRaw((files) => createDatabaseCompanyFactsStore(options(files))));
 runCaseStoreContract('database (memory port)', withRaw((files) => createDatabaseCaseStore(options(files))));
+runDealBookStoreContract('database (memory port)', () => {
+  const files = new MemoryWorkFiles();
+  return { store: createDatabaseDealBookStore(options(files)), owner, raw: workbookRawAccess(workFilesTarget(files), DEALS_LAYOUT) };
+});
 
 describe('the database program store', () => {
   it('writes the Program Sheet and Public page tabs into the same body, and a read returns the same program', async () => {

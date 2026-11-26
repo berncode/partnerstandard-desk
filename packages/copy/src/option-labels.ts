@@ -41,3 +41,8 @@ export const MAP_ROLE_LABELS = {
   technical_lead: 'Technical Lead', other: 'Other',
 } as const;
 export const MAP_EXIT_STATUS_LABELS = { ok: 'OK', watch: 'Watch', triggered: 'Triggered' } as const;
+
+// A deal's lists, as the Deals file writes them and a pasted table reads them. Keys are core's values, in core's order
+// (packages/core/src/deals/types.ts).
+export const DEAL_STATUS_LABELS = { open: 'Open', won: 'Won', lost: 'Lost' } as const;
+export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us' } as const;

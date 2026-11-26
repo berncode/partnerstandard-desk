@@ -3,8 +3,9 @@
 // Recruitment app did this for "Updated" only).
 import {
   COLLECTION, DEFAULT_HORIZON_DAYS, MAP_COLLECTION, MAP_ENTITY_SCHEMAS, MARKET_COLLECTION, MARKET_ENTITY_SCHEMAS, MARKET_FIELD_NAMES,
-  PARTNER_ENTITY_SCHEMAS, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, toFieldErrors, type EntityKind, type IsoDate,
-  type IsoDateTime, type MapInfo, type MapPlan, type Market, type MarketEntity, type MarketInfo, type PartnerBook, type PartnerEntity,
+  PARTNER_ENTITY_SCHEMAS, dealSchema, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, toFieldErrors, type DealBook,
+  type DealEntity, type EntityKind, type IsoDate, type IsoDateTime, type MapInfo, type MapPlan, type Market, type MarketEntity, type MarketInfo,
+  type PartnerBook, type PartnerEntity,
 } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue } from '../types';
@@ -12,7 +13,7 @@ import type { ColumnDef, ColumnKind, InfoFieldKind, InfoKey } from './columns';
 import { getPath } from './encode';
 import { headerKey, type Cell, type Grid, type Workbook } from './grid';
 import { labelsOf, valueFor, type EnumName } from './labels';
-import { accountRef, MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './layouts';
+import { accountRef, DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './layouts';
 import { MAP_LAYOUT, parseLaterHorizons, readDays } from './map-layout';
 import { CURRENT_SCHEMA_VERSIONS, OLDEST_READABLE_VERSIONS, upgrade, type UpgradeCell, type WorkbookKind } from './version';
 
@@ -97,6 +98,7 @@ export interface DecodeError {
 
 export type DecodeResult<T extends PartnerBook | Market> = { ok: true; value: Decoded<T> } | { ok: false; error: DecodeError };
 export type MapDecodeResult = { ok: true; value: DecodedMap } | { ok: false; error: DecodeError };
+export type DealsDecodeResult = { ok: true; value: DecodedRows<DealBook, DealEntity> } | { ok: false; error: DecodeError };
 
 const I = SHEET_COPY.ISSUES;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -616,4 +618,18 @@ export function decodeMap(input: Workbook): MapDecodeResult {
   const value = { info: plan.info } as Record<string, unknown>;
   for (const entity of layout.entityOrder) value[MAP_COLLECTION[entity]] = items[entity];
   return { ok: true, value: { value: value as unknown as MapPlan, ...rows, planRows: plan.planRows, unreadablePlan: plan.unreadablePlan } };
+}
+
+/**
+ * A company's Deals file: one tab of deals. A row whose Status or Value can't be read, or that breaks a rule, is left out
+ * with an issue and never written. Partner and Partner's owner name rows of the Partners file: they are read as ids,
+ * whatever that file holds.
+ */
+export function decodeDeals(input: Workbook): DealsDecodeResult {
+  const layout = DEALS_LAYOUT;
+  const read = readFrame('deals', layout, input, ['companyId'], []);
+  if (!read.ok) return read;
+  const { items, rows } = decodeAllRows(layout, read.frame, { deal: dealSchema }, [], () => ({}));
+  const book: DealBook = { companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'] };
+  return { ok: true, value: { value: book, ...rows } };
 }

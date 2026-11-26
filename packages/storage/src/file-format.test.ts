@@ -11,6 +11,7 @@ import { buildSamplePlan } from '@partner-desk/method';
 import { sampleCase } from './case-store.contract';
 import { sampleFacts } from './company-facts-store.contract';
 import { createDatabaseCaseStore } from './database/case-store';
+import { createDatabaseDealBookStore } from './database/deal-book-store';
 import { exportWorkFile } from './database/export';
 import { createDatabaseMapStore } from './database/map-store';
 import { createDatabaseMarketStore } from './database/market-store';
@@ -27,6 +28,7 @@ const END = '<!-- end of generated -->';
 
 const TITLES: Record<WorkbookKind, string> = {
   partners: 'Partners', market: 'A market', program: 'A program', companyFacts: 'Company facts', businessCase: 'A business case', map: 'A MAP',
+  deals: 'Deals',
 };
 /** Tabs the app writes for people to read and never reads back. */
 const VIEWS = new Set(['Start here', 'Program Sheet', 'Public page']);
@@ -54,6 +56,7 @@ async function workbooks(): Promise<Array<[WorkbookKind, Array<{ title: string; 
     ['companyFacts', (await createDatabaseCompanyFactsStore(options).create(owner, company, sampleFacts())).fileId],
     ['businessCase', (await createDatabaseCaseStore(options).create(owner, company, sampleCase())).fileId],
     ['map', (await createDatabaseMapStore(options).create(owner, company, { ...plan, info: { ...plan.info, partnerType: 'reseller' } }, 'Acme')).fileId],
+    ['deals', (await createDatabaseDealBookStore(options).create(owner, company)).fileId],
   ];
   return Promise.all(made.map(async ([kind, fileId]) => {
     const out = await exportWorkFile(files, fileId);

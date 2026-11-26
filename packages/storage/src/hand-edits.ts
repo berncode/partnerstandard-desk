@@ -2,10 +2,10 @@
 // hand-edit cases. Not production code. Moved from google/raw-access.ts (plan 13, task 8) so the same edits run on
 // fake Google and on the database edition's rows: both hold the same workbook.
 import type { ColumnDef, ColumnKind, InfoFieldKind } from './sheet-codec/columns';
-import { decodeMap, decodeMarket, decodePartnerBook } from './sheet-codec/decode';
+import { decodeDeals, decodeMap, decodeMarket, decodePartnerBook } from './sheet-codec/decode';
 import { encodeCell, encodeEntity } from './sheet-codec/encode';
 import { lastContentRow, type Cell, type Grid, type Workbook } from './sheet-codec/grid';
-import type { MarketWorkbookLayout, WorkbookLayout } from './sheet-codec/layouts';
+import { DEALS_LAYOUT, type MarketWorkbookLayout, type WorkbookLayout } from './sheet-codec/layouts';
 import { isMapLayout } from './sheet-codec/map-layout';
 import type { RawAccess, SettingsRawAccess } from './types';
 
@@ -41,7 +41,8 @@ const isMarketLayout = (layout: WorkbookLayout<string>): layout is MarketWorkboo
 /** RawAccess on a target's workbooks of one kind. Entity 'info' (id 'info') is the Market tab. */
 export function workbookRawAccess<E extends string>(target: HandEditTarget, layout: WorkbookLayout<E>): RawAccess {
   type Decode = (wb: Workbook) => { ok: true; value: { locations: Map<string, unknown> } } | { ok: false };
-  const decode: Decode = isMarketLayout(layout) ? decodeMarket : isMapLayout(layout) ? decodeMap : decodePartnerBook;
+  const decode: Decode = isMarketLayout(layout) ? decodeMarket : isMapLayout(layout) ? decodeMap
+    : (layout as WorkbookLayout<string>) === DEALS_LAYOUT ? decodeDeals : decodePartnerBook;
   const tabOf = (entity: string) => (entity === INFO && isMarketLayout(layout) ? layout.tabs.info : layout.tabs[entity as E]);
   const defsOf = (entity: string): ColumnDef[] => layout.columns[entity as E];
   const gridOf = (wb: Workbook, entity: string): Grid => {

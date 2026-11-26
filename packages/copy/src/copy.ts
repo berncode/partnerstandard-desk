@@ -2312,6 +2312,8 @@ export const SHEET_COPY = {
     changes: 'Changes',
     /** In the Partners file: what agents proposed and the person's answers (format version 5). */
     proposals: 'Proposals',
+    /** The Deals file: one row per deal, of every partner. */
+    deals: 'Deals',
   },
   HEADERS: {
     id: 'ID',
@@ -2381,6 +2383,20 @@ export const SHEET_COPY = {
     aboutId: 'About ID',
     what: 'What changed and why',
     call: 'Call',
+    // The Deals tab. Its other columns use ID, Partner, Status, Updated and Updated by.
+    customer: 'Customer',
+    customerWebsite: 'Customer website',
+    deal: 'Deal',
+    value: 'Value',
+    closedOn: 'Closed on',
+    broughtBy: 'Brought by',
+    ourOwner: 'Our owner',
+    /**
+     * A person on the People tab of the Partners file, by their ID. [builder's call] A typographic apostrophe, as in the
+     * other headers ("How we’ll know"); a header is found ignoring punctuation, so a typed ' reads too.
+     */
+    partnerOwner: 'Partner’s owner',
+    nextStep: 'Next step',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -2421,6 +2437,11 @@ export const SHEET_COPY = {
     dates: '• Write dates as YYYY-MM-DD, for example 2026-10-21.',
     mapColumns: '• MAP health and Next milestone come from each partner type’s MAP. PartnerStandard Desk writes over them.',
     proposals: '• The Proposals tab holds what your agents proposed and your answers. PartnerStandard Desk writes it.',
+    openDeals: 'Open your deals in PartnerStandard Desk:',
+    // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
+    deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
+    dealLists: '• Use the dropdowns for Status and Brought by.',
+    dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -2469,6 +2490,8 @@ export const SHEET_COPY = {
     filePrefix: 'PartnerStandard Desk – ',
     earlierFilePrefixes: ['Partner Desk – '],
     partnersFile: 'PartnerStandard Desk – Partners',
+    /** The company's deals with its partners, one file per company. */
+    dealsFile: 'PartnerStandard Desk – Deals',
     marketFile: (market: string, partnerType: string) => `PartnerStandard Desk – ${market} · ${partnerType}`,
     /** The company's facts for its programs (Program Designer's "Company facts" spreadsheet). */
     companyFactsFile: 'PartnerStandard Desk – Company facts',

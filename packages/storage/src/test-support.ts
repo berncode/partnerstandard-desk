@@ -4,5 +4,5 @@
 export { workbookRawAccess, workbookSettingsRawAccess } from './hand-edits';
 export type { HandEditTarget } from './hand-edits';
 export { workFilesTarget } from './database/hand-edit-target';
-export { MARKET_LAYOUT, PARTNERS_LAYOUT } from './sheet-codec/layouts';
+export { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from './sheet-codec/layouts';
 export { MAP_LAYOUT } from './sheet-codec/map-layout';

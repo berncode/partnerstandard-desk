@@ -5,4 +5,5 @@ export { runProgramStoreContract, sampleProgram } from './program-store.contract
 export { runCompanyFactsStoreContract, sampleFacts } from './company-facts-store.contract';
 export { runCaseStoreContract, sampleCase } from './case-store.contract';
 export { runMapStoreContract } from './map-store.contract';
+export { runDealBookStoreContract } from './deal-book-store.contract';
 export { runWorkFilesContract } from './work-files.contract';

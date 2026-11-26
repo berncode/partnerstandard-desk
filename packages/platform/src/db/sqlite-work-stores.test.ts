@@ -6,15 +6,15 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { describe, expect, it } from 'vitest';
 import type { PartnerChange } from '@partner-desk/core';
 import {
-  createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseMapStore, createDatabaseMarketStore, createDatabasePartnerBookStore,
-  createDatabaseProgramStore, MemoryFileLock, serializeApplies,
+  createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseDealBookStore, createDatabaseMapStore, createDatabaseMarketStore,
+  createDatabasePartnerBookStore, createDatabaseProgramStore, MemoryFileLock, serializeApplies,
 } from '@partner-desk/storage';
 import {
-  runCaseStoreContract, runCompanyFactsStoreContract, runMapStoreContract, runMarketStoreContract, runPartnerBookStoreContract,
-  runProgramStoreContract,
+  runCaseStoreContract, runCompanyFactsStoreContract, runDealBookStoreContract, runMapStoreContract, runMarketStoreContract,
+  runPartnerBookStoreContract, runProgramStoreContract,
 } from '@partner-desk/storage/contract';
 import {
-  MAP_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, workbookRawAccess, workbookSettingsRawAccess, workFilesTarget,
+  DEALS_LAYOUT, MAP_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, workbookRawAccess, workbookSettingsRawAccess, workFilesTarget,
 } from '@partner-desk/storage/test-support';
 import { createDb } from './client';
 import { SqliteWorkFiles } from './sqlite-work-files';
@@ -33,6 +33,7 @@ runMapStoreContract('database (SQLite)', () => ({ store: createDatabaseMapStore(
 runProgramStoreContract('database (SQLite)', () => ({ store: createDatabaseProgramStore(options), owner, raw: workbookSettingsRawAccess(target) }));
 runCompanyFactsStoreContract('database (SQLite)', () => ({ store: createDatabaseCompanyFactsStore(options), owner, raw: workbookSettingsRawAccess(target) }));
 runCaseStoreContract('database (SQLite)', () => ({ store: createDatabaseCaseStore(options), owner, raw: workbookSettingsRawAccess(target) }));
+runDealBookStoreContract('database (SQLite)', () => ({ store: createDatabaseDealBookStore(options), owner, raw: workbookRawAccess(target, DEALS_LAYOUT) }));
 
 describe('the database Partners store on SQLite', () => {
   it('ten saves to one file at once, from two clients, through serializeApplies: all land, none twice', async () => {

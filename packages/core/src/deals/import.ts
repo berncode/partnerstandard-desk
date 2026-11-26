@@ -1,5 +1,5 @@
 // The preview of a pasted table of deals: what each row would add, and what is wrong with the rows that cannot be added.
-import { COPY } from '@partner-desk/copy';
+import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { columnIn, type ParsedTable, type TableColumns } from '../import/parse-table';
 import { parseNumber } from '../shared/parse-number';
 import { isoDateSchema } from '../shared/schemas';
@@ -15,9 +15,16 @@ export const DEAL_TABLE: TableColumns = {
 
 export const MAX_DEAL_ROWS = 500;
 
-/** The labels a person reads in a pasted table, matched without regard to case. */
-const STATUS_LABELS: ReadonlyArray<readonly [string, DealStatus]> = [['Open', 'open'], ['Won', 'won'], ['Lost', 'lost']];
-const BROUGHT_BY_LABELS: ReadonlyArray<readonly [string, DealBroughtBy]> = [['The partner', 'partner'], ['Partner', 'partner'], ['Us', 'us']];
+/**
+ * The labels a person reads in a pasted table, matched without regard to case: the Deals file's labels, and "Partner"
+ * for "The partner".
+ */
+const STATUS_LABELS: ReadonlyArray<readonly [string, DealStatus]> = [
+  [DEAL_STATUS_LABELS.open, 'open'], [DEAL_STATUS_LABELS.won, 'won'], [DEAL_STATUS_LABELS.lost, 'lost'],
+];
+const BROUGHT_BY_LABELS: ReadonlyArray<readonly [string, DealBroughtBy]> = [
+  [DEAL_BROUGHT_BY_LABELS.partner, 'partner'], ['Partner', 'partner'], [DEAL_BROUGHT_BY_LABELS.us, 'us'],
+];
 
 const labelsText = (labels: ReadonlyArray<readonly [string, unknown]>) => labels.map(([label]) => label).join(', ');
 

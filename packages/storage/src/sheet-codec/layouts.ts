@@ -1,5 +1,6 @@
-// The two workbooks' layouts. The Recruitment app's tabs and columns, split over the Partners workbook and the market workbook.
-import type { MarketEntity, PartnerEntity } from '@partner-desk/core';
+// The row workbooks' layouts. The Recruitment app's tabs and columns, split over the Partners workbook and the market
+// workbook, and the Deals workbook.
+import type { DealEntity, MarketEntity, PartnerEntity } from '@partner-desk/core';
 import { CASO_HELP, CASO_LETTERS, TOPICS, TOPIC_TITLES } from '@partner-desk/method';
 import { SHEET_COPY } from '@partner-desk/copy';
 import {
@@ -236,4 +237,35 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
     { key: 'updatedAt', label: F.updatedAt, kind: 'datetime', optional: true },
     { key: 'updatedBy', label: F.updatedBy, kind: 'actor', optional: true },
   ],
+};
+
+/**
+ * The Deals workbook (format version 1), one per company using the app: one row per deal, of every partner. Partner and
+ * Partner's owner hold ids of rows in the Partners workbook (a Partners row, a People row), as its Market links tab holds
+ * a market's id: this file never has those rows. The company id is the book's, from `_meta`.
+ */
+export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
+  tabs: { start: TABS.start, deal: TABS.deals, meta: META_TAB },
+  tabOrder: [TABS.start, TABS.deals, META_TAB],
+  entityOrder: ['deal'],
+  columns: {
+    deal: [
+      idColumn,
+      { key: 'partnerId', header: H.partner, kind: 'ref' },
+      { key: 'customer', header: H.customer, kind: 'text' },
+      { key: 'customerWebsite', header: H.customerWebsite, kind: 'text' },
+      { key: 'name', header: H.deal, kind: 'text' },
+      // An unreadable Value is not "no value", nor an unreadable Status "open": the row is left out, as for Closed.
+      { key: 'value', header: H.value, kind: 'amount', leavesRowOut: true },
+      { key: 'status', header: H.status, kind: 'enum', enumName: 'dealStatus', leavesRowOut: true },
+      // [builder's call] An unreadable Closed on is held empty and the row kept with an issue, as for a Signed date.
+      { key: 'closedOn', header: H.closedOn, kind: 'date' },
+      { key: 'broughtBy', header: H.broughtBy, kind: 'enum', enumName: 'dealBroughtBy' },
+      { key: 'ourOwner', header: H.ourOwner, kind: 'text' },
+      { key: 'partnerOwnerId', header: H.partnerOwner, kind: 'ref' },
+      { key: 'nextStep', header: H.nextStep, kind: 'text' },
+      ...stampColumns,
+    ],
+  },
+  idKey: 'companyId',
 };

@@ -2,17 +2,19 @@
 // workbook-store.test.ts.
 import { runCaseStoreContract } from '../case-store.contract';
 import { runCompanyFactsStoreContract } from '../company-facts-store.contract';
+import { runDealBookStoreContract } from '../deal-book-store.contract';
 import { runMapStoreContract } from '../map-store.contract';
 import { runMarketStoreContract } from '../market-store.contract';
 import { runProgramStoreContract } from '../program-store.contract';
 import { runPartnerBookStoreContract } from '../partner-book-store.contract';
 import { cacheReads, createReadCache } from '../read-cache';
 import { MemoryFileLock, serializeApplies } from '../serialize';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
 import { MemoryWriteMarks } from '../write-marks';
 import { FakeGoogle, fakeClient } from './fake-google';
 import { MemoryFolderStore } from './folders';
+import { createGoogleDealBookStore } from './deal-book-store';
 import { createGoogleMapStore } from './map-store';
 import { createGoogleMarketStore } from './market-store';
 import { createSheetMetaCache } from './meta-cache';
@@ -91,6 +93,17 @@ runMapStoreContract('google (fake), serialized and cached', () => {
   const { options, raw, wrap } = wrapped();
   const store = cacheReads(serializeApplies(createGoogleMapStore(options), wrap.lock), wrap.cache, wrap.marks, { keyPrefix: owner.userId });
   return { store, owner, raw: raw(MAP_LAYOUT) };
+});
+
+runDealBookStoreContract('google (fake)', () => {
+  const { fake, options } = plain();
+  return { store: createGoogleDealBookStore(options), owner, raw: googleRawAccess(fake, DEALS_LAYOUT) };
+});
+
+runDealBookStoreContract('google (fake), serialized and cached', () => {
+  const { options, raw, wrap } = wrapped();
+  const store = cacheReads(serializeApplies(createGoogleDealBookStore(options), wrap.lock), wrap.cache, wrap.marks, { keyPrefix: owner.userId });
+  return { store, owner, raw: raw(DEALS_LAYOUT) };
 });
 
 /** Hand edits on a Company facts or program file, each moving the clock past the read cache's 60 seconds. */

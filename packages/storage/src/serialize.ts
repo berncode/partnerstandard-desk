@@ -2,7 +2,7 @@
 import { COPY } from '@partner-desk/copy';
 import { StoreFailure } from './errors';
 import type {
-  CaseStore, CompanyFactsStore, FileRef, FileStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, StoreError,
+  CaseStore, CompanyFactsStore, DealBookStore, FileRef, FileStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, StoreError,
 } from './types';
 
 export type ReleaseLock = () => Promise<void>;
@@ -65,7 +65,7 @@ type AnyStore = FileStore<unknown, unknown> & {
   exclusive?<R>(ref: FileRef, scope: ExclusiveScope, work: () => Promise<R>): Promise<R | StoreError>;
   writeOutputs?(ref: FileRef, ...args: never[]): Promise<void>;
 };
-type AnyFileStore = PartnerBookStore | MarketStore | ProgramStore | CompanyFactsStore | CaseStore | MapStore;
+type AnyFileStore = PartnerBookStore | MarketStore | ProgramStore | CompanyFactsStore | CaseStore | MapStore | DealBookStore;
 
 /** Never runs two applies against the same file at once (the writer's adapter contract, workbook/writer.ts). */
 export function serializeApplies(store: PartnerBookStore, lock: FileLock): PartnerBookStore;
@@ -74,6 +74,7 @@ export function serializeApplies(store: ProgramStore, lock: FileLock): ProgramSt
 export function serializeApplies(store: CompanyFactsStore, lock: FileLock): CompanyFactsStore;
 export function serializeApplies(store: CaseStore, lock: FileLock): CaseStore;
 export function serializeApplies(store: MapStore, lock: FileLock): MapStore;
+export function serializeApplies(store: DealBookStore, lock: FileLock): DealBookStore;
 export function serializeApplies(inner: AnyFileStore, lock: FileLock): AnyFileStore {
   const store = inner as unknown as AnyStore;
   const wrapped: AnyStore = {

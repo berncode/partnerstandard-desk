@@ -7,6 +7,7 @@ export {
 } from './memory/program-stores';
 export { createMemoryCaseStore } from './memory/case-store';
 export { createMemoryMapStore } from './memory/map-store';
+export { createMemoryDealBookStore } from './memory/deal-book-store';
 export { serializeApplies, MemoryFileLock, EXCLUSIVE_SCOPES, exclusiveKey, lockKeysOf } from './serialize';
 export type { ExclusiveScope, FileLock, ReleaseLock } from './serialize';
 export { cacheReads, createReadCache } from './read-cache';
@@ -18,6 +19,7 @@ export { createDatabaseMapStore } from './database/map-store';
 export { createDatabaseCompanyFactsStore, createDatabaseProgramStore } from './database/program-store';
 export { createDatabaseMarketStore } from './database/market-store';
 export { createDatabasePartnerBookStore } from './database/partner-book-store';
+export { createDatabaseDealBookStore } from './database/deal-book-store';
 export type { DatabaseStoreOptions } from './database/workbook-store';
 export { newWorkFileId, WORK_FILE_ID } from './database/work-files';
 export { WORKBOOK_KINDS } from './sheet-codec/version';
