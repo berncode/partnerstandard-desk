@@ -691,16 +691,33 @@ describe('removePartnerType', () => {
       expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
     });
 
-    it('refuses the whole removal with the store’s message when the Deals file can’t be read, and removes nothing', async () => {
+    it('removes the partner type when the Deals file is gone: there are no deals to take along, and nothing is written to deals', async () => {
       const deps = await setup();
       const { partnerId } = await twoTypes(deps);
       await addDeals(deps, partnerId, ['Kestrel Bakery']);
       deps.dealBooks.read = async () => ({ ok: false, error: 'file_not_found', message: 'The Deals file is gone.' });
+      const dealWrites: string[] = [];
+      for (const name of ['apply', 'applyMany', 'create'] as const) {
+        (deps.dealBooks as unknown as Record<string, unknown>)[name] = async () => { dealWrites.push(name); throw new Error('no write'); };
+      }
+      const r = await remove(deps, owner, partnerId, [partnerId]);
+      expect(r.ok).toBe(true);
+      expect(dealWrites).toEqual([]);
+      const book = await readPartners(deps, owner, { companyId });
+      expect(book.ok && book.value.value.partners.map((p) => p.id)).not.toContain(partnerId);
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
+    });
+
+    it('refuses the whole removal with the store’s message when the Deals file can’t be read for another reason, and removes nothing', async () => {
+      const deps = await setup();
+      const { partnerId } = await twoTypes(deps);
+      await addDeals(deps, partnerId, ['Kestrel Bakery']);
+      deps.dealBooks.read = async () => ({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
       let partnerWrites = 0;
       const applyMany = deps.partnerBooks.applyMany.bind(deps.partnerBooks);
       deps.partnerBooks.applyMany = async (...args) => { partnerWrites += 1; return applyMany(...args); };
       const r = await remove(deps, owner, partnerId, [partnerId]);
-      expect(r).toMatchObject({ ok: false, error: 'file_not_found', message: 'The Deals file is gone.' });
+      expect(r).toMatchObject({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
       expect(partnerWrites).toBe(0);
       const book = await readPartners(deps, owner, { companyId });
       expect(book.ok && book.value.value.partners.map((p) => p.id)).toContain(partnerId);

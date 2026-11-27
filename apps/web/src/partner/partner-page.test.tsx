@@ -294,6 +294,20 @@ describe('removing a partner type', () => {
     expect(actions.partnerRemoveType).not.toHaveBeenCalled();
   });
 
+  it('a Deals file that is gone counts as no deals, and the partner type can be removed', async () => {
+    const two = { ...lastOnly, partners: [...lastOnly.partners, aPartner({ id: 'p_tech', partnerType: 'technology', desk: none })] };
+    const server = serverFor(two);
+    actions.dealsRead.mockResolvedValue({ ok: false, error: 'file_not_found', message: 'The Deals file is gone.' });
+    const user = userEvent.setup();
+    render(<PartnerPage initial={{ value: two, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    await user.click(screen.getByRole('button', { name: 'Remove Reseller' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Acme GmbH as a reseller?' });
+    expect(dialog).not.toHaveTextContent('deal');
+    expect(sonner.toast.error).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(server.book().partners.map((p) => p.id)).toEqual(['p_tech']));
+  });
+
   it('says why and opens nothing when the cases can’t be counted', async () => {
     serverFor(lastOnly);
     actions.caseList.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Not now.' });

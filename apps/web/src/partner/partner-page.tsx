@@ -81,8 +81,9 @@ async function countItems(partnerId: string): Promise<{ ok: true; cases: number;
     const [cases, maps, deals] = await Promise.all([caseList({ partnerId }), mapList({ partnerId }), dealsRead({ partnerId })]);
     if (!cases.ok) return { ok: false, message: cases.message };
     if (!maps.ok) return { ok: false, message: maps.message };
-    if (!deals.ok) return { ok: false, message: deals.message };
-    return { ok: true, cases: cases.cases.length, maps: maps.maps.length, deals: deals.deals.length };
+    // A Deals file that is gone has no deals to take along: the removal goes ahead, as the command lets it.
+    if (!deals.ok && deals.error !== 'file_not_found') return { ok: false, message: deals.message };
+    return { ok: true, cases: cases.cases.length, maps: maps.maps.length, deals: deals.ok ? deals.deals.length : 0 };
   } catch {
     return { ok: false, message: COPY.ACTION_FAILED };
   }

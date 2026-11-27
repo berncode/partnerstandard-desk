@@ -257,7 +257,8 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   const seen = new Set(parsed.data.expected);
   if (going.size !== seen.size || [...going].some((rowId) => !seen.has(rowId))) return CONFLICT;
   // The type's deals go with it. The Deals file must read before anything is written: one that can't be read refuses
-  // the whole removal. A company with no Deals file makes no call here.
+  // the whole removal, except one that is gone, which has no deals to take along. A company with no Deals file makes no
+  // call here.
   const dealBook = await deps.directory.dealBook(company);
   const deals = dealBook && isOwner(actor, dealBook) ? await dealsOf(deps, dealBook.fileId, partnerId) : null;
   if (deals && !deals.ok) return deals;
@@ -280,10 +281,14 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   return ok({ snapshot: out.snapshot, entityIds: out.entityIds });
 });
 
-/** The ids of the deals of one partner type in the Deals file as it is now, or the store's refusal when it can't be read. */
+/**
+ * The ids of the deals of one partner type in the Deals file as it is now: none when the file is gone, else the store's
+ * refusal when it can't be read.
+ */
 async function dealsOf(deps: Deps, fileId: string, partnerId: string): Promise<{ ok: true; ids: string[] } | Failure> {
   const read = await deps.dealBooks.read({ fileId });
-  return read.ok ? { ok: true, ids: read.snapshot.value.deals.filter((d) => d.partnerId === partnerId).map((d) => d.id) } : fromStore(read);
+  if (!read.ok) return read.error === 'file_not_found' ? { ok: true, ids: [] } : fromStore(read);
+  return { ok: true, ids: read.snapshot.value.deals.filter((d) => d.partnerId === partnerId).map((d) => d.id) };
 }
 
 /**
