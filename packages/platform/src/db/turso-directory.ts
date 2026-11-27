@@ -93,6 +93,15 @@ export class TursoDirectory implements Directory {
     }
   }
 
+  async removeDealBook(entry: { companyId: string; fileId: string }): Promise<boolean> {
+    return guarded('deal_books_remove_failed', async () => {
+      const removed = await this.db.delete(dealBooks)
+        .where(and(eq(dealBooks.companyId, entry.companyId), eq(dealBooks.fileId, entry.fileId)))
+        .returning({ companyId: dealBooks.companyId });
+      return removed.length > 0;
+    });
+  }
+
   async market(marketId: string): Promise<{ fileId: string; ownerUserId: string; companyId: string; displayName: string } | null> {
     return guarded('markets_read_failed', async () => {
       const [row] = await this.db.select({

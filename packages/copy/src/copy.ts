@@ -1741,6 +1741,12 @@ export const COPY = {
   /** The deals a partner type works on with us, on its page (the deals list's spec). */
   DEALS_AREA_TITLE: 'Deals we work on together',
   DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
+  /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
+  DEALS_PROBLEM_GONE: 'Your deals file is missing',
+  DEALS_PROBLEM_GONE_TEXT:
+    'We can’t find your deals file. It may have been moved to the trash. If you restore it from the trash in Google Drive, reload this page. Or start a new deals file: the list then starts empty.',
+  START_NEW_DEALS_FILE: 'Start a new Deals file',
+  STARTING_NEW_DEALS_FILE: 'Starting…',
   DEALS_AREA_LOADING: 'Loading the deals',
   ADD_DEAL: 'Add deal',
   DEAL_FIELD_CUSTOMER: 'Customer',
@@ -1773,7 +1779,7 @@ export const COPY = {
   /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */
   DEALS_PASTE: 'Paste a table',
   DEALS_IMPORT_TITLE: 'Paste a table of deals',
-  DEALS_IMPORT_HELP: 'One row per deal. The first row names the columns: Customer, Customer website, Deal, Value, Status, Closed on, Brought by, Our owner, Next step. Only Customer is needed.',
+  DEALS_IMPORT_HELP: 'One row per deal. The first row names the columns: Customer, Customer website, Deal, Value, Status, Closed on, Brought by, Our owner, Next step. Only Customer is needed. A won or lost deal also needs a date in Closed on.',
   DEALS_IMPORT_NO_COLUMNS: 'We couldn’t find the columns. The first row has to name them, and one of them has to be Customer.',
   DEALS_IMPORT_PASTE: 'Paste the table',
   DEALS_IMPORT_PLACEHOLDER: 'Customer, Deal, Value, Status',
@@ -2320,6 +2326,7 @@ export const DATABASE_COPY = {
   MAP_DELETE_TEXT: 'Its file goes to the trash, where an admin can restore it later. Every link to it stops working, and you can start a new MAP for this partner type.',
   PROBLEM_UNAVAILABLE: 'The database isn’t answering',
   PARTNERS_PROBLEM_GONE_TEXT: 'We can’t find your partners file. It may have been moved to the trash. Or start a new partners file.',
+  DEALS_PROBLEM_GONE_TEXT: 'We can’t find your deals file. It may have been moved to the trash. Or start a new deals file: the list then starts empty.',
   OLD_PARTNERS_FILE_TEXT: 'Start a new Partners file to keep working. The old file goes to the trash and stays in the database.',
   SETTINGS_INTRO: 'Your company, your timezone and emails, where your work is stored, the agents and API keys you connect, and your account.',
   SETTINGS_STORAGE_TEXT: (email: string) => `Your partners, markets and plans are in your company’s own database, on this server. You sign in as ${email}.`,

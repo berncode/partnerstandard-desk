@@ -67,11 +67,11 @@ describe('the agent tool registry', () => {
     for (const t of read) expect(t.rest.method).toBe('GET');
   });
 
-  it('deals have two tools only: list_deals and update_deal, none to add, import or remove one', () => {
+  it('deals have two tools only: list_deals and update_deal, none to add, import, remove or start a new file for one', () => {
     expect(AGENT_TOOLS.filter((t) => /deal/.test(t.name)).map((t) => `${t.name} ${t.level}`).sort()).toEqual(['list_deals read', 'update_deal change']);
     const dir = fileURLToPath(new URL('.', import.meta.url));
     const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
-    for (const file of sources) expect({ file, adds: /\b(addDeal|importDeals|removeDeal)\b/.test(readFileSync(join(dir, file), 'utf8')) }).toEqual({ file, adds: false });
+    for (const file of sources) expect({ file, adds: /\b(addDeal|importDeals|removeDeal|recreateDealBook)\b/.test(readFileSync(join(dir, file), 'utf8')) }).toEqual({ file, adds: false });
   });
 
   it('toolsFor: read and calc always, change at change or propose, propose at propose only', () => {

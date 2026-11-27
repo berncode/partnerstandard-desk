@@ -76,3 +76,10 @@ describe('the app’s words', () => {
     expect(COPY.HYPOTHESES_TEXT).toBe('Who to look for, and why the partnership works for both sides. It grows before, during and after your calls, and is the profile for finding more companies like them.');
   });
 });
+
+describe('the deals paste help', () => {
+  it('says only Customer is needed, and that a won or lost deal needs a date in Closed on', () => {
+    expect(COPY.DEALS_IMPORT_HELP.endsWith('Only Customer is needed. A won or lost deal also needs a date in Closed on.')).toBe(true);
+    expect(COPY.DEALS_IMPORT_HELP).toContain(`A won or lost deal also needs a date in ${COPY.DEAL_FIELD_CLOSED_ON}.`);
+  });
+});

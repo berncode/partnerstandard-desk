@@ -19,7 +19,7 @@ export const COMMAND_NAMES = [
   'files.export',
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel',
   'trash.list', 'trash.restore',
-  'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove',
+  'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -50,6 +50,8 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   // Deals (the deals list's spec): an agent changes a deal that is there, and never adds, imports or removes one. Adding
   // is its own command so this list alone keeps agents from adding [builder's call].
   'deals.add', 'deals.import', 'deals.remove',
+  // Starting a new Deals file for a gone one, as for the Partners file (`partners.recreate`, above).
+  'deals.recreate',
 ];
 
 /**

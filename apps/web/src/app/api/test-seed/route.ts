@@ -21,7 +21,7 @@ const bodySchema = z.object({
    * `case`: makes a business case for `partnerId` through the commands, as New case does (with `programId` when the
    * program must be picked). `handRemovePartner`: deletes `partnerId`'s row from the Partners file, as a person deleting
    * it in the sheet does (no command asks about its cases). `losePartners`: throws the Partners file away, as if
-   * trashed in Drive. `caseFacts`: saves Company facts with a typical customer (€24,000 a year, €4,000 once, 90% renew),
+   * trashed in Drive. `loseDeals`: throws the Deals file away the same way (404 when there is none). `caseFacts`: saves Company facts with a typical customer (€24,000 a year, €4,000 once, 90% renew),
    * as the Company facts page does. `caseProgram`: makes a fresh program of `partnerId`'s partner type, its levels
    * named "Member" and "Gold" (with `flatFee`, paying a flat fee per new customer), and puts the partner type in it.
    * `exampleCase`: makes a business case for `partnerId` and saves into it the partner side of the Business Case app's
@@ -42,7 +42,7 @@ const bodySchema = z.object({
    * `keyId` off, as Settings' "Turn off" will.
    */
   fixture: z.enum([
-    'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners',
+    'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners', 'loseDeals',
     'caseFacts', 'caseProgram', 'exampleCase', 'contact', 'map', 'handEditMap', 'failMapDatesMove', 'ageMapLinks', 'trashMap',
     'apiKey', 'revokeApiKey',
   ]),
@@ -314,6 +314,12 @@ export async function POST(request: Request) {
     return parsed.data.fixture === 'caseProgram'
       ? seedCaseProgram(deps, actor, companyId, partnerId, parsed.data.flatFee ?? false)
       : seedExampleCase(deps, actor, companyId, partnerId, parsed.data.oursMarkers ?? false);
+  }
+  if (parsed.data.fixture === 'loseDeals') {
+    const entry = await deps.directory.dealBook(companyId);
+    if (!entry || entry.ownerUserId !== session.owner.userId) return new NextResponse('No Deals file', { status: 404 });
+    await deps.dealBooks.discard({ fileId: entry.fileId });
+    return NextResponse.json({ dealsFileId: entry.fileId });
   }
   if (parsed.data.fixture === 'handRemovePartner' || parsed.data.fixture === 'losePartners') {
     const entry = await deps.directory.partnerBook(companyId);

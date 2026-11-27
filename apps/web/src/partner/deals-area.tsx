@@ -9,6 +9,7 @@ import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
+import { DealsFileGone, type RecreateDeals } from '@/deals/deals-file-gone';
 import { DealsImportDialog, type ImportDeals } from '@/deals/deals-import-dialog';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
@@ -25,11 +26,11 @@ import { usePartner } from './partner-context';
 export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null }>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
-export type { ImportDeals };
+export type { ImportDeals, RecreateDeals };
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 
 type List =
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; error: string; message: string }
   | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[] };
 
 /** The rows of the Deals tab the store couldn't read: one may be this partner's deal, so the section says so. */
@@ -53,8 +54,8 @@ const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Prom
  * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
  * server last answered it; a refused save puts the field back and says why at it.
  */
-export function DealsArea({ load, add, change, remove, importDeals }: {
-  load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals;
+export function DealsArea({ load, add, change, remove, importDeals, recreate }: {
+  load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals; recreate: RecreateDeals;
 }) {
   const { account, partner, book, readOnly } = usePartner();
   const partnerId = partner.id;
@@ -83,8 +84,8 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
     load({ partnerId, withCurrency: true })
       .then((answer): List => (answer.ok
         ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues) }
-        : { status: 'failed', message: answer.message }))
-      .catch((): List => ({ status: 'failed', message: COPY.ACTION_FAILED }))
+        : { status: 'failed', error: answer.error, message: answer.message }))
+      .catch((): List => ({ status: 'failed', error: 'unavailable', message: COPY.ACTION_FAILED }))
       .then((next) => {
         if (!live) return;
         if (next.status === 'ready') confirmed.current = new Map(next.deals.map((d) => [d.id, d.updatedAt]));
@@ -197,7 +198,10 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
           </Button>
         </div>
       ) : undefined}>
-      {list.status === 'failed' && <p role="alert" className="text-sm text-danger">{list.message}</p>}
+      {list.status === 'failed' && (list.error === 'file_not_found'
+        // A gone file: a new list, read again once started. The button is for a person who may change, as Add deal is.
+        ? <DealsFileGone recreate={recreate} onStarted={() => { setRead(null); reload(); }} canStart={!locked} />
+        : <p role="alert" className="text-sm text-danger">{list.message}</p>)}
       {list.status === 'ready' && (
         <>
           <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={list.issues} />

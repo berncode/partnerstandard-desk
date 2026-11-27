@@ -154,6 +154,18 @@ describe('TursoDirectory', () => {
     expect(await directory.dealBook('co_bbbbbbbbbb')).toBeNull();
   });
 
+  it('removeDealBook removes the row only while it still names the file, and says whether it did', async () => {
+    const { directory } = await setup();
+    expect(await directory.removeDealBook({ companyId: COMPANY, fileId: 'fd' })).toBe(false);
+    await directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u1', fileId: 'fd' });
+    await directory.addDealBook({ companyId: 'co_bbbbbbbbbb', ownerUserId: 'u2', fileId: 'fd2' });
+    expect(await directory.removeDealBook({ companyId: COMPANY, fileId: 'fd2' })).toBe(false);
+    expect(await directory.dealBook(COMPANY)).toEqual({ fileId: 'fd', ownerUserId: 'u1' });
+    expect(await directory.removeDealBook({ companyId: COMPANY, fileId: 'fd' })).toBe(true);
+    expect(await directory.dealBook(COMPANY)).toBeNull();
+    expect(await directory.dealBook('co_bbbbbbbbbb')).toEqual({ fileId: 'fd2', ownerUserId: 'u2' });
+  });
+
   it('fileIdsForOwner lists the user’s Deals file, and deleteForOwner removes its row', async () => {
     const { directory } = await setup();
     await directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u1', fileId: 'fd' });

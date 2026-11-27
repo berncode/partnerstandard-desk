@@ -5,7 +5,7 @@ import * as commands from './index';
 import {
   changePartner, createCase, createMarket, createProgram, importPartners, listCases, listMapIds, listMaps, listMarkets, listPrograms,
   listReviews, readCompanyFacts, readPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
-  acceptProposal, rejectProposal, readDeals, addDeal, changeDeal, removeDeal, importDeals,
+  acceptProposal, rejectProposal, readDeals, addDeal, changeDeal, removeDeal, importDeals, recreateDealBook,
 } from './index';
 import { isOwnCompanyOnly, ownCompanyOnly } from './own-company';
 import { FORBIDDEN, ok } from './result';
@@ -72,6 +72,7 @@ const COMPANY_COMMANDS: Array<[string, Command, Record<string, unknown>]> = [
   ['addDeal', addDeal, { values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }],
   ['changeDeal', changeDeal, { id: 'd_1', patch: { nextStep: 'Call' } }],
   ['removeDeal', removeDeal, { id: 'd_1' }],
+  ['recreateDealBook', recreateDealBook, {}],
   ['importDeals', importDeals, { partnerId: 'p_1', changes: [{ kind: 'add', values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }] }],
 ];
 
