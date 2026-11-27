@@ -5,7 +5,7 @@
 // package. Every call checks the person (`standing`), the MAP, the plan link and the MAP's People row itself.
 import type { IsoDateTime, MapPlan } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
-import type { MapStore } from '@partner-desk/storage';
+import type { FileStore } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
@@ -81,21 +81,25 @@ function personOf(plan: Pick<MapPlan, 'people'>, personId: string, hash: string)
 /** The plan link's person in the MAP's People, while their address there still hashes as the personal link's. */
 const personIn = (plan: Pick<MapPlan, 'people'>, holder: Holder) => personOf(plan, holder.actor.personId, holder.s.link.emailHash);
 
+const unforbidden = <T extends { ok: boolean }>(out: T): T => (!out.ok && (out as { error?: unknown }).error === 'forbidden' ? { ...out, error: 'unavailable' } : out);
+
+/** A store whose reads and writes answer a `forbidden` as unavailable; everything else is the store's own. */
+function unforbiddenStore<T, C, S extends FileStore<T, C>>(store: S): S {
+  return Object.assign(Object.create(store) as S, {
+    read: async (...args: Parameters<FileStore<T, C>['read']>) => unforbidden(await store.read(...args)),
+    apply: async (...args: Parameters<FileStore<T, C>['apply']>) => unforbidden(await store.apply(...args)),
+    applyMany: async (...args: Parameters<FileStore<T, C>['applyMany']>) => unforbidden(await store.applyMany(...args)),
+  });
+}
+
 /**
- * The MAP store as `changeMap` gets it from the view: a store's `forbidden` reads as unavailable, so a `forbidden` from
- * `changeMap` is only ever the plan's own rule (the other side, after the exit) and a file that can't be used never
- * reaches the person as a refusal. [builder's call] No adapter answers `forbidden` today. Costs if wrong: none a person
- * sees; one wrapper.
+ * The stores as `changeMap` gets them from the view, the MAP's and the Partners file's (its partner record): a store's
+ * `forbidden` reads as unavailable, so a `forbidden` from `changeMap` is only ever the plan's own rule (the other side,
+ * after the exit) and a file that can't be used never reaches the person as a refusal in the store's words.
+ * [builder's call] No adapter answers `forbidden` today. Costs if wrong: none a person sees; one wrapper.
  */
 function withoutStoreForbidden(deps: Deps): Deps {
-  const maps = deps.maps;
-  const unforbidden = <T extends { ok: boolean }>(out: T): T => (!out.ok && (out as { error?: unknown }).error === 'forbidden' ? { ...out, error: 'unavailable' } : out);
-  const wrapped: MapStore = Object.assign(Object.create(maps) as MapStore, {
-    read: async (...args: Parameters<MapStore['read']>) => unforbidden(await maps.read(...args)),
-    apply: async (...args: Parameters<MapStore['apply']>) => unforbidden(await maps.apply(...args)),
-    applyMany: async (...args: Parameters<MapStore['applyMany']>) => unforbidden(await maps.applyMany(...args)),
-  });
-  return { ...deps, maps: wrapped };
+  return { ...deps, maps: unforbiddenStore(deps.maps), partnerBooks: unforbiddenStore(deps.partnerBooks) };
 }
 
 /** A MAP the store answers as gone is no longer shared; any other failure can't be shown now, never `forbidden`. */

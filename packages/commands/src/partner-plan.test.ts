@@ -406,6 +406,20 @@ describe('a store that refuses the save', () => {
     expect(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.ours, 'done')))
       .toEqual({ ok: false, error: 'invalid', message: 'This activity belongs to the other side' });
   });
+
+  it('a Partners store’s forbidden inside the save is unavailable too, never invalid with the store’s words', async () => {
+    const w = await setup();
+    const read = w.deps.partnerBooks.read.bind(w.deps.partnerBooks);
+    let calls = 0;
+    // The person's own check reads Partners first and passes; the save's own read of the partner record is refused.
+    vi.spyOn(w.deps.partnerBooks, 'read').mockImplementation(async (ref) => (++calls === 1 ? read(ref) : { ok: false, error: 'forbidden', message: 'Google refused anna@owner.example' }));
+    const before = await stored(w);
+    expect(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'done')))
+      .toEqual({ ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+    expect(calls).toBeGreaterThan(1);
+    expect(await stored(w)).toEqual(before);
+    expect(w.deps.events.events).toEqual([]);
+  });
 });
 
 describe('nobody else', () => {
