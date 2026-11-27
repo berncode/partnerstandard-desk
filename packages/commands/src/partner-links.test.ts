@@ -198,11 +198,68 @@ describe('requestNewPartnerLink', () => {
   async function relink(mail: PartnerLinkMail | null = { sendLink: vi.fn(async () => {}) }) {
     const w = await setup();
     const queue: Array<() => Promise<void>> = [];
-    const deps: PartnerRelinkDeps = { ...w.deps, mail, defer: (work) => { queue.push(work); } };
+    // The People rows each owner's Partners file reads now: every person of the links these tests make, at the address
+    // their link was made for. A test changes a row to play a hand edit of the sheet.
+    const people = new Map<string, Array<{ id: string; accountId: string; email: string | null }>>([
+      ['u_anna', [
+        { id: 'e_lena01', accountId: 'a_lit001', email: 'Lena.Ortiz@example.com' },
+        { id: 'e_benk01', accountId: 'a_lit001', email: 'ben.kim@example.com' },
+      ]],
+      ['u_bob', [{ id: 'e_lena09', accountId: 'a_lit009', email: 'lena.ortiz@example.com' }]],
+    ]);
+    const partnerBooksOf = vi.fn<PartnerRelinkDeps['partnerBooksOf']>(async (ownerUserId) => ({
+      read: async () => ({ ok: true as const, snapshot: { value: { people: people.get(ownerUserId) ?? [] }, issues: [] } }),
+    }) as never);
+    const deps: PartnerRelinkDeps = { ...w.deps, mail, defer: (work) => { queue.push(work); }, partnerBooksOf };
     const flush = async () => { while (queue.length) await queue.shift()!(); };
     const sent = () => (mail ? vi.mocked(mail.sendLink).mock.calls : []);
-    return { ...w, relinkDeps: deps, flush, sent, queue };
+    return { ...w, relinkDeps: deps, flush, sent, queue, people, partnerBooksOf };
   }
+
+  it('gives no new token and sends nothing when the address is no longer the person’s in People (a hand edit, no sweep yet)', async () => {
+    const r = await relink();
+    const { token: before } = await r.link();
+    const tokenHash = r.deps.partnerLinks.rows[0]!.tokenHash;
+    r.people.get('u_anna')![0]!.email = 'lena@litware.example';
+    expect(await requestNewPartnerLink(r.relinkDeps, { email: 'lena.ortiz@example.com', ip: null })).toEqual({ ok: true, message: COPY.PARTNER_RELINK_SENT });
+    await r.flush();
+    expect(r.sent()).toEqual([]);
+    expect(r.deps.partnerLinks.rows[0]!.tokenHash).toBe(tokenHash);
+    expect((await openPartnerLink(r.deps, before)).kind).toBe('session');
+  });
+
+  it('gives no new token when the person is gone from People, moved, has no address, or the file can’t be read', async () => {
+    for (const edit of [
+      (r: Awaited<ReturnType<typeof relink>>) => { r.people.set('u_anna', []); },
+      (r: Awaited<ReturnType<typeof relink>>) => { r.people.get('u_anna')![0]!.accountId = 'a_fab001'; },
+      (r: Awaited<ReturnType<typeof relink>>) => { r.people.get('u_anna')![0]!.email = null; },
+      (r: Awaited<ReturnType<typeof relink>>) => {
+        r.partnerBooksOf.mockResolvedValue({ read: async () => ({ ok: false, error: 'unavailable', message: 'down' }) } as never);
+      },
+      (r: Awaited<ReturnType<typeof relink>>) => { r.partnerBooksOf.mockResolvedValue(null); },
+    ]) {
+      const r = await relink();
+      await r.link();
+      const tokenHash = r.deps.partnerLinks.rows[0]!.tokenHash;
+      edit(r);
+      await requestNewPartnerLink(r.relinkDeps, { email: 'lena.ortiz@example.com', ip: null });
+      await r.flush();
+      expect(r.sent()).toEqual([]);
+      expect(r.deps.partnerLinks.rows[0]!.tokenHash).toBe(tokenHash);
+    }
+  });
+
+  it('reads People in the Partners file the directory names for the link’s company, as its owner', async () => {
+    const r = await relink();
+    await r.link();
+    const read = vi.fn(async () => ({ ok: true as const, snapshot: { value: { people: r.people.get('u_anna')! }, issues: [] } }));
+    r.partnerBooksOf.mockResolvedValue({ read } as never);
+    await requestNewPartnerLink(r.relinkDeps, { email: 'lena.ortiz@example.com', ip: null });
+    await r.flush();
+    expect(r.partnerBooksOf).toHaveBeenCalledWith('u_anna');
+    expect(read).toHaveBeenCalledWith({ fileId: 'f_partners' });
+    expect(r.sent()).toHaveLength(1);
+  });
 
   it('keeps the plan links’ limits', () => {
     expect(PARTNER_RELINK_LIMITS).toEqual({ perEmail: 5, perIp: 20, windowMs: 3_600_000 });

@@ -31,6 +31,10 @@ vi.mock('@/server/runtime', () => ({
   partnerRelinkDeps: () => ({
     ...state.deps, mail: { sendLink: async (to: { email: string }, token: string) => { state.mail.push({ email: to.email, token }); } },
     defer: (work: () => Promise<void>) => { state.pending.push(work); },
+    // Lena is in People at the address her link was made for.
+    partnerBooksOf: async () => ({
+      read: async () => ({ ok: true, snapshot: { value: { people: [{ id: 'e_lena01', accountId: 'a_lit001', email: 'lena@example.com' }] }, issues: [] } }),
+    }),
   }),
 }));
 

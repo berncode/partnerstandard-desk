@@ -129,13 +129,32 @@ export type PartnerRelinkDeps = PartnerAccessDeps & Pick<Deps, 'rateLimits'> & {
   mail: PartnerLinkMail | null;
   /** Runs `work` after the answer was sent, so how long the answer takes can't tell whether the address matched. */
   defer: (work: () => Promise<void>) => void;
+  /** The Partners store a link's owner reads with (hosted, their Google access); null when that owner can't be reached. */
+  partnerBooksOf: (ownerUserId: string) => Promise<Deps['partnerBooks'] | null>;
 };
+
+/**
+ * The link's person is still in People as the owner's Partners file reads now: in the link's account, with an address
+ * that hashes as the link's. A hand edit of the address in the sheet makes no app write, so no sweep has turned the link
+ * off yet: the old address then gets no new token and no email. A file that can't be read counts as no.
+ */
+async function stillTheirAddress(deps: PartnerRelinkDeps, link: PartnerLink): Promise<boolean> {
+  const entry = await deps.directory.partnerBook(link.companyId);
+  if (!entry || entry.ownerUserId !== link.ownerUserId) return false;
+  const books = await deps.partnerBooksOf(link.ownerUserId);
+  if (!books) return false;
+  const read = await books.read({ fileId: entry.fileId });
+  if (!read.ok) return false;
+  const person = read.snapshot.value.people.find((p) => p.id === link.personId && p.accountId === link.accountId);
+  return Boolean(person?.email?.trim()) && emailHash(person!.email!) === link.emailHash;
+}
 
 /**
  * "Send me a new link" at /p (decision 10): the same answer for every well-formed address, given before any lookup. Both
  * rate limits are counted first, with keys that hold hashes only. Afterwards, for each live link of that address at any
- * owner, the link gets a new token (an idle link works again; a turned-off one is never touched) and one email goes out.
- * An unknown address gets nothing.
+ * owner whose person still has that address in People, the link gets a new token (an idle link works again; a
+ * turned-off one is never touched) and one email goes out. An unknown address, or one the person no longer has, gets
+ * nothing.
  */
 export async function requestNewPartnerLink(
   deps: PartnerRelinkDeps, input: { email: unknown; ip: string | null },
@@ -158,7 +177,7 @@ export async function requestNewPartnerLink(
     try {
       for (const link of await deps.partnerLinks.liveByEmailHash(hash)) {
         // A turned-off link is never revived nor written to, whatever a store answers.
-        if (link.turnedOffAt !== null || !(await linkStands(deps, link))) continue;
+        if (link.turnedOffAt !== null || !(await stillTheirAddress(deps, link))) continue;
         const token = newToken();
         // False: the link was turned off since the lookup. No email, and the answer was the same anyway.
         if (!(await deps.partnerLinks.reissue(link.id, hashToken(token), deps.clock()))) continue;

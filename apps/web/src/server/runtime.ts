@@ -419,7 +419,11 @@ function partnerMailDeps(): PartnerLinkMailDeps {
 /** "Send me a new link" at /p: rate limited; null mail without email set up, so it sends nothing and says so. */
 export function partnerRelinkDeps(): PartnerRelinkDeps {
   const mail: PartnerLinkMail | null = mailer() ? { sendLink: async (to, token) => { await mailPartnerLink(partnerMailDeps(), to, token); } } : null;
-  return { ...partnerAccessDeps(), rateLimits: new TursoRateLimiter(shared().db), mail, defer: (work) => after(work) };
+  return {
+    ...partnerAccessDeps(), rateLimits: new TursoRateLimiter(shared().db), mail, defer: (work) => after(work),
+    // The link owner's own Partners store (their Google access, hosted): the person's address is checked before a new token.
+    partnerBooksOf: async (ownerUserId) => (await ownerFor(ownerUserId))?.deps.partnerBooks ?? null,
+  };
 }
 
 export type CurrentPartnerPerson =

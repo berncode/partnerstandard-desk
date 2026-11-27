@@ -250,6 +250,13 @@ describe('the partner emails’ wiring', () => {
     expect(registrationMailDeps().mailer).toBeNull();
   });
 
+  it('reads a link owner’s People with that owner’s own Partners store, and nothing for an owner who is gone', async () => {
+    const ruth = await signIn('Ruth', 'ruth@example.com');
+    const deps = partnerRelinkDeps();
+    expect(await deps.partnerBooksOf(ruth)).toEqual(expect.objectContaining({ read: expect.any(Function) }));
+    expect(await deps.partnerBooksOf('u_gone')).toBeNull();
+  });
+
   it('with email, hands the mail to the new link’s sender and keeps its owner’s person, link and log stores', () => {
     const deps = partnerRelinkDeps();
     expect(deps.mail).not.toBeNull();

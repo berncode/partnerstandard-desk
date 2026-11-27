@@ -2,7 +2,8 @@ import { COPY } from '@partner-desk/copy';
 import { describe, expect, it } from 'vitest';
 import { MemoryMailer } from './mailer';
 import { mailPartnerLink } from './partner-link-mail';
-import { mailWorld, ruthSender } from './partner-mail-test-helpers';
+import { changePartner } from '@partner-desk/commands';
+import { COMPANY, mailWorld, ruth, ruthSender, value } from './partner-mail-test-helpers';
 
 describe('mailPartnerLink', () => {
   it('emails the person their link on behalf of who pressed Send link, replies going to them', async () => {
@@ -62,6 +63,27 @@ describe('mailPartnerLink', () => {
     expect(await mailPartnerLink(w.base, { ...w.to, personId: 'e_gone01' }, w.token, ruthSender)).toBe(false);
     expect(await mailPartnerLink(w.base, { ...w.to, accountId: 'a_other01' }, w.token, ruthSender)).toBe(false);
     expect(w.mailer!.outbox).toEqual([]);
+  });
+
+  it('sends nothing to an address that is no longer the person’s in People, and logs ids only', async () => {
+    const w = await mailWorld();
+    // The address was changed by hand in the sheet: the old one still hashes as the link's, but it isn't hers now.
+    expect(await mailPartnerLink(w.base, { ...w.to, email: 'lena.old@example.com' }, w.token)).toBe(false);
+    expect(w.mailer!.outbox).toEqual([]);
+    expect(w.logged).toEqual([['partner_link_mail_not_theirs', { companyId: w.to.companyId, personId: w.to.personId }]]);
+  });
+
+  it('sends nothing when the person has no address in People', async () => {
+    const w = await mailWorld();
+    value(await changePartner(w.deps, ruth, { companyId: COMPANY, change: { kind: 'update', entity: 'person', id: 'e_lena01', patch: { email: null } } as never }));
+    expect(await mailPartnerLink(w.base, w.to, w.token, ruthSender)).toBe(false);
+    expect(w.mailer!.outbox).toEqual([]);
+  });
+
+  it('sends to the People address whatever its case, as Send link answers it', async () => {
+    const w = await mailWorld();
+    expect(await mailPartnerLink(w.base, { ...w.to, email: 'Lena.Ortiz@Example.com' }, w.token, ruthSender)).toBe(true);
+    expect(w.mailer!.outbox).toHaveLength(1);
   });
 
   it('logs a failed send with ids only, never the token or an address', async () => {
