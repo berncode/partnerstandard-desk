@@ -2,15 +2,27 @@
 import type { Deal, DealBook, Registration, RegistrationRules } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageProvider } from '@/storage-context';
+import { DEALS_HEADING_ID } from './deals-heading';
 import type { DealPartner } from './deals-page';
 import { FABRIKAM_DECLINED, LITWARE, northwindDeal, PEOPLE, registration, REGISTRATION_PARTNERS } from './registration-fixtures';
 
-const params = vi.hoisted(() => ({ search: '' }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(params.search) }));
+// The address as Next.js gives it: useSearchParams follows pushState and replaceState, as in the app.
+const nav = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const subscribe = (listener: () => void) => { nav.listeners.add(listener); return () => { nav.listeners.delete(listener); }; };
+  return { useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)) };
+});
+for (const name of ['pushState', 'replaceState'] as const) {
+  const original = window.history[name].bind(window.history);
+  window.history[name] = (...args: Parameters<History['pushState']>) => { original(...args); nav.listeners.forEach((listener) => listener()); };
+}
+/** The address the page opens on: `/deals` and this query. */
+const at = (query: string) => window.history.replaceState(null, '', query ? `/deals?${query}` : '/deals');
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 const answered = vi.hoisted(() => vi.fn());
@@ -45,29 +57,36 @@ type Issues = Parameters<typeof DealsPage>[0]['dealIssues'];
 type Answers = Parameters<typeof DealsPage>[0]['answers'];
 const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict: 'first' };
 
-function setup(over: {
+type Over = {
   deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: DealPartner[]; dealIssues?: Issues; partnerIssues?: Issues;
-  registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string;
-} = {}) {
+  registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string; readAt?: string;
+};
+
+function setup(over: Over = {}) {
   const remove = over.remove ?? vi.fn(removeOk);
   const answers: Answers = {
     accept: vi.fn(), decline: vi.fn(), extend: vi.fn(), read: vi.fn(async () => ({ ok: true as const, deals: [], registrations: [] })), ...over.answers,
   };
   const user = userEvent.setup();
-  render(
-    <StorageProvider storage="memory" viewer={over.viewer ?? false}>
-      <DealsPage deals={over.deals ?? DEALS} currency={over.currency === undefined ? 'EUR' : over.currency} partners={over.known ?? partners} remove={remove}
-        dealIssues={over.dealIssues ?? []} partnerIssues={over.partnerIssues ?? []}
-        registrations={over.registrations ?? []} rules={over.rules ?? RULES} people={PEOPLE} answers={answers} mail={over.mail ?? true} today={over.today ?? '2026-12-01'} />
-    </StorageProvider>,
+  // The route's own heading, as page.tsx renders it above the list.
+  const page = (next: Over) => (
+    <StorageProvider storage="memory" viewer={next.viewer ?? false}>
+      <h1 id={DEALS_HEADING_ID} tabIndex={-1}>{COPY.NAV_DEALS}</h1>
+      <DealsPage deals={next.deals ?? DEALS} currency={next.currency === undefined ? 'EUR' : next.currency} partners={next.known ?? partners} remove={remove}
+        dealIssues={next.dealIssues ?? []} partnerIssues={next.partnerIssues ?? []}
+        registrations={next.registrations ?? []} rules={next.rules ?? RULES} people={PEOPLE} answers={answers} mail={next.mail ?? true} today={next.today ?? '2026-12-01'}
+        readAt={next.readAt ?? '2026-12-01T08:00:00.000Z'} />
+    </StorageProvider>
   );
-  return { user, remove, answers };
+  const view = render(page(over));
+  /** The loader read again (a move back to the page): the same page, kept alive, gets the new props. */
+  const readAgain = (next: Over) => view.rerender(page({ ...over, ...next }));
+  return { user, remove, answers, readAgain };
 }
 const rows = () => within(screen.getByRole('list', { name: COPY.DEALS_LIST })).getAllByRole('listitem');
 
 beforeEach(() => {
-  params.search = '';
-  window.history.replaceState(null, '', '/deals');
+  at('');
   toast.error.mockClear();
   toast.success.mockClear();
   answered.mockClear();
@@ -126,7 +145,7 @@ describe('DealsPage', () => {
   });
 
   it('opens on the filter the address names', () => {
-    params.search = 'status=lost';
+    at('status=lost');
     setup();
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent('Tailspin');
@@ -267,7 +286,7 @@ describe('registrations', () => {
   });
 
   it('opens on Declined when the address says so', () => {
-    params.search = 'status=declined';
+    at('status=declined');
     setup(book());
     expect(screen.getByRole('radio', { name: 'Declined' })).toBeChecked();
     expect(screen.getByRole('list', { name: COPY.DEALS_FILTER_DECLINED })).toBeInTheDocument();
@@ -280,7 +299,7 @@ describe('registrations', () => {
   });
 
   it('?registration= opens that registration’s answer at once, with the other claims on the customer and the rule', () => {
-    params.search = 'registration=dr_a00001';
+    at('registration=dr_a00001');
     setup(book());
     const dialog = screen.getByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') });
     const lines = within(within(dialog).getByRole('list', { name: COPY.REGISTRATION_SAME_CUSTOMER })).getAllByRole('listitem');
@@ -292,22 +311,21 @@ describe('registrations', () => {
   });
 
   it('?registration= of an id that is not there shows nothing and breaks nothing', () => {
-    params.search = 'registration=dr_zzzzzz';
+    at('registration=dr_zzzzzz');
     setup(book());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(rows()).toHaveLength(4);
   });
 
   it('?registration= of one that was answered opens its facts without a way to answer', () => {
-    params.search = 'registration=dr_a00003';
+    at('registration=dr_a00003');
     setup(book());
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: COPY.REGISTRATION_ACCEPT })).not.toBeInTheDocument();
   });
 
   it('opens the answer from a row’s Accept and drops ?registration= from the address on close', async () => {
-    params.search = 'registration=dr_a00001';
-    window.history.replaceState(null, '', '/deals?registration=dr_a00001');
+    at('registration=dr_a00001');
     const { user } = setup(book());
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: COPY.CLOSE }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -360,6 +378,77 @@ describe('registrations', () => {
     await waitFor(() => expect(within(group()).getAllByRole('listitem')).toHaveLength(1));
     expect(rows()).toHaveLength(5);
     expect(answered).not.toHaveBeenCalled();
+  });
+
+  it('after Accept, focus goes to the heading of the waiting group while another one still waits', async () => {
+    const accept = vi.fn(async () => ({ ok: true as const, snapshot: acceptedFile, dealId: 'd_new001' }));
+    const { user } = setup({ ...book(), answers: { accept } });
+    await user.click(within(within(group()).getAllByRole('listitem')[1]!).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: COPY.REGISTRATIONS_WAITING })).toHaveFocus());
+  });
+
+  it('after the last waiting one is declined from ?registration= (no row opened it), focus goes to the page’s heading', async () => {
+    at('registration=dr_a00001');
+    const decline = vi.fn(async () => ({
+      ok: true as const,
+      snapshot: snap({ deals: [...DEALS, northwindDeal()], registrations: [registration({ state: 'declined', answeredOn: '2026-11-28', reason: 'known' }), FABRIKAM_DECLINED] }),
+    }));
+    const { user } = setup({ ...book({ registrations: [NORTHWIND, FABRIKAM_DECLINED] }), answers: { decline } });
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'The customer is already known' }));
+    await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_DECLINE }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('list', { name: COPY.REGISTRATIONS_WAITING })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: COPY.NAV_DEALS })).toHaveFocus());
+  });
+
+  it('closing without an answer leaves focus to the dialog, as before', async () => {
+    const { user } = setup(book());
+    await user.click(within(within(group()).getAllByRole('listitem')[1]!).getByRole('button', { name: COPY.REGISTRATION_DECLINE }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: COPY.REGISTRATIONS_WAITING })).not.toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: COPY.NAV_DEALS })).not.toHaveFocus();
+  });
+
+  describe('a page Next.js kept alive since an earlier visit', () => {
+    it('opens the answer the address names when the address changes, without a new mount', async () => {
+      setup(book());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      act(() => window.history.pushState(null, '', '/deals?registration=dr_a00001'));
+      expect(await screen.findByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') })).toBeInTheDocument();
+    });
+
+    it('takes the lists the loader read again, and opens a registration that came in since', async () => {
+      const { user, readAgain } = setup(book({ registrations: [FABRIKAM_DECLINED] }));
+      expect(screen.queryByRole('list', { name: COPY.REGISTRATIONS_WAITING })).not.toBeInTheDocument();
+      // This week's line: the address names the new one, and the loader's new read has it.
+      act(() => window.history.pushState(null, '', '/deals?registration=dr_a00001'));
+      readAgain({ ...book(), readAt: '2026-12-01T09:00:00.000Z' });
+      expect(await screen.findByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(within(group()).getAllByRole('listitem')).toHaveLength(2);
+    });
+
+    it('the same read (no new readAt) keeps what the page changed since', async () => {
+      const accept = vi.fn(async () => ({ ok: true as const, snapshot: acceptedFile, dealId: 'd_new001' }));
+      const { user, readAgain } = setup({ ...book(), answers: { accept } });
+      await user.click(within(within(group()).getAllByRole('listitem')[1]!).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+      await waitFor(() => expect(within(group()).getAllByRole('listitem')).toHaveLength(1));
+      readAgain({});
+      expect(within(group()).getAllByRole('listitem')).toHaveLength(1);
+    });
+
+    it('opening from a row writes ?registration= to the address, so the address and the dialog agree', async () => {
+      const { user } = setup(book());
+      await user.click(within(within(group()).getAllByRole('listitem')[1]!).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+      expect(window.location.search).toBe('?registration=dr_a00001');
+      expect(screen.getByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') })).toBeInTheDocument();
+    });
   });
 
   describe('the deal row of an accepted registration', () => {
@@ -425,7 +514,7 @@ describe('registrations', () => {
   });
 
   it('a viewer who follows the link sees the facts and cannot answer', () => {
-    params.search = 'registration=dr_a00001';
+    at('registration=dr_a00001');
     setup({ ...book(), viewer: true });
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: COPY.REGISTRATION_ACCEPT })).not.toBeInTheDocument();
@@ -433,7 +522,7 @@ describe('registrations', () => {
   });
 
   it('without email set up the answer says the person sees it only on their page', () => {
-    params.search = 'registration=dr_a00001';
+    at('registration=dr_a00001');
     setup({ ...book(), mail: false });
     expect(screen.getByRole('dialog')).toHaveTextContent('Email isn’t set up, so Lena Ortiz sees your answer only on their page.');
   });

@@ -6,15 +6,18 @@
 // only while the Partners file had no row it couldn't read: that row may be the deal's partner.
 // Registrations of the people at the partners are not deals: the ones that wait sit on top with Accept and Decline, the
 // declined ones are under the filter Declined, and `?registration={id}` opens the answer to one. They never join the rows.
+// Next.js keeps a visited page alive (cache components): coming back by a link, the page is the one from before. So the
+// open answer is the address's on every render, and the lists take the loader's new read (`readAt`) when it reads again.
 import { dayLabel, sortDeals, type Currency, type Deal, type DealBook, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { dealValue, RegistrationLine } from '@/deals/deal-row';
+import { DEALS_HEADING_ID } from '@/deals/deals-heading';
 import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
 import { registrationOfRow } from '@/deals/registration-of-deal';
 import { DeclinedRegistrations, WaitingRegistrations, type DealPerson } from '@/deals/registration-rows';
@@ -45,7 +48,7 @@ const filterOf = (value: string | null): Filter => FILTERS.find((f) => f !== 'al
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
 export function DealsPage({
-  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail, today,
+  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail, today, readAt,
 }: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
   /** Rows of the Deals file and of the Partners file the store couldn't read. */
@@ -58,39 +61,67 @@ export function DealsPage({
   mail: boolean;
   /** The owner's today (Settings time zone): whether a protection has ended. */
   today: IsoDate;
+  /** When the loader read the files: a new value is a new read, which the lists take over what the page changed. */
+  readAt: string;
 }) {
   const viewer = useViewer();
+  const search = useSearchParams();
   const [deals, setDeals] = useState(initial);
   const [registrations, setRegistrations] = useState(initialRegistrations);
   const [rules, setRules] = useState(initialRules);
   // The filter lives in the address (as Partners' does) and works on the list already loaded.
   // [builder's call] It is local state, written to the address with replaceState, so Back doesn't step through filters.
   // Costs if wrong: Back leaves the page instead of the last filter.
-  const given = useSearchParams().get('status');
+  const given = search.get('status');
   const [filter, setFilter] = useState<Filter>(() => filterOf(given));
+  // The loader read again (a move back to this page kept alive, or a refresh): its lists, and the filter the address says.
+  const [shownRead, setShownRead] = useState(readAt);
+  if (shownRead !== readAt) {
+    setShownRead(readAt);
+    setDeals(initial);
+    setRegistrations(initialRegistrations);
+    setRules(initialRules);
+    setFilter(filterOf(given));
+  }
   // The answer in view: the one the address names (`?registration=`), when this company has it; any other id shows nothing.
-  const wanted = useSearchParams().get('registration');
-  const [answering, setAnswering] = useState<string | null>(() => (wanted !== null && initialRegistrations.some((r) => r.id === wanted) ? wanted : null));
+  const answering = search.get('registration');
   const [removing, setRemoving] = useState<Deal | null>(null);
   const [busy, setBusy] = useState(false);
+  // Where focus goes once an answer took the dialog away: the row that opened it is gone (and from the address, there
+  // was none). The waiting group's heading while one still waits, else the page's heading.
+  const waitingHeading = useRef<HTMLHeadingElement>(null);
+  const afterAnswer = useRef(false);
+  const focusAfterAnswer = (event: Event) => {
+    if (!afterAnswer.current) return;
+    afterAnswer.current = false;
+    const target = waitingHeading.current ?? document.getElementById(DEALS_HEADING_ID);
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  };
 
   const choose = (next: Filter) => {
     setFilter(next);
     window.history.replaceState(null, '', next === 'all' ? window.location.pathname : `?status=${next}`);
   };
-  // [builder's call] Closing the answer drops `?registration=` from the address, so a reload doesn't open it again. Costs if
-  // wrong: the address keeps the id until the next filter is chosen.
-  const closeAnswer = () => {
-    setAnswering(null);
+  // The answer opens and closes in the address. [builder's call] With replaceState, which Next.js follows in
+  // useSearchParams (node_modules/next/dist/docs/01-app/01-getting-started/04-linking-and-navigating.md), not
+  // router.replace, which would read both files again for nothing. Closing drops `?registration=`, so a reload doesn't
+  // open it again. Costs if wrong: two calls to swap for router.replace.
+  const withRegistration = (id: string | null) => {
     const query = new URLSearchParams(window.location.search);
-    if (!query.has('registration')) return;
-    query.delete('registration');
+    if (id === null && !query.has('registration')) return;
+    if (id === null) query.delete('registration');
+    else query.set('registration', id);
     const rest = query.toString();
     window.history.replaceState(null, '', rest ? `?${rest}` : window.location.pathname);
   };
+  const openAnswer = (id: string) => withRegistration(id);
+  const closeAnswer = () => withRegistration(null);
   const answered = (snapshot: Snapshot<DealBook>) => {
     setDeals(snapshot.value.deals);
     setRegistrations(snapshot.value.registrations);
+    afterAnswer.current = true;
     closeAnswer();
   };
   // A second answer, or one from an old screen: the file is read again and the page shows what it holds now.
@@ -173,7 +204,7 @@ export function DealsPage({
         ))}
       </div>
       {filter !== 'declined' && (
-        <WaitingRegistrations rows={waiting} partners={partners} people={people} currency={currency} canAnswer={!viewer} onAnswer={setAnswering} />
+        <WaitingRegistrations rows={waiting} partners={partners} people={people} currency={currency} canAnswer={!viewer} onAnswer={openAnswer} headingRef={waitingHeading} />
       )}
       {filter === 'declined' ? (
         <DeclinedRegistrations rows={registrations.filter((r) => r.state === 'declined')} partners={partners} people={people} currency={currency} />
@@ -219,7 +250,7 @@ export function DealsPage({
       {open && (
         <RegistrationAnswer key={open.id} registration={open} deals={deals} registrations={registrations} partners={partners} people={people}
           rules={rules} currency={currency} mail={mail} canAnswer={!viewer && open.state === 'waiting'} answers={answers}
-          onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} />
+          onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} onCloseAutoFocus={focusAfterAnswer} />
       )}
     </div>
   );

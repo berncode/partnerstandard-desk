@@ -140,6 +140,17 @@ describe('RegistrationAnswer', () => {
     expect(answered).not.toHaveBeenCalled();
   });
 
+  it('a registration that is gone (not_found) is a stale screen too: it says so and reads the page again', async () => {
+    const decline = vi.fn(async () => ({ ok: false as const, error: 'not_found' as const, message: COPY.GONE }));
+    const { user, dialog, props } = setup({ answers: { accept: vi.fn(), decline } });
+    await user.click(within(dialog).getByRole('radio', { name: DECLINE_REASON_LABELS.known }));
+    await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_DECLINE }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.GONE));
+    expect(props.onConflict).toHaveBeenCalledTimes(1);
+    expect(props.onAnswered).not.toHaveBeenCalled();
+    expect(answered).not.toHaveBeenCalled();
+  });
+
   it('another refusal shows its message and keeps the answer open for another try', async () => {
     const decline = vi.fn(async () => ({ ok: false as const, error: 'unavailable' as const, message: COPY.ACTION_FAILED }));
     const { user, dialog, props } = setup({ answers: { accept: vi.fn(), decline } });

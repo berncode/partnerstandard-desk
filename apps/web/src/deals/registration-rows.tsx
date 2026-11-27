@@ -6,6 +6,7 @@
 import { dayLabel, type Currency, type Registration } from '@partner-desk/core';
 import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import type { Ref } from 'react';
 import { dealValue } from '@/deals/deal-row';
 import type { DealPartner } from '@/deals/deals-page';
 import { Button } from '@/ui/button';
@@ -42,16 +43,18 @@ const LIST = 'divide-y divide-line rounded-xl border border-line bg-surface';
 const ROW = 'grid items-start gap-x-4 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_auto]';
 
 /** Registrations that wait, the earlier answer first. Accept and Decline open the answer of that registration. */
-export function WaitingRegistrations({ rows, partners, people, currency, canAnswer, onAnswer }: {
+export function WaitingRegistrations({ rows, partners, people, currency, canAnswer, onAnswer, headingRef }: {
   rows: readonly Registration[]; partners: readonly DealPartner[]; people: readonly DealPerson[]; currency: Currency | null;
   /** False for a viewer: the rows show, with no way to answer. */
   canAnswer: boolean; onAnswer: (id: string) => void;
+  /** The group's heading, where focus goes once an answer took a row away. */
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   if (rows.length === 0) return null;
   const sorted = [...rows].sort((a, b) => a.answerBy.localeCompare(b.answerBy));
   return (
     <section className="grid gap-1.5">
-      <h2 className="text-sm font-semibold">{COPY.REGISTRATIONS_WAITING}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-sm font-semibold outline-none">{COPY.REGISTRATIONS_WAITING}</h2>
       <ul aria-label={COPY.REGISTRATIONS_WAITING} className={LIST}>
         {sorted.map((row) => (
           <li key={row.id} className={ROW}>

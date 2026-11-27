@@ -41,7 +41,7 @@ function Claim({ partner, customer, kind, state }: { partner: DealPartner | unde
 }
 
 export function RegistrationAnswer({
-  registration, deals, registrations, partners, people, rules, currency, mail, canAnswer, answers, onClose, onAnswered, onConflict,
+  registration, deals, registrations, partners, people, rules, currency, mail, canAnswer, answers, onClose, onAnswered, onConflict, onCloseAutoFocus,
 }: {
   registration: Registration;
   /** The book as the page holds it: the conflicts are worked out from it. */
@@ -56,8 +56,10 @@ export function RegistrationAnswer({
   onClose: () => void;
   /** The file as the answer left it. */
   onAnswered: (snapshot: Answered) => void;
-  /** A second answer, or an answer from an old screen: the page reads again. */
+  /** A second answer, an answer from an old screen, or a registration that is gone: the page reads again. */
   onConflict: () => void;
+  /** Where focus goes once the dialog is gone (the dialog's own `onCloseAutoFocus`): `preventDefault` to place it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [reason, setReason] = useState<DeclineReason | null>(null);
   const [note, setNote] = useState('');
@@ -80,7 +82,8 @@ export function RegistrationAnswer({
       sending.current = false;
       setBusy(false);
       toast.error(out.message);
-      if (out.error === 'conflict') onConflict();
+      // A stale screen: answered meanwhile, or gone (as Extend treats both).
+      if (out.error === 'conflict' || out.error === 'not_found') onConflict();
       return;
     }
     // Answered: this view closes, and it may not send a second answer while it does (the flag stays set, the buttons stay off).
@@ -106,7 +109,8 @@ export function RegistrationAnswer({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent title={COPY.REGISTRATION_ANSWER_TITLE(registration.customer)} description={registeredBy(registration, people)} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent title={COPY.REGISTRATION_ANSWER_TITLE(registration.customer)} description={registeredBy(registration, people)} className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}>
         <div className="mt-3 grid gap-3 text-sm">
           <div>
             {registration.name && <p className="break-words">{registration.name}</p>}

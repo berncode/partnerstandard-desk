@@ -27,6 +27,8 @@ export async function DealsLoader() {
   // Before the clock: a request-time API, so "today" is the request's.
   await connection();
   const today = await ownerToday(deps, actor.userId);
+  // This read's time: a page Next.js kept alive since an earlier visit takes these lists over its own.
+  const readAt = new Date().toISOString();
   // [builder's call] The gone state is DealsFileGone on its own, not inside LoadProblem's warning box: it has a button
   // and two lines of its own. Costs if wrong: wrap it in that box (one element) so it looks like the other load problems.
   // The Deals file's own gone state offers a new list here; every other failure reads as before.
@@ -35,6 +37,6 @@ export async function DealsLoader() {
   return (
     <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
       dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} rules={data.rules} people={data.people}
-      answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} />
+      answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} readAt={readAt} />
   );
 }
