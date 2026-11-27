@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PartnerBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor } from './actor';
-import type { PartnerLink } from './directory';
+import { DuplicateEntry, type PartnerLink } from './directory';
 import { changeMap, startMap } from './maps';
 import { emailHash, shareMap } from './map-links';
 import {
@@ -346,6 +346,27 @@ describe('setPartnerAccess', () => {
       const out = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben, seenLinkId: first.link.linkId }));
       expect(out.link.access).toEqual(ALL);
       expect((await live(w, w.ben))?.access).toEqual(ALL);
+    });
+    it('a create race keeps the winner’s ticks: the loser’s are ignored and no Deals file is made without Register deals', async () => {
+      const w = await setup();
+      const real = w.deps.partnerLinks.create.bind(w.deps.partnerLinks);
+      vi.spyOn(w.deps.partnerLinks, 'create').mockImplementationOnce(async (row) => {
+        await real({ ...row, id: 'pl_winner000000001', access: ['businessCase'], tokenHash: hashToken('winner') });
+        throw new DuplicateEntry();
+      });
+      const out = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben }));
+      expect(out.link).toMatchObject({ linkId: 'pl_winner000000001', access: ['businessCase'] });
+      expect((await live(w, w.ben))?.access).toEqual(['businessCase']);
+      expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+    });
+    it('the Deals file follows the stored ticks when the link is kept', async () => {
+      const w = await setup();
+      const first = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['businessCase']), personId: w.ben }));
+      expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+      value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben }));
+      expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+      value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben, seenLinkId: first.link.linkId }));
+      expect(await w.deps.directory.dealBook(companyId)).not.toBeNull();
     });
     it('with no live link the ticks sent start the new row', async () => {
       const w = await setup();

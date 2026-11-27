@@ -175,13 +175,16 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   // carries the stored ticks, so the panel then shows the truth. Costs if wrong: a Send from such a stale panel does
   // not store the ticks it showed, and the person ticks again.
   const keeps = existing?.mine === true && existing.link.id !== seenLinkId;
-  let ticks = existing?.mine && keeps ? inOrder(existing.link.access) : sent;
+  let ticks = keeps ? inOrder(existing!.link.access) : sent;
   // [builder's call] (decision 2) The Deals file is made only for a person who gets Register deals, as setPartnerAccess does:
-  // a sponsor with a link never registers. Costs if wrong: one condition.
-  if (ticks.includes('registerDeals')) {
+  // a sponsor with a link never registers. It follows the ticks that end up stored. Where a row exists already, the file
+  // comes before the ticks are written. A new row is made first and the file after, once a create race is known, and the
+  // row is turned off again when the file cannot be made: no token has gone out by then. Costs if wrong: one condition.
+  const dealsFor = async (stored: readonly PartnerAccess[]): Promise<Failure | null> => {
+    if (!stored.includes('registerDeals')) return null;
     const deals = await ensureDealBook(deps, actor, company);
-    if (!deals.ok) return deals;
-  }
+    return deals.ok ? null : deals;
+  };
 
   const now = deps.clock();
   const token = newToken();
@@ -194,27 +197,41 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   let linkId: string;
   let lastUsedAt: IsoDateTime | null = null;
   if (existing?.mine) {
+    const noFile = await dealsFor(ticks);
+    if (noFile) return noFile;
     if (!(await reissue(existing.link, keeps))) return NO_LINK;
     linkId = existing.link.id;
     lastUsedAt = existing.link.lastUsedAt;
   } else {
-    // A live link made for another address or account is not this person's: it ends, and a new row takes its place.
+    // A live link made for another address or account is not this person's: it ends, and a new row with the ticks sent
+    // takes its place.
     if (existing) await deps.partnerLinks.turnOffLink(existing.link.id, now);
     linkId = newPartnerLinkId();
+    let made = true;
     try {
       await deps.partnerLinks.create({
         id: linkId, ownerUserId: owner, companyId: company, accountId, personId, emailHash: hash, access: ticks, createdAt: now, issuedAt: now, tokenHash,
       });
     } catch (error) {
       if (!(error instanceof DuplicateEntry)) throw error;
-      // A second Send at the same moment won: reissue its row, and ours is not made.
+      // A second Send at the same moment won: reissue its row, and ours is not made. The winner is a row the caller never
+      // saw: it keeps its ticks.
       const winner = await liveLinkOf(deps, owner, person);
       if (!winner?.mine) throw error;
-      // The winner is a row the caller never saw: it keeps its ticks.
-      if (!(await reissue(winner.link, true))) return NO_LINK;
+      made = false;
       ticks = inOrder(winner.link.access);
+      const noFile = await dealsFor(ticks);
+      if (noFile) return noFile;
+      if (!(await reissue(winner.link, true))) return NO_LINK;
       linkId = winner.link.id;
       lastUsedAt = winner.link.lastUsedAt;
+    }
+    if (made) {
+      const noFile = await dealsFor(ticks);
+      if (noFile) {
+        await deps.partnerLinks.turnOffLink(linkId, now);
+        return noFile;
+      }
     }
   }
   // Recorded only now that the write is known to have landed.
