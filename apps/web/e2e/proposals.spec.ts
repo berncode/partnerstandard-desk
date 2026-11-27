@@ -102,7 +102,7 @@ test('Desk Agent proposes 12 companies; the market’s preview marks the duplica
   await expect(line).toContainText(`Desk Agent proposes · today`);
   await expect(line.getByRole('button')).toHaveText(['Reject']);
   const week = page.getByRole('complementary').getByRole('link', { name: 'This week', exact: true });
-  await expect(week).toHaveAccessibleDescription('1 proposal waiting');
+  await expect(week).toHaveAccessibleDescription('1 waits for your answer');
 
   // On a phone: Show opens the market, where the card sits above the pipeline.
   await page.setViewportSize({ width: 375, height: 800 });

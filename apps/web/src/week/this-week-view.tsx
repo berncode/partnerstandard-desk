@@ -3,7 +3,7 @@
 // New for PartnerStandard Desk (reviews spec 4.1), laid out as shadcn's dashboard blocks in Recruitment's look: four cards, top
 // to bottom. This page only reads; the one write is "Mark done" on a Due line, which goes through the MAP's own change
 // (`mapChange`, so `changeMap`), with the MAP's Undo toast and its "Updated elsewhere" message.
-import type { WeekProposal } from '@partner-desk/commands';
+import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { Activity, IsoDate, ThisWeek } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
@@ -24,6 +24,7 @@ import { Button } from '@/ui/button';
 import { AppLink, usePreviewPathname } from '@/ui/preview';
 import { ProposalLines, type WeekAnswer } from './proposal-lines';
 import { describeNeed } from './reasons';
+import { RegistrationLines } from './registration-lines';
 import { Section } from './section';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
 import type { StorageKind } from '@/storage-kind';
@@ -138,11 +139,11 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
 }
 
 /**
- * This week's sections: the waiting proposals first, when any wait, then the four. `change` is the MAP's change action;
+ * This week's sections: the registrations that wait, then the waiting proposals, each only when any wait, then the four. `change` is the MAP's change action;
  * tests and previews give their own, and `answers` the same for proposals. `timeZone` and `now` (the time of the read) date the proposals; `storage` is for Reconnect Google.
  */
 export function ThisWeekView({ week, today, change = mapChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {
-  week: ThisWeek & { proposals?: WeekProposal[] };
+  week: ThisWeek & { proposals?: WeekProposal[]; registrations?: WeekRegistration[] };
   today: IsoDate;
   change?: ChangeMap;
   answers?: ProposalAnswers;
@@ -155,6 +156,7 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
   const preview = usePreviewPathname() !== null;
   const refresh = () => { if (!preview) router.refresh(); };
   const proposals = week.proposals ?? [];
+  const registrations = week.registrations ?? [];
   const [readAt] = useState(() => now ?? new Date().toISOString());
   // Proposals answered here: one line at once, until the next read leaves them out.
   const [answered, setAnswered] = useState<Readonly<Record<string, WeekAnswer>>>({});
@@ -266,6 +268,11 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
   return (
     <div className="grid gap-4">
       {reconnect && <ReconnectBanner next={PATH} storage={storage} />}
+      {registrations.length > 0 && (
+        <Section title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
+          {(limit) => <RegistrationLines lines={registrations} limit={limit} timeZone={timeZone} />}
+        </Section>
+      )}
       {proposals.length > 0 && (
         <Section title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
           {(limit) => (

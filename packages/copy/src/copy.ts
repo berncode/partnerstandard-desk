@@ -2454,8 +2454,14 @@ export const COPY = {
   /** This week's block of waiting proposals (spec 10.2), and the link to the page where one sits. */
   WEEK_PROPOSALS: 'Proposals',
   PROPOSAL_SHOW: 'Show',
-  /** The waiting count beside This week in the sidebar, as a screen reader says it. */
-  NAV_PROPOSALS_WAITING: (n: number) => `${n === 1 ? '1 proposal' : `${n} proposals`} waiting`,
+  /** This week's list of registrations that wait for the company's answer: shown only when one waits. */
+  WEEK_REGISTRATIONS: 'Registrations waiting for your answer',
+  /** A line of that list: the time the company promised to answer by, in the owner's time zone ... */
+  WEEK_ANSWER_BY: (when: string) => `Answer by ${when}`,
+  /** ... and once that time has passed. */
+  WEEK_ANSWER_LATE: (when: string) => `Answer was due ${when}`,
+  /** The waiting count beside This week in the sidebar (proposals and registrations together), as a screen reader says it. */
+  NAV_ANSWERS_WAITING: (n: number) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`,
 } as const;
 
 /** Text as a store or a screen reads it: the type of a COPY text, a fixed string (or a function's) widened to any string. */
