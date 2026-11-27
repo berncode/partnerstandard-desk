@@ -2393,6 +2393,8 @@ export const SHEET_COPY = {
     proposals: 'Proposals',
     /** The Deals file: one row per deal, of every partner. */
     deals: 'Deals',
+    /** The Deals file: what people at the partners registered, and the answers. */
+    registrations: 'Registrations',
   },
   HEADERS: {
     id: 'ID',
@@ -2521,6 +2523,8 @@ export const SHEET_COPY = {
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
     dealLists: '• Use the dropdowns for Status and Brought by.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
+    // [builder's call] A bullet, as the lines above it have, before the line about dates.
+    registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -2555,6 +2559,31 @@ export const SHEET_COPY = {
         waiting: 'Waiting', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', replaced: 'Replaced', expired: 'Expired',
         not_sent: 'Not sent',
       },
+    },
+  },
+  /**
+   * The Deals file's Registrations tab: one row per deal a person at a partner registered. Its other columns use HEADERS
+   * (ID, Partner, Customer, Customer website, Deal, Value, State, Reason, Updated, Updated by) and the Proposals tab's
+   * Answered on.
+   */
+  REGISTRATIONS: {
+    HEADERS: {
+      /** A person on the People tab of the Partners file, by their ID. */
+      registeredBy: 'Registered by',
+      workDone: 'Work so far',
+      registeredAt: 'Registered at',
+      registeredOn: 'Registered on',
+      answerBy: 'Answer by',
+      note: 'Note',
+      protectedUntil: 'Protected until',
+      extendedOn: 'Extended on',
+      /** The row on the Deals tab an accepted registration became. */
+      dealId: 'Deal ID',
+    },
+    /** The tab's two lists, as their cells show them. Keys are core's values, in core's order. */
+    LABELS: {
+      state: { waiting: 'Waiting', accepted: 'Accepted', declined: 'Declined' },
+      reason: { known: 'Already known', details: 'Details missing', further: 'Another partner further along' },
     },
   },
   /** Names in the person's Google Drive. The dash in a file name is an en dash (–). */

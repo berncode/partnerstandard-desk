@@ -1,11 +1,11 @@
 // The decode cases for the Partners workbook. The market workbook's cases are in decode-market.test.ts.
 import { describe, expect, it } from 'vitest';
-import type { PartnerBook } from '@partner-desk/core';
+import type { DealBook, PartnerBook } from '@partner-desk/core';
 import { anAccount, aPartner } from '@partner-desk/core/test-builders';
-import { decodePartnerBook } from './decode';
-import { encodePartnerBook, encodeRow } from './encode';
+import { decodeDeals, decodePartnerBook } from './decode';
+import { encodeDeals, encodePartnerBook, encodeRow } from './encode';
 import type { Cell, Workbook } from './grid';
-import { PARTNERS_LAYOUT } from './layouts';
+import { DEALS_LAYOUT, PARTNERS_LAYOUT } from './layouts';
 import { asPartnersVersion2, asPartnersVersion3, asPartnersVersion4, bookWithProposals, PARTNERS_META, richBook } from './test-fixtures';
 
 const T = PARTNERS_LAYOUT.tabs;
@@ -635,5 +635,135 @@ describe('decodePartnerBook: the Proposals tab (version 5)', () => {
     const wb = encoded();
     delete wb[PROPOSALS];
     expect(decodeError(wb)).toEqual({ kind: 'missing_tab', tab: PROPOSALS, message: 'The "Proposals" tab is missing' });
+  });
+});
+
+describe('decodeDeals: the Registrations tab', () => {
+  const REGISTRATIONS = 'Registrations';
+  const REGISTRATIONS_HEADER = [
+    'ID', 'Partner', 'Registered by', 'Customer', 'Customer website', 'Deal', 'Value', 'Work so far', 'Registered at', 'Registered on',
+    'Answer by', 'State', 'Answered on', 'Reason', 'Note', 'Protected until', 'Extended on', 'Deal ID', 'Updated', 'Updated by',
+  ];
+  /** The cells a save writes into a Deals file without the tab: its header row, and no version change. */
+  const REGISTRATIONS_UPGRADE = REGISTRATIONS_HEADER.map((value, col) => ({ tab: REGISTRATIONS, row: 1, col, value, anchorCol: null }));
+  const at = '2026-11-27T09:30:00.000Z';
+  const waiting = {
+    id: 'dr_wait01', partnerId: 'p_res001', registeredById: 'e_lena01', customer: 'Northwind GmbH', customerWebsite: 'northwind.example',
+    name: '', value: null, workDone: 'Two calls with their IT lead.', registeredAt: at, registeredOn: '2026-11-27',
+    answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', answeredOn: null, reason: null, note: '', protectedUntil: null, extendedOn: null,
+    dealId: null, updatedAt: at, updatedBy: 'Lena Ortiz (by link)',
+  } as const;
+  const book = (): DealBook => ({
+    companyId: 'co_test000001',
+    deals: [{
+      id: 'd_acc001', partnerId: 'p_res001', customer: 'Contoso', customerWebsite: 'contoso.example', name: 'Rollout', value: 24000, status: 'open',
+      closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '', updatedAt: at, updatedBy: 'Anna',
+    }],
+    registrations: [
+      { ...waiting },
+      {
+        ...waiting, id: 'dr_acc001', customer: 'Contoso', customerWebsite: 'contoso.example', name: 'Rollout', value: 24000, state: 'accepted',
+        answeredOn: '2026-11-28', protectedUntil: '2027-02-25', extendedOn: '2026-12-01', dealId: 'd_acc001', updatedBy: 'Anna',
+      },
+      { ...waiting, id: 'dr_dec001', customer: 'Litware', customerWebsite: 'litware.example', state: 'declined', answeredOn: '2026-11-28', reason: 'further', note: 'Fabrikam is further along.' },
+    ],
+  });
+  const encodedDeals = (b: DealBook = book()) => encodeDeals(b, { appUrl: 'https://desk.test/deals' });
+  /** The file as the version before the tab left it. */
+  const withoutTab = () => {
+    const wb = encodedDeals();
+    delete wb[REGISTRATIONS];
+    return wb;
+  };
+
+  function decodeDealsOk(wb: Workbook) {
+    const result = decodeDeals(wb);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  }
+
+  it('writes the tab after Deals, with every field and its lists as labels, and reads it back', () => {
+    const wb = encodedDeals();
+    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', REGISTRATIONS, '_meta']);
+    expect(wb[REGISTRATIONS]![0]).toEqual(REGISTRATIONS_HEADER);
+    expect(wb[REGISTRATIONS]![2]).toEqual([
+      'dr_acc001', 'p_res001', 'e_lena01', 'Contoso', 'contoso.example', 'Rollout', 24000, 'Two calls with their IT lead.', at, '2026-11-27',
+      '2026-11-29T09:30:00.000Z', 'Accepted', '2026-11-28', '', '', '2027-02-25', '2026-12-01', 'd_acc001', at, 'Anna',
+    ]);
+    expect(wb[REGISTRATIONS]![3]!.slice(11, 15)).toEqual(['Declined', '2026-11-28', 'Another partner further along', 'Fabrikam is further along.']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 1]);
+    const decoded = decodeDealsOk(wb);
+    expect(decoded.value).toEqual(book());
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.upgrade).toEqual([]);
+    expect(decoded.locations.get('dr_dec001')).toEqual({ entity: 'registration', tab: REGISTRATIONS, row: 4 });
+  });
+
+  it('reads a file without the tab with all its deals and no registrations, and its upgrade is the header row alone', () => {
+    const decoded = decodeDealsOk(withoutTab());
+    expect(decoded.value).toEqual({ ...book(), registrations: [] });
+    expect(decoded.issues).toEqual([]);
+    // No `_meta` cell: the file stays at version 1.
+    expect(decoded.upgrade).toEqual(REGISTRATIONS_UPGRADE);
+    expect(decoded.columns.registration).toEqual(Object.fromEntries(DEALS_LAYOUT.columns.registration.map((c, i) => [c.key, i])));
+    // A tab a save made before its header was written is empty: it gets the header too.
+    for (const empty of [[], [[]], [[''], []]]) {
+      const decodedEmpty = decodeDealsOk({ ...withoutTab(), [REGISTRATIONS]: empty });
+      expect(decodedEmpty.value.registrations).toEqual([]);
+      expect(decodedEmpty.upgrade).toEqual(REGISTRATIONS_UPGRADE);
+    }
+  });
+
+  it('names a missing column of a tab with anything in it, and leaves the tab alone', () => {
+    const renamed = encodedDeals();
+    renamed[REGISTRATIONS]![0] = REGISTRATIONS_HEADER.map((h) => (h === 'Customer website' ? 'Website' : h));
+    expect(decodeDeals(renamed)).toEqual({
+      ok: false, error: { kind: 'missing_column', tab: REGISTRATIONS, message: 'The "Registrations" tab is missing the "Customer website" column' },
+    });
+    // A tab of the person's own that happens to have the name.
+    const theirs = { ...withoutTab(), [REGISTRATIONS]: [['Idea', 'Who'], ['Ask Contoso about training', 'Ben Kim']] };
+    expect(decodeDeals(theirs)).toEqual({
+      ok: false, error: { kind: 'missing_column', tab: REGISTRATIONS, message: 'The "Registrations" tab is missing the "ID" column' },
+    });
+  });
+
+  it('leaves out a row whose State, Reason, Value or times can’t be read, and says why', () => {
+    const wb = encodedDeals();
+    setCell(wb, REGISTRATIONS, 1, 'State', 'Maybe');
+    setCell(wb, REGISTRATIONS, 2, 'Value', 'abc');
+    setCell(wb, REGISTRATIONS, 3, 'Reason', 'Busy');
+    const decoded = decodeDealsOk(wb);
+    expect(decoded.value.registrations).toEqual([]);
+    expect(decoded.value.deals).toEqual(book().deals);
+    expect(decoded.issues).toEqual([
+      { tab: REGISTRATIONS, row: 2, message: 'State must be one of Waiting, Accepted, Declined' },
+      { tab: REGISTRATIONS, row: 3, message: 'Value must be a number, like 12000 or 12.5, or empty' },
+      { tab: REGISTRATIONS, row: 4, message: 'Reason must be one of Already known, Details missing, Another partner further along' },
+    ]);
+    for (const [header, typed] of [['Registered at', 'last Tuesday'], ['Registered on', 'next spring'], ['Answer by', 'soon']] as const) {
+      const times = encodedDeals();
+      setCell(times, REGISTRATIONS, 1, header, typed);
+      const read = decodeDealsOk(times);
+      expect(read.value.registrations.map((r) => r.id), header).toEqual(['dr_acc001', 'dr_dec001']);
+      expect(read.issues.map((i) => [i.tab, i.row]), header).toEqual([[REGISTRATIONS, 2]]);
+    }
+  });
+
+  it('keeps a row with an unreadable Answered on, Protected until or Extended on, holding it empty', () => {
+    const wb = encodedDeals();
+    setCell(wb, REGISTRATIONS, 2, 'Protected until', 'end of February');
+    setCell(wb, REGISTRATIONS, 2, 'Extended on', 'last week');
+    setCell(wb, REGISTRATIONS, 3, 'Answered on', 'yesterday');
+    const decoded = decodeDealsOk(wb);
+    const [, accepted, declined] = book().registrations;
+    expect(decoded.value.registrations).toEqual([book().registrations[0], { ...accepted, protectedUntil: null, extendedOn: null }, { ...declined, answeredOn: null }]);
+    expect(decoded.unreadable).toEqual(new Map([['dr_acc001', new Set(['protectedUntil', 'extendedOn'])], ['dr_dec001', new Set(['answeredOn'])]]));
+    expect(decoded.issues.map((i) => [i.tab, i.row])).toEqual([[REGISTRATIONS, 3], [REGISTRATIONS, 3], [REGISTRATIONS, 4]]);
+  });
+
+  it('names a missing Deals tab, as before', () => {
+    const wb = encodedDeals();
+    delete wb['Deals'];
+    expect(decodeDeals(wb)).toEqual({ ok: false, error: { kind: 'missing_tab', tab: 'Deals', message: 'The "Deals" tab is missing' } });
   });
 });

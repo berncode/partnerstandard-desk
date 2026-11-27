@@ -20,6 +20,7 @@ import { createDatabasePartnerBookStore } from './database/partner-book-store';
 import { createDatabaseCompanyFactsStore, createDatabaseProgramStore } from './database/program-store';
 import { sampleProgram } from './program-store.contract';
 import type { Cell } from './sheet-codec/grid';
+import { DEALS_LAYOUT } from './sheet-codec/layouts';
 import { CURRENT_SCHEMA_VERSIONS, OLDEST_READABLE_VERSIONS, WORKBOOK_KINDS, type WorkbookKind } from './sheet-codec/version';
 
 const PAGE = fileURLToPath(new URL('../../../docs/file-format.md', import.meta.url));
@@ -40,6 +41,10 @@ const FIXED_FIELD_TABS = new Set(['Market', 'Plan']);
 const KEYED: Record<string, string> = { Benefits: 'Key', Requirements: 'Requirement' };
 /** Tables of exactly one row, written in place (case-layout.ts). */
 const ONE_ROW = new Set(['Partner type']);
+/** Tabs added without a new format version (a layout's `addedTabs`): a file made before them reads as having no rows there. */
+const ADDED_TABS: Partial<Record<WorkbookKind, Set<string>>> = {
+  deals: new Set((DEALS_LAYOUT.addedTabs ?? []).map((entity) => DEALS_LAYOUT.tabs[entity])),
+};
 
 /** Each kind as the app makes it, from the contract tests' samples. */
 async function workbooks(): Promise<Array<[WorkbookKind, Array<{ title: string; rows: Cell[][] }>]>> {
@@ -94,6 +99,7 @@ async function generated(): Promise<string> {
       else if (KEYED[title]) holds = `One row each, found by its \`${KEYED[title]}\`, under the columns ${list(header)}.`;
       else if (header.some((c) => /^id$/i.test(String(c)))) holds = `One row each, found by its id, under the columns ${list(header)}.`;
       else holds = `A list, kept whole: one row each, in order, under the columns ${list(header)}.`;
+      if (ADDED_TABS[kind]?.has(title)) holds += ' A file without this tab reads as having none, and gets the tab on its next save, at the same version.';
       out.push(`| \`${title}\` | ${holds} |`);
     }
     out.push('');

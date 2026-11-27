@@ -9,6 +9,7 @@ import {
 
 const H = SHEET_COPY.HEADERS;
 const PH = SHEET_COPY.PROPOSALS.HEADERS;
+const RH = SHEET_COPY.REGISTRATIONS.HEADERS;
 const TABS = SHEET_COPY.TABS;
 const META_TAB = '_meta';
 
@@ -23,6 +24,11 @@ export interface WorkbookLayout<E extends string> {
   columns: Record<E, ColumnDef[]>;
   /** The `_meta` key that holds the file's own id. */
   idKey: 'companyId' | 'marketId';
+  /**
+   * Entity tabs added without a new format version. A file without one (made before the tab existed), or with it empty,
+   * reads as having no rows there, and its next save writes the tab's header row, as an upgrade's cells are written.
+   */
+  addedTabs?: readonly E[];
 }
 
 export interface MarketWorkbookLayout extends WorkbookLayout<MarketEntity> {
@@ -242,12 +248,15 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
 /**
  * The Deals workbook (format version 1), one per company using the app: one row per deal, of every partner. Partner and
  * Partner's owner hold ids of rows in the Partners workbook (a Partners row, a People row), as its Market links tab holds
- * a market's id: this file never has those rows. The company id is the book's, from `_meta`.
+ * a market's id: this file never has those rows. The company id is the book's, from `_meta`. `Registrations` holds what
+ * people at the partners registered and the answers: Registered by is a People id of the Partners file, Deal ID a row of
+ * the Deals tab. It came without a new version (`addedTabs`), so the version before it still reads every Deals file.
  */
 export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
-  tabs: { start: TABS.start, deal: TABS.deals, meta: META_TAB },
-  tabOrder: [TABS.start, TABS.deals, META_TAB],
-  entityOrder: ['deal'],
+  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, meta: META_TAB },
+  tabOrder: [TABS.start, TABS.deals, TABS.registrations, META_TAB],
+  entityOrder: ['deal', 'registration'],
+  addedTabs: ['registration'],
   columns: {
     deal: [
       idColumn,
@@ -264,6 +273,32 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       { key: 'ourOwner', header: H.ourOwner, kind: 'text' },
       { key: 'partnerOwnerId', header: H.partnerOwner, kind: 'ref' },
       { key: 'nextStep', header: H.nextStep, kind: 'text' },
+      ...stampColumns,
+    ],
+    registration: [
+      idColumn,
+      { key: 'partnerId', header: H.partner, kind: 'ref' },
+      { key: 'registeredById', header: RH.registeredBy, kind: 'ref' },
+      { key: 'customer', header: H.customer, kind: 'text' },
+      { key: 'customerWebsite', header: H.customerWebsite, kind: 'text' },
+      { key: 'name', header: H.deal, kind: 'text' },
+      // An unreadable Value is not "no value", as on the Deals tab.
+      { key: 'value', header: H.value, kind: 'amount', leavesRowOut: true },
+      { key: 'workDone', header: RH.workDone, kind: 'text' },
+      // When it came in and by when it is answered: what protection and the answer's time count from.
+      { key: 'registeredAt', header: RH.registeredAt, kind: 'datetime', leavesRowOut: true },
+      { key: 'registeredOn', header: RH.registeredOn, kind: 'date', leavesRowOut: true },
+      { key: 'answerBy', header: RH.answerBy, kind: 'datetime', leavesRowOut: true },
+      // An unreadable State is not "waiting", nor an unreadable Reason "none": the row is left out.
+      { key: 'state', header: H.state, kind: 'enum', enumName: 'registrationState', leavesRowOut: true },
+      // An unreadable Answered on, Protected until or Extended on is held empty and the row kept with an issue, as for a
+      // deal's Closed on.
+      { key: 'answeredOn', header: PH.answeredOn, kind: 'date' },
+      { key: 'reason', header: H.reason, kind: 'enum', enumName: 'declineReason', leavesRowOut: true },
+      { key: 'note', header: RH.note, kind: 'text' },
+      { key: 'protectedUntil', header: RH.protectedUntil, kind: 'date' },
+      { key: 'extendedOn', header: RH.extendedOn, kind: 'date' },
+      { key: 'dealId', header: RH.dealId, kind: 'ref' },
       ...stampColumns,
     ],
   },

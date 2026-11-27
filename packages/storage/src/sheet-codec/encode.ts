@@ -1,7 +1,7 @@
 // The encoders for both workbooks, with an "Updated by" column.
 import {
-  COLLECTION, MAP_COLLECTION, MARKET_COLLECTION, type DealBook, type MapInfo, type MapPlan, type Market, type MarketField, type MarketInfo,
-  type PartnerBook,
+  COLLECTION, DEAL_COLLECTION, MAP_COLLECTION, MARKET_COLLECTION, type DealBook, type MapInfo, type MapPlan, type Market, type MarketField,
+  type MarketInfo, type PartnerBook,
 } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { ColumnDef, InfoFieldDef } from './columns';
@@ -141,12 +141,12 @@ export function encodeMarket(market: Market, meta: WorkbookMeta): Workbook {
   });
 }
 
-/** A company's Deals file: the Start here tab, the Deals tab and the company in `_meta`. */
+/** A company's Deals file: the Start here tab, the Deals and Registrations tabs and the company in `_meta`. */
 export function encodeDeals(book: DealBook, meta: WorkbookMeta): Workbook {
   const layout = DEALS_LAYOUT;
   return inOrder(layout.tabOrder, {
-    [layout.tabs.start]: startHereRows(meta.appUrl, S.openDeals, [S.keepIds, S.deals, S.dealLists, S.dealValue, S.dates]),
-    ...entityTabs(layout, () => book.deals),
+    [layout.tabs.start]: startHereRows(meta.appUrl, S.openDeals, [S.keepIds, S.deals, S.dealLists, S.dealValue, S.registrations, S.dates]),
+    ...entityTabs(layout, (entity) => book[DEAL_COLLECTION[entity]]),
     [layout.tabs.meta]: metaRows('deals', [['companyId', book.companyId]]),
   });
 }

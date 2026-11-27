@@ -2,7 +2,7 @@ import type { DealEntity } from './deals/types';
 import type { MarketEntity } from './markets/types';
 import type { PartnerEntity } from './partners/types';
 
-/** A registration's id kind, on its own until the Deals layout knows the entity. */
+/** A registration's id kind: a row of the Deals file's Registrations tab (DealEntity). */
 export type RegistrationIdKind = 'registration';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';

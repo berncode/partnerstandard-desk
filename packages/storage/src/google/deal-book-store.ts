@@ -1,4 +1,4 @@
-import type { DealBook, DealChange, DealEntity } from '@partner-desk/core';
+import type { DealBook, DealBookChange, DealEntity } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import { encodeDeals } from '../sheet-codec/encode';
 import type { CreatedFile, DealBookStore, OwnerContext } from '../types';
@@ -6,7 +6,7 @@ import { GoogleWorkbookStore, type GoogleStoreOptions } from './workbook-store';
 import { DEALS_SPEC } from '../workbook/writer';
 
 /** The Deals workbook, one per company, named "PartnerStandard Desk – Deals". */
-class GoogleDealBookStore extends GoogleWorkbookStore<DealBook, DealChange, DealEntity> implements DealBookStore {
+class GoogleDealBookStore extends GoogleWorkbookStore<DealBook, DealBookChange, DealEntity> implements DealBookStore {
   constructor(options: GoogleStoreOptions) {
     super(DEALS_SPEC, options);
   }

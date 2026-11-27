@@ -1,8 +1,8 @@
-import { applyDealChange, applyDealChanges, type DealBook, type DealChange } from '@partner-desk/core';
+import { applyDealChange, applyDealChanges, type DealBook, type DealBookChange } from '@partner-desk/core';
 import type { CreatedFile, DealBookStore, OwnerContext } from '../types';
 import { MemoryFileStore } from './file-store';
 
-class MemoryDealBookStore extends MemoryFileStore<DealBook, DealChange> implements DealBookStore {
+class MemoryDealBookStore extends MemoryFileStore<DealBook, DealBookChange> implements DealBookStore {
   constructor() {
     super({ apply: applyDealChange, applyMany: applyDealChanges });
   }

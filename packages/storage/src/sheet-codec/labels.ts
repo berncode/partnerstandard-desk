@@ -33,6 +33,7 @@ import {
 
 const REVIEW = SHEET_COPY.MAP.REVIEW_LABELS;
 const PROPOSAL = SHEET_COPY.PROPOSALS.LABELS;
+const REGISTRATION = SHEET_COPY.REGISTRATIONS.LABELS;
 
 /** The partner types a market can have, with their usual names. */
 const MARKET_PARTNER_TYPE_LABELS = Object.fromEntries(RECRUITMENT_PARTNER_TYPES.map((t) => [t, PARTNER_TYPE_LABELS[t]]));
@@ -77,6 +78,9 @@ export const ENUM_LABELS = {
   // The Deals file.
   dealStatus: DEAL_STATUS_LABELS,
   dealBroughtBy: DEAL_BROUGHT_BY_LABELS,
+  // The Deals file's Registrations tab.
+  registrationState: REGISTRATION.state,
+  declineReason: REGISTRATION.reason,
 } as const satisfies Record<string, Record<string, string>>;
 
 export type EnumName = keyof typeof ENUM_LABELS;

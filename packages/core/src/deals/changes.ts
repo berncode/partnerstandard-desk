@@ -18,7 +18,7 @@ export type DealChange =
 /** What the Deals file takes: a deal's change or a registration's. */
 export type DealBookChange = DealChange | RegistrationChange;
 
-export const DEAL_COLLECTION = { deal: 'deals' } as const;
+export const DEAL_COLLECTION = { deal: 'deals', registration: 'registrations' } as const;
 
 export type DealBatchOutcome = BatchResult<DealBook>;
 
