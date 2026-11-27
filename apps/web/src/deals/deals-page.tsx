@@ -2,16 +2,18 @@
 
 // Every deal of every partner, one row each (the deals list's spec). The page only reads: a row links to its partner.
 // The one exception is a deal whose partner type no longer exists (a removal that failed halfway can leave one behind,
-// and no other screen reaches it): it says so, has no link, and offers Remove to a person who may remove deals.
+// and no other screen reaches it): it says so, has no link, and offers Remove to a person who may remove deals, but
+// only while the Partners file had no row it couldn't read: that row may be the deal's partner.
 import { sortDeals, type Currency, type Deal, type DealBook, type DealStatus } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
-import type { Snapshot } from '@partner-desk/storage';
+import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { dealValue } from '@/deals/deal-row';
+import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteOutcome } from '@/editor/remote';
 import { partnerHref } from '@/partner/partner-model';
 import { useViewer } from '@/storage-context';
@@ -32,8 +34,10 @@ const filterOf = (value: string | null): Filter => FILTERS.find((f) => f !== 'al
 
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
-export function DealsPage({ deals: initial, currency, partners, remove }: {
+export function DealsPage({ deals: initial, currency, partners, remove, dealIssues, partnerIssues }: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
+  /** Rows of the Deals file and of the Partners file the store couldn't read. */
+  dealIssues: readonly RowIssue[]; partnerIssues: readonly RowIssue[];
 }) {
   const viewer = useViewer();
   const [deals, setDeals] = useState(initial);
@@ -60,19 +64,33 @@ export function DealsPage({ deals: initial, currency, partners, remove }: {
     else toast.error(answer.message);
   };
 
+  const partnerOf = (deal: Deal) => partners.find((p) => p.id === deal.partnerId);
+  // A deal without a partner may belong to a Partners row that couldn't be read: then it is not offered for removal.
+  const partnersComplete = partnerIssues.length === 0;
+  // [builder's call] The Partners file's note shows only when a deal here has no partner it can name: only then does
+  // that file's problem change what this page shows. Costs if wrong: one condition, to show it whenever it has issues.
+  const partnersNote = !partnersComplete && deals.some((deal) => !partnerOf(deal));
+  const notes = (
+    <>
+      <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={dealIssues} />
+      {partnersNote && <SheetIssues title={COPY.PARTNERS_SHEET_ISSUES} issues={partnerIssues} />}
+    </>
+  );
+
   if (deals.length === 0) {
     // [builder's call] The empty state still shows the CRM note, and no filter. Costs if wrong: one line removed.
     return (
       <div className="grid gap-3">
+        {notes}
         <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
         <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-2">{COPY.DEALS_EMPTY}</p>
       </div>
     );
   }
   const shown = sortDeals(deals).filter((d) => filter === 'all' || d.status === filter);
-  const partnerOf = (deal: Deal) => partners.find((p) => p.id === deal.partnerId);
   return (
     <div className="grid gap-3">
+      {notes}
       <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
       <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
         {FILTERS.map((f) => (
@@ -113,7 +131,7 @@ export function DealsPage({ deals: initial, currency, partners, remove }: {
                 </div>
                 <div className="flex min-w-0 items-start gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
-                  {!partner && !viewer && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
+                  {!partner && partnersComplete && !viewer && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
               </li>
             );

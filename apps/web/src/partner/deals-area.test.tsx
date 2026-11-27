@@ -109,6 +109,36 @@ describe('DealsArea: when it shows', () => {
   });
 });
 
+describe('DealsArea: rows of the Deals file it cannot read', () => {
+  const issue = { tab: 'Deals', row: 4, message: 'Status isn’t one of Open, Won, Lost' };
+
+  it('says once that the Deals sheet needs attention, with the row and why', async () => {
+    const s = server([deal()]);
+    s.load.mockResolvedValueOnce({ ok: true, deals: [deal()], currency: 'EUR', issues: [issue, { ...issue, row: 6 }] } as never);
+    renderPartner(ui(s), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    const note = await within(region).findByRole('note');
+    expect(note).toHaveTextContent(COPY.DEALS_SHEET_ISSUES);
+    expect(note).toHaveTextContent(COPY.NEEDS_ATTENTION_TEXT);
+    expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Deals', 4)}: ${issue.message}`);
+    expect(note).toHaveTextContent(COPY.ISSUE_WHERE('Deals', 6));
+    expect(within(region).getAllByRole('note')).toHaveLength(1);
+    expect(await rowOf('Northwind')).toBeInTheDocument();
+  });
+
+  it('says nothing when the read has no issue, or only one outside the Deals tab', async () => {
+    const s = server([deal()]);
+    const { unmount } = renderPartner(ui(s), signed);
+    await rowOf('Northwind');
+    expect(within(screen.getByRole('region', { name: COPY.DEALS_AREA_TITLE })).queryByRole('note')).toBeNull();
+    unmount();
+    s.load.mockResolvedValueOnce({ ok: true, deals: [deal()], currency: 'EUR', issues: [{ ...issue, tab: 'Start here' }] } as never);
+    renderPartner(ui(s), signed);
+    await rowOf('Northwind');
+    expect(screen.queryByText(COPY.DEALS_SHEET_ISSUES)).toBeNull();
+  });
+});
+
 describe('DealsArea: the deals', () => {
   it('with no Deals file shows the empty state and calls nothing that writes', async () => {
     const s = server();

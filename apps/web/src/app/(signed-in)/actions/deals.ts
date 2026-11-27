@@ -2,7 +2,7 @@
 
 import { addDeal, changeDeal, importDeals, invalid, readDeals, removeDeal } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook } from '@partner-desk/core';
-import type { Snapshot } from '@partner-desk/storage';
+import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { RemoteOutcome } from '@/editor/remote';
 import { asOwner, done, refused } from './context';
@@ -17,21 +17,22 @@ const removeInput = z.object({ id: z.unknown() }).strict();
 const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).strict();
 
 /**
- * The company's deals (of one partner type with `partnerId`). Before the first deal there is no file: an empty list.
+ * The company's deals (of one partner type with `partnerId`), and the rows of the file the store couldn't read (all of
+ * them: an issue names a row, not a partner). Before the first deal there is no file: an empty list.
  * With `withCurrency`, also the Company facts currency the deals' values are in, as the command reads it: null when it
  * isn't known, and no Company facts file is ever made for it [builder's call: only the screens that show a value ask
  * for it, so removing a partner type, which only counts the deals, costs no second read].
  */
-export async function dealsRead(input: unknown): Promise<RemoteOutcome<{ deals: Deal[]; currency?: Currency | null }>> {
+export async function dealsRead(input: unknown): Promise<RemoteOutcome<{ deals: Deal[]; issues: RowIssue[]; currency?: Currency | null }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = readInput.safeParse(input ?? {});
     if (!parsed.success) return refused(invalid());
     const { partnerId, withCurrency } = parsed.data;
     const read = await readDeals(deps, actor, { companyId: await companyId(), ...(withCurrency ? { withCurrency } : {}) });
     if (!read.ok) return refused(read);
-    const { value, currency } = read.value;
+    const { value, issues, currency } = read.value;
     const deals = partnerId === undefined ? value.deals : value.deals.filter((d) => d.partnerId === partnerId);
-    return { ok: true, deals, ...(currency !== undefined ? { currency } : {}) };
+    return { ok: true, deals, issues, ...(currency !== undefined ? { currency } : {}) };
   });
 }
 

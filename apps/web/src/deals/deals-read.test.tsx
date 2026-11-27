@@ -10,7 +10,9 @@ const { dealsPageData } = await import('./deals-read');
 
 const refused = { ok: false as const, error: 'unavailable', message: 'Google could not be reached.' };
 const book = { companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }] } as unknown as PartnerBook;
-const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [] }, currency: undefined } };
+const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [], currency: undefined } };
+const dealIssue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
+const partnerIssue = { tab: 'People', row: 2, message: 'Email isn’t an email' };
 
 /** What the loader draws: the failure when there is one, else the (empty) list's own text. */
 function draw(data: ReturnType<typeof dealsPageData>) {
@@ -19,7 +21,7 @@ function draw(data: ReturnType<typeof dealsPageData>) {
 
 describe('dealsPageData', () => {
   it('a refused deals read shows why and never the empty state', () => {
-    draw(dealsPageData(refused, { ok: true, value: { value: book } }));
+    draw(dealsPageData(refused, { ok: true, value: { value: book, issues: [] } }));
     expect(screen.getByRole('alert')).toHaveTextContent(refused.message);
     expect(screen.queryByText(COPY.DEALS_EMPTY)).not.toBeInTheDocument();
   });
@@ -33,8 +35,16 @@ describe('dealsPageData', () => {
   });
 
   it('with both reads answered gives the deals, no currency as null, and the partners', () => {
-    expect(dealsPageData(dealsOk, { ok: true, value: { value: book } })).toEqual({
+    expect(dealsPageData(dealsOk, { ok: true, value: { value: book, issues: [] } })).toEqual({
       ok: true, deals: [], currency: null, partners: [{ id: 'p_1', accountId: 'a_1', company: 'Northwind', partnerType: 'reseller' }],
+      dealIssues: [], partnerIssues: [],
+    });
+  });
+
+  it('passes on the rows each file could not read', () => {
+    const deals = { ok: true as const, value: { ...dealsOk.value, issues: [dealIssue] } };
+    expect(dealsPageData(deals, { ok: true, value: { value: book, issues: [partnerIssue] } })).toMatchObject({
+      ok: true, dealIssues: [dealIssue], partnerIssues: [partnerIssue],
     });
   });
 });

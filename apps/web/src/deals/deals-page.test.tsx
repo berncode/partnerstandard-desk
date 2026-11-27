@@ -35,12 +35,17 @@ const DEALS = [
 
 const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [] } });
 
-function setup(over: { deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: typeof partners } = {}) {
+type Issues = Parameters<typeof DealsPage>[0]['dealIssues'];
+
+function setup(over: {
+  deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: typeof partners; dealIssues?: Issues; partnerIssues?: Issues;
+} = {}) {
   const remove = over.remove ?? vi.fn(removeOk);
   const user = userEvent.setup();
   render(
     <StorageProvider storage="memory" viewer={over.viewer ?? false}>
-      <DealsPage deals={over.deals ?? DEALS} currency={over.currency === undefined ? 'EUR' : over.currency} partners={over.known ?? partners} remove={remove} />
+      <DealsPage deals={over.deals ?? DEALS} currency={over.currency === undefined ? 'EUR' : over.currency} partners={over.known ?? partners} remove={remove}
+        dealIssues={over.dealIssues ?? []} partnerIssues={over.partnerIssues ?? []} />
     </StorageProvider>,
   );
   return { user, remove };
@@ -125,6 +130,30 @@ describe('DealsPage', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 
+  describe('rows the files cannot read', () => {
+    const issue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
+
+    it('says the Deals sheet needs attention, above the list and on an empty list too', () => {
+      setup({ dealIssues: [issue] });
+      const note = screen.getByRole('note');
+      expect(note).toHaveTextContent(COPY.DEALS_SHEET_ISSUES);
+      expect(note).toHaveTextContent(COPY.NEEDS_ATTENTION_TEXT);
+      expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Deals', 3)}: ${issue.message}`);
+      expect(rows()).toHaveLength(3);
+    });
+
+    it('says so when every row is one it cannot read', () => {
+      setup({ deals: [], dealIssues: [issue] });
+      expect(screen.getByRole('note')).toHaveTextContent(COPY.DEALS_SHEET_ISSUES);
+      expect(screen.getByText(COPY.DEALS_EMPTY)).toBeInTheDocument();
+    });
+
+    it('says nothing when both reads have no issue', () => {
+      setup();
+      expect(screen.queryByRole('note')).toBeNull();
+    });
+  });
+
   describe('a deal whose partner type is gone', () => {
     const orphan = [deal({ id: 'd_orph01', partnerId: 'p_gone01', customer: 'Adventure Works' })];
 
@@ -146,6 +175,16 @@ describe('DealsPage', () => {
       setup({ deals: orphan, viewer: true });
       expect(rows()[0]).toHaveTextContent(COPY.DEALS_REMOVED_PARTNER);
       expect(screen.queryByRole('button', { name: COPY.REMOVE })).not.toBeInTheDocument();
+    });
+
+    it('offers no Remove while the Partners file has a row it cannot read, and says the Partners sheet needs attention', () => {
+      const partnerIssue = { tab: 'Partners', row: 5, message: 'Partner type isn’t one of the types' };
+      setup({ deals: orphan, partnerIssues: [partnerIssue] });
+      expect(rows()[0]).toHaveTextContent(COPY.DEALS_REMOVED_PARTNER);
+      expect(screen.queryByRole('button', { name: COPY.REMOVE })).not.toBeInTheDocument();
+      const note = screen.getByRole('note');
+      expect(note).toHaveTextContent(COPY.PARTNERS_SHEET_ISSUES);
+      expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Partners', 5)}: ${partnerIssue.message}`);
     });
 
     it('keeps the deal and says why when the removal is refused', async () => {

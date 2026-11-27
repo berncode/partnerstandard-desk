@@ -3,13 +3,14 @@
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
 // and removed. Shown for a signed partner type, and for one not signed yet that already has a deal.
 import { applyDealChange, sortDeals, type Currency, type Deal, type DealBook } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
-import type { Snapshot } from '@partner-desk/storage';
+import { COPY, SHEET_COPY } from '@partner-desk/copy';
+import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
 import { DealsImportDialog, type ImportDeals } from '@/deals/deals-import-dialog';
+import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
 import { useViewer } from '@/storage-context';
 import { Button } from '@/ui/button';
@@ -21,13 +22,18 @@ import { Section } from '@/ui/pieces';
 import { usePreviewPathname } from '@/ui/preview';
 import { usePartner } from './partner-context';
 
-export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; currency?: Currency | null }>>;
+export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null }>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 export type { ImportDeals };
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 
-type List = { status: 'failed'; message: string } | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean };
+type List =
+  | { status: 'failed'; message: string }
+  | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[] };
+
+/** The rows of the Deals tab the store couldn't read: one may be this partner's deal, so the section says so. */
+const dealsTabIssues = (issues: readonly RowIssue[] = []) => issues.filter((issue) => issue.tab === SHEET_COPY.TABS.deals);
 
 const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
 /** A refusal that means the list on screen is out of date: it is read again. */
@@ -73,7 +79,9 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
     if (preview) return;
     let live = true;
     load({ partnerId, withCurrency: true })
-      .then((answer): List => (answer.ok ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false } : { status: 'failed', message: answer.message }))
+      .then((answer): List => (answer.ok
+        ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues) }
+        : { status: 'failed', message: answer.message }))
       .catch((): List => ({ status: 'failed', message: COPY.ACTION_FAILED }))
       .then((next) => {
         if (!live) return;
@@ -182,6 +190,7 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
       {list.status === 'failed' && <p role="alert" className="text-sm text-danger">{list.message}</p>}
       {list.status === 'ready' && (
         <>
+          <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={list.issues} />
           {adding && !locked && (
             <AddDealForm partnerId={partnerId} add={add} onClose={() => setAdding(false)}
               onAdded={(deal) => { confirmed.current.set(deal.id, deal.updatedAt); setDeals((deals) => [deal, ...deals]); setAdding(false); }} />

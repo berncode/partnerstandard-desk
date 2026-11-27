@@ -1764,6 +1764,9 @@ export const COPY = {
   /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
   DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
   DEALS_REMOVED_PARTNER: 'Removed partner',
+  /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
+  DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
+  PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',
   /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */
   DEALS_PASTE: 'Paste a table',
   DEALS_IMPORT_TITLE: 'Paste a table of deals',
