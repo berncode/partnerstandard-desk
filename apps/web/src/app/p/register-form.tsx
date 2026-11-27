@@ -12,10 +12,9 @@ import { useRef, useState } from 'react';
 import { Field, fieldControl } from '@/programs/field';
 import { MoneyInput } from '@/programs/money-input';
 import { NumericInput } from '@/programs/number-input';
+import { PARTNER_PATH } from '@/server/partner-session';
 import { Button } from '@/ui/button';
 import type { RegisterDealResult } from './actions';
-
-const PARTNER_PATH = '/p';
 
 export type RegisterDeal = (input: unknown) => Promise<RegisterDealResult>;
 
@@ -55,6 +54,8 @@ export function RegisterForm({ page, onRegister, onRegistered }: {
   /** The errors of fields this form shows: the Partnership field only with more than one type to pick from. */
   const visible = (found: Record<string, string>) =>
     Object.fromEntries(Object.entries(found).filter(([key]) => FIELDS.includes(key as never) && (key !== 'partnerId' || open.length > 1)));
+  // An unclear value stays as typed when the field is left, so the box and the message about it agree.
+  const keepTyped = isUnclearNumber(value.typed.trim()) || Boolean(errors.value);
   const shown = (key: string) => errors[key];
 
   async function submit() {
@@ -133,11 +134,11 @@ export function RegisterForm({ page, onRegister, onRegistered }: {
           {(described) => <input className={fieldControl} autoComplete="off" value={text.name} aria-invalid={shown('name') ? true : undefined} aria-describedby={described} onChange={set('name')} />}
         </Field>
         {page.currency ? (
-          <MoneyInput key={round} id="register-value" label={COPY.DEAL_FIELD_VALUE} currency={page.currency} value={value.n} error={shown('value')}
-            onChange={(n, typed) => setValue({ n, typed })} />
+          <MoneyInput key={round} id="register-value" label={COPY.DEAL_FIELD_VALUE} currency={page.currency} value={value.n} error={shown('value')} keepTyped={keepTyped}
+            onChange={(n, typed) => { setValue({ n, typed }); setErrors((before) => Object.fromEntries(Object.entries(before).filter(([key]) => key !== 'value'))); }} />
         ) : (
-          <NumericInput key={round} id="register-value" label={COPY.DEAL_FIELD_VALUE} inputMode="decimal" value={value.n} error={shown('value')}
-            onChange={(n, typed) => setValue({ n, typed })} />
+          <NumericInput key={round} id="register-value" label={COPY.DEAL_FIELD_VALUE} inputMode="decimal" value={value.n} error={shown('value')} keepTyped={keepTyped}
+            onChange={(n, typed) => { setValue({ n, typed }); setErrors((before) => Object.fromEntries(Object.entries(before).filter(([key]) => key !== 'value'))); }} />
         )}
       </div>
       <Field label={COPY.REGISTER_FIELD_WORK} hint={COPY.REGISTER_WORK_HINT} error={shown('workDone')}>

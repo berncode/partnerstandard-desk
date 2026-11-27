@@ -168,6 +168,23 @@ describe('the form', () => {
     expect(screen.getByRole('textbox', { name: 'Value' })).toHaveAccessibleDescription(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed));
   });
 
+  it('an unclear Value stays in the box as typed, so the message and the box agree, and a corrected one is sent', async () => {
+    const user = userEvent.setup();
+    show();
+    await fill(user, { Value: '12.000' });
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    const box = screen.getByRole('textbox', { name: 'Value' });
+    expect(box).toHaveValue('12.000');
+    expect(box).toHaveAccessibleDescription(COPY.DEAL_IMPORT_UNCLEAR_VALUE('12.000'));
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(box).toHaveValue('12.000');
+    expect(onRegister).not.toHaveBeenCalled();
+    await user.clear(box);
+    await user.type(box, '12000');
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(onRegister).toHaveBeenCalledWith(expect.objectContaining({ value: 12000 }));
+  });
+
   it('12.5 is sent as 12.5', async () => {
     const user = userEvent.setup();
     show();

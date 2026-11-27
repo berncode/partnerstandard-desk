@@ -43,9 +43,11 @@ export async function registerDeal(input: unknown): Promise<RegisterDealResult> 
   const person = await currentPartnerPerson();
   if (person.kind !== 'active') {
     // An off link goes to /p?access=off (the form does); an ended session only needs the page read again.
-    return person.kind === 'off'
-      ? { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF }
-      : { ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED };
+    if (person.kind === 'off') {
+      (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
+      return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
+    }
+    return { ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED };
   }
   // Unticking Register deals is not Turn off (decision 5): the person stays signed in, and the form says why it can't go on.
   // The next read of the page shows the nothing-shared state.

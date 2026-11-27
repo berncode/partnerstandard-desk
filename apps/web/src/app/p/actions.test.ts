@@ -201,8 +201,10 @@ describe('registerDeal', () => {
 
   it('without a session it answers forbidden and calls nothing', async () => {
     expect(await registerDeal(input)).toEqual({ ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED });
+    expect(state.deleted).toEqual([]);
     state.person = { kind: 'off' };
     expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
     expect(state.submit).not.toHaveBeenCalled();
   });
 });

@@ -31,6 +31,11 @@ export interface NumericInputProps {
   placeholder?: string;
   /** Grayed out and not editable; the number stays shown. */
   disabled?: boolean;
+  /**
+   * Opt-in: leaving the field leaves what was typed as it is, instead of showing the number read from it. For a form that
+   * refuses the typed text (so the box and the message about it agree) while it is refused.
+   */
+  keepTyped?: boolean;
 }
 
 /** The box of a number control: sign before or unit after, right-aligned tabular figures. The sign and unit are visual: the label names the field. */
@@ -41,7 +46,7 @@ export const numericBox =
  * A number field: shows `value` with thousands separators, and while focused what is typed, read back on every
  * keystroke. Leaving the field formats it again, unless what was typed isn't a number (it stays, to be fixed).
  */
-export function NumericInput({ id, label, value, onChange, caption, error, labelHidden, describedBy, invalid, className, align = 'right', placeholder, disabled, prefix, suffix, inputMode }: NumericInputProps & {
+export function NumericInput({ id, label, value, onChange, caption, error, labelHidden, describedBy, invalid, className, align = 'right', placeholder, disabled, keepTyped, prefix, suffix, inputMode }: NumericInputProps & {
   prefix?: string; suffix?: string; inputMode: 'numeric' | 'decimal';
 }) {
   const [typed, setTyped] = useState<string | null>(null);
@@ -66,7 +71,7 @@ export function NumericInput({ id, label, value, onChange, caption, error, label
           onChange(parseNumber(event.target.value), event.target.value);
         }}
         onBlur={() => {
-          if (typed !== null && Number.isFinite(parseNumber(typed))) setTyped(null);
+          if (!keepTyped && typed !== null && Number.isFinite(parseNumber(typed))) setTyped(null);
         }}
       />
       {suffix && <span aria-hidden className="shrink-0 whitespace-nowrap pr-2.5 text-ink-3">{suffix}</span>}
