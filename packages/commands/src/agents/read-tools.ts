@@ -15,7 +15,7 @@ import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
 import { ok, type CommandResult } from '../result';
 import { listReviews, readReview, type ReviewLine } from '../reviews';
-import { readThisWeek } from '../this-week';
+import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
 import type { AgentTool } from './tools';
@@ -100,7 +100,7 @@ export interface ProposalRow {
 const ANSWERED: readonly ProposalStatus[] = ['accepted', 'partly_accepted', 'rejected'];
 
 /** This week, and how many proposals wait for the person (all agents together), for a "Weekly review" prompt. */
-export type ThisWeekRead = ThisWeek & { proposalsWaiting: number };
+export type ThisWeekRead = ThisWeek & { proposalsWaiting: number; registrations: WeekRegistration[] };
 
 /** A command's list, paged; a refusal passes through as it is. */
 function paged<T>(result: CommandResult<T[]>, input: { cursor?: string | undefined; limit?: number | undefined }): CommandResult<Page<T>> {
@@ -179,7 +179,9 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'this_week', title: 'This week', level: 'read', rest: { method: 'GET', path: '/this-week' },
     description: 'What needs the partner manager this week: business reviews coming up, partnerships that need attention, '
       + 'MAP activities due, and partners waiting in recruitment. Each item has its mapId or partnerId for get_map or list_partners. '
-      + 'proposalsWaiting counts the proposals, from all agents, that wait for the person.',
+      + 'proposalsWaiting counts the proposals, from all agents, that wait for the person. '
+      + 'registrations lists the deal registrations that wait for the company\'s answer (registrationId, partnerId, customer, '
+      + 'answerBy, late), the earliest answer first; a person answers them in PartnerStandard Desk.',
     input: z.object({}).strict(),
     run: async (ctx): Promise<CommandResult<ThisWeekRead>> => {
       const week = await readThisWeek(ctx.deps, ctx.actor, companyOnly(ctx));
@@ -187,8 +189,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const waiting = await countProposals(ctx.deps, ctx.actor);
       if (!waiting.ok) return waiting;
       // The person's proposal cards are the screen's; an agent reads its own through list_proposals.
-      const { reviews, needYou, due, waiting: inRecruitment } = week.value;
-      return ok({ reviews, needYou, due, waiting: inRecruitment, proposalsWaiting: waiting.value.total });
+      const { reviews, needYou, due, waiting: inRecruitment, registrations } = week.value;
+      return ok({ reviews, needYou, due, waiting: inRecruitment, registrations, proposalsWaiting: waiting.value.total });
     },
   }),
   tool({

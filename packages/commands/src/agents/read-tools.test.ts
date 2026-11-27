@@ -70,7 +70,7 @@ type Fixture = Awaited<ReturnType<typeof withEverything>>;
 
 /** Each read tool with an input it accepts, and the commands it may run. */
 const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; commands: CommandName[] }> = {
-  this_week: { input: () => ({}), commands: ['week.read', 'proposals.list'] },
+  this_week: { input: () => ({}), commands: ['week.read', 'proposals.list', 'registrations.read'] },
   list_proposals: { input: () => ({}), commands: ['proposals.list', 'partners.read'] },
   list_partners: { input: () => ({}), commands: ['partners.read'] },
   get_partner: { input: (f) => ({ accountId: f.accountId }), commands: ['partners.read'] },

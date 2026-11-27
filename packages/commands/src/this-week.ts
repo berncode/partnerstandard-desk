@@ -1,7 +1,7 @@
 // This week (spec 4): the read model's inputs, gathered. It only reads: no event, no resumed emails, no renamed row, no
 // summary write. A visit to the home page changes nothing.
 import {
-  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek,
+  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingRegistrations,
   type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek, type WeekMap,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
@@ -26,8 +26,24 @@ export interface WeekProposal extends ProposalView {
   oneClick: boolean;
 }
 
-/** This week, and the proposals that wait for the person. */
-export type ThisWeekWithProposals = ThisWeek & { proposals: WeekProposal[] };
+/**
+ * One deal registration that waits for the company's answer: the partner it is for, the customer, when an answer is due
+ * and whether that time has passed. A link on the screen goes to the Deals page by `registrationId`.
+ */
+export interface WeekRegistration {
+  registrationId: string;
+  partnerId: string;
+  accountId: string;
+  partnerName: string;
+  partnerType: PartnerType;
+  customer: string;
+  answerBy: IsoDateTime;
+  /** Now is past `answerBy`. */
+  late: boolean;
+}
+
+/** This week, the proposals that wait for the person and the registrations that wait for the company's answer. */
+export type ThisWeekWithProposals = ThisWeek & { proposals: WeekProposal[]; registrations: WeekRegistration[] };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -85,11 +101,47 @@ async function waitingProposals(
 }
 
 /**
+ * The registrations that wait, earliest answer-by first, from one read of the company's Deals file (the read cache in the
+ * app) and the Partners book read already. No Deals file, one that isn't the actor's or can't be read (also by a throw):
+ * none, and the week reads on [builder's call: a failure is logged, not shown; costs if wrong, a week that quietly omits
+ * the list while the Deals file is down]. A registration whose partner type is gone from Partners is left out.
+ */
+async function waitingOnYou(
+  deps: Deps, actor: Actor, company: string, book: PartnerBook, now: IsoDateTime,
+): Promise<WeekRegistration[]> {
+  try {
+    const entry = await deps.directory.dealBook(company);
+    if (!entry || !isOwner(actor, entry) || !can(actor, 'registrations.read', entry)) return [];
+    const read = await deps.dealBooks.read({ fileId: entry.fileId });
+    if (!read.ok) {
+      logQuietly(deps, 'week_registrations_failed', { companyId: company, error: read.error });
+      return [];
+    }
+    const rows: WeekRegistration[] = [];
+    for (const row of waitingRegistrations(read.snapshot.value)) {
+      const partner = book.partners.find((p) => p.id === row.partnerId);
+      const account = partner && book.accounts.find((a) => a.id === partner.accountId);
+      if (!partner || !account) continue;
+      rows.push({
+        registrationId: row.id, partnerId: partner.id, accountId: account.id, partnerName: account.company,
+        partnerType: partner.partnerType, customer: row.customer, answerBy: row.answerBy,
+        late: Date.parse(now) > Date.parse(row.answerBy),
+      });
+    }
+    return rows;
+  } catch {
+    logQuietly(deps, 'week_registrations_failed', { companyId: company });
+    return [];
+  }
+}
+
+/**
  * What needs the partner manager this week: reviews coming up, partnerships that need them, activities due and partners
  * waiting in Recruitment. One Partners read, one read of each running partnership's MAP (through the read cache) and the
  * step moves from the event log. A MAP whose partner type is gone from Partners is left out; one that can't be read is
  * listed under "needs you" with no reasons. Records no event: it is read on every home visit [builder's call].
- * The waiting proposals come from our index and the same Partners read, newest first; no market is read.
+ * The waiting proposals come from our index and the same Partners read, newest first; no market is read. The waiting
+ * registrations come from one read of the Deals file, and only when the company has one (decision 21).
  */
 export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   deps: Deps, actor: Actor, raw: unknown,
@@ -100,7 +152,7 @@ export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   const company = parsed.data.companyId;
   const bookEntry = await deps.directory.partnerBook(company);
   // A new company has no Partners file until Partners makes it: its week is empty, and this read makes nothing.
-  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], proposals: [] });
+  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], proposals: [], registrations: [] });
   if (!isOwner(actor, bookEntry)) return NOT_FOUND_FILE;
   const bookRead = await deps.partnerBooks.read({ fileId: bookEntry.fileId });
   if (!bookRead.ok) return fromStore(bookRead);
@@ -132,5 +184,6 @@ export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   }
   const now = deps.clock();
   const proposals = await waitingProposals(deps, actor, bookEntry.fileId, book, now, today);
-  return ok({ ...thisWeek({ book, maps, stepMovedAt, today, now }), proposals });
+  const registrations = await waitingOnYou(deps, actor, company, book, now);
+  return ok({ ...thisWeek({ book, maps, stepMovedAt, today, now }), proposals, registrations });
 });
