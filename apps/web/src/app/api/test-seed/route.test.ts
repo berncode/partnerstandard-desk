@@ -1,6 +1,6 @@
 import {
-  listCases, listMaps, listPrograms, readCase, readCaseSources, readCompanyFacts, readMap, readMarket, readPartners, readProgram, refreshProgramOutputs,
-  type Actor,
+  changePartner, hashToken, listCases, listMaps, listPrograms, ownerToday, readCase, readCaseSources, readCompanyFacts, readDeals, readMap, readMarket,
+  readPartners, readProgram, refreshProgramOutputs, type Actor,
 } from '@partner-desk/commands';
 import { simulateCase, viewOf, type PartnerBook } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
@@ -27,6 +27,8 @@ vi.mock('@/server/runtime', () => ({
   apiKeys: () => new TursoApiKeys(state.db),
   companyFor: async () => ({ companyId: COMPANY, name: '' }),
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
+  shareUrl: (token: string) => `http://127.0.0.1:3800/s/${token}`,
+  summaryLinkFor: (token: string) => `http://127.0.0.1:3800/r/${token}`,
 }));
 
 const { POST, GET } = await import('./route');
@@ -293,6 +295,71 @@ describe('POST /api/test-seed', () => {
     expect(people.find((p) => p.name === 'Ben Kim')).toMatchObject({ email: 'ben.kim@example.com', title: 'Partner lead', role: 'contact' });
     expect(people.find((p) => p.id === personId)).toMatchObject({ name: 'Lena Ortiz', email: 'lena.ortiz+tabc123@example.com', role: 'seller' });
     expect((await post({ fixture: 'contact', accountId, name: 'Sara Diaz', role: 'boss' })).status).toBe(400);
+  });
+
+  it('adds a deal for a partner type through the commands, as Add deal does, and needs the partner type and the customer (partner view e2e)', async () => {
+    const { partnerIds } = (await (await post({ fixture: 'sample' })).json()) as { partnerIds: string[] };
+    const partnerId = partnerIds[4]!;
+    const made = await post({ fixture: 'deal', partnerId, customer: 'Northwind', value: 12000, nextStep: 'Demo on Friday' });
+    expect(made.status).toBe(200);
+    const { dealId } = (await made.json()) as { dealId: string };
+    const plain = (await (await post({ fixture: 'deal', partnerId, customer: 'Contoso Retail' })).json()) as { dealId: string };
+    const read = await readDeals(state.deps, anna, { companyId: COMPANY });
+    if (!read.ok) throw new Error(read.message);
+    expect(read.value.value.deals.find((d) => d.id === dealId)).toMatchObject({ partnerId, customer: 'Northwind', value: 12000, nextStep: 'Demo on Friday', status: 'open' });
+    expect(read.value.value.deals.find((d) => d.id === plain.dealId)).toMatchObject({ partnerId, customer: 'Contoso Retail', value: null, nextStep: '' });
+    expect((await post({ fixture: 'deal', customer: 'Northwind' })).status).toBe(400);
+    expect((await post({ fixture: 'deal', partnerId })).status).toBe(400);
+    expect((await post({ fixture: 'deal', partnerId: 'p_zzzzzzzzzz', customer: 'Northwind' })).status).toBe(500);
+  });
+
+  it('shares a case by a new link, as Share does, and answers its /s/ address; a second share turns the first link off (partner view e2e)', async () => {
+    const { acmePartnerIds } = (await (await post({ fixture: 'sample', twoTypes: true })).json()) as { acmePartnerIds: { reseller: string } };
+    const { caseId } = (await (await post({ fixture: 'case', partnerId: acmePartnerIds.reseller })).json()) as { caseId: string };
+    const shared = await post({ fixture: 'shareCase', caseId });
+    expect(shared.status).toBe(200);
+    const { url } = (await shared.json()) as { url: string };
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3800\/s\/[A-Za-z0-9_-]{43}$/);
+    const token = url.split('/').at(-1)!;
+    expect(state.deps.shareLinks.rows.filter((r) => r.caseId === caseId && r.revokedAt === null).map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    const again = (await (await post({ fixture: 'shareCase', caseId })).json()) as { url: string };
+    expect(again.url).not.toBe(url);
+    expect(state.deps.shareLinks.rows.filter((r) => r.caseId === caseId && r.revokedAt === null).map((r) => r.tokenHash)).toEqual([hashToken(again.url.split('/').at(-1)!)]);
+    expect((await post({ fixture: 'shareCase' })).status).toBe(400);
+    expect((await post({ fixture: 'shareCase', caseId: 'bc_zzzzzzzzzz' })).status).toBe(500);
+  });
+
+  it('holds the MAP’s first review today and sends its summary to the partner side with an email, answering its /r/ address (partner view e2e)', async () => {
+    const { partnerIds } = (await (await post({ fixture: 'sample' })).json()) as { partnerIds: string[] };
+    const partnerId = partnerIds[4]!;
+    const { mapId } = (await (await post({ fixture: 'map', partnerId, people: true })).json()) as { mapId: string };
+    // Before signing no review can be held: the command's refusal comes back.
+    expect((await post({ fixture: 'sentSummary', mapId })).status).toBe(500);
+    const signed = await changePartner(state.deps, anna, { companyId: COMPANY, change: { kind: 'markSigned', partnerId, signedDate: '2026-09-15' } });
+    expect(signed.ok).toBe(true);
+    const sent = await post({ fixture: 'sentSummary', mapId });
+    expect(sent.status).toBe(200);
+    const { reviewId, url } = (await sent.json()) as { reviewId: string; url: string };
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3800\/r\/[A-Za-z0-9_-]{43}$/);
+    const read = await readMap(state.deps, anna, { mapId });
+    if (!read.ok) throw new Error(read.message);
+    expect(read.value.value.reviews.find((r) => r.id === reviewId)).toMatchObject({
+      state: 'held', heldOn: await ownerToday(state.deps, 'u_anna'), includeScorecard: false, summarySentTo: 'Lena Ortiz',
+    });
+    expect(state.deps.reviewLinks.rows.filter((r) => r.reviewId === reviewId && r.revokedAt === null).map((r) => r.tokenHash)).toEqual([hashToken(url.split('/').at(-1)!)]);
+    expect((await post({ fixture: 'sentSummary' })).status).toBe(400);
+    expect((await post({ fixture: 'sentSummary', mapId: 'map_zzzzzzzzzz' })).status).toBe(500);
+  });
+
+  it('with includeScorecard, the summary is sent with the scorecard', async () => {
+    const { partnerIds } = (await (await post({ fixture: 'sample' })).json()) as { partnerIds: string[] };
+    const partnerId = partnerIds[4]!;
+    const { mapId } = (await (await post({ fixture: 'map', partnerId, people: true })).json()) as { mapId: string };
+    await changePartner(state.deps, anna, { companyId: COMPANY, change: { kind: 'markSigned', partnerId, signedDate: '2026-09-15' } });
+    const { reviewId } = (await (await post({ fixture: 'sentSummary', mapId, includeScorecard: true })).json()) as { reviewId: string };
+    const read = await readMap(state.deps, anna, { mapId });
+    if (!read.ok) throw new Error(read.message);
+    expect(read.value.value.reviews.find((r) => r.id === reviewId)).toMatchObject({ state: 'held', includeScorecard: true });
   });
 
   it('deletes a partner type’s row as a hand edit, leaving its case listed, and throws the Partners file away', async () => {
