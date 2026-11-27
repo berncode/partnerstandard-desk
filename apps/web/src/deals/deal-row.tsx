@@ -158,6 +158,7 @@ function ValueField({ deal, currency, error, onSave }: {
     typed.current = null;
     if (text === null) return;
     const value = text.trim() === '' ? null : parseNumber(text);
+    // [builder's call] Text that isn't a number says what the paste import says. Costs if wrong: one copy key.
     if (value !== null && !Number.isFinite(value)) return setLocal(COPY.DEAL_IMPORT_BAD_VALUE(text.trim()));
     if (value === deal.value) return;
     const outcome = onSave(value);

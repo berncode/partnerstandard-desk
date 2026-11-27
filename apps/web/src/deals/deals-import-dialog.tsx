@@ -146,6 +146,7 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
           </form>
         ) : (
           <div className="mt-4 grid gap-3">
+            {/* [builder's call] Over the limit the table is hidden: only why, and Back. Costs if wrong: the rows can't be looked at. */}
             {tooMany ? (
               <p role="alert" className="text-sm text-danger">{COPY.DEALS_IMPORT_TOO_MANY_ROWS(MAX_DEAL_ROWS)}</p>
             ) : (
@@ -203,6 +204,7 @@ function PreviewTable({ rows, ticked, onToggle, disabled }: {
           {rows.map((row) => {
             const customer = String(row.values.customer ?? '');
             const on = ticked.has(row.index);
+            // [builder's call] A plain number: the dialog doesn't know the Company facts currency. Costs if wrong: no sign.
             const value = typeof row.values.value === 'number' ? formatNumber(row.values.value) : '';
             const status = DEAL_STATUS_LABELS[row.values.status as keyof typeof DEAL_STATUS_LABELS] ?? '';
             return (
@@ -217,6 +219,7 @@ function PreviewTable({ rows, ticked, onToggle, disabled }: {
                   {row.state === 'invalid' && <span className="block text-xs text-danger">{row.problem}</span>}
                   {row.state === 'same' && <span className="block text-xs text-warn">{COPY.DEALS_IMPORT_SAME}</span>}
                   {row.state === 'twice' && <span className="block text-xs text-warn">{COPY.DEAL_IMPORT_TWICE}</span>}
+                  {/* [builder's call] A row that can be added says New. Costs if wrong: one line less per row. */}
                   {row.state === 'new' && <span className="block text-xs text-ink-3">{COPY.DEALS_IMPORT_NEW}</span>}
                 </td>
                 <TextCell value={String(row.values.name ?? '')} />

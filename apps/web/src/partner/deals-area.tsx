@@ -78,6 +78,8 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
   useEffect(() => {
     if (preview) return;
     let live = true;
+    // [builder's call] The list is sorted once, when read, and a new deal goes on top: rows don't jump while being
+    // edited. Costs if wrong: sort on every render instead.
     load({ partnerId, withCurrency: true })
       .then((answer): List => (answer.ok
         ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues) }
@@ -171,10 +173,13 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
   if (!shown) return null;
 
   const people = book.people.filter((p) => p.accountId === account.id);
+  // [builder's call] A page that needs a new sign-in (`readOnly`) shows the rows as text with Add disabled, not
+  // disabled controls. Costs if wrong: the rows render their controls disabled instead.
   return (
     <Section title={COPY.DEALS_AREA_TITLE}
       actions={list.status === 'ready' && !viewer && !adding ? (
         <div className="flex flex-wrap gap-2">
+          {/* [builder's call] Paste is the secondary button, with a clipboard icon, beside the primary Add deal. Costs if wrong: a style. */}
           {!readOnly && (
             <Button size="sm" onClick={() => setPasting(true)}>
               <ClipboardPaste className="h-4 w-4" aria-hidden />
@@ -207,6 +212,7 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
             )}
         </>
       )}
+      {/* [builder's call] A refused or failed import reads the list again: one more read on a failure. */}
       {list.status === 'ready' && !locked && (
         <DealsImportDialog open={pasting} onOpenChange={setPasting} partnerId={partnerId} deals={list.deals} importDeals={importDeals}
           onRefused={reload} onImported={(added) => { toast(COPY.DEALS_IMPORTED(added)); reload(); }} />
