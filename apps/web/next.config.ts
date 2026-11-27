@@ -22,7 +22,8 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_PD_BRAND: process.env.NEXT_PUBLIC_PD_BRAND ?? '' },
   // A share link's page (src/app/s/[token]): its address holds the secret, so it is never sent on as a referrer, and the
   // page is kept out of search engines even where the robots meta tag isn't read.
-  // The same for a review's summary link (src/app/r/[token], reviews spec 5.6), a MAP link (src/app/c/[token]), the pages a link holder sees (src/app/c/*, src/app/m/*) and an email's
+  // The same for a review's summary link (src/app/r/[token], reviews spec 5.6), a MAP link (src/app/c/[token]), the pages a link holder sees (src/app/c/*, src/app/m/*),
+  // a personal link and the person's page (src/app/p/[token], src/app/p) and an email's
   // button and unsubscribe pages (src/app/n/*), whose address holds a signed token, and the agents' allow page
   // (src/app/oauth/allow), whose address holds a signed request. The allow page also never shows inside another
   // site's frame, where a hidden page could trick a click on Allow.
@@ -46,6 +47,7 @@ const nextConfig: NextConfig = {
       { source: '/c/:path*', headers: linkHeaders },
       { source: '/m/:path*', headers: linkHeaders },
       { source: '/n/:path*', headers: linkHeaders },
+      { source: '/p/:path*', headers: linkHeaders },
       {
         source: '/oauth/:path*',
         headers: [...linkHeaders, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
