@@ -1,7 +1,7 @@
 // This week (spec 4): the read model's inputs, gathered. It only reads: no event, no resumed emails, no renamed row, no
 // summary write. A visit to the home page changes nothing.
 import {
-  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingRegistrations,
+  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingForAnswer,
   type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek, type WeekMap,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
@@ -118,7 +118,8 @@ async function waitingOnYou(
       return [];
     }
     const rows: WeekRegistration[] = [];
-    for (const row of waitingRegistrations(read.snapshot.value)) {
+    // The same rows the count beside This week counts (`countWaitingRegistrations`).
+    for (const row of waitingForAnswer(read.snapshot.value, book)) {
       const partner = book.partners.find((p) => p.id === row.partnerId);
       const account = partner && book.accounts.find((a) => a.id === partner.accountId);
       if (!partner || !account) continue;

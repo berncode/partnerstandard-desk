@@ -7,6 +7,7 @@ import { changePartner, readPartners } from './partners';
 import { acceptProposal, createProposal, withdrawProposal } from './proposals';
 import { ensureDealBook } from './deals';
 import { readCompanyFacts } from './programs';
+import { countWaitingRegistrations } from './registrations';
 import { readThisWeek } from './this-week';
 import { makeTestDeps } from './testing';
 
@@ -232,6 +233,8 @@ describe('readThisWeek: the registrations that wait', () => {
     await register('p_gone001', 'Fabrikam', '2026-11-27T09:00:00.000Z', 48);
     const kept = await register(partnerId, 'Northwind', '2026-11-27T09:30:00.000Z', 48);
     expect(value(await readThisWeek(deps, owner, { companyId })).registrations.map((r) => r.registrationId)).toEqual([kept]);
+    // The count beside This week says the same: one.
+    expect(value(await countWaitingRegistrations(deps, owner)).total).toBe(1);
   });
 
   it('reads no Deals file and makes none when the company has none', async () => {

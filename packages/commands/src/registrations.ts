@@ -3,7 +3,7 @@
 // never an agent's (`can` refuses an agent; they are owner-only commands). A registration's content lives in the Deals
 // file only: an event holds ids, never a customer, a deal or a note.
 import {
-  REGISTRATION_STATES, registrationConflicts, waitingRegistrations,
+  REGISTRATION_STATES, registrationConflicts, waitingForAnswer,
   type DealBook, type Registration, type RegistrationChange, type RegistrationConflicts,
 } from '@partner-desk/core';
 import type { Snapshot } from '@partner-desk/storage';
@@ -161,19 +161,23 @@ export const extendRegistration = ownCompanyOnly(async function extendRegistrati
 /**
  * The sidebar's count, as `countProposals` is: the registrations of the actor's own company that wait for an answer, for
  * a person of the company (`actor.kind === 'owner'`, a member within their role). Anyone else, an agent included, gets 0,
- * not a refusal, and the Deals file is not read for them. No Deals file, one that isn't the actor's, or one that can't
- * be read (even by a throw): 0, so the page never fails for it. Records no event. [builder's call] A file that can't be
- * read counts 0, not an error: a sidebar number must not break a page. Costs if wrong: the sidebar shows no number
- * while the Deals file is down.
+ * not a refusal, and the Deals file is not read for them. It counts what This week lists (`waitingForAnswer`): a
+ * registration of a partner type gone from Partners is not counted. No Deals file, one that isn't the actor's, or a
+ * Deals or Partners file that can't be read (even by a throw): 0, so the page never fails for it. Both reads go through
+ * the app's read cache. Records no event. [builder's call] A file that can't be read counts 0, not an error: a sidebar
+ * number must not break a page. Costs if wrong: the sidebar shows no number while the file is down.
  */
 export async function countWaitingRegistrations(deps: Deps, actor: Actor): Promise<CommandResult<{ total: number }>> {
   const none = ok({ total: 0 });
   if (actor.kind !== 'owner') return none;
   try {
-    const entry = await deps.directory.dealBook(await companyOf(deps, actor.userId));
+    const company = await companyOf(deps, actor.userId);
+    const entry = await deps.directory.dealBook(company);
     if (!entry || !isOwner(actor, entry) || !can(actor, 'registrations.read', entry)) return none;
     const read = await deps.dealBooks.read({ fileId: entry.fileId });
-    return read.ok ? ok({ total: waitingRegistrations(read.snapshot.value).length }) : none;
+    if (!read.ok) return none;
+    const partners = await partnerBookOf(deps, actor, company);
+    return partners.ok ? ok({ total: waitingForAnswer(read.snapshot.value, partners.book).length }) : none;
   } catch {
     return none;
   }

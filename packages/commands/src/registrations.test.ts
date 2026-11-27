@@ -329,6 +329,24 @@ describe('countWaitingRegistrations', () => {
     expect(events(w)).toHaveLength(1);
   });
 
+  it('leaves out a waiting registration whose partner type is gone from Partners, as This week does', async () => {
+    const w = await setup();
+    const gone = await w.deps.dealBooks.apply({ fileId: w.fileId }, {
+      kind: 'register', registeredOn: '2026-11-27', answerHours: 48,
+      values: { partnerId: 'p_gone001', registeredById: 'e_lena01', customer: 'Tailspin', customerWebsite: 'tailspin.example', workDone: 'Calls.' },
+    }, { now: NOW, actor: 'Test' });
+    if (!gone.ok) throw new Error('setup');
+    expect(await countWaitingRegistrations(w.deps, owner)).toEqual({ ok: true, value: { total: 2 } });
+    // The Deals page still lists every waiting row.
+    expect(value(await readRegistrations(w.deps, owner, { companyId: COMPANY, state: 'waiting' })).registrations).toHaveLength(3);
+  });
+
+  it('answers 0 when the Partners file can’t be read', async () => {
+    const w = await setup();
+    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'down' });
+    expect(await countWaitingRegistrations(w.deps, owner)).toEqual({ ok: true, value: { total: 0 } });
+  });
+
   it('answers 0 without a Deals file, makes none, and records nothing', async () => {
     const deps = makeTestDeps({ companies: { u_anna: COMPANY } });
     value(await readPartners(deps, owner, { companyId: COMPANY }));

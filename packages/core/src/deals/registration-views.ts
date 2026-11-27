@@ -53,6 +53,20 @@ export function waitingRegistrations(book: DealBook): Registration[] {
   return book.registrations.filter((row) => row.state === 'waiting').sort((a, b) => a.answerBy.localeCompare(b.answerBy));
 }
 
+/**
+ * The waiting ones that wait for the company's answer: those of a partner type still in Partners, with its company,
+ * earliest answerBy first. This week lists them and the count beside it counts them, so the two always agree; the Deals
+ * page lists every waiting row.
+ */
+export function waitingForAnswer(
+  book: DealBook, partners: { partners: ReadonlyArray<{ id: string; accountId: string }>; accounts: ReadonlyArray<{ id: string }> },
+): Registration[] {
+  return waitingRegistrations(book).filter((row) => {
+    const partner = partners.partners.find((p) => p.id === row.partnerId);
+    return partner !== undefined && partners.accounts.some((a) => a.id === partner.accountId);
+  });
+}
+
 export interface Protection { until: IsoDate; ended: boolean; extended: boolean; canExtend: boolean }
 
 /** The protection of an accepted registration; null when it is not accepted. It lasts through the day `until` names. */

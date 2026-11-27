@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  earlierRegistration, protectionOf, registrationConflicts, registrationOfDeal, sameCustomer, waitingRegistrations,
+  earlierRegistration, protectionOf, registrationConflicts, registrationOfDeal, sameCustomer, waitingForAnswer, waitingRegistrations,
 } from './registration-views';
 import type { Registration } from './registrations';
 import type { Deal, DealBook } from './types';
@@ -104,6 +104,18 @@ describe('waitingRegistrations', () => {
     const soon = reg({ id: 'dr_soon01', answerBy: '2026-11-28T09:30:00.000Z' });
     const done = reg({ id: 'dr_done01', state: 'declined', answerBy: '2026-11-27T09:30:00.000Z' });
     expect(waitingRegistrations(book(late, done, soon)).map((r) => r.id)).toEqual(['dr_soon01', 'dr_late01']);
+  });
+});
+
+describe('waitingForAnswer', () => {
+  const partners = { partners: [{ id: 'p_res001', accountId: 'a_lit001' }, { id: 'p_orph01', accountId: 'a_gone01' }], accounts: [{ id: 'a_lit001' }] };
+  it('keeps the waiting ones of partner types still in Partners (with their company), earliest answerBy first', () => {
+    const late = reg({ id: 'dr_late01', answerBy: '2026-11-29T09:30:00.000Z' });
+    const soon = reg({ id: 'dr_soon01', answerBy: '2026-11-28T09:30:00.000Z' });
+    const gone = reg({ id: 'dr_gone01', partnerId: 'p_gone01', answerBy: '2026-11-27T09:30:00.000Z' });
+    const orphan = reg({ id: 'dr_orph01', partnerId: 'p_orph01' });
+    const done = reg({ id: 'dr_done01', state: 'declined' });
+    expect(waitingForAnswer(book(late, gone, orphan, done, soon), partners).map((r) => r.id)).toEqual(['dr_soon01', 'dr_late01']);
   });
 });
 
