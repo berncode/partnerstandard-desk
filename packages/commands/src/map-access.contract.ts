@@ -74,6 +74,27 @@ export function describeMapAccessContract(name: string, make: () => Promise<{ li
       expect((await links.get('ml_3'))?.revokedAt).toBeNull();
     });
 
+    it('turns off the working partner-side links of these MAPs with one address hash, and only those', async () => {
+      const { links } = await make();
+      await links.create(link({ id: 'ml_1', tokenHash: 'h1' }));
+      await links.create(link({ id: 'ml_2', tokenHash: 'h2', mapId: 'map_2', personId: 'p_2' }));
+      await links.create(link({ id: 'ml_us', tokenHash: 'h3', side: 'us' }));
+      await links.create(link({ id: 'ml_3', tokenHash: 'h4', mapId: 'map_3' }));
+      await links.create(link({ id: 'ml_off', tokenHash: 'h5', personId: 'p_3' }));
+      await links.create(link({ id: 'ml_other', tokenHash: 'h6', personId: 'p_4', emailHash: 'email-2' }));
+      await links.revokePerson('map_1', 'p_3', T0);
+      const at = '2026-10-21T00:00:00.000Z';
+      expect(await links.revokeByEmail(['map_1', 'map_2'], 'email-1', at)).toBe(2);
+      expect(await links.revokeByEmail(['map_1', 'map_2'], 'email-1', at)).toBe(0);
+      expect(await links.revokeByEmail([], 'email-1', at)).toBe(0);
+      expect((await links.get('ml_1'))?.revokedAt).toBe(at);
+      expect((await links.get('ml_2'))?.revokedAt).toBe(at);
+      expect((await links.get('ml_us'))?.revokedAt).toBeNull();
+      expect((await links.get('ml_3'))?.revokedAt).toBeNull();
+      expect((await links.get('ml_off'))?.revokedAt).toBe(T0);
+      expect((await links.get('ml_other'))?.revokedAt).toBeNull();
+    });
+
     it('deletes every link of one owner with its sessions, and nothing of another owner', async () => {
       const { links, sessions } = await make();
       await links.create(link({ id: 'ml_1', tokenHash: 'h1' }));

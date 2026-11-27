@@ -1,4 +1,4 @@
-import type { IsoDate, IsoDateTime, ProgramType, Side } from '@partner-desk/core';
+import type { IsoDate, IsoDateTime, PartnerAccess, ProgramType, Side } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 
 /** Thrown by an add when the key is taken: the company already has a book, or the market id exists. */
@@ -295,6 +295,8 @@ export interface MapLinks {
   revokePerson(mapId: string, personId: string, at: IsoDateTime): Promise<number>;
   /** Turns off every link of these MAPs. Links already off keep their time. */
   revokeMaps(mapIds: string[], at: IsoDateTime): Promise<void>;
+  /** Turns off the working partner-side links of these MAPs that went to this address hash; says how many. */
+  revokeByEmail(mapIds: string[], emailHash: string, at: IsoDateTime): Promise<number>;
   /** Account deletion: removes every link of the user's MAPs, turned off or not, and their sessions first. */
   deleteForOwner(userId: string): Promise<void>;
 }
@@ -316,6 +318,68 @@ export interface MapSessions {
   /** Ends every session of these MAPs. */
   deleteForMaps(mapIds: string[]): Promise<void>;
   /** Removes sessions that expired before `now` (the hourly clean-up); says how many. */
+  deleteExpired(now: IsoDateTime): Promise<number>;
+}
+
+/**
+ * A person's personal link at a partner company (partner access): ids, the address as a hash and the access codes, never a
+ * name, an address or anything of a deal. The token's hash never leaves the store.
+ */
+export interface PartnerLink {
+  id: string;
+  ownerUserId: string;
+  companyId: string;
+  /** The partner company's row id in Partners. */
+  accountId: string;
+  /** The person's row id in People. */
+  personId: string;
+  /** SHA-256 of the trimmed, lower-case address. */
+  emailHash: string;
+  access: PartnerAccess[];
+  createdAt: IsoDateTime;
+  /** When the current token was made. */
+  issuedAt: IsoDateTime;
+  lastUsedAt: IsoDateTime | null;
+  turnedOffAt: IsoDateTime | null;
+}
+
+export interface PartnerLinks {
+  /** Throws DuplicateEntry when the person has a live link (not turned off), or the token hash is taken. */
+  create(link: Omit<PartnerLink, 'lastUsedAt' | 'turnedOffAt'> & { tokenHash: string }): Promise<void>;
+  get(id: string): Promise<PartnerLink | null>;
+  findByTokenHash(tokenHash: string): Promise<PartnerLink | null>;
+  /** The person's live link, or null. */
+  liveFor(ownerUserId: string, personId: string): Promise<PartnerLink | null>;
+  /** Live links of one partner company, oldest first. */
+  liveForAccount(ownerUserId: string, accountId: string): Promise<PartnerLink[]>;
+  /** Every live link of this owner, oldest first (the sweep after a Partners write). */
+  liveForOwner(ownerUserId: string): Promise<PartnerLink[]>;
+  /** Every live link with this address hash, at any owner, oldest first (asking for a new link). */
+  liveByEmailHash(emailHash: string): Promise<PartnerLink[]>;
+  setAccess(id: string, access: readonly PartnerAccess[]): Promise<void>;
+  /** A new token: the one before stops working; issuedAt is `at`. */
+  reissue(id: string, tokenHash: string, at: IsoDateTime): Promise<void>;
+  touch(id: string, at: IsoDateTime): Promise<void>;
+  /** Turns the person's live link off; true when there was one. */
+  turnOff(ownerUserId: string, personId: string, at: IsoDateTime): Promise<boolean>;
+  /** Account deletion: every link of the owner, live or not, and their sessions first. */
+  deleteForOwner(ownerUserId: string): Promise<void>;
+}
+
+/** A person's browser session at a partner company. The cookie's token is never here, only its hash. */
+export interface PartnerSession {
+  id: string;
+  linkId: string;
+  expiresAt: IsoDateTime;
+}
+
+export interface PartnerSessions {
+  create(session: PartnerSession & { tokenHash: string }): Promise<void>;
+  findByTokenHash(tokenHash: string): Promise<PartnerSession | null>;
+  extend(id: string, expiresAt: IsoDateTime): Promise<void>;
+  /** Ends one session. An unknown id changes nothing. */
+  delete(id: string): Promise<void>;
+  /** Removes sessions that expired before `now`; says how many. */
   deleteExpired(now: IsoDateTime): Promise<number>;
 }
 

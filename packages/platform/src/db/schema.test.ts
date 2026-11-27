@@ -39,6 +39,12 @@ describe('schema', () => {
       ],
       map_links: ['created_at', 'email_hash', 'id', 'last_used_at', 'map_id', 'owner_user_id', 'person_id', 'revoked_at', 'side', 'token_hash'],
       map_sessions: ['expires_at', 'id', 'link_id', 'map_id', 'token_hash'],
+      // A person's personal link at a partner company: ids, hashes and access codes, never a name, an address or a deal.
+      partner_links: [
+        'access', 'account_id', 'company_id', 'created_at', 'email_hash', 'id', 'issued_at', 'last_used_at', 'owner_user_id', 'person_id',
+        'token_hash', 'turned_off_at',
+      ],
+      partner_sessions: ['expires_at', 'id', 'link_id', 'token_hash'],
       // Ids and codes of a link holder's change, never what they wrote.
       map_events: ['action', 'actor_ref', 'at', 'entity_id', 'entity_type', 'id', 'map_id'],
       // The recipient's address is the one piece of personal data: kept 90 days for de-duplication (spec 7).

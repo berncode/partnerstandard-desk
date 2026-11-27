@@ -3,7 +3,7 @@ import { notifyKeys, NOTIFICATION_TYPES, type IsoDateTime, type NotificationType
 import { hashToken } from './share-tokens';
 
 /** What a log row is for. 'daily' marks a MAP's 08:00 work done for a date; the rest are emails. */
-export type LogType = 'nudge_item' | 'nudge_email' | 'digest' | 'partner_alert' | 'momentum' | 'reconnect' | 'daily';
+export type LogType = 'nudge_item' | 'nudge_email' | 'digest' | 'partner_alert' | 'momentum' | 'reconnect' | 'daily' | 'registration_in' | 'registration_answer';
 export interface ClaimMeta { type: LogType; mapId: string | null; recipientEmail: string | null }
 
 /** A claim not marked sent after this long belongs to a run that died: a later run may take it over. */
@@ -58,9 +58,13 @@ function prunable(key: string, row: LogRow, now: Date): boolean {
   return row.sentAt < new Date(now.getTime() - SENT_KEEP_MS).toISOString();
 }
 
-/** The owner's rows that belong to no MAP: their digests, and their reconnect emails. */
+/** The key prefixes of the owner's registration emails (a registration came in; its answer): `registration_in:{owner}:…`. */
+export const registrationKeyPrefixes = (ownerUserId: string): string[] => [`registration_in:${ownerUserId}:`, `registration_answer:${ownerUserId}:`];
+
+/** The owner's rows that belong to no MAP: their digests, their reconnect emails and their registration emails. */
 export const ownersOwnKey = (key: string, ownerUserId: string): boolean =>
-  key.startsWith(notifyKeys.digest(ownerUserId, '')) || key.startsWith(notifyKeys.reconnect(ownerUserId, ''));
+  key.startsWith(notifyKeys.digest(ownerUserId, '')) || key.startsWith(notifyKeys.reconnect(ownerUserId, ''))
+  || registrationKeyPrefixes(ownerUserId).some((prefix) => key.startsWith(prefix));
 
 export class MemoryNotificationLog implements NotificationLog {
   /** Test helper: the rows, by key. */

@@ -1,5 +1,5 @@
 import {
-  INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
+  decodeAccess, encodeAccess, INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import {
@@ -10,7 +10,7 @@ import type { CompanyNameLookup, CompanyNames } from './companies';
 import type { Deps } from './deps';
 import {
   DuplicateEntry, type CaseEntry, type Directory, type MapEntry, type MapEvent, type MapEventLog, type MapLink, type MapLinks,
-  type MapNotifyState, type MapSession, type MapSessions, type ProgramEntry, type RateLimiter, type ReviewLink, type ReviewLinks,
+  type MapNotifyState, type MapSession, type MapSessions, type PartnerLink, type PartnerLinks, type PartnerSession, type PartnerSessions, type ProgramEntry, type RateLimiter, type ReviewLink, type ReviewLinks,
   type ShareLink, type ShareLinks,
 } from './directory';
 import { cleanAgentName } from './agents/context';
@@ -300,6 +300,15 @@ export function createMemoryMapAccess(): { links: MemoryMapLinks; sessions: Memo
       async revokeMaps(mapIds, at) {
         for (const l of links) if (mapIds.includes(l.mapId) && l.revokedAt === null) l.revokedAt = at;
       },
+      async revokeByEmail(mapIds, emailHash, at) {
+        let count = 0;
+        for (const l of links) {
+          if (!mapIds.includes(l.mapId) || l.emailHash !== emailHash || l.side !== 'partner' || l.revokedAt !== null) continue;
+          l.revokedAt = at;
+          count += 1;
+        }
+        return count;
+      },
       async deleteForOwner(userId) {
         const gone = new Set(links.filter((l) => l.ownerUserId === userId).map((l) => l.id));
         for (let i = sessions.length - 1; i >= 0; i--) if (gone.has(sessions[i]!.linkId)) sessions.splice(i, 1);
@@ -350,6 +359,116 @@ export function createMemoryMapAccess(): { links: MemoryMapLinks; sessions: Memo
         for (const [key, window] of windows) {
           if (window.start >= beforeMs) continue;
           windows.delete(key);
+          count += 1;
+        }
+        return count;
+      },
+    },
+  };
+}
+
+export interface MemoryPartnerLinks extends PartnerLinks {
+  /** Every link, turned off or not, with its token hash, as the table holds them. */
+  readonly rows: Array<PartnerLink & { tokenHash: string }>;
+}
+
+export interface MemoryPartnerSessions extends PartnerSessions {
+  readonly rows: Array<PartnerSession & { tokenHash: string }>;
+}
+
+/** Personal links and their sessions in memory, split as the tables are. The access is kept as the table keeps it: coded text. */
+export function createMemoryPartnerAccess(): { links: MemoryPartnerLinks; sessions: MemoryPartnerSessions } {
+  type Row = Omit<PartnerLink, 'access'> & { access: string; tokenHash: string };
+  const rows: Row[] = [];
+  const sessions: Array<PartnerSession & { tokenHash: string }> = [];
+  const plain = (r: Row): PartnerLink => ({
+    id: r.id, ownerUserId: r.ownerUserId, companyId: r.companyId, accountId: r.accountId, personId: r.personId, emailHash: r.emailHash,
+    access: decodeAccess(r.access), createdAt: r.createdAt, issuedAt: r.issuedAt, lastUsedAt: r.lastUsedAt, turnedOffAt: r.turnedOffAt,
+  });
+  const live = (r: Row): boolean => r.turnedOffAt === null;
+  const byAge = (a: Row, b: Row) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  const liveWhere = (keep: (r: Row) => boolean): PartnerLink[] => rows.filter((r) => live(r) && keep(r)).sort(byAge).map(plain);
+  const links: MemoryPartnerLinks = {
+    get rows() {
+      return rows.map((r) => ({ ...plain(r), tokenHash: r.tokenHash }));
+    },
+    async create(link) {
+      const taken = rows.some((r) => r.id === link.id || r.tokenHash === link.tokenHash
+        || (live(r) && r.ownerUserId === link.ownerUserId && r.personId === link.personId));
+      if (taken) throw new DuplicateEntry();
+      rows.push({ ...link, access: encodeAccess(link.access), lastUsedAt: null, turnedOffAt: null });
+    },
+    async get(id) {
+      const row = rows.find((r) => r.id === id);
+      return row ? plain(row) : null;
+    },
+    async findByTokenHash(tokenHash) {
+      const row = rows.find((r) => r.tokenHash === tokenHash);
+      return row ? plain(row) : null;
+    },
+    async liveFor(ownerUserId, personId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId && r.personId === personId)[0] ?? null;
+    },
+    async liveForAccount(ownerUserId, accountId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId && r.accountId === accountId);
+    },
+    async liveForOwner(ownerUserId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId);
+    },
+    async liveByEmailHash(emailHash) {
+      return liveWhere((r) => r.emailHash === emailHash);
+    },
+    async setAccess(id, access) {
+      const row = rows.find((r) => r.id === id);
+      if (row) row.access = encodeAccess(access);
+    },
+    async reissue(id, tokenHash, at) {
+      const row = rows.find((r) => r.id === id);
+      if (!row) return;
+      row.tokenHash = tokenHash;
+      row.issuedAt = at;
+    },
+    async touch(id, at) {
+      const row = rows.find((r) => r.id === id);
+      if (row) row.lastUsedAt = at;
+    },
+    async turnOff(ownerUserId, personId, at) {
+      const row = rows.find((r) => live(r) && r.ownerUserId === ownerUserId && r.personId === personId);
+      if (!row) return false;
+      row.turnedOffAt = at;
+      return true;
+    },
+    async deleteForOwner(ownerUserId) {
+      const gone = new Set(rows.filter((r) => r.ownerUserId === ownerUserId).map((r) => r.id));
+      for (let i = sessions.length - 1; i >= 0; i--) if (gone.has(sessions[i]!.linkId)) sessions.splice(i, 1);
+      for (let i = rows.length - 1; i >= 0; i--) if (gone.has(rows[i]!.id)) rows.splice(i, 1);
+    },
+  };
+  return {
+    links,
+    sessions: {
+      rows: sessions,
+      async create(session) {
+        if (sessions.some((x) => x.id === session.id || x.tokenHash === session.tokenHash)) throw new Error('partner_sessions_create_failed');
+        sessions.push({ ...session });
+      },
+      async findByTokenHash(tokenHash) {
+        const found = sessions.find((x) => x.tokenHash === tokenHash);
+        return found ? { id: found.id, linkId: found.linkId, expiresAt: found.expiresAt } : null;
+      },
+      async extend(id, expiresAt) {
+        const found = sessions.find((x) => x.id === id);
+        if (found) found.expiresAt = expiresAt;
+      },
+      async delete(id) {
+        const at = sessions.findIndex((x) => x.id === id);
+        if (at !== -1) sessions.splice(at, 1);
+      },
+      async deleteExpired(now) {
+        let count = 0;
+        for (let i = sessions.length - 1; i >= 0; i--) {
+          if (sessions[i]!.expiresAt >= now) continue;
+          sessions.splice(i, 1);
           count += 1;
         }
         return count;
@@ -709,10 +828,11 @@ export function createMemoryProposals(): MemoryProposals {
  */
 export function makeTestDeps({ companies = {} }: { companies?: Record<string, string> } = {}): Deps & {
   directory: MemoryDirectory; events: MemoryEventSink; companies: MemoryCompanyNames; shareLinks: MemoryShareLinks; reviewLinks: MemoryReviewLinks;
-  mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
+  mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; partnerLinks: MemoryPartnerLinks; partnerSessions: MemoryPartnerSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
 } {
   let n = 0;
   const access = createMemoryMapAccess();
+  const partnerAccess = createMemoryPartnerAccess();
   return {
     partnerBooks: createMemoryPartnerBookStore(),
     markets: createMemoryMarketStore(),
@@ -726,6 +846,8 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     reviewLinks: createMemoryReviewLinks(),
     mapLinks: access.links,
     mapSessions: access.sessions,
+    partnerLinks: partnerAccess.links,
+    partnerSessions: partnerAccess.sessions,
     mapEvents: createMemoryMapEventLog(),
     rateLimits: access.limiter,
     companies: createMemoryCompanyNames(companies),

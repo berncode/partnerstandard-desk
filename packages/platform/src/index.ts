@@ -8,6 +8,8 @@ export { TursoShareLinks } from './db/turso-share-links';
 export { TursoReviewLinks } from './db/turso-review-links';
 export { TursoMapLinks } from './db/turso-map-links';
 export { TursoMapSessions } from './db/turso-map-sessions';
+export { TursoPartnerLinks } from './db/turso-partner-links';
+export { TursoPartnerSessions } from './db/turso-partner-sessions';
 export { TursoRateLimiter } from './db/turso-rate-limits';
 export { TursoCompanies } from './db/turso-companies';
 export { TursoWorkspace } from './db/turso-workspace';

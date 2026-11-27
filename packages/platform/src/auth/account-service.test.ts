@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import type { Db } from '../db/client';
 import {
-  account, apiKeys, businessCases, companies, events, fileWrites, fileLocks, mapEvents, mapLinks, maps, mapSessions, markets, notificationLog,
+  account, apiKeys, businessCases, companies, events, fileWrites, fileLocks, mapEvents, mapLinks, maps, mapSessions, markets, notificationLog, partnerLinks, partnerSessions,
   oauthClient, oauthConsent, oauthRefreshToken, partnerBooks, proposals, reviewLinks, session, shareLinks, storageFolders, user, webhookDeliveries, webhookMarks,
   webhooks,
 } from '../db/schema';
@@ -15,6 +15,7 @@ import { TursoEventSink } from '../db/turso-events';
 import { TursoFolderStore } from '../db/turso-folders';
 import { TursoFileLock } from '../db/turso-lock';
 import { TursoMapLinks } from '../db/turso-map-links';
+import { TursoPartnerLinks } from '../db/turso-partner-links';
 import { TursoMapEvents, TursoNotificationLog } from '../db/turso-notifications';
 import { TursoProposals } from '../db/turso-proposals';
 import { TursoReviewLinks } from '../db/turso-review-links';
@@ -84,6 +85,15 @@ async function seed(): Promise<Db> {
     { id: 'ms_a', linkId: 'ml_a', mapId: 'map_a', tokenHash: 'session-a', expiresAt: T0 },
     { id: 'ms_b', linkId: 'ml_b', mapId: 'map_b', tokenHash: 'session-b', expiresAt: T0 },
   ]);
+  const partnerLink = (id: string, ownerUserId: string, turnedOffAt: string | null = null) => ({
+    id, ownerUserId, companyId: 'co_1', accountId: 'a_lit001', personId: `e_${id}`, emailHash: `email-${id}`, access: 'registerDeals', tokenHash: `hash-${id}`,
+    createdAt: T0, issuedAt: T0, lastUsedAt: null, turnedOffAt,
+  });
+  await db.insert(partnerLinks).values([partnerLink('pl_a', 'u_anna'), partnerLink('pl_a_off', 'u_anna', T0), partnerLink('pl_b', 'u_ben')]);
+  await db.insert(partnerSessions).values([
+    { id: 'ps_a', linkId: 'pl_a', tokenHash: 'psession-a', expiresAt: T0 },
+    { id: 'ps_b', linkId: 'pl_b', tokenHash: 'psession-b', expiresAt: T0 },
+  ]);
   await db.insert(mapEvents).values([
     { mapId: 'map_a', entityType: 'activity', entityId: 'act_1', action: 'updated', actorRef: 'ml_a', at: T0 },
     { mapId: 'map_b', entityType: 'activity', entityId: 'act_1', action: 'updated', actorRef: 'ml_b', at: T0 },
@@ -92,6 +102,8 @@ async function seed(): Promise<Db> {
   await db.insert(notificationLog).values([
     logRow('momentum:map_a:on_track:2026-10-21', 'map_a'), logRow('digest:u_anna:2026-10-21', null),
     logRow('momentum:map_b:on_track:2026-10-21', 'map_b'), logRow('digest:u_ben:2026-10-21', null),
+    logRow('registration_in:u_anna:dr_abc123:hash-1', null), logRow('registration_answer:u_anna:dr_abc123:accepted', null),
+    logRow('registration_in:u_ben:dr_abc123:hash-1', null), logRow('registration_answer:u_ben:dr_abc123:declined', null),
   ]);
   await db.insert(storageFolders).values([
     { userId: 'u_anna', folderId: 'folder-anna' },
@@ -156,6 +168,7 @@ const depsFor = (db: Db, log = vi.fn()): AccountDeps => ({
   shareLinks: new TursoShareLinks(db),
   reviewLinks: new TursoReviewLinks(db),
   mapLinks: new TursoMapLinks(db),
+  partnerLinks: new TursoPartnerLinks(db),
   notifications: new TursoNotificationLog(db),
   mapEvents: new TursoMapEvents(db),
   events: new TursoEventSink(db),
@@ -182,6 +195,8 @@ async function tables(db: Db) {
     maps: await ids(db.select({ id: maps.id }).from(maps), (r) => r.id),
     mapLinks: await ids(db.select({ id: mapLinks.id }).from(mapLinks), (r) => r.id),
     mapSessions: await ids(db.select({ id: mapSessions.id }).from(mapSessions), (r) => r.id),
+    partnerLinks: await ids(db.select({ id: partnerLinks.id }).from(partnerLinks), (r) => r.id),
+    partnerSessions: await ids(db.select({ id: partnerSessions.id }).from(partnerSessions), (r) => r.id),
     storageFolders: await ids(db.select({ id: storageFolders.userId }).from(storageFolders), (r) => r.id),
     fileLocks: await ids(db.select({ id: fileLocks.key }).from(fileLocks), (r) => r.id),
     fileWrites: await ids(db.select({ id: fileWrites.fileId }).from(fileWrites), (r) => r.id),
@@ -201,8 +216,10 @@ async function tables(db: Db) {
 
 const BEN_ONLY = {
   user: ['u_ben'], session: ['s_ben'], account: ['acc_ben'], companies: ['c_ben'], partnerBooks: ['c_ben'], markets: ['m_10'],
-  businessCases: ['case_b'], shareLinks: ['sl_b'], reviewLinks: ['rl_b'], maps: ['map_b'], mapLinks: ['ml_b'], mapSessions: ['ms_b'], storageFolders: ['u_ben'], fileLocks: ['file-m_10'], fileWrites: ['file-m_10'], events: ['e_3'],
-  mapEvents: ['ml_b'], notificationLog: ['digest:u_ben:2026-10-21', 'momentum:map_b:on_track:2026-10-21'],
+  businessCases: ['case_b'], shareLinks: ['sl_b'], reviewLinks: ['rl_b'], maps: ['map_b'], mapLinks: ['ml_b'], mapSessions: ['ms_b'], partnerLinks: ['pl_b'], partnerSessions: ['ps_b'], storageFolders: ['u_ben'], fileLocks: ['file-m_10'], fileWrites: ['file-m_10'], events: ['e_3'],
+  mapEvents: ['ml_b'], notificationLog: [
+    'digest:u_ben:2026-10-21', 'momentum:map_b:on_track:2026-10-21', 'registration_answer:u_ben:dr_abc123:declined', 'registration_in:u_ben:dr_abc123:hash-1',
+  ],
   // The agent app stays: Ben still uses it, and nobody signed in registered it.
   apiKeys: ['ak_ben'], agentGrants: ['co_ben'], refreshTokens: ['rt_ben'], agentApps: ['c_claude'],
   webhooks: ['wh_ben'], webhookDeliveries: ['wh_ben'], webhookMarks: ['u_ben'], proposals: ['prp_ben_1'],
@@ -269,9 +286,11 @@ describe('deleteAccount', () => {
     expect(await tables(db)).toEqual({
       user: ['u_anna'], session: ['s_anna'], account: ['acc_anna'], companies: ['c_anna'], partnerBooks: ['c_anna'],
       markets: ['m_1', 'm_2'], businessCases: ['case_a'], shareLinks: ['sl_a', 'sl_a_off'], reviewLinks: ['rl_a', 'rl_a_off'], maps: ['map_a'], mapLinks: ['ml_a', 'ml_a_off'],
-      mapSessions: ['ms_a'], storageFolders: ['u_anna'], fileLocks: ['file-m_1'],
+      mapSessions: ['ms_a'], partnerLinks: ['pl_a', 'pl_a_off'], partnerSessions: ['ps_a'], storageFolders: ['u_anna'], fileLocks: ['file-m_1'],
       fileWrites: ['file-book-anna', 'file-case_a', 'file-m_1', 'file-m_2'], events: ['e_1', 'e_2'],
-      mapEvents: ['ml_a'], notificationLog: ['digest:u_anna:2026-10-21', 'momentum:map_a:on_track:2026-10-21'],
+      mapEvents: ['ml_a'], notificationLog: [
+        'digest:u_anna:2026-10-21', 'momentum:map_a:on_track:2026-10-21', 'registration_answer:u_anna:dr_abc123:accepted', 'registration_in:u_anna:dr_abc123:hash-1',
+      ],
       apiKeys: ['ak_anna', 'ak_anna_off'], agentGrants: ['co_anna'], refreshTokens: ['rt_anna'], agentApps: ['c_claude'],
       webhooks: ['wh_anna'], webhookDeliveries: ['wh_anna'], webhookMarks: ['u_anna'], proposals: ['prp_anna_1', 'prp_anna_2'],
     });
@@ -327,7 +346,7 @@ describe('deleteAccount', () => {
     expect((await tables(db)).events).toEqual(['e_3']);
   });
 
-  it('runs the steps in order: file ids, MAP ids, API keys, agent grants, webhooks, proposals, share links, review links, MAP links, email log, link holders’ changes, events, events by actor, locks, write marks, directory, company, folders, user', async () => {
+  it('runs the steps in order: file ids, MAP ids, API keys, agent grants, webhooks, proposals, share links, review links, MAP links, personal links, email log, link holders’ changes, events, events by actor, locks, write marks, directory, company, folders, user', async () => {
     const db = await seed();
     const real = depsFor(db);
     const steps: string[] = [];
@@ -348,6 +367,7 @@ describe('deleteAccount', () => {
       shareLinks: { deleteForOwner: spy('share_links', (id: string) => real.shareLinks.deleteForOwner(id)) },
       reviewLinks: { deleteForOwner: spy('review_links', (id: string) => real.reviewLinks.deleteForOwner(id)) },
       mapLinks: { deleteForOwner: spy('map_links', (id: string) => real.mapLinks.deleteForOwner(id)) },
+      partnerLinks: { deleteForOwner: spy('partner_links', (id: string) => real.partnerLinks.deleteForOwner(id)) },
       notifications: { deleteForOwner: spy('notifications', (id: string, maps: string[]) => real.notifications.deleteForOwner(id, maps)) },
       mapEvents: { deleteForMaps: spy('map_events', (maps: string[]) => real.mapEvents.deleteForMaps(maps)) },
       events: {
@@ -361,7 +381,7 @@ describe('deleteAccount', () => {
       users: { deleteUser: spy('user', (id: string) => real.users.deleteUser(id)) },
     };
     await deleteAccount(deps, 'u_anna');
-    expect(steps).toEqual(['file_ids', 'map_ids', 'api_keys', 'agent_grants', 'webhooks', 'proposals', 'share_links', 'review_links', 'map_links', 'notifications', 'map_events', 'events', 'events_by_actor', 'locks', 'write_marks', 'directory', 'company', 'folders', 'user']);
+    expect(steps).toEqual(['file_ids', 'map_ids', 'api_keys', 'agent_grants', 'webhooks', 'proposals', 'share_links', 'review_links', 'map_links', 'partner_links', 'notifications', 'map_events', 'events', 'events_by_actor', 'locks', 'write_marks', 'directory', 'company', 'folders', 'user']);
   });
 
   it('asks the user to sign in again before a retry, since deletion signs them out first', () => {

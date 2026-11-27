@@ -5,7 +5,7 @@ import {
 } from '@partner-desk/commands';
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
-  TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoNotificationLog,
+  TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoNotificationLog,
   TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
 } from '@partner-desk/platform';
@@ -237,6 +237,7 @@ export function accountDeps(): AccountDeps {
     shareLinks: new TursoShareLinks(db),
     reviewLinks: new TursoReviewLinks(db),
     mapLinks: new TursoMapLinks(db),
+    partnerLinks: new TursoPartnerLinks(db),
     notifications: new TursoNotificationLog(db),
     mapEvents: new TursoMapEvents(db),
     events: new TursoEventSink(db, record),
@@ -427,7 +428,7 @@ export function notifyDeps(): NotifyDeps {
 export function cleanupDeps(): CleanupDeps {
   const { db, log: record } = shared();
   return {
-    sessions: new TursoMapSessions(db), rateLimits: new TursoRateLimiter(db), dedupe: new TursoNotificationLog(db), mapEvents: new TursoMapEvents(db),
+    sessions: new TursoMapSessions(db), partnerSessions: new TursoPartnerSessions(db), rateLimits: new TursoRateLimiter(db), dedupe: new TursoNotificationLog(db), mapEvents: new TursoMapEvents(db),
     webhooks: new TursoWebhooks(db, { key: serverEnv().BETTER_AUTH_SECRET, allowPrivate: serverEnv().WEBHOOKS_ALLOW_PRIVATE }),
     proposals: new TursoProposals(db),
     // Only a company server has sign-in links; hosted's verification rows stay as they are (plan 14, task 4's review).
