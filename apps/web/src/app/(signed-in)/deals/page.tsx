@@ -5,6 +5,8 @@ import { StackLoading } from '@/ui/loading';
 import { WithStorage } from '@/with-storage';
 
 export const metadata = { title: COPY.NAV_DEALS };
+// Removing a deal saves to Google, which can take a while (Recruitment's rule for every page that saves).
+export const maxDuration = 60;
 
 /**
  * Every deal of every partner (the deals list's spec). The session is read only inside the Suspense child, as on the

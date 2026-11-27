@@ -9,7 +9,8 @@ const SAVING_PAGES = [
   '(signed-in)/markets/[marketId]/page.tsx', '(signed-in)/settings/page.tsx', '(signed-in)/company-facts/page.tsx',
   '(signed-in)/programs/new/page.tsx', '(signed-in)/programs/[programId]/[step]/page.tsx',
   '(signed-in)/programs/[programId]/sheet/page.tsx', '(signed-in)/programs/[programId]/public/page.tsx',
-  '(signed-in)/business-cases/page.tsx', '(signed-in)/business-cases/new/page.tsx', '(signed-in)/business-cases/[caseId]/offer/page.tsx'];
+  '(signed-in)/business-cases/page.tsx', '(signed-in)/business-cases/new/page.tsx', '(signed-in)/business-cases/[caseId]/offer/page.tsx',
+  '(signed-in)/deals/page.tsx'];
 
 describe('pages that save', () => {
   it.each(SAVING_PAGES)('%s allows 60 seconds', (page) => {
