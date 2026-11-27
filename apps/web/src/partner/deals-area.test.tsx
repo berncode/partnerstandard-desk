@@ -268,6 +268,30 @@ describe('DealsArea: the deals', () => {
     await waitFor(() => expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ patch: { value: 12000 } })));
   });
 
+  it('after a refused value, the field shows the last saved value again and the refusal’s message', async () => {
+    const s = server([deal({ value: 5000 })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    const field = within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE });
+    expect(field).toHaveValue('5,000');
+    s.change.mockResolvedValueOnce({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { value: 'Too big for one deal.' } } as never);
+    await user.clear(field);
+    await user.type(field, '12,000');
+    await user.tab();
+    expect(await within(row).findByText('Too big for one deal.')).toBeInTheDocument();
+    expect(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toHaveValue('5,000');
+    expect(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toHaveAttribute('aria-invalid', 'true');
+
+    // A refusal for no field: the value goes back too, and the message is said.
+    s.change.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' } as never);
+    await user.clear(field);
+    await user.type(field, '7000');
+    await user.tab();
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Google isn’t answering.'));
+    expect(within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toHaveValue('5,000');
+  });
+
   it('offers as partner’s owner the people of this partner’s company and Nobody; an owner deleted since shows Nobody', async () => {
     const book = sampleBook({
       partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })],
