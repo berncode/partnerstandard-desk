@@ -91,4 +91,39 @@ describe('AccessProvider', () => {
     act(() => page.settled(true));
     await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
   });
+
+  it('an address changed before the first read answered starts no read while the page still saves; once saved, the link shows as it is then', async () => {
+    // The page opened, and the address was changed before its first read came back (seen in the partner access e2e).
+    let first!: (out: unknown) => void;
+    actions.partnerAccessRead
+      .mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }))
+      .mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+    const page: { settled: (value: boolean) => void; editor: PartnerContextValue | null } = { settled: () => {}, editor: null };
+    function Saving() {
+      const [settled, setSettled] = useState(true);
+      const editor = usePartner();
+      useEffect(() => {
+        page.settled = setSettled;
+        page.editor = editor;
+      }, [editor]);
+      return <AccessProvider settled={settled}><People /><Deals /></AccessProvider>;
+    }
+    const user = userEvent.setup();
+    renderPartner(<Saving />, book);
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(1));
+    act(() => {
+      page.settled(false);
+      page.editor!.dispatch({ kind: 'update', entity: 'person', id: 'e_benk01', patch: { email: 'ben@litware.example' } });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // A read now would come before the server turned the old address's link off, and would be kept as the new one's.
+    expect(actions.partnerAccessRead).toHaveBeenCalledTimes(1);
+    // The first read answers late, with the link as it was: it is the old address's, and is not shown.
+    await act(async () => first({ ok: true, links: [link()], mailConfigured: true }));
+    act(() => page.settled(true));
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
+    await user.click(await screen.findByRole('button', { name: 'Access for Ben Kim' }));
+    expect(await screen.findByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
+  });
 });

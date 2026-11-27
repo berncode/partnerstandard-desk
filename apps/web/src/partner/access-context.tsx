@@ -37,7 +37,9 @@ export function AccessProvider({ settled = true, children }: { settled?: boolean
   const key = [account.id, ...people.map((p) => `${p.id}:${(p.email ?? '').trim().toLowerCase()}`).sort()].join('|');
   const [read, setRead] = useState<{ key: string; access: AccessState } | null>(null);
   const access: AccessState = read?.access ?? { status: 'loading' };
-  const wanted = settled ? key : (read?.key ?? key);
+  // While a save is on its way, only what was read already is wanted: with nothing read yet (the first read still on its
+  // way when an address changed), nothing is, so no read starts before the server has turned the old address's link off.
+  const wanted = settled ? key : (read?.key ?? null);
   useEffect(() => {
     if (wanted !== key) return;
     let current = true;
