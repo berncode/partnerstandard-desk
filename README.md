@@ -1,8 +1,8 @@
 # PartnerStandard Desk
 
-One workspace where a partner manager runs each partner from the first idea to exit: the markets you look for partners in, recruitment with the 4C questions, programs, business cases that show both sides, the Mutual Action Plan you share with the partner, and the weekly view and reviews once the partnership runs. Every step works on screen or through your own AI agent (MCP, a REST API and webhooks).
+One workspace where a partner manager runs each partner from the first idea to exit: the markets you look for partners in, recruitment with the 4C questions, programs, business cases that show both sides, the Mutual Action Plan you share with the partner, the deals you work on together, and the weekly view and reviews once the partnership runs. Every step works on screen or through your own AI agent (MCP, a REST API and webhooks).
 
-It follows the PartnerStandard method (https://pro.partnerstandard.com). It is a method, not a CRM: deals, payouts and partner content stay in your CRM.
+It follows the PartnerStandard method (https://pro.partnerstandard.com). It is a method, not a CRM: it works without one, connects to the one you have, and never copies it.
 
 > [!NOTE]
 > **The Community Edition is the version you run yourself.** You install, update, back up and secure it, and there is no support for it. To try PartnerStandard Desk first, sign in at https://desk.partnerstandard.com. To learn more, write to hello@partnerstandard.com.

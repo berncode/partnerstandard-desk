@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -103,6 +103,7 @@ describe('the How it works guide', () => {
       '/programs': COPY.NAV_PROGRAMS,
       '/business-cases': COPY.NAV_BUSINESS_CASES,
       '/plans': COPY.NAV_PLANS,
+      '/deals': COPY.NAV_DEALS,
       '/reviews': COPY.NAV_REVIEWS,
       '/call-guide': COPY.NAV_CALL_GUIDE,
       '/company-facts': COPY.NAV_COMPANY_FACTS,
@@ -139,6 +140,31 @@ describe('the How it works guide', () => {
     expect(one('markets')).toContain(ui(COPY.PROPOSAL_REVIEW_COMPANIES));
     expect(one('signing')).toContain(ui(COPY.MARK_SIGNED));
     expect(one('closing')).toContain(ui(COPY.CLOSE_PARTNER));
+  });
+
+  it('has the deals section after onboarding and before the reviews, told with the app’s own words', () => {
+    const ids = GUIDE_SECTIONS.map((s) => s.id);
+    expect(ids.indexOf('deals')).toBe(ids.indexOf('onboarding') + 1);
+    expect(ids.indexOf('reviews')).toBe(ids.indexOf('deals') + 1);
+    const deals = GUIDE_SECTIONS.find((s) => s.id === 'deals')!;
+    expect(deals.title).toBe('Deals you work on together');
+    expect(deals.where).toEqual([
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, GUIDE_PLACES.partnerType, COPY.DEALS_AREA_TITLE] },
+      { page: '/deals', trail: [COPY.NAV_DEALS] },
+    ]);
+    const text = texts(deals).join('\n');
+    for (const name of [COPY.ADD_DEAL, COPY.DEALS_PASTE, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE, DEAL_STATUS_LABELS.won]) expect(text).toContain(ui(name));
+    expect(text).toMatch(/no sales stages/);
+    expect(text).toMatch(/without a CRM/);
+  });
+
+  it('tells where deals reach the scorecard, the agents and the removal of a partner type', () => {
+    const section = (id: string) => texts(GUIDE_SECTIONS.find((s) => s.id === id)!).join('\n');
+    const reviews = section('reviews');
+    for (const name of [COPY.REVIEW_NUMBER_LABELS.dealsWon, COPY.REVIEW_NUMBER_LABELS.openDeals, COPY.REVIEW_NUMBER_LABELS.openValue]) expect(reviews).toContain(ui(name));
+    expect(reviews).toMatch(/nothing is filled in by itself/i);
+    expect(section('agents')).toMatch(/can never add, import or remove a deal/);
+    expect(section('closing')).toMatch(/also removes its deals/);
   });
 
   it('opens with two sentences', () => {
