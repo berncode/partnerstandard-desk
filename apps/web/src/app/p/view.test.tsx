@@ -105,6 +105,9 @@ describe('KindPage', () => {
     const body = vi.fn(async () => <p>Deals here</p>);
     render(await KindPage({ kind: 'deals', body }));
     expect(screen.getByText(COPY.PARTNER_VIEW_NOT_SHARED)).toBeInTheDocument();
+    // As every note of the view (`ViewNote`): the kind's name as the heading, and the sentence announced.
+    expect(screen.getByRole('heading', { level: 1, name: 'Deals' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(COPY.PARTNER_VIEW_NOT_SHARED);
     expect(screen.getByText('Signed in as Lena Ortiz, Litware Group.')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Your page' })).toBeInTheDocument();
     expect(body).not.toHaveBeenCalled();

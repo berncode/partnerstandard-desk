@@ -145,6 +145,9 @@ describe('the /p page', () => {
     state.view.mockResolvedValue({ ok: true, value: viewOf({ kinds: [], access: [] }) });
     await show();
     expect(screen.getByText('Nothing is shared with you right now.')).toBeInTheDocument();
+    // As every note of the view (`ViewNote`): a heading, and the sentence announced.
+    expect(screen.getByRole('heading', { level: 1, name: COPY.PARTNER_PAGE_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(COPY.PARTNER_NOTHING_SHARED);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
     expect(state.read).not.toHaveBeenCalled();

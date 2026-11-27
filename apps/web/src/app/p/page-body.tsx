@@ -4,7 +4,7 @@ import { requestPartnerLink } from './actions';
 import { KIND_BODIES } from './kinds';
 import { ViewMenu } from './menu';
 import { SignInForm } from './sign-in-form';
-import { viewFor, ViewFrame, ViewUnavailable } from './view';
+import { viewFor, ViewFrame, ViewNote, ViewUnavailable } from './view';
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
@@ -39,8 +39,7 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
     if (view.kinds.length === 0) {
       return (
         <ViewFrame view={view} current={null}>
-          <h1 className="text-xl font-semibold tracking-tight">{COPY.PARTNER_PAGE_TITLE}</h1>
-          <p className="mt-2 text-ink-2">{COPY.PARTNER_NOTHING_SHARED}</p>
+          <ViewNote title={COPY.PARTNER_PAGE_TITLE} text={COPY.PARTNER_NOTHING_SHARED} />
         </ViewFrame>
       );
     }

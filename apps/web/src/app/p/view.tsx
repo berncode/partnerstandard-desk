@@ -147,8 +147,7 @@ export function ViewFrame({ view, current, children }: { view: PartnerView; curr
 export function NotShared({ view, kind }: { view: PartnerView; kind: ViewKind }) {
   return (
     <ViewFrame view={view} current={kind}>
-      <h1 className="text-xl font-semibold tracking-tight">{PARTNER_VIEW_LABELS[kind]}</h1>
-      <p className="mt-2 text-ink-2">{COPY.PARTNER_VIEW_NOT_SHARED}</p>
+      <ViewNote title={PARTNER_VIEW_LABELS[kind]} text={COPY.PARTNER_VIEW_NOT_SHARED} />
     </ViewFrame>
   );
 }
