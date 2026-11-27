@@ -1,7 +1,7 @@
 // The server's runtime: globalThis singletons, lazy auth and database, a React-cached session. Google and test sign-in only.
 import {
-  endMapSession, ownerTimeZone, resolveMapSession, type Actor, type Deps, type EmailPrefs, type MapAccessDeps, type MapLinkMail,
-  type PartnerAccessDeps, type PartnerLinkMail, type PartnerRelinkDeps, type RelinkDeps, type ShareDeps,
+  endMapSession, endPartnerSession, ownerTimeZone, resolveMapSession, resolvePartnerSession, type Actor, type Deps, type EmailPrefs, type MapAccessDeps, type MapLinkMail,
+  type PartnerAccessDeps, type PartnerLinkMail, type PartnerPersonActor, type PartnerRelinkDeps, type RelinkDeps, type ShareDeps,
 } from '@partner-desk/commands';
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
@@ -31,7 +31,7 @@ import { mailMapLink, type LinkMailDeps, type MailSender } from './map-link-mail
 import { pauseForAuth, TICK_DEADLINE_MS, type CleanupDeps, type NotifyDeps, type OwnerOf } from './map-notifications';
 import { isMapId, mapCookieName, mapLinkUrl } from './map-session';
 import { mailPartnerLink, type PartnerLinkMailDeps } from './partner-link-mail';
-import { partnerLinkUrl } from './partner-session';
+import { PARTNER_COOKIE, partnerLinkUrl } from './partner-session';
 import { mailRegistrationAnswer, mailRegistrationIn, type RegistrationMailDeps } from './registration-mail';
 import type { UnsubscribeDeps } from './unsubscribe';
 import { mailReviewSummary, type SummaryMailDeps, type SummarySend } from './review-summary-mail';
@@ -421,6 +421,49 @@ export function partnerRelinkDeps(): PartnerRelinkDeps {
   const mail: PartnerLinkMail | null = mailer() ? { sendLink: async (to, token) => { await mailPartnerLink(partnerMailDeps(), to, token); } } : null;
   return { ...partnerAccessDeps(), rateLimits: new TursoRateLimiter(shared().db), mail, defer: (work) => after(work) };
 }
+
+export type CurrentPartnerPerson =
+  | {
+    kind: 'active';
+    actor: PartnerPersonActor;
+    /** The commands' dependencies for the owner whose files the link reaches. */
+    deps: Deps;
+    /** The owner's company name, empty until Settings names it: whose page this is. */
+    ourName: string;
+    /** The cookie's session token, to end the session with. */
+    sessionToken: string;
+  }
+  | { kind: 'expired' }
+  | { kind: 'off' }
+  | { kind: 'none' };
+
+/**
+ * The person behind this request's `pd_p` cookie, checked on every request through the commands
+ * (`resolvePartnerSession`): Turn off, a person removed or with another address, and 90 days idle end the session at
+ * once. Read once per request with React cache. An owner whose account is gone has no files to reach: the session ends.
+ */
+export const currentPartnerPerson = cache(async (): Promise<CurrentPartnerPerson> => {
+  await connection();
+  const sessionToken = (await cookies()).get(PARTNER_COOKIE)?.value;
+  if (!sessionToken) return { kind: 'none' };
+  const access = partnerAccessDeps();
+  const resolved = await resolvePartnerSession(access, sessionToken);
+  if (resolved.kind !== 'active') return resolved;
+  const { db } = shared();
+  const ownerUserId = resolved.actor.userId;
+  if ((await ownerDisplayName(db, ownerUserId)) === null) {
+    await endPartnerSession(access, sessionToken);
+    return { kind: 'none' };
+  }
+  const storage = storageFor({ hasGoogleAccount: (await accountRow(db, ownerUserId)) !== null, testMode: serverEnv().PD_TEST_AUTH, edition: editionFlags(serverEnv()).edition });
+  return {
+    kind: 'active',
+    actor: resolved.actor,
+    deps: buildDeps(shared(), { userId: ownerUserId, storage }),
+    ourName: (await new TursoCompanies(db).nameOf(ownerUserId)) ?? '',
+    sessionToken,
+  };
+});
 
 /** Emails one person their personal link (Send link). True once sent. */
 export function sendPartnerLink(to: Parameters<typeof mailPartnerLink>[1], token: string, sender?: MailSender): Promise<boolean> {

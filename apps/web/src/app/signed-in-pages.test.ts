@@ -54,7 +54,7 @@ describe('signed-in pages', () => {
     const outside = (dir: string) => readdirSync(dir, { recursive: true, encoding: 'utf8' })
       .filter((name) => /\.tsx?$/.test(name) && !name.includes('.test.'))
       .map((name) => ({ name, source: readFileSync(join(dir, name), 'utf8') }));
-    for (const segment of ['c', 'm', 'n']) {
+    for (const segment of ['c', 'm', 'n', 'p']) {
       expect(existsSync(join(ROOT, segment))).toBe(false);
       for (const { source } of outside(join(__dirname, segment))) {
         expect(source).not.toMatch(/\b(requireOwner|currentOwner|depsFor|companyFor|asOwner)\(/);
@@ -66,6 +66,9 @@ describe('signed-in pages', () => {
       expect(sources).toMatch(/\b(currentLinkHolder|readForLink)\(/);
     }
     expect(readFileSync(join(__dirname, 'm/[mapId]/link-loader.tsx'), 'utf8')).toMatch(/\bcurrentLinkHolder\(/);
+    // The partner's page checks its own cookie on every request, and reads it inside the Suspense child.
+    expect(readFileSync(join(__dirname, 'p/page-body.tsx'), 'utf8')).toMatch(/\bcurrentPartnerPerson\(/);
+    expect(readFileSync(join(__dirname, 'p/page.tsx'), 'utf8')).not.toMatch(/\bcurrentPartnerPerson\(|\bcookies\(/);
   });
 
   it('keeps an email’s pages to reading on GET: every write is behind the page’s one POST button (Review Focus 2)', () => {

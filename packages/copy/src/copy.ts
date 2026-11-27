@@ -229,6 +229,21 @@ export const COPY = {
   PARTNER_RELINK_NO_MAIL: 'Email isn’t set up here. Ask your contact for a new link.',
   /** Asking for a new personal link with something that is not an email address. */
   PARTNER_RELINK_BAD_EMAIL: 'Enter your work email address.',
+  /** /p, signed out: the heading, the line under it, the field and the button that asks for a new link. */
+  PARTNER_SIGN_IN_TITLE: 'Sign in with your link',
+  PARTNER_SIGN_IN_TEXT: 'Enter your work email. If it can use this page, we send you a new link.',
+  PARTNER_SIGN_IN_EMAIL: 'Work email',
+  PARTNER_SIGN_IN_SEND: 'Send me a link',
+  /** /p?link=invalid: a link that is unknown, turned off or not a link. Never says which. */
+  PARTNER_LINK_INVALID: 'That link doesn’t work any more. Ask for a new one below.',
+  /** /p?link=expired, and a session whose link went idle. */
+  PARTNER_LINK_EXPIRED: 'Your link wasn’t used for 90 days, so it stopped working. Ask for a new one below.',
+  /** /p?signed=out, after Sign out. */
+  PARTNER_SIGNED_OUT: 'You’re signed out.',
+  /** A session whose personal link was turned off. */
+  PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
+  /** The signed-in /p page until Register a deal and Your registrations arrive. */
+  PARTNER_PAGE_TITLE: 'Your page',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
