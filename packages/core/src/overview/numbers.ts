@@ -1,0 +1,164 @@
+// The Overview's numbers (plan decisions 7 to 13). Pure: every date comes from `input.today`, nothing is read here.
+import { RECRUITMENT_STEPS } from '@partner-desk/method';
+import { waitingForAnswer } from '../deals/registration-views';
+import { addDays } from '../maps/dates';
+import { levelOf } from '../partners/derived';
+import type { Partner } from '../partners/types';
+import { viewOf } from '../partners/views';
+import { PROGRAM_TYPES } from '../programs/catalog';
+import type { Currency } from '../programs/types';
+import { marketCounts } from './market-counts';
+import { inRange, periodRange, type PeriodRange } from './period';
+import type { OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef } from './types';
+
+const SIGNED_STAGES = ['onboarding', 'growth', 'expansion'] as const;
+const MONEY_KEYS: ResultKey[] = ['weBill', 'partnerEarns'];
+const ACTIVATION_DAYS = 90;
+
+export function overviewNumbers(input: OverviewInput): OverviewNumbers {
+  const { book, deals, today } = input;
+  const range = periodRange(input.period, today);
+
+  // [builder's call] Ids in every list sort by the company name, then the id, so a test and a screen see one order.
+  // Costs one sort per list; a partner without an account sorts by its id alone.
+  const company = new Map(book.accounts.map((a) => [a.id, a.company]));
+  const nameOf = (partner: Partner) => company.get(partner.accountId) ?? '';
+  const partnerById = new Map(book.partners.map((x) => [x.id, x]));
+  const compare = (a: Partner, b: Partner) => nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id);
+  const sortedPartners = book.partners.slice().sort(compare);
+  const idsOf = (keep: (partner: Partner) => boolean) => sortedPartners.filter(keep).map((x) => x.id);
+  const ordinal = (id: string) => {
+    const partner = partnerById.get(id);
+    return `${partner === undefined ? '' : nameOf(partner)}\u0000${id}`;
+  };
+
+  const steps = Object.fromEntries(
+    RECRUITMENT_STEPS.map((step) => [step, idsOf((x) => viewOf(x) === 'potential' && (x.step ?? 'researched') === step)]),
+  ) as OverviewNumbers['stages']['steps'];
+  const signedStages = Object.fromEntries(
+    SIGNED_STAGES.map((stage) => [stage, idsOf((x) => viewOf(x) === 'active' && x.stage === stage)]),
+  ) as OverviewNumbers['stages']['signedStages'];
+
+  const stages = {
+    steps, signedStages,
+    signed: idsOf((x) => inRange(x.signedDate, range)),
+    closed: idsOf((x) => x.closed !== null && inRange(input.closedOn[x.id] ?? null, range)),
+    exited: idsOf((x) => inRange(x.exitedDate, range)),
+  };
+
+  const markets = input.markets.map((m) => ({ marketId: m.marketId, displayName: m.displayName, counts: marketCounts(book, m.marketId) }));
+
+  const withDealIds = new Set<string>();
+  for (const d of deals?.deals ?? []) withDealIds.add(d.partnerId);
+  for (const r of deals?.registrations ?? []) if (r.state === 'accepted') withDealIds.add(r.partnerId);
+  const programs = programRows(input, idsOf, withDealIds, addDays(today, -ACTIVATION_DAYS));
+
+  const { results, inPeriod } = resultsOf(input, range, partnerById, ordinal);
+
+  return {
+    range, stages, markets, programs, results,
+    deals: deals === null ? null : dealNumbers(input, range, ordinal),
+    unread: {
+      maps: input.unreadMaps,
+      markets: input.markets.filter((m) => m.hypotheses === null).length,
+      programs: input.programs.filter((p) => p.levels === null).length,
+      cases: inPeriod.filter((r) => r.caseUnread).length,
+      deals: input.dealsUnread,
+    },
+  };
+}
+
+function programRows(
+  input: OverviewInput, idsOf: (keep: (p: Partner) => boolean) => string[], withDealIds: Set<string>, cutoff: string,
+): OverviewNumbers['programs'] {
+  const known = new Set(input.programs.map((p) => p.programId));
+  const row = (programId: string | null, displayName: string, name: string, levels: OverviewNumbers['programs'][number]['levels'], keep: (p: Partner) => boolean) => {
+    const active = (p: Partner) => viewOf(p) === 'active' && keep(p);
+    const signed90 = idsOf((p) => active(p) && p.signedDate !== null && p.signedDate <= cutoff);
+    return {
+      programId, displayName, name, levels,
+      // A partner with no program has no level: it is counted at the starting level.
+      reg: idsOf((p) => active(p) && levelOf(p) !== 'pref'),
+      pref: idsOf((p) => active(p) && levelOf(p) === 'pref'),
+      signed90,
+      withDeal: signed90.filter((id) => withDealIds.has(id)),
+    };
+  };
+  const rows = input.programs.map((p) => row(p.programId, p.displayName, p.name, p.levels, (x) => x.programId === p.programId));
+  // [builder's call] "No program" is active partners of a type that has programs whose programId is null or names no
+  // program in the directory; its row shows only when it holds a partner. Costs: one rule; an empty row would be noise.
+  const types: readonly string[] = PROGRAM_TYPES;
+  const none = row(null, '', '', null, (x) => types.includes(x.partnerType) && (x.programId === null || !known.has(x.programId)));
+  return none.reg.length + none.pref.length > 0 ? [...rows, none] : rows;
+}
+
+function resultsOf(
+  input: OverviewInput, range: PeriodRange, partnerById: Map<string, Partner>, ordinal: (id: string) => string,
+): { results: OverviewNumbers['results']; inPeriod: OverviewReview[] } {
+  const inPeriod = input.reviews
+    .filter((r) => inRange(r.heldOn, range))
+    .sort((a, b) => ordinal(a.partnerId).localeCompare(ordinal(b.partnerId)) || a.reviewId.localeCompare(b.reviewId));
+  const ref = (r: OverviewReview): ReviewRef => ({ mapId: r.mapId, reviewId: r.reviewId, partnerId: r.partnerId, heldOn: r.heldOn });
+  const programOf = (r: OverviewReview): string | null => {
+    // [builder's call] A review counts under its partner's program as the Partners file says today; one lookup.
+    const id = partnerById.get(r.partnerId)?.programId ?? null;
+    return id !== null && input.programs.some((p) => p.programId === id) ? id : null;
+  };
+
+  const linesOf = (reviews: OverviewReview[]): ResultLine[] => {
+    const lines: ResultLine[] = [];
+    const add = (key: ResultKey, currency: Currency | null, group: OverviewReview[]) => {
+      let target = 0, actual = 0;
+      const refs: ReviewRef[] = [];
+      for (const r of group) {
+        const n = r.numbers.find((x) => x.key === key);
+        if (n === undefined || n.target === null || n.actual === null) continue;
+        target += n.target; actual += n.actual; refs.push(ref(r));
+      }
+      if (refs.length > 0) lines.push({ key, currency, target, actual, reviews: refs });
+    };
+    add('dealsWon', null, reviews);
+    for (const key of MONEY_KEYS) {
+      const readable = reviews.filter((r) => !r.caseUnread);
+      const currencies = [...new Set(readable.map((r) => r.currency))].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+      for (const currency of currencies) add(key, currency, readable.filter((r) => r.currency === currency));
+    }
+    return lines;
+  };
+
+  const reachable = inPeriod.filter((r) => {
+    const n = r.numbers.find((x) => x.key === 'dealsWon');
+    return n !== undefined && n.target !== null && n.actual !== null;
+  });
+  const reached = reachable.filter((r) => {
+    const n = r.numbers.find((x) => x.key === 'dealsWon')!;
+    return n.actual! >= n.target!;
+  });
+
+  const ids = [...new Set(inPeriod.map(programOf))];
+  const order = input.programs.map((p) => p.programId as string | null).concat(null).filter((id) => ids.includes(id));
+  const byProgram = ids.length >= 2
+    ? order.map((programId) => {
+        const group = inPeriod.filter((r) => programOf(r) === programId);
+        return { programId, reviews: group.map(ref), lines: linesOf(group) };
+      })
+    : [];
+
+  return {
+    results: { reviews: inPeriod.map(ref), lines: linesOf(inPeriod), reached: { reached: reached.map(ref), of: reachable.map(ref) }, byProgram },
+    inPeriod,
+  };
+}
+
+function dealNumbers(input: OverviewInput, range: PeriodRange, ordinal: (id: string) => string): NonNullable<OverviewNumbers['deals']> {
+  const book = input.deals!;
+  const sorted = book.deals.slice().sort((a, b) => ordinal(a.partnerId).localeCompare(ordinal(b.partnerId)) || a.id.localeCompare(b.id));
+  const sum = (list: typeof sorted) => list.reduce((total, d) => total + (d.value ?? 0), 0);
+  const open = sorted.filter((d) => d.status === 'open');
+  const won = sorted.filter((d) => d.status === 'won' && inRange(d.closedOn, range));
+  const lost = sorted.filter((d) => d.status === 'lost' && inRange(d.closedOn, range));
+  return {
+    open: open.map((d) => d.id), openValue: sum(open), won: won.map((d) => d.id), wonValue: sum(won),
+    lost: lost.map((d) => d.id), lostValue: sum(lost), waiting: waitingForAnswer(book, input.book).length,
+  };
+}
