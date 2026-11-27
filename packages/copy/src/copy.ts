@@ -104,6 +104,10 @@ export const COPY = {
   REGISTERED_ON: (date: string) => `Registered ${date}`,
   /** A registration still waiting: the time the company promised to answer by, in the owner's time zone. */
   REGISTRATION_ANSWER_BY: (when: string) => `Answer by ${when}`,
+  /** On the person's page, a registration still waiting: when they get an answer, with the zone it is told in. */
+  MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
+  /** ... once that time has passed. */
+  MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
   PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
   PROTECTION_ENDED: (date: string) => `Protection ended on ${date}`,
   /** A person at a partner whose link has no tick left. */

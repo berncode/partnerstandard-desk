@@ -2,12 +2,14 @@ import type { MyRegistration, PartnerPage } from '@partner-desk/commands';
 import { dayLabel, formatMoney } from '@partner-desk/core';
 import { COPY, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
-import { timeIn } from '@/ui/dates';
+import { timeWithZoneIn } from '@/ui/dates';
 
 /** What a registration says of where it stands. Everything here is a field of the page's answer: no deal id, no one's name. */
 function Standing({ row, page, today }: { row: MyRegistration; page: PartnerPage; today: string }) {
   if (row.state === 'waiting') {
-    return <p className="text-xs text-ink-3">{COPY.REGISTRATION_ANSWER_BY(timeIn(row.answerBy, page.timeZone))}</p>;
+    const when = timeWithZoneIn(row.answerBy, page.timeZone);
+    // The page's own clock (the command's `now`), so what the server shows and the browser shows agree.
+    return <p className="text-xs text-ink-3">{row.answerBy > page.now ? COPY.MY_REGISTRATION_ANSWER_BY(when) : COPY.MY_REGISTRATION_ANSWER_LATE(when)}</p>;
   }
   if (row.state === 'accepted' && row.protectedUntil) {
     // The last day is still protected: it ended once today is past it.
@@ -57,14 +59,15 @@ function List({ rows, page, today }: { rows: MyRegistration[]; page: PartnerPage
  * heading per type. `today` is the owner's date, so what the server shows and what the browser shows agree.
  */
 export function MyRegistrations({ page, registrations, today }: { page: PartnerPage; registrations: MyRegistration[]; today: string }) {
-  const signed = page.partnerTypes.filter((type) => type.block !== 'notSigned');
+  // A type is shown when it is signed or has a row: every row the command answered is shown.
+  const shown = page.partnerTypes.filter((type) => type.block !== 'notSigned' || registrations.some((row) => row.partnerId === type.partnerId));
   return (
     <section className="mt-8">
       <h2 className="text-sm font-semibold">{COPY.MY_REGISTRATIONS}</h2>
-      {signed.length < 2 ? (
+      {shown.length < 2 ? (
         <List rows={registrations} page={page} today={today} />
       ) : (
-        signed.map((type) => (
+        shown.map((type) => (
           <div key={type.partnerId} role="group" aria-labelledby={`registrations-${type.partnerId}`} className="mt-3">
             <h3 id={`registrations-${type.partnerId}`} className="text-xs font-medium text-ink-3">{PARTNER_TYPE_LABELS[type.partnerType]}</h3>
             <List rows={registrations.filter((row) => row.partnerId === type.partnerId)} page={page} today={today} />

@@ -44,6 +44,7 @@ describe('the /p page', () => {
     [{ link: 'invalid' }, 'That link doesn’t work any more. Ask for a new one below.'],
     [{ link: 'expired' }, 'Your link wasn’t used for 90 days, so it stopped working. Ask for a new one below.'],
     [{ signed: 'out' }, 'You’re signed out.'],
+    [{ access: 'off' }, 'Your access was turned off. Ask your contact if you think this is a mistake.'],
   ])('shows the note for %j above the form', async (search, note) => {
     await show(search);
     expect(screen.getByText(note)).toBeInTheDocument();

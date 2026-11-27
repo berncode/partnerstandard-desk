@@ -48,8 +48,14 @@ export interface PartnerPage {
   partnerName: string;
   rules: Pick<RegistrationRules, 'protect' | 'extend' | 'answer'>;
   currency: Currency | null;
-  /** The owner's time zone: the time `answerBy` is shown in. */
+  /**
+   * [builder's call] `answerBy`, `timeZone` and `now` widen what the person's page reads (the controller's ruling, Task 16
+   * review): the time the company promised to answer by, the zone it is shown in, and the command's own clock, so the page
+   * never calls `new Date()` to say "was due". Costs if wrong: three fields.
+   */
   timeZone: string;
+  /** The moment this answer was made. */
+  now: IsoDateTime;
   /** Every partner type of the person's company, in Partners order. */
   partnerTypes: PartnerTypeOption[];
   /** Their own, newest registered first. */
@@ -137,7 +143,7 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   }
   const { rules, currency } = await facts;
   return ok({
-    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId),
+    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
     registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map(viewOf),
   });

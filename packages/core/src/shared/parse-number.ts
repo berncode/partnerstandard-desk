@@ -35,3 +35,10 @@ export function parseNumber(text: string): number {
   const n = Number(plain);
   return negative ? -n : n;
 }
+
+/**
+ * One to three digits, a dot, then three digits, and nothing else: "12.000" may be 12 or 12000. `parseNumber` reads it as
+ * 12; a screen that takes typed money says it is unclear instead of guessing. "12,000" stays 12000, "12.5" stays 12.5.
+ */
+const UNCLEAR = /^\d{1,3}\.\d{3}$/;
+export const isUnclearNumber = (text: string): boolean => UNCLEAR.test(text.trim());

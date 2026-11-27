@@ -104,6 +104,7 @@ describe('readMyRegistrations', () => {
     // The time the company promised to answer by (registered at + the answer hours) and the zone it is shown in.
     expect(r.registrations.map((x) => x.answerBy)).toEqual(['2026-11-27T08:00:00.000Z', '2026-11-24T08:00:00.000Z']);
     expect(r.timeZone).toBe('Europe/Berlin');
+    expect(r.now).toBe(NOW);
     expect(JSON.stringify(r)).not.toContain('Contoso');
     expect(JSON.stringify(r)).not.toContain('Tailspin');
     expect(JSON.stringify(r)).not.toMatch(/dealId|updatedBy|e_benk01|Test/);

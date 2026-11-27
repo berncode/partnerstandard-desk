@@ -25,8 +25,14 @@ describe('Your registrations', () => {
     expect(within(row).getByText(/12,000/)).toBeInTheDocument();
     expect(within(row).getByText('Registered 27 Nov 2026')).toBeInTheDocument();
     expect(within(row).getByText('Waiting for an answer')).toBeInTheDocument();
-    // 2026-11-29T09:30Z is 10:30 in Berlin.
-    expect(within(row).getByText('Answer by 29 Nov, 10:30')).toBeInTheDocument();
+    // 2026-11-29T09:30Z is 10:30 in Berlin, and the line names the zone.
+    expect(within(row).getByText('You get an answer by 29 Nov, 10:30 CET.')).toBeInTheDocument();
+  });
+
+  it('a waiting row past its time says the answer was due, by the page’s own clock', () => {
+    show([registration()], { now: '2026-11-29T09:31:00.000Z' });
+    expect(screen.getByText('An answer was due 29 Nov, 10:30 CET.')).toBeInTheDocument();
+    expect(screen.queryByText(/You get an answer by/)).toBeNull();
   });
 
   it('an accepted row says when the protection ends, and that it was extended', () => {
@@ -34,7 +40,7 @@ describe('Your registrations', () => {
     expect(screen.getAllByText('Accepted')).toHaveLength(2);
     expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
     expect(screen.getByText('Protected until 27 Mar 2027, extended once')).toBeInTheDocument();
-    expect(screen.queryByText(/Answer by/)).toBeNull();
+    expect(screen.queryByText(/answer by|answer was due/i)).toBeNull();
   });
 
   it('an accepted row whose protection is over says it ended', () => {
@@ -84,6 +90,18 @@ describe('Your registrations', () => {
     expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual(['Reseller', 'Referral Partner']);
     expect(within(groups[0]!).getByText('Northwind')).toBeInTheDocument();
     expect(within(groups[1]!).getByText('Contoso')).toBeInTheDocument();
+  });
+
+  it('with two signed types, a row of a type that is not signed (or ended) is still shown, under its own heading', () => {
+    show(
+      [registration(), registration({ id: 'dr_bbbbbb', customer: 'Contoso', partnerId: 'p_ref001' }), registration({ id: 'dr_cccccc', customer: 'Tailspin', partnerId: 'p_ref002' })],
+      { partnerTypes: [
+        { partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'ended' },
+        { partnerId: 'p_ref002', partnerType: 'integration', block: 'notSigned' },
+      ] },
+    );
+    for (const customer of ['Northwind', 'Contoso', 'Tailspin']) expect(screen.getByText(customer)).toBeInTheDocument();
+    expect(screen.getAllByRole('group')).toHaveLength(3);
   });
 
   it('an unsigned type is not a heading', () => {

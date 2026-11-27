@@ -7,7 +7,7 @@ export const registration = (over: Partial<MyRegistration> = {}): MyRegistration
 });
 
 export const pageOf = (over: Partial<PartnerPage> = {}): PartnerPage => ({
-  personName: 'Lena Ortiz', partnerName: 'Litware Group', rules: { protect: 90, extend: 30, answer: 48 }, currency: 'EUR', timeZone: 'Europe/Berlin',
+  personName: 'Lena Ortiz', partnerName: 'Litware Group', rules: { protect: 90, extend: 30, answer: 48 }, currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',
   partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }],
   registrations: [], ...over,
 });

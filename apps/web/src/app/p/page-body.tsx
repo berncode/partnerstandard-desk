@@ -26,7 +26,7 @@ function SignedOut({ note }: { note: string | null }) {
 }
 
 /** A day in the owner's time zone, as an IsoDate: what "today" means for a protection that ends on a day. */
-const todayIn = (timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const todayIn = (timeZone: string, now: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
 
 /**
  * What /p shows, read inside a Suspense child (cookies and searchParams). With a session and the tick Register deals it
@@ -64,7 +64,7 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
       );
     }
     // [builder's call] The company's name, else the owner's own name, in the heading. Costs if wrong: one string.
-    return <RegisterPage page={read.value} companyName={person.ourName || person.ownerName} today={todayIn(read.value.timeZone)} />;
+    return <RegisterPage page={read.value} companyName={person.ourName || person.ownerName} today={todayIn(read.value.timeZone, read.value.now)} />;
   }
   const params = await searchParams;
   const link = first(params.link);
@@ -75,6 +75,7 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
     : person.kind === 'expired' ? COPY.PARTNER_SESSION_ENDED
     : link === 'expired' ? COPY.PARTNER_LINK_EXPIRED
     : link === 'invalid' ? COPY.PARTNER_LINK_INVALID
+    : first(params.access) === 'off' ? COPY.PARTNER_ACCESS_OFF
     : first(params.signed) === 'out' ? COPY.PARTNER_SIGNED_OUT
     : null;
   return <SignedOut note={note} />;

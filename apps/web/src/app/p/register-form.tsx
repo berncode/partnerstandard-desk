@@ -4,7 +4,7 @@
 // missing field is said at the field without a round trip; the command checks again and its answer is shown at the same
 // fields. What was typed stays on a refusal.
 import type { MyRegistration, PartnerPage } from '@partner-desk/commands';
-import { applyRegistrationChange } from '@partner-desk/core';
+import { applyRegistrationChange, isUnclearNumber } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { useRouter } from 'next/navigation';
@@ -14,6 +14,8 @@ import { MoneyInput } from '@/programs/money-input';
 import { NumericInput } from '@/programs/number-input';
 import { Button } from '@/ui/button';
 import type { RegisterDealResult } from './actions';
+
+const PARTNER_PATH = '/p';
 
 export type RegisterDeal = (input: unknown) => Promise<RegisterDealResult>;
 
@@ -50,6 +52,9 @@ export function RegisterForm({ page, onRegister, onRegistered }: {
   // A second click before the first answer: the state above only changes on the next render, this does not.
   const busy = useRef(false);
   const set = (key: keyof Text) => (event: { target: { value: string } }) => setText((before) => ({ ...before, [key]: event.target.value }));
+  /** The errors of fields this form shows: the Partnership field only with more than one type to pick from. */
+  const visible = (found: Record<string, string>) =>
+    Object.fromEntries(Object.entries(found).filter(([key]) => FIELDS.includes(key as never) && (key !== 'partnerId' || open.length > 1)));
   const shown = (key: string) => errors[key];
 
   async function submit() {
@@ -57,13 +62,21 @@ export function RegisterForm({ page, onRegister, onRegistered }: {
     setDone(false);
     setFailure(null);
     const typedValue = value.typed.trim();
+    // "12.000" may be 12 or 12000: ask instead of guessing, as a pasted deal does.
+    if (isUnclearNumber(typedValue)) {
+      setErrors({ value: COPY.DEAL_IMPORT_UNCLEAR_VALUE(typedValue) });
+      return;
+    }
     const input = {
       partnerId, customer: text.customer, customerWebsite: text.customerWebsite, name: text.name,
       value: typedValue === '' ? null : value.n, workDone: text.workDone,
     };
     const found = Number.isFinite(input.value ?? 0) ? check(input) : { ...check({ ...input, value: null }), value: COPY.REVIEW_NOT_A_NUMBER };
     if (Object.keys(found).length > 0) {
-      setErrors(found);
+      // Only what the form shows is shown at a field; any other error still says something.
+      const own = visible(found);
+      setErrors(own);
+      if (Object.keys(own).length === 0) setFailure(COPY.FIX_FIELDS);
       return;
     }
     busy.current = true;
@@ -78,11 +91,13 @@ export function RegisterForm({ page, onRegister, onRegistered }: {
         setRound((n) => n + 1);
         setDone(true);
       } else {
-        const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([key]) => FIELDS.includes(key as never) && (key !== 'partnerId' || open.length > 1)));
+        const own = visible(answer.fieldErrors ?? {});
         setErrors(own);
         // A message that no field shows is said on its own.
         if (Object.keys(own).length === 0) setFailure(answer.message);
-        if (answer.error === 'forbidden') router.refresh();
+        // Their access is gone and the cookie with it: /p says so, as it does for `?link=expired` and `?signed=out`.
+        if (answer.error === 'session_ended') router.refresh();
+        if (answer.error === 'forbidden') router.replace(`${PARTNER_PATH}?access=off`);
       }
     } catch {
       setFailure(COPY.SOMETHING_WRONG);

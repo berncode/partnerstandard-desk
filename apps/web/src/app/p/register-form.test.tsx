@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageOf, registration } from './fixtures';
 import { RegisterForm, type RegisterDeal } from './register-form';
 
-const refresh = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+const nav = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => nav }));
 
 const two = pageOf({
   partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: null }],
@@ -16,7 +16,8 @@ const two = pageOf({
 let onRegister: ReturnType<typeof vi.fn<RegisterDeal>>;
 let onRegistered: ReturnType<typeof vi.fn<(registration: MyRegistration) => void>>;
 beforeEach(() => {
-  refresh.mockReset();
+  nav.refresh.mockReset();
+  nav.replace.mockReset();
   onRegister = vi.fn<RegisterDeal>(async () => ({ ok: true, registration: registration() }));
   onRegistered = vi.fn<(registration: MyRegistration) => void>();
 });
@@ -149,13 +150,59 @@ describe('the form', () => {
     expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled();
   });
 
-  it('access that was turned off reads the page again', async () => {
+  it('access that was turned off sends the person to the page that says so', async () => {
     const user = userEvent.setup();
     onRegister.mockResolvedValueOnce({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     show();
     await fill(user);
     await user.click(screen.getByRole('button', { name: 'Register' }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/p?access=off'));
+  });
+
+  it.each([['12.000'], ['1.000']])('an unclear Value %s is refused at its field with the import’s words, and nothing is sent', async (typed) => {
+    const user = userEvent.setup();
+    show();
+    await fill(user, { Value: typed });
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(onRegister).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Value' })).toHaveAccessibleDescription(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed));
+  });
+
+  it('12.5 is sent as 12.5', async () => {
+    const user = userEvent.setup();
+    show();
+    await fill(user, { Value: '12.5' });
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(onRegister).toHaveBeenCalledWith(expect.objectContaining({ value: 12.5 }));
+  });
+
+  it('an error of the form’s own check on a field it does not show still says something', async () => {
+    const user = userEvent.setup();
+    show(pageOf({ partnerTypes: [] }));
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(onRegister).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.FIX_FIELDS);
+  });
+
+  it('an ended session reads the page again', async () => {
+    const user = userEvent.setup();
+    onRegister.mockResolvedValueOnce({ ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED });
+    show();
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalled());
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it('a person whose tick was taken off while the page was open sees the message, and is not sent anywhere', async () => {
+    const user = userEvent.setup();
+    onRegister.mockResolvedValueOnce({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    show();
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.PARTNER_NOTHING_SHARED);
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
   it('a double click registers once: the button is off while sending', async () => {

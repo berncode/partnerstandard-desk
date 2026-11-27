@@ -190,8 +190,17 @@ describe('registerDeal', () => {
     expect(state.after).toEqual([]);
   });
 
+  it('unticking Register deals while the page is open is not Turn off: it says nothing is shared, calls no command and ends nothing', async () => {
+    const token = await activeLena();
+    state.person = { ...state.person, actor: { ...lena, access: [] } };
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    expect(state.submit).not.toHaveBeenCalled();
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
+  });
+
   it('without a session it answers forbidden and calls nothing', async () => {
-    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_SESSION_ENDED });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED });
     state.person = { kind: 'off' };
     expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     expect(state.submit).not.toHaveBeenCalled();

@@ -37,13 +37,19 @@ export type RegisterDealResult =
  * else (the command refuses a body with anything more). After it went through, the owner is told by email, inside `after`:
  * a failed or throwing send never fails the registration, and only ids are logged. A refusal other than invalid, forbidden
  * or conflict says registering does not work right now, never the owner's storage words; forbidden means the person's
- * access is gone, so the session ends here and in the cookie.
+ * access is gone, so the session ends here and in the cookie, and the form takes the person to /p?access=off, which says so.
  */
 export async function registerDeal(input: unknown): Promise<RegisterDealResult> {
   const person = await currentPartnerPerson();
   if (person.kind !== 'active') {
-    return { ok: false, error: 'forbidden', message: person.kind === 'off' ? COPY.PARTNER_ACCESS_OFF : COPY.PARTNER_SESSION_ENDED };
+    // An off link goes to /p?access=off (the form does); an ended session only needs the page read again.
+    return person.kind === 'off'
+      ? { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF }
+      : { ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED };
   }
+  // Unticking Register deals is not Turn off (decision 5): the person stays signed in, and the form says why it can't go on.
+  // The next read of the page shows the nothing-shared state.
+  if (!person.actor.access.includes('registerDeals')) return { ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED };
   const forwarded = (await headers()).get('x-forwarded-for');
   const ip = forwarded?.split(',')[0]?.trim() || null;
   const out = await submitRegistration(person.deps, person.actor, input, { ip });

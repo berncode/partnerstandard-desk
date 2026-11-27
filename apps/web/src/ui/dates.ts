@@ -10,3 +10,7 @@ export const dayIn = (iso: string, timeZone: string): string =>
 /** A day and a time in the owner's timezone, for a delivery: "1 Nov, 10:00". */
 export const timeIn = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(iso));
+
+/** A day and a time with the zone's short name, for someone who may not be in it: "1 Nov, 10:00 CET". */
+export const timeWithZoneIn = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone, timeZoneName: 'short' }).format(new Date(iso));
