@@ -1,7 +1,8 @@
 // What the Deals file's registrations are compared by: the same customer, and one person's earlier registration of it.
+import type { IsoDate } from '../partners/types';
 import { sameCompany } from '../website';
 import type { Registration } from './registrations';
-import type { DealBook } from './types';
+import type { Deal, DealBook } from './types';
 
 type Customer = { customer: string; customerWebsite: string };
 
@@ -20,4 +21,45 @@ export function earlierRegistration(
     if (earliest === null || row.registeredAt < earliest.registeredAt) earliest = row;
   }
   return earliest;
+}
+
+export interface RegistrationConflicts { deals: Deal[]; registrations: Registration[] }
+
+/**
+ * Every other deal and every other registration (any partner, any state) of the same customer, except the deal this
+ * registration became. Registrations earliest first. Null for an unknown id.
+ */
+export function registrationConflicts(book: DealBook, registrationId: string): RegistrationConflicts | null {
+  const subject = book.registrations.find((row) => row.id === registrationId);
+  if (subject === undefined) return null;
+  return {
+    deals: book.deals.filter((deal) => deal.id !== subject.dealId && sameCustomer(deal, subject)),
+    registrations: book.registrations
+      .filter((row) => row.id !== subject.id && sameCustomer(row, subject))
+      .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt)),
+  };
+}
+
+/** The registration a deal came from; null when it did not come from one. */
+export function registrationOfDeal(book: DealBook, dealId: string): Registration | null {
+  return book.registrations.find((row) => row.dealId === dealId) ?? null;
+}
+
+/** Waiting ones, earliest answerBy first. */
+export function waitingRegistrations(book: DealBook): Registration[] {
+  return book.registrations.filter((row) => row.state === 'waiting').sort((a, b) => a.answerBy.localeCompare(b.answerBy));
+}
+
+export interface Protection { until: IsoDate; ended: boolean; extended: boolean; canExtend: boolean }
+
+/** The protection of an accepted registration; null when it is not accepted. It lasts through the day `until` names. */
+export function protectionOf(registration: Registration, deal: Deal | null, today: IsoDate): Protection | null {
+  if (registration.state !== 'accepted' || registration.protectedUntil === null) return null;
+  const extended = registration.extendedOn !== null;
+  return {
+    until: registration.protectedUntil,
+    ended: today > registration.protectedUntil,
+    extended,
+    canExtend: !extended && deal !== null && deal.status === 'open',
+  };
 }

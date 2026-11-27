@@ -9,6 +9,7 @@ export * from './partners/schemas';
 export * from './markets/types';
 export * from './markets/schemas';
 export * from './partners/lifecycle';
+export * from './partners/partner-access';
 export * from './partners/recommend';
 export * from './partners/views';
 export * from './shared/stamp';
