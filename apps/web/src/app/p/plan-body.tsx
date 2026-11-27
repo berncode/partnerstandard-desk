@@ -14,12 +14,12 @@ import { PresentView } from '@/maps/present/present-view';
 import { PrintButton } from '@/maps/present/print-button';
 import { snapshotOf } from '@/maps/remote';
 import { linkMapPath } from '@/server/map-session';
-import { planPath, planPresentPath } from '@/server/partner-session';
+import { planPath, planPresentPath, VIEW_PATHS } from '@/server/partner-session';
 import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
 import { buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { PlanInViewPage } from './plan-in-view';
-import { endIfForbidden, guarded, NotShared, ViewFrame, ViewNote, type ViewRead } from './view';
+import { BackLink, endIfForbidden, guarded, NotShared, ViewFrame, ViewNote, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
 
@@ -47,13 +47,16 @@ export async function readPlanFor(read: Ready, mapId: string): Promise<{ kind: '
 
 /**
  * The plan of `mapId` in the view: the plan link's page, keyed by the read's own time so a fresh read replaces what a
- * page kept alive holds. The person's side and name are their plan link's and the MAP's People's, as on `/m`.
+ * page kept alive holds. The person's side and name are their plan link's and the MAP's People's, as on `/m`. For a
+ * person in two or more plans, the way back to their list is above the plan and above its note, as for a case or a
+ * summary; with one plan, the plan is the list's page itself.
  */
 export async function PlanOfMap({ read, mapId }: { read: Ready; mapId: string }): Promise<ReactNode> {
+  const back = read.view.plans.length > 1 ? <BackLink href={VIEW_PATHS.plan}>{COPY.PARTNER_BACK_PLANS}</BackLink> : null;
   const found = await readPlanFor(read, mapId);
-  if (found.kind === 'note') return found.note;
+  if (found.kind === 'note') return back ? <>{back}{found.note}</> : found.note;
   const { plan, today } = found;
-  return (
+  const page = (
     <PlanInViewPage
       key={plan.readAt}
       mapId={mapId}
@@ -66,6 +69,7 @@ export async function PlanOfMap({ read, mapId }: { read: Ready; mapId: string })
       presentHref={planPresentPath(mapId)}
     />
   );
+  return back ? <>{back}{page}</> : page;
 }
 
 /** `/p/plan`: the one plan in place, or, for a person in two partner types' plans, one row per partner type. */

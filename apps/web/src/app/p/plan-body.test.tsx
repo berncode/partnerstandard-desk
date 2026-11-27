@@ -85,6 +85,36 @@ describe('PlanBody', () => {
   });
 });
 
+describe('PlanOfMap: the way back to the list', () => {
+  const TWO = readOf([{ mapId: MAP, partnerId: 'p_res001', partnerType: 'reseller' }, { mapId: 'map_lit0000002', partnerId: 'p_ref001', partnerType: 'referral' }]);
+  const back = () => screen.getByRole('link', { name: COPY.PARTNER_BACK_PLANS });
+
+  it('with two plans, above the plan', async () => {
+    render(await PlanOfMap({ read: TWO, mapId: MAP }));
+    expect(back()).toHaveAttribute('href', '/p/plan');
+    const banner = screen.getAllByRole('note')[0]!;
+    expect(back().compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('with two plans, above the note of a plan no longer shared or one that can’t be reached', async () => {
+    for (const answer of [{ ok: false, error: 'not_found', message: COPY.PARTNER_PLAN_GONE }, { ok: false, error: 'unavailable', message: 'x' }]) {
+      state.plan.mockResolvedValue(answer);
+      const { unmount } = render(await PlanOfMap({ read: TWO, mapId: MAP }));
+      expect(back()).toHaveAttribute('href', '/p/plan');
+      expect(back().compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('with one plan, none: the plan is the page itself', async () => {
+    render(await PlanOfMap({ read: ONE, mapId: MAP }));
+    expect(screen.queryByRole('link', { name: COPY.PARTNER_BACK_PLANS })).toBeNull();
+    state.plan.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.PARTNER_PLAN_GONE });
+    render(await PlanOfMap({ read: ONE, mapId: MAP }));
+    expect(screen.queryByRole('link', { name: COPY.PARTNER_BACK_PLANS })).toBeNull();
+  });
+});
+
 describe('PlanOfMap: what is not the plan', () => {
   it('no longer shared, in a browser that holds the plan link’s own session: the plan link’s page', async () => {
     state.plan.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.PARTNER_PLAN_GONE });

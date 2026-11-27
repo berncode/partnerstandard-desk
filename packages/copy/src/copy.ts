@@ -323,6 +323,8 @@ export const COPY = {
   PARTNER_PLAN_GONE: 'This plan is no longer shared with you.',
   /** ... the heading over the list of plans, for a person in two partner types' plans: one row per partner type. */
   PARTNER_PLANS_TITLE: 'Mutual Action Plans',
+  /** ... the way back from one plan to that list, for a person in two or more plans. */
+  PARTNER_BACK_PLANS: 'All Mutual Action Plans',
   /** ... Business case: the heading over the cases shared with the person's company, and what it says when there is none. */
   PARTNER_CASES_TITLE: 'Business cases shared with you',
   PARTNER_CASES_EMPTY: 'No business case is shared with you yet.',
