@@ -216,6 +216,27 @@ describe('issuePartnerLink', () => {
     expect(w.deps.partnerLinks.rows).toHaveLength(1);
   });
 
+  it('answers not_found, hands out no token and records no event when Turn off wins the race', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    w.deps.events.events.length = 0;
+    vi.spyOn(w.deps.partnerLinks, 'reissue').mockResolvedValue(false);
+    const result = await issuePartnerLink(w.deps, owner, lenaInput(w));
+    expect(result).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    expect(result).not.toHaveProperty('value');
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('answers not_found and records no event when the row was turned off before the ticks landed', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    w.deps.events.events.length = 0;
+    vi.spyOn(w.deps.partnerLinks, 'setAccess').mockResolvedValue(false);
+    expect(await issuePartnerLink(w.deps, owner, lenaInput(w))).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    expect(await setPartnerAccess(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
   it('refuses nothing ticked, a kind that is not offered, no address, another account and an unknown person, and writes nothing', async () => {
     const w = await setup();
     expect(await issuePartnerLink(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { access: COPY.ACCESS_TICK_ONE } });
@@ -337,11 +358,37 @@ describe('turnOffPartnerAccess', () => {
     expect(value(await turnOff(w))).toEqual({ turnedOff: true, planLinks: 0 });
   });
 
-  it('passes on a Partners file that cannot be read, and changes nothing', async () => {
+  it('still ends the personal link when the Partners file cannot be read, passes the failure on and names what it turned off', async () => {
+    const w = await setup();
+    const { link } = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    w.deps.events.events.length = 0;
+    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'file_not_found', message: 'gone' });
+    expect(await turnOff(w)).toMatchObject({ ok: false, error: 'file_not_found', message: 'gone' });
+    expect(await live(w)).toBeNull();
+    expect(w.deps.events.events).toEqual([expect.objectContaining({ command: 'partnerAccess.turnOff', entityIds: [w.lena, link.linkId] })]);
+  });
+
+  it('changes nothing for a link of another account than the one passed in', async () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
-    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'file_not_found', message: 'gone' });
-    expect(await turnOff(w)).toMatchObject({ ok: false, error: 'file_not_found' });
+    w.deps.events.events.length = 0;
+    expect(await turnOffPartnerAccess(w.deps, owner, { companyId, accountId: w.fabrikam, personId: w.lena }))
+      .toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    expect(await live(w)).not.toBeNull();
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('turns off the row it read, not a newer one made in between', async () => {
+    const w = await setup();
+    const first = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    const read = w.deps.partnerLinks.liveFor.bind(w.deps.partnerLinks);
+    vi.spyOn(w.deps.partnerLinks, 'liveFor').mockImplementationOnce(async (...args) => {
+      const seen = await read(...args);
+      await w.deps.partnerLinks.turnOffLink(first.link.linkId, NOW);
+      value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      return seen;
+    });
+    expect(value(await turnOff(w))).toMatchObject({ turnedOff: false });
     expect(await live(w)).not.toBeNull();
   });
 });
@@ -378,6 +425,21 @@ describe('endStaleAccess', () => {
       const { ended, still } = await sweep(w, (b) => change(b, w));
       expect([ended, still]).toEqual([1, null]);
     }
+  });
+
+  it('never turns off a link made after it listed its rows', async () => {
+    const w = await setup();
+    const first = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    const list = w.deps.partnerLinks.liveForOwner.bind(w.deps.partnerLinks);
+    vi.spyOn(w.deps.partnerLinks, 'liveForOwner').mockImplementationOnce(async (...args) => {
+      const seen = await list(...args);
+      // Another tab: Send turns the first link off and makes a second.
+      await w.deps.partnerLinks.turnOffLink(first.link.linkId, NOW);
+      value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      return seen;
+    });
+    expect(await endStaleAccess(w.deps, 'u1', { ...(await w.book()), people: [] })).toBe(0);
+    expect(await live(w)).not.toBeNull();
   });
 
   it('leaves the plan links alone and another owner’s links', async () => {

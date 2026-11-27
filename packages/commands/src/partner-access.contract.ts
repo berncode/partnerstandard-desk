@@ -83,6 +83,45 @@ export function describePartnerAccessContract(name: string, make: () => Promise<
       expect(await sessions.findByTokenHash('token-ps_1')).not.toBeNull();
     });
 
+    it('changes nothing on a turned-off row, and says whether it changed a row', async () => {
+      const { links } = await make();
+      await links.create(link());
+      expect(await links.setAccess('pl_0000000000000001', [])).toBe(true);
+      expect(await links.reissue('pl_0000000000000001', 'hash-2', '2026-12-01T09:30:00.000Z')).toBe(true);
+      await links.turnOff('u_anna', 'e_lena01', '2026-12-02T09:30:00.000Z');
+      const before = await links.get('pl_0000000000000001');
+      expect(await links.setAccess('pl_0000000000000001', ['registerDeals'])).toBe(false);
+      expect(await links.reissue('pl_0000000000000001', 'hash-3', '2026-12-03T09:30:00.000Z')).toBe(false);
+      expect(await links.get('pl_0000000000000001')).toEqual(before);
+      expect(await links.findByTokenHash('hash-2')).not.toBeNull();
+      expect(await links.findByTokenHash('hash-3')).toBeNull();
+      expect(await links.setAccess('pl_missing', [])).toBe(false);
+      expect(await links.reissue('pl_missing', 'hash-4', T0)).toBe(false);
+    });
+
+    it('turns off exactly one link by its id, only while it is live', async () => {
+      const { links } = await make();
+      await links.create(link());
+      expect(await links.turnOffLink('pl_0000000000000001', '2026-11-28T08:00:00.000Z')).toBe(true);
+      expect((await links.get('pl_0000000000000001'))?.turnedOffAt).toBe('2026-11-28T08:00:00.000Z');
+      // A new link for the same person was made after: turning off the first again leaves the second live.
+      await links.create(link({ id: 'pl_2', tokenHash: 'h2' }));
+      expect(await links.turnOffLink('pl_0000000000000001', '2026-11-29T08:00:00.000Z')).toBe(false);
+      expect((await links.get('pl_0000000000000001'))?.turnedOffAt).toBe('2026-11-28T08:00:00.000Z');
+      expect((await links.liveFor('u_anna', 'e_lena01'))?.id).toBe('pl_2');
+      expect(await links.turnOffLink('pl_missing', T0)).toBe(false);
+    });
+
+    it('refuses a reissue to a token hash another link holds', async () => {
+      const { links } = await make();
+      await links.create(link());
+      await links.create(link({ id: 'pl_2', tokenHash: 'h2', personId: 'e_benk01' }));
+      await expect(links.reissue('pl_2', 'hash-1', '2026-12-01T09:30:00.000Z')).rejects.toThrow();
+      expect((await links.findByTokenHash('hash-1'))?.id).toBe('pl_0000000000000001');
+      expect((await links.findByTokenHash('h2'))?.id).toBe('pl_2');
+      expect((await links.get('pl_2'))?.issuedAt).toBe(T0);
+    });
+
     it('records the last use', async () => {
       const { links } = await make();
       await links.create(link());

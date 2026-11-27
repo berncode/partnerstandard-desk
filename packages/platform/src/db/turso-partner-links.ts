@@ -62,12 +62,16 @@ export class TursoPartnerLinks implements PartnerLinks {
     return this.live('partner_links_list_failed', eq(partnerLinks.emailHash, emailHash));
   }
 
-  async setAccess(id: string, access: readonly PartnerAccess[]): Promise<void> {
-    await guarded('partner_links_update_failed', () => this.db.update(partnerLinks).set({ access: encodeAccess(access) }).where(eq(partnerLinks.id, id)));
+  async setAccess(id: string, access: readonly PartnerAccess[]): Promise<boolean> {
+    const changed = await guarded('partner_links_update_failed', () => this.db.update(partnerLinks).set({ access: encodeAccess(access) })
+      .where(and(eq(partnerLinks.id, id), isNull(partnerLinks.turnedOffAt))).returning({ id: partnerLinks.id }));
+    return changed.length > 0;
   }
 
-  async reissue(id: string, tokenHash: string, at: string): Promise<void> {
-    await guarded('partner_links_update_failed', () => this.db.update(partnerLinks).set({ tokenHash, issuedAt: at }).where(eq(partnerLinks.id, id)));
+  async reissue(id: string, tokenHash: string, at: string): Promise<boolean> {
+    const changed = await guarded('partner_links_update_failed', () => this.db.update(partnerLinks).set({ tokenHash, issuedAt: at })
+      .where(and(eq(partnerLinks.id, id), isNull(partnerLinks.turnedOffAt))).returning({ id: partnerLinks.id }));
+    return changed.length > 0;
   }
 
   async touch(id: string, at: string): Promise<void> {
@@ -78,6 +82,12 @@ export class TursoPartnerLinks implements PartnerLinks {
     const off = await guarded('partner_links_turn_off_failed', () => this.db.update(partnerLinks).set({ turnedOffAt: at })
       .where(and(eq(partnerLinks.ownerUserId, ownerUserId), eq(partnerLinks.personId, personId), isNull(partnerLinks.turnedOffAt)))
       .returning({ id: partnerLinks.id }));
+    return off.length > 0;
+  }
+
+  async turnOffLink(id: string, at: string): Promise<boolean> {
+    const off = await guarded('partner_links_turn_off_failed', () => this.db.update(partnerLinks).set({ turnedOffAt: at })
+      .where(and(eq(partnerLinks.id, id), isNull(partnerLinks.turnedOffAt))).returning({ id: partnerLinks.id }));
     return off.length > 0;
   }
 

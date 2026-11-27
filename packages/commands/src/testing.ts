@@ -420,13 +420,18 @@ export function createMemoryPartnerAccess(): { links: MemoryPartnerLinks; sessio
     },
     async setAccess(id, access) {
       const row = rows.find((r) => r.id === id);
-      if (row) row.access = encodeAccess(access);
+      if (!row || !live(row)) return false;
+      row.access = encodeAccess(access);
+      return true;
     },
     async reissue(id, tokenHash, at) {
       const row = rows.find((r) => r.id === id);
-      if (!row) return;
+      if (!row || !live(row)) return false;
+      // As the unique index on the token hash refuses it.
+      if (rows.some((r) => r.id !== id && r.tokenHash === tokenHash)) throw new Error('partner_links_update_failed');
       row.tokenHash = tokenHash;
       row.issuedAt = at;
+      return true;
     },
     async touch(id, at) {
       const row = rows.find((r) => r.id === id);
@@ -435,6 +440,12 @@ export function createMemoryPartnerAccess(): { links: MemoryPartnerLinks; sessio
     async turnOff(ownerUserId, personId, at) {
       const row = rows.find((r) => live(r) && r.ownerUserId === ownerUserId && r.personId === personId);
       if (!row) return false;
+      row.turnedOffAt = at;
+      return true;
+    },
+    async turnOffLink(id, at) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !live(row)) return false;
       row.turnedOffAt = at;
       return true;
     },

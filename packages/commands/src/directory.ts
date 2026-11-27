@@ -356,12 +356,18 @@ export interface PartnerLinks {
   liveForOwner(ownerUserId: string): Promise<PartnerLink[]>;
   /** Every live link with this address hash, at any owner, oldest first (asking for a new link). */
   liveByEmailHash(emailHash: string): Promise<PartnerLink[]>;
-  setAccess(id: string, access: readonly PartnerAccess[]): Promise<void>;
-  /** A new token: the one before stops working; issuedAt is `at`. */
-  reissue(id: string, tokenHash: string, at: IsoDateTime): Promise<void>;
+  /** Changes nothing on a turned-off row; true when a row was changed. */
+  setAccess(id: string, access: readonly PartnerAccess[]): Promise<boolean>;
+  /**
+   * A new token: the one before stops working; issuedAt is `at`. Changes nothing on a turned-off row (true when a row was
+   * changed). Throws when another link holds the token hash.
+   */
+  reissue(id: string, tokenHash: string, at: IsoDateTime): Promise<boolean>;
   touch(id: string, at: IsoDateTime): Promise<void>;
   /** Turns the person's live link off; true when there was one. */
   turnOff(ownerUserId: string, personId: string, at: IsoDateTime): Promise<boolean>;
+  /** Turns off exactly this link, only while it is live (never a newer link of the same person); true when it did. */
+  turnOffLink(id: string, at: IsoDateTime): Promise<boolean>;
   /** Account deletion: every link of the owner, live or not, and their sessions first. */
   deleteForOwner(ownerUserId: string): Promise<void>;
 }

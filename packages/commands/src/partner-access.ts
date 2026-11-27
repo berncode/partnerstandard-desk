@@ -12,7 +12,7 @@ import type { Deps } from './deps';
 import { DuplicateEntry, type PartnerLink } from './directory';
 import { ensureDealBook } from './deals';
 import { idleFor } from './link-times';
-import { emailHash } from './map-links';
+import { emailHash, normalizeEmail } from './map-links';
 import { ownCompanyOnly } from './own-company';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, newToken } from './share-tokens';
@@ -62,6 +62,8 @@ const access = z.array(OFFERED).max(PARTNER_ACCESS.length);
 const readInput = z.object({ companyId, accountId: id }).strict();
 const ticksInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
 const turnOffInput = z.object({ companyId, accountId: id, personId: id }).strict();
+
+const NO_LINK: Failure = { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
 
 /** In `PARTNER_ACCESS` order, each once: how the table keeps them. */
 const inOrder = (kinds: readonly PartnerAccess[]): PartnerAccess[] => PARTNER_ACCESS.filter((kind) => kinds.includes(kind));
@@ -131,16 +133,17 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
   if (!found.ok) return found;
   const live = await liveLinkOf(deps, target.entry.ownerUserId, found.person);
   const link = live?.mine ? live.link : null;
-  if (!link) return { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
+  if (!link) return NO_LINK;
   const ticks = inOrder(parsed.data.access);
   if (ticks.includes('registerDeals')) {
     const deals = await ensureDealBook(deps, actor, company);
     if (!deals.ok) return deals;
   }
-  await deps.partnerLinks.setAccess(link.id, ticks);
+  // A Turn off that landed since the read leaves the row as it was: the adapter says so, and nothing is recorded.
+  if (!(await deps.partnerLinks.setAccess(link.id, ticks))) return NO_LINK;
   await record(deps, actor, 'partnerAccess.set', target.entry.fileId, [link.id, personId]);
   const view = viewOf({ ...link, access: ticks }, deps.clock());
-  return view ? ok({ link: view }) : { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
+  return view ? ok({ link: view }) : NO_LINK;
 });
 
 /**
@@ -171,19 +174,20 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   const token = newToken();
   const tokenHash = hashToken(token);
   const hash = emailHash(person.email);
-  const reissue = async (existing: PartnerLink): Promise<string> => {
-    await deps.partnerLinks.setAccess(existing.id, ticks);
-    await deps.partnerLinks.reissue(existing.id, tokenHash, now);
-    return existing.id;
-  };
+  // Each write names its row and skips a turned-off one; false means Turn off won the race, so no token goes out.
+  const reissue = async (row: PartnerLink): Promise<boolean> =>
+    (await deps.partnerLinks.setAccess(row.id, ticks)) && (await deps.partnerLinks.reissue(row.id, tokenHash, now));
 
   let linkId: string;
+  let lastUsedAt: IsoDateTime | null = null;
   const existing = await liveLinkOf(deps, owner, person);
   if (existing?.mine) {
-    linkId = await reissue(existing.link);
+    if (!(await reissue(existing.link))) return NO_LINK;
+    linkId = existing.link.id;
+    lastUsedAt = existing.link.lastUsedAt;
   } else {
     // A live link made for another address or account is not this person's: it ends, and a new row takes its place.
-    if (existing) await deps.partnerLinks.turnOff(owner, personId, now);
+    if (existing) await deps.partnerLinks.turnOffLink(existing.link.id, now);
     linkId = newPartnerLinkId();
     try {
       await deps.partnerLinks.create({
@@ -194,14 +198,15 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
       // A second Send at the same moment won: reissue its row, and ours is not made.
       const winner = await liveLinkOf(deps, owner, person);
       if (!winner?.mine) throw error;
-      linkId = await reissue(winner.link);
+      if (!(await reissue(winner.link))) return NO_LINK;
+      linkId = winner.link.id;
+      lastUsedAt = winner.link.lastUsedAt;
     }
   }
+  // Recorded only now that the write is known to have landed.
   await record(deps, actor, 'partnerAccess.link', target.entry.fileId, [linkId, personId]);
-  const stored = await deps.partnerLinks.get(linkId);
-  const view = stored ? viewOf(stored, now) : null;
-  if (!view) throw new Error('partner_link_missing_after_issue');
-  return ok({ token, email: person.email.trim().toLowerCase(), personName: person.name, link: view });
+  const link: PersonLinkView = { personId, linkId, access: ticks, state: 'active', issuedAt: now, lastUsedAt };
+  return ok({ token, email: normalizeEmail(person.email), personName: person.name, link });
 });
 
 /**
@@ -217,17 +222,23 @@ export const turnOffPartnerAccess = ownCompanyOnly(async function turnOffPartner
   const { companyId: company, accountId, personId } = parsed.data;
   const target = await partnersFor(deps, actor, company, 'partnerAccess.turnOff');
   if (!target.ok) return target;
-  const read = await bookOf(deps, target.entry.fileId);
-  if (!read.ok) return read;
   const owner = target.entry.ownerUserId;
   const now = deps.clock();
   const link = await deps.partnerLinks.liveFor(owner, personId);
+  if (link && link.accountId !== accountId) return NO_LINK;
+  // The personal link goes first, by its id: a failed read of the Partners file must not block ending it.
+  const turnedOff = link && link.turnedOffAt === null ? await deps.partnerLinks.turnOffLink(link.id, now) : false;
+  const ended = link && turnedOff ? [link.id] : [];
+  const read = await bookOf(deps, target.entry.fileId);
+  if (!read.ok) {
+    if (turnedOff) await record(deps, actor, 'partnerAccess.turnOff', target.entry.fileId, [personId, ...ended]);
+    return read;
+  }
   const current = read.book.people.find((p) => p.id === personId && p.accountId === accountId)?.email;
   const hashes = new Set<string>();
   if (link) hashes.add(link.emailHash);
   if (current?.trim()) hashes.add(emailHash(current));
 
-  const turnedOff = link ? await deps.partnerLinks.turnOff(owner, personId, now) : false;
   const touched: string[] = [];
   let planLinks = 0;
   for (const partner of read.book.partners.filter((p) => p.accountId === accountId)) {
@@ -239,9 +250,7 @@ export const turnOffPartnerAccess = ownCompanyOnly(async function turnOffPartner
     planLinks += here;
   }
   // [builder's call] Nothing changed, nothing recorded: a second Turn off leaves no event. Costs if wrong: one condition.
-  if (turnedOff || planLinks > 0) {
-    await record(deps, actor, 'partnerAccess.turnOff', target.entry.fileId, [personId, ...(link && turnedOff ? [link.id] : []), ...touched]);
-  }
+  if (turnedOff || planLinks > 0) await record(deps, actor, 'partnerAccess.turnOff', target.entry.fileId, [personId, ...ended, ...touched]);
   return ok({ turnedOff, planLinks });
 });
 
@@ -257,7 +266,8 @@ export async function endStaleAccess(deps: Pick<Deps, 'partnerLinks' | 'clock' |
     const person = book.people.find((p) => p.id === link.personId);
     const current = person && person.accountId === link.accountId && person.email?.trim() ? emailHash(person.email) : null;
     if (current === link.emailHash) continue;
-    if (await deps.partnerLinks.turnOff(ownerUserId, link.personId, now)) {
+    // The row it listed, by its id: a link made since is not touched.
+    if (await deps.partnerLinks.turnOffLink(link.id, now)) {
       ended += 1;
       logQuietly(deps, 'partner_access_ended', { linkId: link.id });
     }
