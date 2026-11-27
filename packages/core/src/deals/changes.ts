@@ -9,7 +9,7 @@ import { toFieldErrors } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
 import { DEAL_MANAGED, dealSchema } from './schemas';
 import { applyRegistrationChange, type RegistrationChange } from './registrations';
-import type { Deal, DealBook } from './types';
+import { DEAL_STAGES, type Deal, type DealBook } from './types';
 
 export type DealChange =
   | { kind: 'add'; values: Record<string, unknown> }
@@ -29,6 +29,11 @@ const CONFLICT: ApplyFailure = { ok: false, error: 'conflict', message: COPY.CON
 const PARTNER_FIXED: ApplyFailure = {
   ok: false, error: 'invalid', message: COPY.DEAL_PARTNER_FIXED, fieldErrors: { partnerId: COPY.DEAL_PARTNER_FIXED },
 };
+/**
+ * A deal's stage is moved, never emptied (owner's ruling): an update's stage is one of the four. A deal at no stage is
+ * only an old row or a cell the codec could not read, and reads as the first.
+ */
+const STAGE_PICK: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
 
 /** What a new deal starts with. */
 const DEFAULTS = {
@@ -82,6 +87,8 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if (change.expectedUpdatedAt !== undefined && current.updatedAt !== change.expectedUpdatedAt) return CONFLICT;
       if ('partnerId' in change.patch) return PARTNER_FIXED;
       const patch = omitKeys(change.patch, DEAL_MANAGED);
+      // Checked before anything else of the patch, so a refused stage never opens, closes or dates the deal.
+      if (patch.stage !== undefined && !(DEAL_STAGES as readonly unknown[]).includes(patch.stage)) return STAGE_PICK;
       const row: Record<string, unknown> = { ...current, ...patch, id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor };
       // [builder's call] A stage sent without a status opens a won or lost deal at that stage, as the row's Stage control
       // does. Costs if wrong: one rule.

@@ -74,6 +74,8 @@ export const COPY = {
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
+  /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
+  DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
   /** The same person registers the same customer again while the first waits. `date` is the first one's day. */

@@ -313,6 +313,14 @@ if (live) {
         expect(rows[0]?.slice(header.length)).toEqual(['My notes', 'Stage', 'In this stage since']);
         expect(rows.slice(0, 2).map((row) => row[header.length])).toEqual(['My notes', 'keep me']);
         expect(await schemaVersion(fileId)).toBe(2);
+        // What the upgraded Stage column holds as a dropdown: the builder's call says none (version.ts, addStageColumns).
+        const stageAt = header.length + 1;
+        const validation = await client.get<{ sheets?: Array<{ data?: Array<{ rowData?: Array<{ values?: Array<{ dataValidation?: unknown }> }> }> }> }>(
+          withQuery(`${SHEETS_API}/${fileId}`, {
+            ranges: [`${cellRange(DEALS, 2, stageAt)}:${cellRange(DEALS, 3, stageAt).split('!')[1]}`], fields: 'sheets.data.rowData.values.dataValidation',
+          }));
+        const dropdowns = (validation.sheets?.[0]?.data?.[0]?.rowData ?? []).filter((r) => r.values?.[0]?.dataValidation !== undefined).length;
+        console.info(`live check 6: the upgraded Stage column has ${dropdowns > 0 ? 'a dropdown' : 'no dropdown'} on its deals' rows (${dropdowns} of 2)`);
 
         // It reads back, and a stage picked now is written in the new column with its day.
         const now = new Date().toISOString();

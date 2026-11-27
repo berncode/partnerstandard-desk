@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COPY } from '@partner-desk/copy';
+import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
 import { newId } from '../ids';
 import { EARLIER, NOW, stamp } from '../test-builders';
 import { applyDealChange, applyDealChanges, remapDealChange, type DealChange } from './changes';
@@ -172,9 +172,30 @@ describe('applyDealChange: a deal’s stage', () => {
     expect(moved(START, { stageSince: '2020-01-01' })).toEqual({ ...START, updatedAt: '2026-12-03T22:30:00.000Z', updatedBy: 'Ruth' });
   });
 
-  it('an unknown stage is refused at its field', () => {
-    expect(applyDealChange(book(START), { kind: 'update', id: START.id, patch: { stage: 'won' } }, at('2026-12-03')))
-      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { stage: expect.any(String) } });
+  /** The refusal of an update whose stage is not one of the four. */
+  const PICK = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
+
+  it('an unknown stage is refused at its field, and a lost deal stays lost', () => {
+    expect(applyDealChange(book(START), { kind: 'update', id: START.id, patch: { stage: 'won' } }, at('2026-12-03'))).toEqual(PICK);
+    const lost = deal({ status: 'lost', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    const b = book(lost);
+    expect(applyDealChange(b, { kind: 'update', id: lost.id, patch: { stage: 'Demo' } }, at('2026-12-03'))).toEqual(PICK);
+    expect(b.deals).toEqual([lost]);
+  });
+
+  it('a stage of null is refused, and a won deal stays won with its Closed on', () => {
+    const won = deal({ status: 'won', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    // Nothing clears a stage: on an open deal, on a closed one, and with a status beside it.
+    for (const [from, patch] of [[START, { stage: null }], [won, { stage: null }], [won, { status: 'won', stage: null }]] as const) {
+      const b = book(from);
+      expect(applyDealChange(b, { kind: 'update', id: from.id, patch }, at('2026-12-03')), JSON.stringify(patch)).toEqual(PICK);
+      expect(b.deals).toEqual([from]);
+    }
+    // A batch with it writes nothing either.
+    expect(applyDealChanges(book(won), [{ kind: 'update', id: won.id, patch: { nextStep: 'x' } }, { kind: 'update', id: won.id, patch: { stage: null } }], at('2026-12-03')))
+      .toMatchObject({ ok: false, error: 'invalid', valid: 1, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } });
+    // The sentence names every stage.
+    for (const label of Object.values(DEAL_STAGE_LABELS)) expect(COPY.DEAL_STAGE_PICK).toContain(label);
   });
 });
 

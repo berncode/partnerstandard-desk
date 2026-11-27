@@ -267,15 +267,22 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(await raw.dump(ref.fileId)).toEqual(before);
       });
 
-      it('reads a version 1 file made before the stages with every deal at no stage, and its next save adds the two columns after the person’s own and version 2', async (ctx) => {
-        const { store, ref, raw, open, won } = await edited(ctx);
-        // The file as a version 1 build left it: no Stage and In this stage since columns, version 1, and a column of the
-        // person's own on the Deals tab.
+      /**
+       * The seeded file as a version 1 build left it: no Stage and In this stage since columns, version 1, and a column
+       * of the person's own on the Deals tab. Answers the person's notes.
+       */
+      async function asVersion1({ raw, ref, open }: Awaited<ReturnType<typeof edited>>) {
         await raw.removeColumn(ref.fileId, 'deal', 'Stage');
         await raw.removeColumn(ref.fileId, 'deal', 'In this stage since');
         await raw.setSchemaVersion(ref.fileId, 1);
         await raw.addUserNotes(ref.fileId, 'deal', 'My notes', { [open.id]: 'keep me' }, 'Call Omega back in May');
-        const notes = await raw.userNotes(ref.fileId, 'deal', 'My notes');
+        return raw.userNotes(ref.fileId, 'deal', 'My notes');
+      }
+
+      it('reads a version 1 file made before the stages with every deal at no stage, and its next save adds the two columns after the person’s own and version 2', async (ctx) => {
+        const harness = await edited(ctx);
+        const { store, ref, raw, open, won } = harness;
+        const notes = await asVersion1(harness);
         const unread = await raw.dump(ref.fileId);
         const read = snapshotOf(await store.read(ref));
         expect(read.value.deals).toEqual([{ ...open, stage: null, stageSince: null }, { ...won, stage: null, stageSince: null }]);
@@ -298,6 +305,25 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         await apply(store, ref, { kind: 'update', id: open.id, patch: { stage: 'demo' } });
         expect(snapshotOf(await store.read(ref)).value.deals[0]).toMatchObject({ stage: 'demo', stageSince: NOW.slice(0, 10) });
         expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
+
+        // Another old file whose first save is an add: the new deal goes under the new Stage header, at Registered.
+        const other = await edited(ctx);
+        const otherNotes = await asVersion1(other);
+        const added = await apply(other.store, other.ref, { kind: 'add', values: { partnerId: PARTNER_ID, customer: 'Kappa SE' } });
+        const head = (await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
+        expect(head.slice(-3)).toEqual(['My notes', 'Stage', 'In this stage since']);
+        const row = (await other.raw.rowOf(other.ref.fileId, 'deal', added.entityId!)) as unknown[];
+        expect([row[head.indexOf('Stage')], row[head.indexOf('In this stage since')]]).toEqual(['Registered', NOW.slice(0, 10)]);
+        expect((await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((r) => r[0] === 'schemaVersion')).toEqual(['schemaVersion', 2]);
+        const read2 = snapshotOf(await other.store.read(other.ref));
+        expect(read2.value.deals).toEqual([
+          { ...other.open, stage: null, stageSince: null }, { ...other.won, stage: null, stageSince: null },
+          { partnerId: PARTNER_ID, customer: 'Kappa SE', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
+            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+            id: added.entityId, updatedAt: NOW, updatedBy: 'Ruth' },
+        ]);
+        expect(read2.issues).toEqual([]);
+        expect((await other.raw.userNotes(other.ref.fileId, 'deal', 'My notes')).filter((n) => n.id !== added.entityId)).toEqual(otherNotes);
       });
 
       it('keeps a deal whose Stage it can’t read, at the first stage with an issue, and a save of its next step leaves the typed cell; picking a stage writes over it', async (ctx) => {
