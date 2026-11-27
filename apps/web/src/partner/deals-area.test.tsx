@@ -29,8 +29,8 @@ const area = () => screen.queryByRole('region', { name: COPY.DEALS_AREA_TITLE })
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
-    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-11-20T09:00:00.000Z',
-    updatedBy: 'Anna', ...over,
+    stage: 'registered', stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 

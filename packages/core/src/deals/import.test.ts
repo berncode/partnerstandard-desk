@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import { parseTable, type ParsedTable } from '../import/parse-table';
+import { applyDealChanges } from './changes';
 import { dealImportChanges, DEAL_TABLE, MAX_DEAL_ROWS, previewDealImport } from './import';
 import type { Deal, DealBook } from './types';
 
@@ -8,7 +9,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: 'https://northwind.example', name: 'Rollout', value: null,
     status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
+    updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', stage: 'registered', stageSince: '2026-10-01', ...over,
   };
 }
 const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
@@ -195,5 +196,16 @@ describe('dealImportChanges', () => {
     expect(rows.map((r) => r.state)).toEqual(['new', 'same', 'invalid', 'new']);
     const changes = dealImportChanges(rows, new Set([0, 1, 2]), 'p_9');
     expect(changes).toEqual([{ kind: 'add', values: { ...rows[0]!.values, partnerId: 'p_9' } }]);
+  });
+
+  it('a pasted row’s add starts at Registered', () => {
+    const { rows } = previewDealImport(tableOf({ Customer: 'Contoso', Status: 'Won', 'Closed on': '2026-09-30' }, { Customer: 'Fabrikam' }), book(), 'p_1');
+    expect(rows.map((r) => r.state)).toEqual(['new', 'new']);
+    // A paste reads no stage: the add gives it.
+    expect(rows.some((r) => 'stage' in r.values || 'stageSince' in r.values)).toBe(false);
+    const out = applyDealChanges(book(), dealImportChanges(rows, new Set([0, 1]), 'p_1'), { now: '2026-12-03T09:00:00.000Z', actor: 'Ruth' });
+    expect(out.ok && out.value.deals.map((d) => [d.customer, d.status, d.stage, d.stageSince])).toEqual([
+      ['Contoso', 'won', 'registered', '2026-12-03'], ['Fabrikam', 'open', 'registered', '2026-12-03'],
+    ]);
   });
 });

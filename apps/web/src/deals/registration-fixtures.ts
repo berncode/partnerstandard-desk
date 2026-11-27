@@ -20,8 +20,8 @@ export function registration(over: Partial<Registration> = {}): Registration {
 export function northwindDeal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_nw0001', partnerId: TAILSPIN.id, customer: 'Northwind', customerWebsite: 'https://www.northwind.example', name: '', value: null,
-    status: 'won', closedOn: '2026-09-01', broughtBy: 'us', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-09-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    status: 'won', stage: 'registered', stageSince: '2026-08-01', closedOn: '2026-09-01', broughtBy: 'us', ourOwner: '', partnerOwnerId: null,
+    nextStep: '', updatedAt: '2026-09-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 

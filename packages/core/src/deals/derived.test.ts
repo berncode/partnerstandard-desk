@@ -5,8 +5,8 @@ import type { Deal } from './types';
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
-    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-10-01T09:00:00.000Z',
-    updatedBy: 'Sam', ...over,
+    stage: 'registered', stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   };
 }
 const won = (closedOn: string, over: Partial<Deal> = {}) => deal({ status: 'won', closedOn, ...over });

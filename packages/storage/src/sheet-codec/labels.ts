@@ -11,6 +11,7 @@ import {
   CHANGE_ENTITY_LABELS,
   CLOSED_LABELS,
   DEAL_BROUGHT_BY_LABELS,
+  DEAL_STAGE_LABELS,
   DEAL_STATUS_LABELS,
   HOW_MARKET_BUYS_LABELS,
   HYPOTHESIS_STATUS_LABELS,
@@ -77,6 +78,7 @@ export const ENUM_LABELS = {
   proposalStatus: PROPOSAL.status,
   // The Deals file.
   dealStatus: DEAL_STATUS_LABELS,
+  dealStage: DEAL_STAGE_LABELS,
   dealBroughtBy: DEAL_BROUGHT_BY_LABELS,
   // The Deals file's Registrations tab.
   registrationState: REGISTRATION.state,

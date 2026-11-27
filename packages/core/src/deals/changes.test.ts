@@ -9,7 +9,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: EARLIER, updatedBy: 'Sam',
-    ...over,
+    stage: 'registered', stageSince: '2026-11-01', ...over,
   };
 }
 const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
@@ -26,6 +26,7 @@ describe('applyDealChange', () => {
     expect(out.value.deals).toEqual([{
       id: 'deal_new', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
       closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: NOW, updatedBy: 'Ruth',
+      stage: 'registered', stageSince: NOW.slice(0, 10),
     }]);
     expect(out.entityId).toBe('deal_new');
   });
@@ -103,6 +104,77 @@ describe('applyDealChange', () => {
   it('deletes a deal', () => {
     const out = ok(book(deal(), deal({ id: 'd_bbbbbb' })), { kind: 'delete', id: 'd_aaaaaa' });
     expect(out.value.deals.map((d) => d.id)).toEqual(['d_bbbbbb']);
+  });
+});
+
+describe('applyDealChange: a deal’s stage', () => {
+  /** A stamp late in the day (UTC), so its day is the stamp's own, not a time zone's. */
+  const at = (day: string) => stamp({ now: `${day}T22:30:00.000Z` });
+  /** Open at Registered since 1 Nov. */
+  const START = deal();
+  /** `from` after `patch` on `day`. */
+  function moved(from: Deal, patch: Record<string, unknown>, day = '2026-12-03'): Deal {
+    const out = applyDealChange(book(from), { kind: 'update', id: from.id, patch }, at(day));
+    if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+    return out.value.deals[0]!;
+  }
+
+  it('an add starts at Registered, since the stamp’s day, whatever it was given', () => {
+    const add = (values: Record<string, unknown>) => {
+      const out = applyDealChange(book(), { kind: 'add', values: { partnerId: 'p_1', customer: 'Northwind', ...values } }, at('2026-12-03'));
+      if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+      return out.value.deals[0]!;
+    };
+    expect(add({ stage: 'demo', stageSince: '2020-01-01' })).toMatchObject({ status: 'open', stage: 'registered', stageSince: '2026-12-03' });
+    expect(add({ status: 'won', closedOn: '2026-11-30' })).toMatchObject({
+      status: 'won', closedOn: '2026-11-30', stage: 'registered', stageSince: '2026-12-03',
+    });
+  });
+
+  it('a new stage sets since to that day; the same stage, or another field, keeps it', () => {
+    const demo = moved(START, { stage: 'demo' });
+    expect(demo).toMatchObject({ status: 'open', stage: 'demo', stageSince: '2026-12-03' });
+    expect(moved(demo, { stage: 'demo' }, '2026-12-05')).toMatchObject({ stage: 'demo', stageSince: '2026-12-03' });
+    expect(moved(demo, { nextStep: 'x' }, '2026-12-05')).toMatchObject({ stage: 'demo', stageSince: '2026-12-03', nextStep: 'x' });
+    // A stage may be skipped, and a deal moved back.
+    const negotiation = moved(START, { stage: 'negotiation' }, '2026-12-05');
+    expect(negotiation).toMatchObject({ status: 'open', stage: 'negotiation', stageSince: '2026-12-05' });
+    expect(moved(negotiation, { stage: 'first_call' }, '2026-12-07')).toMatchObject({ status: 'open', stage: 'first_call', stageSince: '2026-12-07' });
+  });
+
+  it('won or lost keeps the stage and its day; back to open returns to it, since that day', () => {
+    const demo = moved(START, { stage: 'demo' });
+    const won = moved(demo, { status: 'won' }, '2026-12-10');
+    expect(won).toMatchObject({ status: 'won', stage: 'demo', stageSince: '2026-12-03', closedOn: '2026-12-10' });
+    expect(moved(won, { status: 'open' }, '2026-12-12')).toMatchObject({ status: 'open', stage: 'demo', stageSince: '2026-12-12', closedOn: null });
+  });
+
+  it('a stage without a status opens a won or lost deal at that stage', () => {
+    const lost = deal({ status: 'lost', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    expect(moved(lost, { stage: 'first_call' }, '2026-12-12')).toMatchObject({
+      status: 'open', stage: 'first_call', stageSince: '2026-12-12', closedOn: null,
+    });
+  });
+
+  it('a stage and Won together close it at that stage, and its day does not move', () => {
+    expect(moved(START, { status: 'won', stage: 'negotiation' })).toMatchObject({
+      status: 'won', stage: 'negotiation', stageSince: '2026-11-01', closedOn: '2026-12-03',
+    });
+  });
+
+  it('a deal from before the stages keeps no stage and no day until one is picked', () => {
+    const old = deal({ stage: null, stageSince: null });
+    expect(moved(old, { nextStep: 'x' })).toMatchObject({ stage: null, stageSince: null, nextStep: 'x' });
+    expect(moved(old, { stage: 'registered' })).toMatchObject({ stage: 'registered', stageSince: '2026-12-03' });
+  });
+
+  it('since is the app’s: a patch that sends one changes nothing', () => {
+    expect(moved(START, { stageSince: '2020-01-01' })).toEqual({ ...START, updatedAt: '2026-12-03T22:30:00.000Z', updatedBy: 'Ruth' });
+  });
+
+  it('an unknown stage is refused at its field', () => {
+    expect(applyDealChange(book(START), { kind: 'update', id: START.id, patch: { stage: 'won' } }, at('2026-12-03')))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { stage: expect.any(String) } });
   });
 });
 

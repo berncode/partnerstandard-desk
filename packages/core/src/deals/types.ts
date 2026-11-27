@@ -4,6 +4,9 @@ import type { Registration } from './registrations';
 
 export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
+/** Where an open deal stands, in order (owner, 2026-11-27). It sits beside the status, which stays the source of counts. */
+export const DEAL_STAGES = ['registered', 'first_call', 'demo', 'negotiation'] as const;
+export type DealStage = (typeof DEAL_STAGES)[number];
 export const DEAL_BROUGHT_BY = ['partner', 'us'] as const;
 export type DealBroughtBy = (typeof DEAL_BROUGHT_BY)[number];
 /** The Deals file's rows: a deal on the Deals tab, a registration on the Registrations tab. */
@@ -23,6 +26,13 @@ export interface Deal {
   /** 0 or more, in the Company facts currency. */
   value: number | null;
   status: DealStatus;
+  /**
+   * An open deal's stage. Null: none (a deal saved before stages) or a cell the codec could not read: it reads as the
+   * first (`openStage`). Kept, unshown, while won or lost.
+   */
+  stage: DealStage | null;
+  /** The day the deal got to its stage, or was opened again. Null: not known. Set only by core's rules. */
+  stageSince: IsoDate | null;
   /** Null while open; set while won or lost. */
   closedOn: IsoDate | null;
   broughtBy: DealBroughtBy;

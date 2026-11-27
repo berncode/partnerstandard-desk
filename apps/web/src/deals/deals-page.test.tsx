@@ -40,8 +40,9 @@ const partners = [
 
 function deal(over: Partial<Deal> = {}): Deal {
   return {
-    id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', closedOn: null,
-    broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
+    stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 const DEALS = [

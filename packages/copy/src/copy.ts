@@ -2688,11 +2688,13 @@ export const SHEET_COPY = {
     aboutId: 'About ID',
     what: 'What changed and why',
     call: 'Call',
-    // The Deals tab. Its other columns use ID, Partner, Status, Updated and Updated by.
+    // The Deals tab. Its other columns use ID, Partner, Status, Stage, Updated and Updated by.
     customer: 'Customer',
     customerWebsite: 'Customer website',
     deal: 'Deal',
     value: 'Value',
+    /** On the Deals tab (format version 2): the day an open deal got to its Stage. */
+    stageSince: 'In this stage since',
     closedOn: 'Closed on',
     broughtBy: 'Brought by',
     ourOwner: 'Our owner',
@@ -2745,7 +2747,7 @@ export const SHEET_COPY = {
     openDeals: 'Open your deals in PartnerStandard Desk:',
     // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
-    dealLists: '• Use the dropdowns for Status and Brought by.',
+    dealLists: '• Use the dropdowns for Status, Stage and Brought by.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
     // [builder's call] A bullet, as the lines above it have, before the line about dates.
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',

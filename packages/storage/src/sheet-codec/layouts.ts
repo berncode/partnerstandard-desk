@@ -246,11 +246,12 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
 };
 
 /**
- * The Deals workbook (format version 1), one per company using the app: one row per deal, of every partner. Partner and
+ * The Deals workbook (format version 2), one per company using the app: one row per deal, of every partner. Partner and
  * Partner's owner hold ids of rows in the Partners workbook (a Partners row, a People row), as its Market links tab holds
- * a market's id: this file never has those rows. The company id is the book's, from `_meta`. `Registrations` holds what
- * people at the partners registered and the answers: Registered by is a People id of the Partners file, Deal ID a row of
- * the Deals tab. It came without a new version (`addedTabs`), so the version before it still reads every Deals file.
+ * a market's id: this file never has those rows. The company id is the book's, from `_meta`. Version 2 added a deal's
+ * Stage and In this stage since (version.ts). `Registrations` holds what people at the partners registered and the
+ * answers: Registered by is a People id of the Partners file, Deal ID a row of the Deals tab. It came without a new
+ * version (`addedTabs`): a file without it reads as having none, at any version.
  */
 export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
   tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, meta: META_TAB },
@@ -267,6 +268,11 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       // An unreadable Value is not "no value", nor an unreadable Status "open": the row is left out, as for Closed.
       { key: 'value', header: H.value, kind: 'amount', leavesRowOut: true },
       { key: 'status', header: H.status, kind: 'enum', enumName: 'dealStatus', leavesRowOut: true },
+      // Version 2. [builder's call] A new file has them right after Status; an upgraded file after its last column in use,
+      // as the Partners file's columns came (version.ts). Costs if wrong: a column order. An unreadable Stage is held
+      // empty and the row kept with an issue: it reads as the first stage, and only a stage picked writes over the cell.
+      { key: 'stage', header: H.stage, kind: 'enum', enumName: 'dealStage' },
+      { key: 'stageSince', header: H.stageSince, kind: 'date' },
       // [builder's call] An unreadable Closed on is held empty and the row kept with an issue, as for a Signed date.
       { key: 'closedOn', header: H.closedOn, kind: 'date' },
       { key: 'broughtBy', header: H.broughtBy, kind: 'enum', enumName: 'dealBroughtBy' },

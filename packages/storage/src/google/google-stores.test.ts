@@ -34,7 +34,7 @@ function plain() {
 const READ_TTL = 60_000;
 const HAND_EDITS = [
   'breakRow', 'removeTab', 'renameTab', 'breakField', 'typeCell', 'deleteRow', 'editSubField', 'addUserNotes', 'typeRowWithoutId', 'copyRow',
-  'setSchemaVersion', 'addTab',
+  'setSchemaVersion', 'addTab', 'removeColumn',
 ] as const;
 
 /**

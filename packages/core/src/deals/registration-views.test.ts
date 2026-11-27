@@ -35,8 +35,8 @@ function reg(over: Partial<Registration>): Registration {
 function deal(over: Partial<Deal>): Deal {
   return {
     id: 'd_own001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null,
-    status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
+    status: 'open', stage: 'registered', stageSince: '2026-11-27', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null,
+    nextStep: '', updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
   };
 }
 

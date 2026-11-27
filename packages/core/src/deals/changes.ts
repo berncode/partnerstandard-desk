@@ -1,4 +1,5 @@
-// The deals' changes: add, update and delete one deal, alone or in a batch.
+// The deals' changes: add, update and delete one deal, alone or in a batch. A deal's stage and the day it got there
+// follow the rules here, beside its status.
 import { COPY } from '@partner-desk/copy';
 import { newId } from '../ids';
 import type { IsoDateTime } from '../partners/types';
@@ -64,8 +65,12 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
 
     case 'add': {
       const id = (stamp.newId ?? newId)('deal');
-      const values = omitKeys(change.values, DEAL_MANAGED);
-      const row: Record<string, unknown> = { ...DEFAULTS, ...values, id, updatedAt: stamp.now, updatedBy: stamp.actor };
+      // [builder's call] A new deal starts at the first stage, since the stamp's day, whatever stage it was given (a
+      // pasted one included), won or lost too. Costs if wrong: one key taken from the values.
+      const values = omitKeys(change.values, [...DEAL_MANAGED, 'stage']);
+      const row: Record<string, unknown> = {
+        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), updatedAt: stamp.now, updatedBy: stamp.actor,
+      };
       row.closedOn = closedOnFor(row, stamp);
       return write(book, -1, row);
     }
@@ -78,9 +83,14 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if ('partnerId' in change.patch) return PARTNER_FIXED;
       const patch = omitKeys(change.patch, DEAL_MANAGED);
       const row: Record<string, unknown> = { ...current, ...patch, id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor };
+      // [builder's call] A stage sent without a status opens a won or lost deal at that stage, as the row's Stage control
+      // does. Costs if wrong: one rule.
+      const reopened = patch.stage !== undefined && patch.status === undefined && current.status !== 'open';
+      if (reopened) row.status = 'open';
       // [builder's call] Moving to won or lost without a date sets today's date; going back to open clears it.
       // A date sent with the patch is kept. An update that leaves the status alone keeps the date it had.
-      row.closedOn = 'closedOn' in patch || patch.status !== undefined ? closedOnFor(row, stamp) : current.closedOn;
+      row.closedOn = 'closedOn' in patch || patch.status !== undefined || reopened ? closedOnFor(row, stamp) : current.closedOn;
+      row.stageSince = stageSinceFor(current, row, stamp);
       return write(book, index, row);
     }
 
@@ -91,11 +101,25 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
   }
 }
 
+/** The stamp's day, as a deal's Closed on and the day of its stage are set. */
+const dayOf = (stamp: ChangeStamp) => stamp.now.slice(0, 10);
+
 /** The close date a row should have: none while open, the given one, or else the stamp's day, once won or lost. */
 function closedOnFor(row: Record<string, unknown>, stamp: ChangeStamp): unknown {
   if (row.status === 'open') return null;
-  if (row.status === 'won' || row.status === 'lost') return row.closedOn ?? stamp.now.slice(0, 10);
+  if (row.status === 'won' || row.status === 'lost') return row.closedOn ?? dayOf(stamp);
   return row.closedOn; // An unknown status fails validation.
+}
+
+/**
+ * The day an updated deal got to its stage: the stamp's day when the deal is open after the change and either was won
+ * or lost before it or its stage changed; else the day it had. So a deal closed keeps its stage and day, unshown, and
+ * one opened again returns to that stage since the day it opened; a deal saved before stages keeps no day until a stage
+ * is picked.
+ */
+function stageSinceFor(current: Deal, row: Record<string, unknown>, stamp: ChangeStamp): unknown {
+  if (row.status !== 'open') return current.stageSince;
+  return current.status !== 'open' || row.stage !== current.stage ? dayOf(stamp) : current.stageSince;
 }
 
 /** Rewrites the id a change targets when `ids` replaces it. A deal's provisional id is only its own. */
