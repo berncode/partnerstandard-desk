@@ -27,16 +27,19 @@ export interface RegistrationConflicts { deals: Deal[]; registrations: Registrat
 
 /**
  * Every other deal and every other registration (any partner, any state) of the same customer, except the deal this
- * registration became. Registrations earliest first. Null for an unknown id.
+ * registration became. A deal that another listed registration became is left out of the deals: one claim is one line,
+ * the registration's, which says who registered it and when. Registrations earliest first. Null for an unknown id.
  */
 export function registrationConflicts(book: DealBook, registrationId: string): RegistrationConflicts | null {
   const subject = book.registrations.find((row) => row.id === registrationId);
   if (subject === undefined) return null;
+  const registrations = book.registrations
+    .filter((row) => row.id !== subject.id && sameCustomer(row, subject))
+    .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
+  const listed = new Set(registrations.map((row) => row.dealId).filter((id) => id !== null));
   return {
-    deals: book.deals.filter((deal) => deal.id !== subject.dealId && sameCustomer(deal, subject)),
-    registrations: book.registrations
-      .filter((row) => row.id !== subject.id && sameCustomer(row, subject))
-      .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt)),
+    deals: book.deals.filter((deal) => deal.id !== subject.dealId && !listed.has(deal.id) && sameCustomer(deal, subject)),
+    registrations,
   };
 }
 

@@ -71,6 +71,12 @@ describe('registrationConflicts', () => {
   it('lists the other deals and registrations of the same customer, not the deal it became', () => {
     expect(registrationConflicts(full, 'dr_a00001')).toEqual({ deals: [tal], registrations: [b] });
   });
+  it('counts another partner’s accepted registration and the deal it became as one claim: the registration’s line', () => {
+    const subject = reg({ id: 'dr_new001', partnerId: 'p_fab001', registeredById: 'e_sara01', registeredAt: '2026-11-27T10:00:00.000Z' });
+    const theirs = reg({ id: 'dr_old001', state: 'accepted', dealId: 'd_tal001', registeredAt: '2026-11-20T09:30:00.000Z' });
+    const out = registrationConflicts({ companyId: 'co_test000001', deals: [tal, con], registrations: [subject, theirs] }, 'dr_new001');
+    expect(out).toEqual({ deals: [], registrations: [theirs] });
+  });
   it('is null for an unknown id', () => {
     expect(registrationConflicts(full, 'dr_zzzzzz')).toBeNull();
   });
