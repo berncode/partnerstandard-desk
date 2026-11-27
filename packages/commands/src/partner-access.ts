@@ -4,7 +4,8 @@
 import {
   OFFERED_ACCESS, PARTNER_ACCESS, randomSuffix, type IsoDateTime, type PartnerAccess, type PartnerBook, type Person,
 } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, SHEET_COPY } from '@partner-desk/copy';
+import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can, type CommandName } from './access';
 import type { Actor } from './actor';
@@ -258,12 +259,21 @@ export const turnOffPartnerAccess = ownCompanyOnly(async function turnOffPartner
  * After a write of the Partners file: turns off every live link of this owner whose person is gone, is now in another
  * account, or whose address no longer hashes the same (the address with its case changed still does). Says how many it
  * ended. Plan links are not touched: they belong to the MAP's own People.
+ *
+ * `issues` are the rows the write's snapshot could not read. While a People row is among them, a person missing from
+ * `book.people` may be that row, so "gone" is not acted on in this sweep: a row that cannot be read is left alone. A
+ * person who is there with another account or address still loses the link. Meanwhile the person's own commands refuse
+ * them (their row is not found), so nothing is shown or written for them until the row reads again.
  */
-export async function endStaleAccess(deps: Pick<Deps, 'partnerLinks' | 'clock' | 'log'>, ownerUserId: string, book: PartnerBook): Promise<number> {
+export async function endStaleAccess(
+  deps: Pick<Deps, 'partnerLinks' | 'clock' | 'log'>, ownerUserId: string, book: PartnerBook, issues: Snapshot<PartnerBook>['issues'],
+): Promise<number> {
   const now = deps.clock();
+  const peopleUnreadable = issues.some((issue) => issue.tab === SHEET_COPY.TABS.people);
   let ended = 0;
   for (const link of await deps.partnerLinks.liveForOwner(ownerUserId)) {
     const person = book.people.find((p) => p.id === link.personId);
+    if (!person && peopleUnreadable) continue;
     const current = person && person.accountId === link.accountId && person.email?.trim() ? emailHash(person.email) : null;
     if (current === link.emailHash) continue;
     // The row it listed, by its id: a link made since is not touched.

@@ -110,7 +110,7 @@ export const readPartners = ownCompanyOnly(async function readPartners(deps: Dep
  */
 async function sweepAccess(deps: Deps, ownerUserId: string, snapshot: Snapshot<PartnerBook>): Promise<void> {
   try {
-    await endStaleAccess(deps, ownerUserId, snapshot.value);
+    await endStaleAccess(deps, ownerUserId, snapshot.value, snapshot.issues);
   } catch {
     logQuietly(deps, 'partner_access_sweep_failed', { ownerUserId });
   }

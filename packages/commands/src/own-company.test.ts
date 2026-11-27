@@ -141,7 +141,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       // The trash (plan 16): the actor's own company's, found by `companyOf`.
       'listTrash', 'restoreFromTrash',
       'archiveMarket', 'changeMap', 'changeMarket', 'closeReview', 'copyCase', 'copyMarket', 'createWebhook', 'deleteCase', 'deleteMap',
-      'deleteProgram', 'deleteWebhook', 'endMapSession', 'endStaleAccess', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
+      'deleteProgram', 'deleteWebhook', 'endMapSession', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
       'mapSharing', 'openReview',
       'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
@@ -158,8 +158,8 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
 
   it('no exported command reaches a store with another company\'s id', async () => {
     // A MAP link's session takes a cookie token and a MAP id, no actor and no company: not a command in this sense.
-    // `endStaleAccess` is the sweep after a Partners write: an owner's id and the book just written, no actor.
-    const sessions = new Set(['resolveMapSession', 'endMapSession', 'endStaleAccess']);
+    // (`endStaleAccess`, the sweep after a Partners write, takes four arguments and no actor: it is not looked at here.)
+    const sessions = new Set(['resolveMapSession', 'endMapSession']);
     const swept: string[] = [];
     for (const [name, value] of Object.entries(commands)) {
       if (typeof value !== 'function' || value.constructor.name !== 'AsyncFunction' || value.length !== 3 || sessions.has(name)) continue;

@@ -1149,6 +1149,26 @@ describe('partner writes end stale access', () => {
     expect(await live(w, w.lena)).not.toBeNull();
   });
 
+  it('a write whose snapshot could not read a People row leaves that person’s link on, and a corrected cell finds it live', async () => {
+    const w = await litware();
+    const apply = w.deps.partnerBooks.apply.bind(w.deps.partnerBooks);
+    // Lena's row reads "Active seller = maybe": the snapshot leaves her out and lists the row as an issue.
+    w.deps.partnerBooks.apply = async (...args) => {
+      const out = await apply(...args);
+      if (!out.ok) return out;
+      const value = { ...out.snapshot.value, people: out.snapshot.value.people.filter((p) => p.id !== w.lena) };
+      return { ...out, snapshot: { value, issues: [{ tab: 'People', row: 2, message: 'Active seller must be "yes" or empty' }] } };
+    };
+    // A save about something else entirely.
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.ben, patch: { title: 'Head of sales' } })).ok).toBe(true);
+    expect(await live(w, w.lena)).not.toBeNull();
+    expect(await live(w, w.ben)).not.toBeNull();
+    // The cell corrected: the next save reads her row again, and her link is still the one she had.
+    w.deps.partnerBooks.apply = apply;
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.ben, patch: { title: 'Sales lead' } })).ok).toBe(true);
+    expect(await live(w, w.lena)).not.toBeNull();
+  });
+
   it('a sweep that throws leaves the change saved and logs the owner id only', async () => {
     const w = await litware();
     const logged: Array<[string, Record<string, string>]> = [];

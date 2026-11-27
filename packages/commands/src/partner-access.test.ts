@@ -400,7 +400,7 @@ describe('endStaleAccess', () => {
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     const book = structuredClone(await w.book());
     const changed = change(book) ?? book;
-    const ended = await endStaleAccess(w.deps, 'u1', changed);
+    const ended = await endStaleAccess(w.deps, 'u1', changed, []);
     return { ended, still: await live(w) };
   };
 
@@ -429,6 +429,40 @@ describe('endStaleAccess', () => {
     }
   });
 
+  describe('with a People row that cannot be read', () => {
+    const unreadable = [{ tab: 'People', row: 2, message: 'Active seller must be "yes" or empty' }];
+
+    it('leaves alone every link whose person is not in the readable rows', async () => {
+      const w = await setup();
+      value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      const book = { ...(await w.book()), people: (await w.book()).people.filter((p) => p.id !== w.lena) };
+      expect(await endStaleAccess(w.deps, 'u1', book, unreadable)).toBe(0);
+      expect(await live(w)).not.toBeNull();
+    });
+
+    it('still ends the link of a person who is there with another address or in another account', async () => {
+      for (const change of [
+        (b: PartnerBook, w: World) => { b.people.find((p) => p.id === w.lena)!.email = 'lena@litware.example'; },
+        (b: PartnerBook, w: World) => { b.people.find((p) => p.id === w.lena)!.accountId = w.fabrikam; },
+      ]) {
+        const w = await setup();
+        value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+        const book = structuredClone(await w.book());
+        change(book, w);
+        expect(await endStaleAccess(w.deps, 'u1', book, unreadable)).toBe(1);
+        expect(await live(w)).toBeNull();
+      }
+    });
+
+    it('an unreadable row on another tab does not keep a missing person’s link', async () => {
+      const w = await setup();
+      value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      const book = { ...(await w.book()), people: [] };
+      expect(await endStaleAccess(w.deps, 'u1', book, [{ tab: 'Partners', row: 3, message: 'Step in Partners row 3' }])).toBe(1);
+      expect(await live(w)).toBeNull();
+    });
+  });
+
   it('never turns off a link made after it listed its rows', async () => {
     const w = await setup();
     const first = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
@@ -440,14 +474,14 @@ describe('endStaleAccess', () => {
       value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
       return seen;
     });
-    expect(await endStaleAccess(w.deps, 'u1', { ...(await w.book()), people: [] })).toBe(0);
+    expect(await endStaleAccess(w.deps, 'u1', { ...(await w.book()), people: [] }, [])).toBe(0);
     expect(await live(w)).not.toBeNull();
   });
 
   it('leaves the plan links alone and another owner’s links', async () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
-    expect(await endStaleAccess(w.deps, 'u_other', { ...(await w.book()), people: [] })).toBe(0);
+    expect(await endStaleAccess(w.deps, 'u_other', { ...(await w.book()), people: [] }, [])).toBe(0);
     expect(await live(w)).not.toBeNull();
   });
 });
