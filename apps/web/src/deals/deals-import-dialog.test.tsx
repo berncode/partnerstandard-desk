@@ -15,7 +15,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   };
 }
 
-const TABLE = ['Customer,Deal,Value,Status', 'Contoso,Rollout,12000,Open', 'Fabrikam,Pilot,5000,Won', 'Tailspin,Upgrade,,'].join('\n');
+const TABLE = ['Customer,Deal,Value,Status,Closed on', 'Contoso,Rollout,12000,Open,', 'Fabrikam,Pilot,5000,Won,2026-09-30', 'Tailspin,Upgrade,,,'].join('\n');
 
 function setup(options: { deals?: Deal[]; importDeals?: ImportDeals } = {}) {
   const importDeals: ImportDeals = options.importDeals ?? vi.fn(async (input) => ({
@@ -61,6 +61,21 @@ describe('DealsImportDialog', () => {
     expect(box('Contoso')).toBeDisabled();
     expect(box('Contoso')).not.toBeChecked();
     expect(screen.getByText(COPY.DEAL_IMPORT_BAD_VALUE('12k'))).toBeInTheDocument();
+  });
+
+  it('shows each row’s close date, and disables a won or lost row without one', async () => {
+    const { user } = setup();
+    await paste(user, 'Customer,Status,Closed on\nContoso,Won,2026-09-30\nFabrikam,Lost,\nTailspin,Open,');
+    const table = screen.getByRole('table', { name: COPY.PREVIEW });
+    expect(within(table).getByRole('columnheader', { name: COPY.DEAL_FIELD_CLOSED_ON })).toBeInTheDocument();
+    const contoso = box('Contoso').closest('tr')!;
+    expect(within(contoso).getByText('2026-09-30')).toBeInTheDocument();
+    expect(box('Contoso')).toBeChecked();
+    expect(box('Fabrikam')).toBeDisabled();
+    expect(box('Fabrikam')).not.toBeChecked();
+    expect(within(box('Fabrikam').closest('tr')!).getByText(COPY.DEAL_IMPORT_NEEDS_DATE)).toBeInTheDocument();
+    expect(box('Tailspin')).toBeChecked();
+    expect(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) })).toBeEnabled();
   });
 
   it('sends one add for each ticked row, for this partner, once', async () => {

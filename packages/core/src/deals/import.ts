@@ -76,6 +76,9 @@ function readRow(cells: Record<string, string>): Read {
   if (closedOn !== '') {
     if (isoDateSchema.safeParse(closedOn).success) values.closedOn = closedOn;
     else fail(COPY.DEAL_IMPORT_BAD_DATE(closedOn));
+  } else if (values.status === 'won' || values.status === 'lost') {
+    // A pasted won or lost deal needs its own date: today's would count last year's deals in the next review.
+    fail(COPY.DEAL_IMPORT_NEEDS_DATE);
   }
   const broughtBy = cells.broughtBy ?? '';
   if (broughtBy !== '') {

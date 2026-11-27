@@ -92,7 +92,7 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   await expect(area).toBeVisible();
   await area.getByRole('button', { name: 'Paste a table' }).click();
   const paste = page.getByRole('dialog', { name: 'Paste a table of deals' });
-  await paste.getByLabel('Paste the table').fill(['Customer, Deal, Value, Status', 'Contoso, Renewal, 3000, Open', 'Fabrikam, Pilot, 1200, Lost'].join('\n'));
+  await paste.getByLabel('Paste the table').fill(['Customer, Deal, Value, Status, Closed on', 'Contoso, Renewal, 3000, Open,', 'Fabrikam, Pilot, 1200, Lost, 2026-10-01'].join('\n'));
   await paste.getByRole('button', { name: 'Show preview' }).click();
   await expect(paste.getByRole('table', { name: 'Preview' })).toContainText('Contoso');
   await expect(paste.getByRole('table', { name: 'Preview' })).toContainText('Fabrikam');

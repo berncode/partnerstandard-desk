@@ -96,6 +96,18 @@ describe('previewDealImport', () => {
     expect(only({ Customer: 'A', Status: 'Won', 'Closed on': '2026-02-30' }).state).toBe('invalid');
   });
 
+  it('makes a won or lost row without a close date invalid, with its own text', () => {
+    for (const status of ['Won', 'Lost']) {
+      const row = only({ Customer: 'A', Status: status });
+      expect(row.state, status).toBe('invalid');
+      expect(row.problem, status).toBe(COPY.DEAL_IMPORT_NEEDS_DATE);
+    }
+    expect(only({ Customer: 'A', Status: 'Won', 'Closed on': '2026-09-30' })).toMatchObject({ state: 'new', values: { status: 'won', closedOn: '2026-09-30' } });
+    expect(only({ Customer: 'A', Status: 'Lost', 'Closed on': '2026-09-30' }).state).toBe('new');
+    expect(only({ Customer: 'A', Status: 'Open' })).toMatchObject({ state: 'new', problem: null });
+    expect(only({ Customer: 'A' }).state).toBe('new');
+  });
+
   it('takes Brought by as The partner, Partner or Us, and the partner when empty', () => {
     expect(only({ Customer: 'A', 'Brought by': 'The partner' }).values.broughtBy).toBe('partner');
     expect(only({ Customer: 'A', 'Brought by': 'PARTNER' }).values.broughtBy).toBe('partner');
@@ -115,8 +127,8 @@ describe('previewDealImport', () => {
   });
 
   it('reads headers by name, in any order, and ignores columns it does not know', () => {
-    const table: ParsedTable = { headers: ['Status', 'Colour', 'customer'], rows: [['Won', 'red', 'Contoso']] };
-    expect(previewDealImport(table, book(), 'p_1').rows[0]).toMatchObject({ state: 'new', values: { customer: 'Contoso', status: 'won' } });
+    const table: ParsedTable = { headers: ['Status', 'Colour', 'customer', 'closed ON'], rows: [['Won', 'red', 'Contoso', '2026-09-30']] };
+    expect(previewDealImport(table, book(), 'p_1').rows[0]).toMatchObject({ state: 'new', values: { customer: 'Contoso', status: 'won', closedOn: '2026-09-30' } });
   });
 
   it('refuses more than the limit of rows: tooMany, and no row is new', () => {

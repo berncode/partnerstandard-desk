@@ -195,6 +195,7 @@ function PreviewTable({ rows, ticked, onToggle, disabled }: {
             <th scope="col" className="px-2 py-2 font-medium">{COPY.DEAL_FIELD_NAME}</th>
             <th scope="col" className="px-2 py-2 font-medium">{COPY.DEAL_FIELD_VALUE}</th>
             <th scope="col" className="px-2 py-2 font-medium">{COPY.DEAL_FIELD_STATUS}</th>
+            <th scope="col" className="px-2 py-2 font-medium">{COPY.DEAL_FIELD_CLOSED_ON}</th>
           </tr>
         </thead>
         <tbody>
@@ -219,6 +220,7 @@ function PreviewTable({ rows, ticked, onToggle, disabled }: {
                 <TextCell value={String(row.values.name ?? '')} />
                 <TextCell value={value} />
                 <TextCell value={status} />
+                <TextCell value={typeof row.values.closedOn === 'string' ? row.values.closedOn : ''} className="whitespace-nowrap" />
               </tr>
             );
           })}

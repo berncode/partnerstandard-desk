@@ -64,6 +64,7 @@ export const COPY = {
   DEAL_IMPORT_BAD_STATUS: (value: string, allowed: string) => `“${value}” isn’t a status. Use one of: ${allowed}.`,
   DEAL_IMPORT_BAD_DATE: (value: string) => `We couldn’t read “${value}” as a date. Use the form 2026-12-31.`,
   DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
+  DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
