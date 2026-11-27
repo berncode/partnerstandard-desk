@@ -6,24 +6,8 @@ import type { ViewKind } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import Link from 'next/link';
 import { VIEW_PATHS } from '@/server/partner-session';
-import { cn } from '@/ui/cn';
 
-/** The menu row: one link per kind, the current one marked for assistive technology. Scrolls sideways on a phone. */
-export function ViewNav({ kinds, current }: { kinds: readonly ViewKind[]; current: ViewKind | null }) {
-  return (
-    <nav aria-label={COPY.PARTNER_PAGE_TITLE} className="mt-3 flex gap-1 overflow-x-auto border-b border-line print:hidden">
-      {kinds.map((kind) => (
-        <Link key={kind} href={VIEW_PATHS[kind]} aria-current={kind === current ? 'page' : undefined}
-          className={cn(
-            '-mb-px shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand',
-            kind === current && 'border-brand text-ink',
-          )}>
-          {PARTNER_VIEW_LABELS[kind]}
-        </Link>
-      ))}
-    </nav>
-  );
-}
+export { ViewNav } from './menu-row';
 
 /** What the Deals row says: what the person can do there follows their ticks. */
 function dealsLine(view: PartnerView): string {
