@@ -3,15 +3,22 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ pathname: '/partners' }));
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
+const mocks = vi.hoisted(() => ({ pathname: '/partners', push: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: mocks.push }) }));
 
+import type { ReactNode } from 'react';
 import { PreviewProvider } from '@/ui/preview';
+import { resetPartForTests } from './part-store';
 import { Sidebar, SidebarPreview } from './sidebar';
 
-const renderSidebar = () => render(<Sidebar company={<span>Acme GmbH</span>} account={<button type="button">Anna</button>} />);
+const renderSidebar = (proposalsWaiting?: ReactNode) =>
+  render(<Sidebar company={<span>Acme GmbH</span>} account={<button type="button">Anna</button>} proposalsWaiting={proposalsWaiting} />);
 
-beforeEach(() => { mocks.pathname = '/partners'; });
+beforeEach(() => {
+  mocks.pathname = '/partners';
+  mocks.push.mockClear();
+  resetPartForTests();
+});
 
 describe('Sidebar', () => {
   it('reads as PartnerStandard Desk: the logo, a Desk badge beside it, and the whole name on the link', () => {
@@ -47,14 +54,58 @@ describe('Sidebar', () => {
     expect(within(aside).getByRole('button', { name: 'Anna' })).toBeInTheDocument();
   });
 
-  it('shows Company facts above Partners and one Programs link, also in the phone panel', async () => {
+  it('shows Company facts and Settings at the bottom in both parts, also in the phone panel', async () => {
+    const user = userEvent.setup();
+    const lastTwo = (where: HTMLElement) => within(where).getAllByRole('link').slice(-2).map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]);
+    const bottom = [['Company facts', '/company-facts'], ['Settings', '/settings']];
+    for (const path of ['/partners', '/markets']) {
+      mocks.pathname = path;
+      const { unmount } = renderSidebar();
+      expect(lastTwo(within(screen.getByRole('complementary')).getByRole('navigation')), path).toEqual(bottom);
+      await user.click(screen.getByRole('button', { name: 'Open menu' }));
+      expect(lastTwo(within(screen.getByRole('dialog')).getByRole('navigation')), path).toEqual(bottom);
+      unmount();
+    }
+  });
+
+  it('shows the count beside This week in Operations, and on the Operations button in Strategy', () => {
+    const first = renderSidebar(<span>3</span>);
+    let aside = screen.getByRole('complementary');
+    expect(within(aside).getByRole('link', { name: 'This week' })).toContainElement(within(aside).getByText('3'));
+    first.unmount();
+
+    mocks.pathname = '/markets';
+    renderSidebar(<span>3</span>);
+    aside = screen.getByRole('complementary');
+    // One count only: on the button, and on no link (This week isn't in Strategy's list).
+    expect(within(aside).getByRole('button', { name: 'Operations' })).toContainElement(within(aside).getByText('3'));
+    expect(within(aside).queryByRole('link', { name: 'This week' })).not.toBeInTheDocument();
+    expect(within(aside).getAllByRole('link').filter((a) => a.textContent?.includes('3'))).toEqual([]);
+  });
+
+  it('shows the switch shrunk to icons, each button keeping its name', async () => {
     const user = userEvent.setup();
     renderSidebar();
     const aside = screen.getByRole('complementary');
-    expect(within(aside).getByRole('link', { name: 'Company facts' })).toHaveAttribute('href', '/company-facts');
-    expect(within(aside).getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
+    await user.click(within(aside).getByRole('button', { name: 'Shrink menu' }));
+    const parts = within(aside).getByRole('group', { name: 'Part of the app' });
+    for (const name of ['Operations', 'Strategy']) {
+      const button = within(parts).getByRole('button', { name });
+      expect(button).toHaveAttribute('title', name);
+      // jsdom has no stylesheet: this class is what hides the word in a shrunk menu (frame.spec.ts checks it in a browser).
+      expect(within(button).getByText(name)).toHaveClass('group-data-[collapsed=true]:hidden');
+    }
+  });
+
+  it('has the same switch in the phone panel, and a click there closes the panel', async () => {
+    const user = userEvent.setup();
+    renderSidebar();
     await user.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Programs' })).toBeInTheDocument();
+    const parts = within(screen.getByRole('dialog')).getByRole('group', { name: 'Part of the app' });
+    expect(within(parts).getByRole('button', { name: 'Operations' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(parts).getByRole('button', { name: 'Strategy' }));
+    expect(mocks.push).toHaveBeenCalledWith('/overview');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('shrinks to icons and expands again', async () => {
@@ -65,7 +116,7 @@ describe('Sidebar', () => {
     await user.click(within(aside).getByRole('button', { name: 'Shrink menu' }));
     expect(aside).toHaveAttribute('data-collapsed', 'true');
     // The links keep their names, so they stay usable with icons only.
-    expect(within(aside).getByRole('link', { name: 'Markets' })).toBeInTheDocument();
+    expect(within(aside).getByRole('link', { name: 'Business reviews' })).toBeInTheDocument();
     await user.click(within(aside).getByRole('button', { name: 'Expand menu' }));
     expect(aside).toHaveAttribute('data-collapsed', 'false');
   });

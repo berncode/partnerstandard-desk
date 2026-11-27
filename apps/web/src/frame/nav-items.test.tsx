@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { act, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ pathname: '/partners' }));
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: vi.fn() }) }));
 
 import { noteAnswered } from '@/proposals/waiting-store';
-import { isCurrent, NavLinks, ProposalsWaiting } from './nav-items';
+import { isCurrent, NavLinks, partOfPath, ProposalsWaiting } from './nav-items';
+import { resetPartForTests } from './part-store';
+
+beforeEach(() => resetPartForTests());
 
 describe('isCurrent', () => {
   it('matches a page and the pages under it, not a lookalike', () => {
@@ -16,37 +19,39 @@ describe('isCurrent', () => {
   });
 });
 
+describe('partOfPath', () => {
+  it('finds the part of a page and of the pages under it, and none for a page in both', () => {
+    for (const path of ['/overview', '/markets/m_1/pipeline', '/programs/new']) expect(partOfPath(path), path).toBe('strategy');
+    for (const path of ['/this-week', '/partners/a_1', '/plans/map_1/review', '/deals']) expect(partOfPath(path), path).toBe('operations');
+    for (const path of ['/guide', '/settings', '/company-facts', '/call-guide']) expect(partOfPath(path), path).toBeNull();
+  });
+});
+
 describe('NavLinks', () => {
-  it('lists This week, Ecosystem, Operations, Guides, then Company facts and Settings, in that order', () => {
+  it('lists Operations’ pages, then the guides, Company facts and Settings, on a page of Operations', () => {
+    mocks.pathname = '/partners';
     render(<NavLinks />);
     const nav = screen.getByRole('navigation', { name: 'Main menu' });
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
-      ['This week', '/this-week'],
-      ['Partners', '/partners'],
-      ['Markets', '/markets'],
-      ['Programs', '/programs'],
-      ['Business cases', '/business-cases'],
-      ['Mutual Action Plans', '/plans'],
-      ['Deals', '/deals'],
-      ['Business reviews', '/reviews'],
-      ['How it works', '/guide'],
-      ['Call guide', '/call-guide'],
-      ['Company facts', '/company-facts'],
-      ['Settings', '/settings'],
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/this-week', '/partners', '/business-cases', '/plans', '/deals', '/reviews', '/guide', '/call-guide', '/company-facts', '/settings',
     ]);
-    expect(nav).toHaveTextContent('Ecosystem');
-    expect(nav).toHaveTextContent('Operations');
+    expect(nav).not.toHaveTextContent('Ecosystem');
     expect(nav).toHaveTextContent('Guides');
-    expect(nav).toHaveTextContent('Business cases');
-    // No heading only repeats its one link any more.
-    expect(nav).not.toHaveTextContent(/Recruitment|Run partners/);
+  });
+
+  it('lists Strategy’s pages on a page of Strategy', () => {
+    mocks.pathname = '/markets/m_aaaaaaaaaa';
+    render(<NavLinks />);
+    expect(Array.from(screen.getByRole('navigation', { name: 'Main menu' }).querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/overview', '/markets', '/programs', '/guide', '/call-guide', '/company-facts', '/settings',
+    ]);
   });
 
   it('marks the page you are on', () => {
     mocks.pathname = '/markets/abc';
     render(<NavLinks />);
     expect(screen.getByRole('link', { name: 'Markets' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Partners' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Programs' })).not.toHaveAttribute('aria-current');
   });
 
   it('marks Programs on the overview, on Add a program and on any program’s page', () => {
@@ -82,8 +87,9 @@ describe('NavLinks', () => {
     const week = screen.getByRole('link', { name: 'This week' });
     expect(within(week).getByText('3')).toBeVisible();
     expect(week).toHaveAccessibleDescription('3 wait for your answer');
-    // Only beside This week.
+    // Only beside This week: not on the switch's Operations as well.
     expect(screen.getByRole('link', { name: 'Partners' })).toHaveTextContent(/^Partners$/);
+    expect(screen.getByRole('button', { name: 'Operations' })).toHaveTextContent(/^Operations$/);
     unmount();
 
     render(<NavLinks proposalsWaiting={<ProposalsWaiting count={0} />} />);
@@ -94,6 +100,13 @@ describe('NavLinks', () => {
   it('says 1 waits for your answer for one', () => {
     render(<NavLinks proposalsWaiting={<ProposalsWaiting count={1} />} />);
     expect(screen.getByRole('link', { name: 'This week' })).toHaveAccessibleDescription('1 waits for your answer');
+  });
+
+  it('in Strategy, reads the count out on the Operations button', () => {
+    mocks.pathname = '/programs';
+    render(<NavLinks proposalsWaiting={<ProposalsWaiting count={3} />} />);
+    expect(screen.getByRole('button', { name: 'Operations' })).toHaveAccessibleDescription('3 wait for your answer');
+    expect(screen.getByRole('button', { name: 'Strategy' })).not.toHaveAccessibleDescription(/wait/);
   });
 
   it('an answer keeps the count down when the phone menu mounts the count again, until a new count is read', () => {

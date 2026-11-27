@@ -643,10 +643,15 @@ export const COPY = {
   COMPANY_UNNAMED: 'Your company',
   NAV_LABEL: 'Main menu',
   NAV_PARTNERS: 'Partners',
-  /** The sidebar's headings (owner, 2026-11-01): Partners, Markets and Programs; the three documents kept per partner; guides. */
-  NAV_ECOSYSTEM: 'Ecosystem',
-  NAV_OPERATIONS: 'Operations',
+  /** The sidebar's heading over the guides (owner, 2026-11-01). */
   NAV_GUIDES: 'Guides',
+  /** The switch at the top of the sidebar (owner, 2026-11-26): its name for screen readers, and the app's two parts. */
+  NAV_PART_LABEL: 'Part of the app',
+  NAV_OPERATIONS: 'Operations',
+  NAV_STRATEGY: 'Strategy',
+  /** The Overview, Strategy's first page: its sidebar link and title, and the line under the title. */
+  NAV_OVERVIEW: 'Overview',
+  OVERVIEW_SUBTITLE: 'All your partners at once. Every number opens the partners behind it.',
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',
   NAV_MARKETS: 'Markets',

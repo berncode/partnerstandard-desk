@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/partners' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/partners', useRouter: () => ({ push: vi.fn() }) }));
 
 import { AppFrame } from './app-frame';
 
