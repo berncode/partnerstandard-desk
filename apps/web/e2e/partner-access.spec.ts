@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 import { actionAnswer } from './saves';
 
 // Personal links and deal registration end to end (partner access, part 1, task 21), in both editions as the other
@@ -14,7 +14,10 @@ async function seed<T>(page: Page, data: Record<string, unknown>): Promise<T> {
   return out.json() as Promise<T>;
 }
 
-/** Today's date in Berlin, the browser's time zone in e2e (playwright.config.ts), moved by `days`, as YYYY-MM-DD. */
+/**
+ * Today's date in Berlin, moved by `days`, as YYYY-MM-DD. Berlin is the owner's time zone (Settings' default), which every
+ * day on screen follows, and the browser's in e2e (playwright.config.ts).
+ */
 function iso(days: number): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(new Date()).map((p) => [p.type, Number(p.value)]));
@@ -154,7 +157,14 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   expect(linkMail!.text).toContain('Hi Lena Ortiz,');
   const link = personalLinkIn(linkMail!);
 
-  // 3. The link swaps its token for a session: the address is /p, the cookie is the session's, never the token.
+  // 3. /p and a personal link's address are kept out of search engines and never sent on as a referrer, as the other
+  // link pages are. (A made-up token: the real one stays unused until Lena opens it.)
+  for (const path of ['/p', `/p/${'x'.repeat(43)}`]) {
+    const answer = await page.request.get(path, { maxRedirects: 0 });
+    expect(answer.headers()['x-robots-tag'], path).toBe('noindex, nofollow');
+    expect(answer.headers()['referrer-policy'], path).toBe('no-referrer');
+  }
+  // The link swaps its token for a session: the address is /p, the cookie is the session's, never the token.
   const { context: lenaContext, guest } = await openAsGuest(browser, link);
   await expect(guest).toHaveURL(/\/p$/);
   const cookie = await partnerCookie(lenaContext);
@@ -233,7 +243,14 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   const website = actionAnswer(page, '"customerWebsite"');
   await own.getByRole('textbox', { name: 'Customer website' }).press('Enter');
   await website;
-  // Its own Value field refuses "12.000" too, keeps what was typed, and saves nothing.
+  // Its own Value field refuses "12.000" too, keeps what was typed, and saves nothing: no server action carries a value
+  // of 12 (what "12.000" would be read as), 12000 or the text itself.
+  const valueSaves: string[] = [];
+  const watchValue = (request: Request) => {
+    const body = request.postData() ?? '';
+    if (request.headers()['next-action'] !== undefined && /"value":\s*(12|12000)\b|12\.000/.test(body)) valueSaves.push(body);
+  };
+  page.on('request', watchValue);
   const ownValue = own.getByRole('textbox', { name: 'Value' });
   await ownValue.fill('12.000');
   await ownValue.blur();
@@ -241,6 +258,8 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   await expect(ownValue).toHaveValue('12.000');
   await page.reload();
   await expect(area.getByRole('listitem').filter({ hasText: 'Northwind GmbH' }).getByRole('textbox', { name: 'Value' })).toHaveValue('');
+  page.off('request', watchValue);
+  expect(valueSaves).toEqual([]);
 
   // The email's link opens the answer on a cold load of Deals: the other claim, the rule and the pipeline sentence.
   await page.goto(new URL(dealsLink!).pathname + new URL(dealsLink!).search);
@@ -313,7 +332,9 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // While the answer is being saved (held here on its way), Escape and Close leave the dialog open.
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/deals', async (route) => {
+  // The Deals page, whatever its query: an open answer keeps ?registration= in the address, and the action posts there.
+  const dealsPage = (url: URL) => url.pathname === '/deals';
+  await page.route(dealsPage, async (route) => {
     if ((route.request().postData() ?? '').includes('"reason":"details"')) await held;
     await route.continue();
   });
@@ -325,7 +346,7 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   await expect(decline).toBeVisible();
   release();
   await declined;
-  await page.unroute('**/deals');
+  await page.unroute(dealsPage);
   await expect(page.getByText('Declined. Lena Ortiz sees the reason.')).toBeVisible();
   await expect(main(page).getByRole('list', { name: 'Waiting for your answer', exact: true })).toHaveCount(0);
   // The other tab: its Accept gets the conflict message, and no deal is made of Contoso.
@@ -367,7 +388,7 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   const panelAgain = await accessPanel(page, accountId, 'Lena Ortiz');
   await panelAgain.getByRole('button', { name: 'Turn off' }).click();
   const confirm = page.getByRole('dialog', { name: 'Turn off access for Lena Ortiz?' });
-  await expect(confirm).toContainText('Lena Ortiz can no longer open anything you shared, on any device. Their links to Mutual Action Plans stop working too.');
+  await expect(confirm).toContainText('Lena Ortiz can no longer open their page or their links to Mutual Action Plans, on any device. Links you sent for a business case or a review summary stay open. Stop those where you shared them.');
   await confirm.getByRole('button', { name: 'Turn off' }).click();
   await expect(confirm).toBeHidden();
   await expect(panelAgain.getByRole('status')).toHaveText('Access turned off, and 1 plan link too.');
@@ -392,6 +413,12 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   await guest.goto(`/m/${mapId}`);
   await expect(guest).toHaveURL(/\/c\/removed$/);
   await expect(main(guest).getByRole('heading', { level: 1, name: 'Your access to this MAP was removed' })).toBeVisible();
+  // The plan link itself, opened in a browser with no session, no longer reaches the plan.
+  const stranger = await openAsGuest(browser, planLink);
+  await expect(stranger.guest).not.toHaveURL(new RegExp(`/m/${mapId}`));
+  await expect(main(stranger.guest).getByRole('heading', { level: 1, name: 'This link doesn’t work' })).toBeVisible();
+  await expect(main(stranger.guest).getByRole('heading', { name: 'Litware Group as reseller' })).toHaveCount(0);
+  await stranger.context.close();
   // The personal link no longer signs in, and nothing was registered after Turn off.
   await guest.goto(link);
   await expect(guest).toHaveURL(/\/p\?link=invalid$/);
@@ -479,10 +506,14 @@ test('two people at one partner each see only their own; with no tick a person s
   const fresh = await openAsGuest(browser, '/p');
   await expect(main(fresh.guest).getByRole('heading', { level: 1, name: 'Sign in with your link' })).toBeVisible();
   const lenaBefore = (await mails(page, lena)).length;
+  const relinkSent = 'If that address can use this page, a new link is on its way. Check your inbox.';
   for (const address of [`nobody+${tag}@example.com`, lena, ben]) {
     await main(fresh.guest).getByLabel('Work email').fill(address);
+    // This address's own answer, not the one before it still on screen.
+    const answered = actionAnswer(fresh.guest, JSON.stringify(address));
     await main(fresh.guest).getByRole('button', { name: 'Send me a link' }).click();
-    await expect(main(fresh.guest).getByRole('status')).toHaveText('If that address can use this page, a new link is on its way. Check your inbox.');
+    expect(await (await answered).text(), address).toContain(relinkSent);
+    await expect(main(fresh.guest).getByRole('status')).toHaveText(relinkSent);
   }
   await expect.poll(async () => (await mails(page, ben)).length).toBe(1);
   expect(personalLinkIn((await mails(page, ben))[0]!)).not.toBe(benLink);
@@ -491,4 +522,96 @@ test('two people at one partner each see only their own; with no tick a person s
   expect(await partnerCookie(fresh.context)).toBeUndefined();
 
   for (const at of [lenaAt, benAt, fresh]) await at.context.close();
+});
+
+test('Deals open from before a registration: This week’s line opens its answer; after a decline the same customer is taken again; a new email in People ends the page', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const tag = emailTag();
+  const lena = `lena.ortiz+${tag}@example.com`;
+  const { accountId } = await signedPartner(page, 'Access Changer', tag);
+  await seed(page, { fixture: 'contact', accountId, name: 'Lena Ortiz', role: 'seller', emailTag: tag });
+  const panel = await accessPanel(page, accountId, 'Lena Ortiz');
+  await panel.getByRole('button', { name: 'Send link' }).click();
+  await expect(panel.getByRole('status')).toHaveText(`Link sent to ${lena}.`);
+  const { context, guest } = await openAsGuest(browser, personalLinkIn((await mails(page, lena))[0]!));
+  await expect(guest).toHaveURL(/\/p$/);
+  const fields = form(guest);
+  const register = async (customer: string, website: string) => {
+    await fields.customer.fill(customer);
+    await fields.website.fill(website);
+    await fields.work.fill('One call so far.');
+    const sent = actionAnswer(guest, `"customer":"${customer}"`);
+    await fields.register.click();
+    await sent;
+  };
+
+  // The owner has Deals open while nothing waits yet.
+  await page.goto('/deals');
+  await expect(main(page)).toContainText('No deals yet.');
+  await register('Northwind', 'northwind.example');
+  await expect(myRows(guest)).toHaveCount(1);
+
+  // This week by the sidebar, a move inside the app, then its line: Deals shows the answer to the new registration.
+  const answerFromWeek = async () => {
+    await sidebarWeek(page).click();
+    await expect(page).toHaveURL(/\/this-week$/);
+    const line = main(page).getByRole('region', { name: 'Registrations waiting for your answer' }).getByRole('link');
+    await expect(line).toHaveCount(1);
+    await line.click();
+    await expect(page).toHaveURL(/\/deals\?registration=dr_[0-9a-z]+$/);
+    const answer = page.getByRole('dialog', { name: 'Registration of Northwind' });
+    await expect(answer).toBeVisible();
+    return answer;
+  };
+  const first = await answerFromWeek();
+  await expect(first).toContainText('No other deal or registration with this customer.');
+  await first.getByRole('radio', { name: 'The customer is already known' }).check();
+  const declined = actionAnswer(page, '"reason":"known"');
+  await first.getByRole('button', { name: 'Decline' }).click();
+  await declined;
+  await expect(first).toBeHidden();
+  await expect(page).toHaveURL(/\/deals$/);
+  // No registration waits any more and the row that opened it never was: focus goes to the page's heading.
+  await expect(page.getByRole('heading', { level: 1, name: 'Deals' })).toBeFocused();
+
+  // After the decline, Lena registers the same customer again, and it is taken.
+  await guest.reload();
+  await expect(myRows(guest).first()).toContainText('Declined');
+  await register('Northwind', 'https://www.northwind.example');
+  await expect(main(guest).getByRole('status')).toHaveText('Registered. You get an answer within 48 hours.');
+  await expect(myRows(guest)).toHaveCount(2);
+  await expect(myRows(guest).first()).toContainText('Waiting for an answer');
+  // The owner, still on the Deals page from before: This week's line opens the new one, which lists the declined one.
+  const second = await answerFromWeek();
+  const claims = second.getByRole('list', { name: 'Other deals and registrations with this customer' });
+  await expect(claims.getByRole('listitem')).toHaveCount(1);
+  await expect(claims).toContainText('Registration · Declined');
+  await page.keyboard.press('Escape');
+  await expect(second).toBeHidden();
+  await expect(page).toHaveURL(/\/deals$/);
+  await expect(main(page).getByRole('list', { name: 'Waiting for your answer', exact: true }).getByRole('listitem')).toHaveCount(1);
+
+  // While Lena's page is open, the owner changes her email in People: that ends her link on that save.
+  await page.goto(`/partners/${accountId}`);
+  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  const row = people.getByRole('listitem').filter({ hasText: 'Lena Ortiz' });
+  await row.getByRole('button', { name: /^Email: / }).click();
+  await row.getByRole('textbox', { name: 'Email' }).fill(`lena+${tag}@litware.example`);
+  const changed = actionAnswer(page, '"email"');
+  await row.getByRole('textbox', { name: 'Email' }).press('Enter');
+  await changed;
+  // Her Access panel says so: no live link is shown.
+  await people.getByRole('button', { name: 'Access for Lena Ortiz' }).click();
+  const access = people.getByRole('group', { name: 'Access for Lena Ortiz' });
+  await expect(access).toContainText('No link yet');
+  await expect(access.getByRole('button', { name: 'Turn off' })).toHaveCount(0);
+  // Her next action lands on the note, and the cookie is gone.
+  await fields.customer.fill('Fabrikam');
+  await fields.website.fill('fabrikam.example');
+  await fields.work.fill('A first call.');
+  await fields.register.click();
+  await expect(guest).toHaveURL(/\/p\?access=off$/);
+  await expect(main(guest).getByRole('status')).toHaveText('Your access was turned off. Ask your contact if you think this is a mistake.');
+  expect(await partnerCookie(context)).toBeUndefined();
+  await context.close();
 });
