@@ -71,9 +71,13 @@ test('at 375 px only the journey and the two wide pictures scroll sideways, each
   const diagrams = page.getByRole('main').locator('svg[role="img"]:not([data-testid="picture-frame"] svg)');
   await expect(diagrams).toHaveCount(4);
   for (const svg of await diagrams.all()) {
-    // Each small diagram sits inside its own column, not wider than its parent.
+    // Each small diagram sits inside its own column, not wider than its parent. Shown first: a hidden one has no width
+    // and would pass without being checked.
+    await expect(svg).toBeVisible();
     expect(await svg.evaluate((el) => el.getBoundingClientRect().width <= el.parentElement!.clientWidth + 1)).toBe(true);
   }
+  // And once more, now that the whole guide is shown: the page itself still does not scroll sideways.
+  expect(await noSidewaysScroll(page)).toBe(true);
 });
 
 test('the journey takes the dark theme’s colors', async ({ page }) => {
