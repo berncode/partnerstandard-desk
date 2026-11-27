@@ -247,8 +247,10 @@ export const removeDeal = ownCompanyOnly(async function removeDeal(
 /**
  * Starts the Deals list again when its file is gone: the directory's pointer is removed, so the company is back before
  * its first deal (an empty list, and the next deal makes a new file). No empty file is made now [builder's call: the
- * Deals file is made lazily everywhere else. Costs if wrong: one `create` call here]. A file that still reads is left as
- * it is; any other failure is passed on and nothing is removed. A person's, never an agent's.
+ * Deals file is made lazily everywhere else. Costs if wrong: one `create` call here], except while a live personal link
+ * of the company ticks Register deals: then the new file is made at once, as giving that tick made the first one, so the
+ * people at the partner can go on registering. A failure to make it is passed on, and the next try makes it. A file that
+ * still reads is left as it is; any other failure is passed on and nothing is removed. A person's, never an agent's.
  */
 export const recreateDealBook = ownCompanyOnly(async function recreateDealBook(
   deps: Deps, actor: Actor, input: unknown,
@@ -259,16 +261,27 @@ export const recreateDealBook = ownCompanyOnly(async function recreateDealBook(
   const target = await dealsEntry(deps, actor, company, 'deals.recreate');
   if (!target.ok) return target;
   const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [], registrations: [] }, issues: [] };
-  if (!target.entry) return ok(empty);
-  const { fileId } = target.entry;
-  const read = await deps.dealBooks.read({ fileId });
-  if (read.ok) return ok(withCompany(read.snapshot, company));
-  // Only a file that is really gone is let go. Any other trouble is passed on.
-  if (read.error !== 'file_not_found') return fromStore(read);
-  // False: another call got there first, and there is nothing more to record.
-  if (await deps.directory.removeDealBook({ companyId: company, fileId })) await record(deps, actor, 'deals.recreate', fileId, []);
+  if (target.entry) {
+    const { fileId } = target.entry;
+    const read = await deps.dealBooks.read({ fileId });
+    if (read.ok) return ok(withCompany(read.snapshot, company));
+    // Only a file that is really gone is let go. Any other trouble is passed on.
+    if (read.error !== 'file_not_found') return fromStore(read);
+    // False: another call got there first, and there is nothing more to record.
+    if (await deps.directory.removeDealBook({ companyId: company, fileId })) await record(deps, actor, 'deals.recreate', fileId, []);
+  }
+  if (await someoneMayRegister(deps, actor.userId, company)) {
+    const made = await makeDealBook(deps, actor, company);
+    if (!made.ok) return made;
+  }
   return ok(empty);
 });
+
+/** Whether a live personal link of the company (an idle one too: a new link revives it) ticks Register deals. */
+async function someoneMayRegister(deps: Deps, ownerUserId: string, company: string): Promise<boolean> {
+  const links = await deps.partnerLinks.liveForOwner(ownerUserId);
+  return links.some((link) => link.companyId === company && link.turnedOffAt === null && link.access.includes('registerDeals'));
+}
 
 /**
  * A pasted table's deals for one partner, in one write or none. The screen built the changes from the preview, and
