@@ -5,13 +5,14 @@
 // package. Every call checks the person (`standing`), the MAP, the plan link and the MAP's People row itself.
 import type { IsoDateTime, MapPlan } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
+import type { MapStore } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
 import type { MapEntry } from './directory';
 import { emailHash } from './map-links';
 import { changeMap, readMap, type MapChanged, type MapRead } from './maps';
-import { liveLink, ownType, viewStanding, viewUnavailable, type Standing } from './partner-standing';
+import { liveLink, ownType, planLinksOf, viewStanding, viewUnavailable, type Standing } from './partner-standing';
 import { FORBIDDEN, invalid, ok, type CommandResult, type Failure } from './result';
 
 const mapId = z.string().regex(/^map_[0-9a-z]{10}$/);
@@ -44,11 +45,13 @@ interface Holder {
 
 /**
  * The person, and the plan link through which they reach this MAP. The MAP is of the person's owner and company, of one
- * of their company's partner types, as Task 2's reads check (`ownType`). The plan link is of this MAP and owner, on the
- * partner side, for the personal link's address hash, and not revoked; the newest when several. An idle plan link (90
- * days unused) still counts; a revoked one never does (owner, 2026-11-27): a person who uses the view never opens the
- * plan link itself, so idleness must not hide the plan. Anything else is "no longer shared", never telling whether the
- * MAP exists.
+ * of their company's partner types, as Task 2's reads check (`ownType`). The plan link is one `planLinksOf` gives (this
+ * MAP and owner, partner side, the personal link's address hash, not revoked), the newest whose person is in the MAP's
+ * People with an address that hashes the same: a newer link of a row taken out of People never hides an older one that
+ * still works. An idle plan link (90 days unused) still counts; a revoked one never does (owner, 2026-11-27): a person
+ * who uses the view never opens the plan link itself, so idleness must not hide the plan. This is stricter than the
+ * menu, which never reads the MAP (decision 7). Anything else is "no longer shared", never telling whether the MAP
+ * exists. The MAP file is read here (the read cache makes the reads after it cheap).
  */
 async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: true; holder: Holder } | Failure> {
   const who = await viewStanding(deps, actor, 'partnerView.plan');
@@ -57,9 +60,11 @@ async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: t
   const entry = await deps.directory.map(id);
   if (!entry || !ownType(s, entry)) return PLAN_GONE;
   const owner = s.entry.ownerUserId;
-  const link = (await deps.mapLinks.listForMap(id))
-    .filter((l) => l.mapId === id && l.ownerUserId === owner && l.revokedAt === null && l.side === 'partner' && l.emailHash === s.link.emailHash)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const links = planLinksOf(await deps.mapLinks.listForMap(id), { mapId: id, ownerUserId: owner, emailHash: s.link.emailHash });
+  if (links.length === 0) return PLAN_GONE;
+  const file = await deps.maps.read({ fileId: entry.fileId });
+  if (!file.ok) return fromMapStore(file.error);
+  const link = links.find((l) => personOf(file.snapshot.value, l.personId, s.link.emailHash));
   if (!link) return PLAN_GONE;
   return {
     ok: true,
@@ -67,10 +72,30 @@ async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: t
   };
 }
 
+/** The row `personId` in the MAP's People, while its address there still hashes as `hash`. */
+function personOf(plan: Pick<MapPlan, 'people'>, personId: string, hash: string): { id: string; name: string } | null {
+  const person = plan.people.find((p) => p.id === personId);
+  return person && person.email && emailHash(person.email) === hash ? person : null;
+}
+
 /** The plan link's person in the MAP's People, while their address there still hashes as the personal link's. */
-function personIn(plan: Pick<MapPlan, 'people'>, holder: Holder): { id: string; name: string } | null {
-  const person = plan.people.find((p) => p.id === holder.actor.personId);
-  return person && person.email && emailHash(person.email) === holder.s.link.emailHash ? person : null;
+const personIn = (plan: Pick<MapPlan, 'people'>, holder: Holder) => personOf(plan, holder.actor.personId, holder.s.link.emailHash);
+
+/**
+ * The MAP store as `changeMap` gets it from the view: a store's `forbidden` reads as unavailable, so a `forbidden` from
+ * `changeMap` is only ever the plan's own rule (the other side, after the exit) and a file that can't be used never
+ * reaches the person as a refusal. [builder's call] No adapter answers `forbidden` today. Costs if wrong: none a person
+ * sees; one wrapper.
+ */
+function withoutStoreForbidden(deps: Deps): Deps {
+  const maps = deps.maps;
+  const unforbidden = <T extends { ok: boolean }>(out: T): T => (!out.ok && (out as { error?: unknown }).error === 'forbidden' ? { ...out, error: 'unavailable' } : out);
+  const wrapped: MapStore = Object.assign(Object.create(maps) as MapStore, {
+    read: async (...args: Parameters<MapStore['read']>) => unforbidden(await maps.read(...args)),
+    apply: async (...args: Parameters<MapStore['apply']>) => unforbidden(await maps.apply(...args)),
+    applyMany: async (...args: Parameters<MapStore['applyMany']>) => unforbidden(await maps.applyMany(...args)),
+  });
+  return { ...deps, maps: wrapped };
 }
 
 /** A MAP the store answers as gone is no longer shared; any other failure can't be shown now, never `forbidden`. */
@@ -105,8 +130,9 @@ export async function readPlanInView(deps: Deps, actor: Actor, input: unknown): 
  * exit; here those are `invalid` with the same message, so `forbidden` from the view only ever means the person's access
  * is gone. Costs if wrong: one mapping. [builder's call] A MAP `changeMap` finds gone is "no longer shared", as in the
  * read, and a row the store no longer finds (`not_found`) is `invalid` with its message, so `not_found` here only ever
- * means the plan is no longer shared. Costs if wrong: one mapping each. Any other failure is a file that can't be used:
- * unavailable, in the view's words, never the store's.
+ * means the plan is no longer shared. Costs if wrong: one mapping each. A store's own `forbidden` never gets that far
+ * (`withoutStoreForbidden`): like any other failure it is a file that can't be used, unavailable in the view's words,
+ * never the store's.
  */
 export async function changePlanInView(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<MapChanged>> {
   const parsed = changeInput.safeParse(input);
@@ -114,17 +140,14 @@ export async function changePlanInView(deps: Deps, actor: Actor, input: unknown)
   const held = await planHolder(deps, actor, parsed.data.mapId);
   if (!held.ok) return held;
   const { holder } = held;
-  // The People check on the file itself (the read cache makes it cheap): out of People, or another address, no change.
-  const file = await deps.maps.read({ fileId: holder.entry.fileId });
-  if (!file.ok) return fromMapStore(file.error);
-  if (!personIn(file.snapshot.value, holder)) return PLAN_GONE;
+  // The People check was made on the file itself (`planHolder`): out of People, or another address, no change.
   // Both links again, right before the write.
   if (!(await liveLink(deps, holder.s.named, null))) return FORBIDDEN;
   const planLink = await deps.mapLinks.get(holder.actor.linkId);
   if (!planLink || planLink.revokedAt !== null || planLink.mapId !== holder.actor.mapId || planLink.ownerUserId !== holder.actor.userId) {
     return PLAN_GONE;
   }
-  const out = await changeMap(deps, holder.actor, parsed.data);
+  const out = await changeMap(withoutStoreForbidden(deps), holder.actor, parsed.data);
   if (out.ok) return out;
   if (out.error === 'forbidden' || out.error === 'not_found') return { ...out, error: 'invalid' };
   if (out.error === 'invalid' || out.error === 'conflict') return out;

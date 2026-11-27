@@ -11,6 +11,8 @@ import { emailHash, revokeMapLinks, shareMap } from './map-links';
 import { changeMap, deleteMap, readMap, startMap } from './maps';
 import { turnOffPartnerAccess, setPartnerAccess } from './partner-access';
 import { changePlanInView, readPlanInView } from './partner-plan';
+import { planLinksOf } from './partner-standing';
+import { readPartnerView } from './partner-view';
 import { changePartner, readPartners } from './partners';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps } from './testing';
@@ -340,6 +342,69 @@ describe('another company’s plan', () => {
       emailHash: emailHash('lena.ortiz@example.com'), createdAt: NOW, tokenHash: hashToken(newToken()),
     });
     expect(await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap })).toEqual(PLAN_GONE);
+  });
+});
+
+describe('two plan links for her address', () => {
+  /** A newer plan link for Lena's address whose person is no longer in the MAP's People (a row added again, then gone). */
+  const newerOfAGoneRow = async (w: World) => w.deps.mapLinks.create({
+    id: 'ml_gone00000000001', mapId: w.ids.litMap, ownerUserId: 'u_anna', personId: 'mp_gone000001', side: 'partner',
+    emailHash: emailHash('lena.ortiz@example.com'), createdAt: '2026-11-27T10:00:00.000Z', tokenHash: hashToken(newToken()),
+  });
+
+  it('the newest link whose person is still in People is hers, not the newest of all', async () => {
+    const w = await setup();
+    await newerOfAGoneRow(w);
+    const out = value(await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap }));
+    expect(out.personId).toBe(w.ids.lenaInMap);
+    value(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'in_progress')));
+    expect(w.deps.events.events.map((e) => e.entityIds)).toEqual([[w.ids.litMap, w.ids.theirs, w.links.lena]]);
+  });
+
+  it('the menu offers the plan the page opens', async () => {
+    const w = await setup();
+    await newerOfAGoneRow(w);
+    expect(value(await readPartnerView(w.deps, w.lena, {})).plans.map((p) => p.mapId)).toEqual([w.ids.litMap]);
+    expect((await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap })).ok).toBe(true);
+  });
+
+  it('with no link whose person is in People, the plan is no longer shared', async () => {
+    const w = await setup();
+    value(await revokeMapLinks(w.deps, owner, { mapId: w.ids.litMap, personId: w.ids.lenaInMap }));
+    await newerOfAGoneRow(w);
+    expect(await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap })).toEqual(PLAN_GONE);
+  });
+});
+
+describe('planLinksOf: one rule for who holds a plan', () => {
+  it('this MAP’s, this owner’s, partner side, not revoked, the address hash given; newest first', () => {
+    const base = { mapId: 'map_a', ownerUserId: 'u_anna', personId: 'mp_1', side: 'partner' as const, emailHash: 'h', lastUsedAt: null, revokedAt: null };
+    const links: MapLink[] = [
+      { ...base, id: 'old', createdAt: '2026-11-01T00:00:00.000Z' },
+      { ...base, id: 'new', createdAt: '2026-11-20T00:00:00.000Z' },
+      { ...base, id: 'revoked', createdAt: '2026-11-21T00:00:00.000Z', revokedAt: '2026-11-22T00:00:00.000Z' },
+      { ...base, id: 'ours', createdAt: '2026-11-21T00:00:00.000Z', side: 'us' },
+      { ...base, id: 'other-hash', createdAt: '2026-11-21T00:00:00.000Z', emailHash: 'x' },
+      { ...base, id: 'other-owner', createdAt: '2026-11-21T00:00:00.000Z', ownerUserId: 'u_bert' },
+      { ...base, id: 'other-map', createdAt: '2026-11-21T00:00:00.000Z', mapId: 'map_b' },
+    ];
+    expect(planLinksOf(links, { mapId: 'map_a', ownerUserId: 'u_anna', emailHash: 'h' }).map((l) => l.id)).toEqual(['new', 'old']);
+  });
+});
+
+describe('a store that refuses the save', () => {
+  it('a store’s forbidden is unavailable, never forbidden or invalid', async () => {
+    const w = await setup();
+    vi.spyOn(w.deps.maps, 'apply').mockResolvedValue({ ok: false, error: 'forbidden', message: 'Google refused anna@owner.example' });
+    expect(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'done')))
+      .toEqual({ ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('the plan’s own refusals keep their words', async () => {
+    const w = await setup();
+    expect(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.ours, 'done')))
+      .toEqual({ ok: false, error: 'invalid', message: 'This activity belongs to the other side' });
   });
 });
 

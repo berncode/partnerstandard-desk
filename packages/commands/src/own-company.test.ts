@@ -135,7 +135,8 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // `runTool` takes an agent's context, whose company is its person's own (`agentContext`), and runs wrapped commands.
     // `exportFile` takes a database file id and checks the file's company against the actor's own (`companyOf`).
     // `readMyRegistrations` is a person at a partner's own: the company comes from the actor, and it takes no company id.
-    // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`.
+    // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`,
+    // and its plan (`readPlanInView`, `changePlanInView`), which take a MAP id and check it against the person's company.
     // The member and invite commands (plan 15) reach only the actor's own workspace, through `deps.team`.
     const NO_COMPANY_ID = [
       'cancelInvite', 'createInvite', 'listInvites', 'listMembers', 'removeMember', 'setMemberRole',
@@ -143,7 +144,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       'listTrash', 'restoreFromTrash',
       'archiveMarket', 'changeMap', 'changeMarket', 'closeReview', 'copyCase', 'copyMarket', 'createWebhook', 'deleteCase', 'deleteMap',
       'deleteProgram', 'deleteWebhook', 'endMapSession', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
-      'listSentSummaries', 'listSharedCases', 'mapSharing', 'openReview', 'readPartnerView', 'readSharedDeals',
+      'listSentSummaries', 'listSharedCases', 'mapSharing', 'openReview', 'readPartnerView', 'readSharedDeals', 'readPlanInView', 'changePlanInView',
       'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
       'saveMapNotifySettings', 'saveProgram', 'saveTimeZone', 'shareCase', 'shareMap', 'shiftMapDates', 'testWebhook', 'timeZoneSetting',

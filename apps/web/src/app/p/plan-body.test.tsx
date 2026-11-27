@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // The plan inside the one view (partner access, part 2): one plan in place, two as a list by partner type; the plan
 // link's own page with the view's save and Present, and no Sign out of its own; and every answer that is not the plan.
+import { planInfoFor } from '@partner-desk/core';
 import { MAP_TODAY } from '@partner-desk/core/test-builders';
-import { COPY } from '@partner-desk/copy';
+import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mapSnapshot, SAMPLE_PLAN } from '@/test/map-workspace';
+import { mapSnapshot, SAMPLE_PLAN, SAMPLE_RECORD } from '@/test/map-workspace';
 import { viewOf } from './fixtures';
 import type { ViewRead } from './view';
 
@@ -30,7 +31,7 @@ vi.mock('./actions', () => ({ requestPartnerLink: vi.fn(), leavePartnerPage: vi.
 vi.mock('./plan/actions', () => ({ planInViewChange: state.change }));
 vi.mock('@/app/m/[mapId]/actions', () => ({ mapLinkChange: vi.fn(), leaveMap: vi.fn() }));
 
-const { PlanBody, PlanOfMap } = await import('./plan-body');
+const { PlanBody, PlanOfMap, PlanPresent } = await import('./plan-body');
 
 const MAP = 'map_lit0000001';
 const partnerPerson = SAMPLE_PLAN.people.find((p) => p.side === 'partner')!;
@@ -131,5 +132,25 @@ describe('PlanOfMap: what is not the plan', () => {
     render(await PlanOfMap({ read: ONE, mapId: MAP }));
     expect(screen.getByText(COPY.LINK_MAP_UNAVAILABLE)).toBeInTheDocument();
     expect(state.ended).not.toHaveBeenCalled();
+  });
+});
+
+describe('PlanPresent: the present view answers as the plan’s page', () => {
+  it('a person whose menu has no plan: the not-shared note in the frame, as on the plan’s page; nothing is read', async () => {
+    state.holder.mockResolvedValue({ kind: 'active' });
+    const noPlan: Extract<ViewRead, { kind: 'ready' }> = { ...ONE, view: viewOf({ kinds: ['deals'], plans: [] }) };
+    render(await PlanPresent({ read: noPlan, mapId: MAP }));
+    expect(screen.getByRole('heading', { level: 1, name: PARTNER_VIEW_LABELS.plan })).toBeInTheDocument();
+    expect(screen.getByText(COPY.PARTNER_VIEW_NOT_SHARED)).toBeInTheDocument();
+    expect(state.plan).not.toHaveBeenCalled();
+    expect(state.redirect).not.toHaveBeenCalled();
+  });
+
+  it('with the plan: the plan read only, with the way back to it in the view', async () => {
+    const read = { ...mapSnapshot(), fileUrl: '', info: planInfoFor(SAMPLE_PLAN.info, SAMPLE_RECORD, MAP_TODAY) };
+    state.plan.mockResolvedValue({ ok: true, value: { ...planOf().value, read } });
+    render(await PlanPresent({ read: ONE, mapId: MAP }));
+    expect(state.plan).toHaveBeenCalledWith({ marker: 'deps' }, expect.objectContaining({ kind: 'partnerPerson' }), { mapId: MAP });
+    expect(screen.getByRole('link', { name: COPY.MAP_BACK_TO_MAP })).toHaveAttribute('href', `/p/plan/${MAP}`);
   });
 });

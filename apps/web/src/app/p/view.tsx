@@ -3,7 +3,7 @@
 // person is read except through the commands. Nothing here is cached across people: each request reads its own.
 import { endPartnerSession, readPartnerView, type CommandResult, type PartnerView } from '@partner-desk/commands';
 import type { ViewKind } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, TokenUnavailable } from '@partner-desk/storage';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -132,5 +132,18 @@ export function ViewFrame({ view, current, children }: { view: PartnerView; curr
       {view.kinds.length >= 2 && current !== null && <ViewNav kinds={view.kinds} current={current} />}
       <div className="mt-6 print:mt-0">{children}</div>
     </div>
+  );
+}
+
+/**
+ * A kind the person may not open now, in the frame: its name and the not-shared note (decision 6). Never another
+ * person's data, an error page or a redirect. Every address of a kind answers with it, its present view too.
+ */
+export function NotShared({ view, kind }: { view: PartnerView; kind: ViewKind }) {
+  return (
+    <ViewFrame view={view} current={kind}>
+      <h1 className="text-xl font-semibold tracking-tight">{PARTNER_VIEW_LABELS[kind]}</h1>
+      <p className="mt-2 text-ink-2">{COPY.PARTNER_VIEW_NOT_SHARED}</p>
+    </ViewFrame>
   );
 }

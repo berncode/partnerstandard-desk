@@ -7,7 +7,7 @@ import type { PartnerType } from '@partner-desk/method';
 import { ACCESS_NEEDED, can, type CommandName } from './access';
 import type { Actor, PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
-import type { PartnerLink } from './directory';
+import type { MapLink, PartnerLink } from './directory';
 import { emailHash } from './map-links';
 import { partnerLinkState } from './partner-access';
 import { FORBIDDEN, fromStore, type Failure } from './result';
@@ -92,6 +92,18 @@ export async function liveLink(deps: Deps, actor: PartnerPersonActor, needed: Pa
   const live = link && partnerLinkState(link, deps.clock()) === 'active' && link.personId === actor.personId && link.ownerUserId === actor.userId
     && link.companyId === actor.companyId && link.accountId === actor.accountId && (needed === null || link.access.includes(needed));
   return live ? link : null;
+}
+
+/**
+ * The plan links through which a person holds a MAP (decision 3), newest first: of this MAP and owner, on the partner
+ * side, not revoked, for the personal link's address hash. An idle one (90 days unused) still counts: a person who uses
+ * the view never opens the plan link itself. The one rule for the menu (any of them) and the plan's page (the newest
+ * whose person is still in the MAP's People), so the menu never offers a plan the page would refuse by its links.
+ */
+export function planLinksOf(links: readonly MapLink[], of: { mapId: string; ownerUserId: string; emailHash: string }): MapLink[] {
+  return links
+    .filter((l) => l.mapId === of.mapId && l.ownerUserId === of.ownerUserId && l.revokedAt === null && l.side === 'partner' && l.emailHash === of.emailHash)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /**

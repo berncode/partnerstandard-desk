@@ -26,7 +26,8 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
   if (!parsed.success) return { ...invalid(), ok: false };
   const person = await currentPartnerPerson();
   if (person.kind !== 'active') {
-    // As part 1's register does: a link turned off loses its cookie; an ended session only needs the page read again.
+    // [builder's call] As part 1's register does: a link turned off loses its cookie; an ended session only needs the
+    // page read again. Costs if wrong: one line.
     if (person.kind === 'off') {
       (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
       return { ok: false, error: 'auth', message: COPY.PARTNER_ACCESS_OFF };

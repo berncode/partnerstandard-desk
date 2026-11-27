@@ -14,7 +14,7 @@ import type { Actor } from './actor';
 import type { Deps } from './deps';
 import { ownerTimeZone } from './map-shared';
 import { myRegistrationOf, type MyRegistration } from './partner-page';
-import { ownType, viewStanding, viewUnavailable, type Standing } from './partner-standing';
+import { ownType, planLinksOf, viewStanding, viewUnavailable, type Standing } from './partner-standing';
 import { invalid, ok, type CommandResult } from './result';
 import { factsRules } from './shared';
 
@@ -92,10 +92,9 @@ export async function readPartnerView(deps: Deps, actor: Actor, input: unknown):
   for (const type of s.types) {
     const map = await deps.directory.mapFor(s.named.companyId, type.id);
     if (!map || !ownType(s, map)) continue;
-    const links = await deps.mapLinks.listForMap(map.mapId);
-    const held = links.some((l) => l.mapId === map.mapId && l.revokedAt === null && l.side === 'partner' && l.emailHash === s.link.emailHash
-      && l.ownerUserId === owner);
-    if (held) plans.push({ ...refOf(type), mapId: map.mapId });
+    // The cheap half of the page's check (`planLinksOf`); the page also wants the link's person in the MAP's People.
+    const held = planLinksOf(await deps.mapLinks.listForMap(map.mapId), { mapId: map.mapId, ownerUserId: owner, emailHash: s.link.emailHash });
+    if (held.length > 0) plans.push({ ...refOf(type), mapId: map.mapId });
   }
   const access = PARTNER_ACCESS.filter((kind) => s.link.access.includes(kind));
   return ok({

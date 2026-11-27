@@ -6,16 +6,21 @@ import { ownerToday, readPlanInView, type PlanInView } from '@partner-desk/comma
 import type { IsoDate } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { LinkMapPage } from '@/maps/link-page';
+import { PresentView } from '@/maps/present/present-view';
+import { PrintButton } from '@/maps/present/print-button';
 import { snapshotOf } from '@/maps/remote';
 import { linkMapPath } from '@/server/map-session';
 import { PARTNER_PATH, planPath, planPresentPath } from '@/server/partner-session';
 import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
+import { buttonVariants } from '@/ui/button';
+import { cn } from '@/ui/cn';
 import { planInViewChange } from './plan/actions';
-import { endSession, guarded, type ViewRead } from './view';
+import { endSession, guarded, NotShared, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
 
@@ -92,5 +97,35 @@ export async function PlanBody({ read }: { read: Ready }): Promise<ReactNode> {
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * `/p/plan/{mapId}/present`: the plan read only, as the plan link's present view shows it. It answers as the plan's page
+ * does: a person whose menu has no plan gets the not-shared note in the frame (never the plan's own answers or the
+ * redirect to `/m`), else `readPlanFor`. [builder's call] No view frame around the plan itself, as the plan link's present
+ * view has no banner, so it prints clean; its Back link returns to the plan in the view. Costs if wrong: the frame's one
+ * header row.
+ */
+export async function PlanPresent({ read, mapId }: { read: Ready; mapId: string }): Promise<ReactNode> {
+  if (!read.view.kinds.includes('plan')) return <NotShared view={read.view} kind="plan" />;
+  const found = await readPlanFor(read, mapId);
+  if (found.kind === 'note') return found.note;
+  const { plan, today } = found;
+  const { person } = read;
+  return (
+    <>
+      <div className="mx-auto mb-6 flex w-full max-w-5xl flex-wrap items-center gap-2 print:hidden">
+        <Link href={planPath(mapId)} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), '-ml-2')}>
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          {COPY.MAP_BACK_TO_MAP}
+        </Link>
+        <div className="ml-auto"><PrintButton /></div>
+      </div>
+      <PresentView
+        plan={{ ...plan.read.value, info: plan.read.info }} today={today} lastEventAt={plan.read.lastProgressAt}
+        ourName={person.ourName} ownerName={person.ownerName}
+      />
+    </>
   );
 }
