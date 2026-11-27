@@ -250,8 +250,22 @@ describe('the guide after personal links and deal registration', () => {
   it('This week names the registrations that wait and the count beside it', () => {
     const body = text('this-week');
     expect(body).toContain(ui(COPY.WEEK_REGISTRATIONS));
-    expect(body).toMatch(/count beside .*includes them/);
-    expect(body).toMatch(/first when any wait/);
+    expect(body).toMatch(/Registrations[^\n]*come first/);
+    expect(body).not.toMatch(/count beside[^\n]*includes them/);
+    // Proposals come next, and the one sentence on the count says both.
+    const lines = texts(section('this-week'));
+    expect(lines.filter((l) => /^\*\*Proposals\*\*, first when any wait/.test(l))).toHaveLength(0);
+    expect(lines.filter((l) => /proposal/i.test(l))).toHaveLength(1);
+    expect(lines.find((l) => /proposal/i.test(l))).toMatch(/come next/);
+    expect(lines.filter((l) => /how many registrations and proposals wait/.test(l))).toHaveLength(1);
+    expect(lines.find((l) => /how many registrations and proposals wait/.test(l))).toMatch(/beside/);
+  });
+
+  it('your-partner: Send link needs email, a personal link goes unused for 90 days, and the answer is emailed', () => {
+    const lines = texts(section('your-partner'));
+    expect(lines.find((l) => l.includes(ui(PARTNER_ACCESS_LABELS.registerDeals)))).toMatch(/Send link\*\* works when the app can send email/);
+    expect(lines).toContain('A personal link stops working when it goes unused for 90 days.');
+    expect(lines).toContain('When you answer a registration, the person gets an email with your answer, if the app can send email.');
   });
 
   it('Agents: a helper reads registrations at every level, and never answers one or gives access', () => {

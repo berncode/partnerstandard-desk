@@ -480,8 +480,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_NEED)}: a MAP that is at risk or off track, an exit trigger to watch, or a MAP whose health changed since Monday’s email.`,
       `${ui(COPY.WEEK_DUE)}: open activities on your side or joint ones, due by Sunday or overdue.`,
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
-      `${ui(COPY.WEEK_PROPOSALS)}, first when any wait: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes, where you answer one that needs a dialog or advice. The sidebar shows how many wait beside ${ui(COPY.NAV_THIS_WEEK)}.`,
-      `${ui(COPY.WEEK_REGISTRATIONS)}, first when any wait: each one with the time you promised to answer by. The count beside ${ui(COPY.NAV_THIS_WEEK)} includes them.`,
+      `${ui(COPY.WEEK_REGISTRATIONS)} come first when any wait: each one with the time you promised to answer by.`,
+      `${ui(COPY.WEEK_PROPOSALS)} come next: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes. The sidebar shows how many registrations and proposals wait, beside ${ui(COPY.NAV_THIS_WEEK)}.`,
     ],
   },
   {
@@ -496,7 +496,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       `On a partner, under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.ACCESS_BUTTON)} beside a person with an email.`,
-      `Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. A new link replaces the one before; browsers that are already signed in stay signed in.`,
+      `Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. ${ui(COPY.MAP_SEND_LINK)} works when the app can send email. A new link replaces the one before; browsers that are already signed in stay signed in.`,
       `To end everything the person can open, click ${ui(COPY.ACCESS_TURN_OFF)}. Their links to Mutual Action Plans stop too.`,
       `On the MAP, click ${ui(COPY.MAP_SHARE)}. Everyone in its People with an email, on either side, gets their own link. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
       `To turn one person’s link off, click ${ui(COPY.MAP_REVOKE)}, then ${ui(COPY.MAP_REMOVE_ACCESS)}.`,
@@ -506,6 +506,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     appDoes: [
       'The person signs in at your address followed by /p. When their link stops working, they type their work email there and get a new one.',
       'Changing a person’s email or removing them turns their access off.',
+      'A personal link stops working when it goes unused for 90 days.',
+      'When you answer a registration, the person gets an email with your answer, if the app can send email.',
       `On their page, a person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
       `A value typed as “12.000” is refused as unclear, on the registration form and in your own ${ui(COPY.DEAL_FIELD_VALUE)} field. Write it without the dot, like 12000.`,
       'The MAP link shows the whole MAP, and each person edits only their own side. It works until you revoke it, or until it goes unused for 90 days.',
