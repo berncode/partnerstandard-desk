@@ -4,21 +4,10 @@
 // keeps the session.
 import { readMyRegistrations, readSharedDeals, type CommandResult, type SharedDeals } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
-import { redirect } from 'next/navigation';
-import { PARTNER_PATH } from '@/server/partner-session';
 import { todayIn } from '@/ui/dates';
 import { RegisterPage } from './register-page';
 import { SharedDealsList, SharedDealsSection } from './shared-deals';
-import { endSession, guarded, type ViewRead } from './view';
-
-function Note({ title, text }: { title: string; text: string }) {
-  return (
-    <div>
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      <p role="alert" className="mt-2 text-ink-2">{text}</p>
-    </div>
-  );
-}
+import { endIfForbidden, guarded, ViewNote, type ViewRead } from './view';
 
 /**
  * The company's list where `RegisterPage` doesn't hold it (one of the two reads failed): under its heading, or, when it
@@ -48,10 +37,7 @@ export async function DealsBody({ read }: { read: Extract<ViewRead, { kind: 'rea
     register ? guarded(() => readMyRegistrations(person.deps, person.actor, {})) : null,
     shared ? guarded(() => readSharedDeals(person.deps, person.actor, {})) : null,
   ]);
-  if ((mine && !mine.ok && mine.error === 'forbidden') || (all && !all.ok && all.error === 'forbidden')) {
-    await endSession(person);
-    redirect(`${PARTNER_PATH}?access=off`);
-  }
+  await endIfForbidden(read, mine, all);
   if (mine?.ok) {
     const page = mine.value;
     const today = todayIn(page.timeZone, page.now);
@@ -69,12 +55,12 @@ export async function DealsBody({ read }: { read: Extract<ViewRead, { kind: 'rea
     // Never the owner's storage words: the file can't be used, and the person can only wait or tell their contact.
     return (
       <>
-        <Note title={COPY.REGISTER_TITLE(companyName)} text={COPY.REGISTER_UNAVAILABLE} />
+        <ViewNote title={COPY.REGISTER_TITLE(companyName)} text={COPY.REGISTER_UNAVAILABLE} />
         {all && <SharedSection all={all} companyName={companyName} />}
       </>
     );
   }
-  if (!all || !all.ok) return <Note title={COPY.DEALS_AREA_TITLE} text={COPY.PARTNER_VIEW_UNAVAILABLE} />;
+  if (!all || !all.ok) return <ViewNote title={COPY.DEALS_AREA_TITLE} text={COPY.PARTNER_VIEW_UNAVAILABLE} />;
   return (
     <div key={all.value.now}>
       <h1 className="text-xl font-semibold tracking-tight">{COPY.DEALS_AREA_TITLE}</h1>

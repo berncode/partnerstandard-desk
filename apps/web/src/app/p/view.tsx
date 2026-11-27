@@ -35,9 +35,12 @@ export async function endSession(person: ActivePartnerPerson): Promise<void> {
   await endPartnerSession(partnerAccessDeps(), person.sessionToken);
 }
 
-/** `forbidden` means the person's access is gone: the session ends here and the page goes to the access-off note. */
-export async function endIfForbidden<T>(read: Extract<ViewRead, { kind: 'ready' }>, out: CommandResult<T>): Promise<void> {
-  if (!out.ok && out.error === 'forbidden') {
+/**
+ * `forbidden` from any of a page's reads means the person's access is gone: the session ends here and the page goes to
+ * the access-off note. A read the page did not make (null) is skipped.
+ */
+export async function endIfForbidden(read: Extract<ViewRead, { kind: 'ready' }>, ...outs: Array<CommandResult<unknown> | null>): Promise<void> {
+  if (outs.some((out) => out !== null && !out.ok && out.error === 'forbidden')) {
     await endSession(read.person);
     redirect(`${PARTNER_PATH}?access=off`);
   }
@@ -124,7 +127,8 @@ export function ViewUnavailable() {
 export function ViewFrame({ view, current, children }: { view: PartnerView; current: ViewKind | null; children: ReactNode }) {
   return (
     <div>
-      {/* Not on paper: a case or a summary printed from the view is the page its own link prints. */}
+      {/* Not on paper, on every page of the view: "Signed in as" and Sign out are for the screen, so a case or a summary
+          printed from the view is the page its own link prints, and any other page of the view prints without them. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 print:hidden">
         <p className="min-w-0 text-sm break-words text-ink-2">{COPY.REGISTER_SIGNED_IN_AS(view.personName, view.partnerName)}</p>
         <SignOutButton />

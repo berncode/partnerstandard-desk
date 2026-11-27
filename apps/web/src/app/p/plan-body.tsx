@@ -15,23 +15,14 @@ import { PresentView } from '@/maps/present/present-view';
 import { PrintButton } from '@/maps/present/print-button';
 import { snapshotOf } from '@/maps/remote';
 import { linkMapPath } from '@/server/map-session';
-import { PARTNER_PATH, planPath, planPresentPath } from '@/server/partner-session';
+import { planPath, planPresentPath } from '@/server/partner-session';
 import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
 import { buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { planInViewChange } from './plan/actions';
-import { endSession, guarded, NotShared, type ViewRead } from './view';
+import { endIfForbidden, guarded, NotShared, ViewNote, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
-
-function Note({ title, text }: { title: string; text: string }) {
-  return (
-    <div>
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      <p role="alert" className="mt-2 text-ink-2">{text}</p>
-    </div>
-  );
-}
 
 /**
  * The plan of `mapId` as the person may see it now, or the note in its place. `forbidden` ends the session and goes to
@@ -43,17 +34,14 @@ export async function readPlanFor(read: Ready, mapId: string): Promise<{ kind: '
   const { person } = read;
   const out = await guarded(() => readPlanInView(person.deps, person.actor, { mapId }));
   if (out.ok) return { kind: 'ready', plan: out.value, today: await ownerToday(person.deps, person.actor.userId) };
-  if (out.error === 'forbidden') {
-    await endSession(person);
-    redirect(`${PARTNER_PATH}?access=off`);
-  }
+  await endIfForbidden(read, out);
   if (out.error === 'not_found' || out.error === 'invalid') {
     if ((await currentLinkHolder(mapId)).kind === 'active') redirect(linkMapPath(mapId));
-    return { kind: 'note', note: <Note title={PARTNER_VIEW_LABELS.plan} text={COPY.PARTNER_PLAN_GONE} /> };
+    return { kind: 'note', note: <ViewNote title={PARTNER_VIEW_LABELS.plan} text={COPY.PARTNER_PLAN_GONE} /> };
   }
   // The owner's Google access is broken: the MAP's emails pause and its owner is told, once (as the plan link's page).
   if (out.error === 'auth') pauseMapForAuth(mapId);
-  return { kind: 'note', note: <Note title={PARTNER_VIEW_LABELS.plan} text={COPY.LINK_MAP_UNAVAILABLE} /> };
+  return { kind: 'note', note: <ViewNote title={PARTNER_VIEW_LABELS.plan} text={COPY.LINK_MAP_UNAVAILABLE} /> };
 }
 
 /**

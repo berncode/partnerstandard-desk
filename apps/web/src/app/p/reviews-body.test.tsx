@@ -90,6 +90,13 @@ describe('ReviewsBody: the list', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
+  it('a row of a partner type the menu doesn’t name yet still shows, under its own heading', async () => {
+    state.list.mockResolvedValue(listOf([summaryRow(), summaryRow({ mapId: 'map_oem0000001', reviewId: 'rv_oem0000001', partnerId: 'p_oem001', partnerType: 'oem' })]));
+    render(await ReviewsBody({ read: READ }));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Reseller', 'OEM Partner']);
+    expect(within(screen.getByRole('group', { name: 'OEM Partner' })).getByRole('link')).toHaveAttribute('href', '/p/reviews/map_oem0000001/rv_oem0000001');
+  });
+
   it('is keyed by the list’s own time, so a fresh read replaces what a page kept', async () => {
     const first = await ReviewsBody({ read: READ });
     state.list.mockResolvedValue(listOf([summaryRow()], '2026-11-27T09:31:00.000Z'));
