@@ -77,6 +77,28 @@ describe('the app’s words', () => {
   });
 });
 
+describe('the person’s page counts days and hours', () => {
+  it.each([
+    [0, 'A deal you register is protected for 0 days from the day you register it.'],
+    [1, 'A deal you register is protected for 1 day from the day you register it.'],
+    [90, 'A deal you register is protected for 90 days from the day you register it.'],
+  ])('protect %i', (days, text) => expect(COPY.REGISTER_RULE_PROTECT(days)).toBe(text));
+  it.each([
+    [1, 'While you work on it, it can be extended once, by 1 day.'],
+    [30, 'While you work on it, it can be extended once, by 30 days.'],
+  ])('extend %i', (days, text) => expect(COPY.REGISTER_RULE_EXTEND(days)).toBe(text));
+  it.each([
+    [0, 'You get an answer within 0 hours.'],
+    [1, 'You get an answer within 1 hour.'],
+    [48, 'You get an answer within 48 hours.'],
+  ])('answer %i', (hours, text) => expect(COPY.REGISTER_RULE_ANSWER(hours)).toBe(text));
+  it.each([
+    [0, 'Registered. You get an answer within 0 hours.'],
+    [1, 'Registered. You get an answer within 1 hour.'],
+    [48, 'Registered. You get an answer within 48 hours.'],
+  ])('done %i', (hours, text) => expect(COPY.REGISTER_DONE(hours)).toBe(text));
+});
+
 describe('the deals paste help', () => {
   it('says only Customer is needed, and that a won or lost deal needs a date in Closed on', () => {
     expect(COPY.DEALS_IMPORT_HELP.endsWith('Only Customer is needed. A won or lost deal also needs a date in Closed on.')).toBe(true);

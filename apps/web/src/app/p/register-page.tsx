@@ -33,7 +33,7 @@ export function RegisterPage({ page, companyName, today }: { page: PartnerPage; 
       </div>
       <div className="mt-4 space-y-0.5 text-sm text-ink-2">
         <p>{COPY.REGISTER_RULE_PROTECT(page.rules.protect)}</p>
-        <p>{COPY.REGISTER_RULE_EXTEND(page.rules.extend)}</p>
+        {page.rules.extend > 0 && <p>{COPY.REGISTER_RULE_EXTEND(page.rules.extend)}</p>}
         <p>{COPY.REGISTER_RULE_ANSWER(page.rules.answer)}</p>
         <p>{COPY.REGISTER_RULE_REASONS}</p>
       </div>

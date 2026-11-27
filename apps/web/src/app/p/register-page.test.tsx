@@ -39,6 +39,13 @@ describe('Register a deal', () => {
     expect(screen.getByText('You get an answer within 48 hours.')).toBeInTheDocument();
   });
 
+  it('leaves the extension line out when Company facts gives 0 days to extend, and counts one day and one hour', () => {
+    show(pageOf({ rules: { protect: 1, extend: 0, answer: 1 } }));
+    expect(screen.queryByText(/extended once/)).toBeNull();
+    expect(screen.getByText('A deal you register is protected for 1 day from the day you register it.')).toBeInTheDocument();
+    expect(screen.getByText('You get an answer within 1 hour.')).toBeInTheDocument();
+  });
+
   it('only an unsigned type: the form is replaced by the not-signed text, and Your registrations stays', () => {
     show(pageOf({ partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: 'notSigned' }] }));
     expect(screen.getByText('This partnership isn’t signed yet. You can register deals once it is.')).toBeInTheDocument();
