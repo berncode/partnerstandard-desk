@@ -178,6 +178,11 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // Deals is one of her two kinds: her page there is part 1's register page.
   await guest.goto('/p/deals');
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`Register a deal with ${OWNER}`);
+  // The row of links of her two kinds, Deals marked as the page she is on.
+  const menuRow = main(guest).getByRole('navigation', { name: 'Your page' });
+  await expect(menuRow.getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
+  await expect(menuRow.getByRole('link', { name: 'Deals' })).toHaveAttribute('aria-current', 'page');
+  await expect(menuRow.getByRole('link', { name: 'Mutual Action Plan' })).not.toHaveAttribute('aria-current');
   await expect(main(guest)).toContainText('Signed in as Lena Ortiz, Litware Group.');
   await expect(main(guest)).toContainText('A deal you register is protected for 90 days from the day you register it.');
   await expect(main(guest)).toContainText('While you work on it, it can be extended once, by 30 days.');
