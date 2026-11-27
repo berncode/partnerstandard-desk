@@ -38,7 +38,7 @@ describe('dealsRead', () => {
   it('answers no deals before the first one, and the deals of one partner type with partnerId', async () => {
     const one = await partnerType('reseller');
     const two = await partnerType('technology');
-    expect(await dealsRead({})).toEqual({ ok: true, deals: [] });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [] });
     for (const [partnerId, customer] of [[one, 'Kestrel Bakery'], [one, 'Moss Cafe'], [two, 'Ferry Co']]) {
       expect((await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer } })).ok).toBe(true);
     }
@@ -57,13 +57,18 @@ describe('dealsRead', () => {
 
 describe('dealsRead with the currency', () => {
   it('answers the Company facts currency next to the deals, and null without a Company facts file, which it never makes', async () => {
-    await partnerType('reseller');
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: null });
+    const partnerId = await partnerType('reseller');
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
     expect(await state.deps.directory.companyFacts(COMPANY)).toBeNull();
     const made = await state.deps.companyFacts.create(ownerOf(anna), COMPANY, { ...newCompanyFacts(COMPANY), currency: 'GBP' });
     await state.deps.directory.addCompanyFacts({ companyId: COMPANY, ownerUserId: anna.userId, fileId: made.fileId });
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], currency: 'GBP' });
-    expect(await dealsRead({})).toEqual({ ok: true, deals: [] });
+    // Before the first deal there is no value to show: Company facts is not read.
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
+    const added = await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!added.ok) throw new Error('setup');
+    const deal = added.value.snapshot.value.deals[0]!;
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [deal], issues: [], currency: 'GBP' });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [deal], issues: [] });
   });
 });
 
