@@ -86,6 +86,14 @@ describe('Turn off says what ends and what stays', () => {
   });
 });
 
+describe('what unticking ends, under the ticks', () => {
+  it('says which part leaves the page, and that a link sent for a case or a summary stays open', () => {
+    expect(COPY.ACCESS_LINKS_STAY).toBe(
+      'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
+    );
+  });
+});
+
 describe('the person’s page counts days and hours', () => {
   it.each([
     [0, 'A deal you register is protected for 0 days from the day you register it.'],

@@ -249,7 +249,7 @@ export const COPY = {
   ACCESS_CASE_HINT: 'See their side of each business case you shared with a link.',
   ACCESS_REVIEWS_HINT: 'See the summaries you sent of your reviews with them.',
   /** Under the ticks, once: what unticking and Turn off do not end. */
-  ACCESS_LINKS_STAY: 'Unticking takes it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
+  ACCESS_LINKS_STAY: 'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
   ACCESS_NO_LINK_YET: 'No link yet',
   ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
   ACCESS_LAST_USED: (date: string) => `Last used ${date}`,

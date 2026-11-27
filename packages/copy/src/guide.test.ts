@@ -315,14 +315,18 @@ describe('the guide after the one view (partner access, part 2)', () => {
     for (const name of Object.values(PARTNER_ACCESS_LABELS)) expect(body, name).toContain(ui(name));
     // The page opens the ticks and the MAP the person is in (the plan is not a tick); the menu only when there is more
     // than one of these, and never said to hold all four.
-    expect(body).toContain(`Their page opens what you ticked, and the MAP they are in. With more than one of these, it starts with a short menu, such as ${ui(PARTNER_VIEW_LABELS.deals)} and ${ui(PARTNER_VIEW_LABELS.plan)}.`);
+    expect(body).toContain(`Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(PARTNER_VIEW_LABELS.deals)} and ${ui(PARTNER_VIEW_LABELS.plan)}.`);
+    expect(body).not.toContain('and the MAP they are in.');
     expect(body).not.toMatch(/short menu: /);
   });
 
   it('the ticks: what unticking ends, and what it does not', () => {
     const steps = section('your-partner').steps;
     expect(steps).toContain('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.');
-    const ticks = steps.find((l) => l.startsWith('Tick what their page opens'))!;
+    const ticks = steps.find((l) => l.startsWith('There are four boxes:'))!;
+    // Four boxes, and you tick the ones their page should open: never read as "tick all four".
+    expect(ticks).toContain(`There are four boxes: ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}, ${ui(PARTNER_ACCESS_LABELS.businessCase)} and ${ui(PARTNER_ACCESS_LABELS.reviewSummaries)}. Tick the ones their page should open.`);
+    expect(ticks).not.toMatch(/^Tick what their page opens/);
     expect(ticks).toContain('The first time, the ticks start from the person’s role.');
     expect(steps.indexOf(ticks) + 1).toBe(steps.indexOf('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.'));
     expect(text('your-partner')).not.toContain(`Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click`);
@@ -337,7 +341,7 @@ describe('the guide after the one view (partner access, part 2)', () => {
   it('states as built: one case or one summary is still a list, the old link stops working even when the new one’s email fails, and a customer can be registered again', () => {
     const body = text('your-partner');
     expect(body).toMatch(/also when there is only one/);
-    expect(body).toContain(`The old link stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
+    expect(body).toContain(`When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
     expect(body).not.toMatch(/A new link ends the one before/);
     // A case's control is Stop sharing; a summary's is to turn off its link.
     expect(body).toContain('Stop sharing a case, or turn off a summary’s link, and it leaves their page.');
