@@ -27,7 +27,9 @@ const emailOf = (value: string) => value.trim() || null;
  */
 type AccessState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; links: Record<string, PersonLinkView>; mail: boolean };
 
-function PersonItem({ person, access, onLink }: { person: Person; access: AccessState; onLink: (personId: string, link: PersonLinkView | null) => void }) {
+function PersonItem({ person, access, timeZone, onLink }: {
+  person: Person; access: AccessState; timeZone?: string; onLink: (personId: string, link: PersonLinkView | null) => void;
+}) {
   const { dispatch, readOnly } = usePartner();
   const viewer = useViewer();
   const act = useAct();
@@ -78,7 +80,7 @@ function PersonItem({ person, access, onLink }: { person: Person; access: Access
         )}
       </div>
       {showAccess && hasEmail && access.status === 'ready' && (
-        <PersonAccess person={person} link={access.links[person.id] ?? null} mail={access.mail} readOnly={readOnly || viewer}
+        <PersonAccess person={person} link={access.links[person.id] ?? null} mail={access.mail} readOnly={readOnly || viewer} timeZone={timeZone}
           onChanged={(link) => onLink(person.id, link)} />
       )}
     </li>
@@ -135,9 +137,10 @@ function AddPerson({ onClose }: { onClose: () => void }) {
 
 /**
  * The people on the partner's side: contacts, sponsors and sellers. Active sellers answer recruitment question 3.
- * `settled` is false while the page's changes are still saving (the partner page's editor).
+ * `settled` is false while the page's changes are still saving (the partner page's editor); `timeZone` is the owner's
+ * (Settings), for the days in the Access panel.
  */
-export function People({ settled = true }: { settled?: boolean }) {
+export function People({ settled = true, timeZone }: { settled?: boolean; timeZone?: string }) {
   const { account, book, readOnly } = usePartner();
   const [adding, setAdding] = useState(false);
   /** Set when the form closes, so *Add person* takes focus once it is back. */
@@ -178,7 +181,7 @@ export function People({ settled = true }: { settled?: boolean }) {
     <Section title={COPY.PEOPLE_TITLE} description={COPY.PEOPLE_TEXT}
       actions={<span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-2">{COPY.ACTIVE_SELLERS(activeSellerCount(book, account.id))}</span>}>
       {people.length > 0
-        ? <ul className="divide-y divide-line rounded-lg border border-line">{people.map((person) => <PersonItem key={person.id} person={person} access={access} onLink={setLink} />)}</ul>
+        ? <ul className="divide-y divide-line rounded-lg border border-line">{people.map((person) => <PersonItem key={person.id} person={person} access={access} timeZone={timeZone} onLink={setLink} />)}</ul>
         : <p className="text-sm text-ink-3">{COPY.PEOPLE_EMPTY}</p>}
       {access.status === 'failed' && people.length > 0 && <p role="status" className="mt-2 text-xs text-ink-3">{COPY.ACCESS_LOAD_FAILED}</p>}
       {!readOnly && (adding

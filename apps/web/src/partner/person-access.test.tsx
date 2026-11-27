@@ -26,11 +26,11 @@ const link = (over: Partial<PersonLinkView> = {}): PersonLinkView => ({
   personId: 'e_lena01', linkId: 'pl_1', access: ['registerDeals'], state: 'active', issuedAt: '2026-11-27T09:30:00.000Z', lastUsedAt: null, ...over,
 });
 
-function Panel({ who = lena, initial = null, mail = true, readOnly = false, changed }: {
-  who?: typeof lena; initial?: PersonLinkView | null; mail?: boolean; readOnly?: boolean; changed?: (link: PersonLinkView | null) => void;
+function Panel({ who = lena, initial = null, mail = true, readOnly = false, changed, timeZone }: {
+  who?: typeof lena; initial?: PersonLinkView | null; mail?: boolean; readOnly?: boolean; changed?: (link: PersonLinkView | null) => void; timeZone?: string;
 }) {
   const [current, setCurrent] = useState(initial);
-  return <PersonAccess person={who} link={current} mail={mail} readOnly={readOnly} onChanged={(next) => { setCurrent(next); changed?.(next); }} />;
+  return <PersonAccess person={who} link={current} mail={mail} readOnly={readOnly} timeZone={timeZone} onChanged={(next) => { setCurrent(next); changed?.(next); }} />;
 }
 
 beforeEach(() => {
@@ -106,6 +106,15 @@ describe('People: the access is read again when what it depends on changed', () 
     await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
     expect(await within(screen.getByRole('group', { name: 'Access for Lena Ortiz' })).findByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
+  });
+
+  it('hands the owner’s time zone to the panel', async () => {
+    // 20:00 UTC on 27 Nov: 21:00 that day in Berlin, already 05:00 on 28 Nov in Tokyo.
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link({ issuedAt: '2026-11-27T20:00:00.000Z' })], mailConfigured: true });
+    const user = userEvent.setup();
+    renderPartner(<People timeZone="Asia/Tokyo" />, sampleBook({ people: [lena] }));
+    const panel = await openPanel(user);
+    expect(within(panel).getByText(COPY.ACCESS_SENT_ON('28 Nov 2026'))).toBeInTheDocument();
   });
 
   it('only the case of the address changed: nothing to read again', async () => {
@@ -254,6 +263,22 @@ describe('PersonAccess: the ticks of a live link', () => {
     expect(actions.partnerAccessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
     expect(screen.getByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
+  });
+
+  it('says the day a link was made and last used in the owner’s time zone, not in UTC', () => {
+    // 23:30 UTC on 27 Nov is already 28 Nov in Berlin, the owner's zone; still 27 Nov in New York.
+    const late = link({ issuedAt: '2026-11-27T23:30:00.000Z', lastUsedAt: '2026-11-27T23:45:00.000Z' });
+    const { unmount } = render(<Panel initial={late} timeZone="Europe/Berlin" />);
+    expect(screen.getByText(COPY.ACCESS_SENT_ON('28 Nov 2026'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.ACCESS_LAST_USED('28 Nov 2026'))).toBeInTheDocument();
+    unmount();
+    render(<Panel initial={late} timeZone="America/New_York" />);
+    expect(screen.getByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
+  });
+
+  it('without a zone given, uses the default one (Berlin), as every other day on screen does', () => {
+    render(<Panel initial={link({ issuedAt: '2026-11-27T23:30:00.000Z' })} />);
+    expect(screen.getByText(COPY.ACCESS_SENT_ON('28 Nov 2026'))).toBeInTheDocument();
   });
 
   it('says an unused link ended, and when a link was last used', () => {

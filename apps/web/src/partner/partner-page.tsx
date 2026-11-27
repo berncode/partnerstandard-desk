@@ -284,7 +284,7 @@ export function PartnerPage({
           readOnly={editor.readOnly} onReject={(view, note) => sayIfRefused(answers.reject(view, note))} />
         <AccountHeader />
         <AccountDetails />
-        <People settled={editor.saving !== 'saving'} />
+        <People settled={editor.saving !== 'saving'} timeZone={timeZone} />
         <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
           <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
             <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>

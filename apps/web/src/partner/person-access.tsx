@@ -12,8 +12,8 @@ import { partnerAccessCopy, partnerAccessRead, partnerAccessSend, partnerAccessS
 import { Button } from '@/ui/button';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
 import { CopyButton } from '@/ui/copy-button';
+import { dayIn, DEFAULT_TIME_ZONE } from '@/ui/dates';
 
-const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** What each tick says under its name. Part 1 offers one kind. */
 const HINTS: Partial<Record<PartnerAccess, string>> = { registerDeals: COPY.ACCESS_REGISTER_HINT };
@@ -21,13 +21,16 @@ const labelOf = (kind: PartnerAccess): string => PARTNER_ACCESS_LABELS[kind as k
 
 type Note = { ok: boolean; message: string };
 
-export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
+export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_TIME_ZONE, onChanged }: {
   person: Person;
   link: PersonLinkView | null;
   mail: boolean;
   readOnly: boolean;
+  /** The owner's time zone (Settings): the days the link was made and last used, as every other day on screen. */
+  timeZone?: string;
   onChanged: (link: PersonLinkView | null) => void;
 }) {
+  const dayOf = (iso: string) => dayIn(iso, timeZone);
   const id = useId();
   /** The ticks the person changed on screen and the server has not kept yet; null shows the link's, or the role's. */
   const [touched, setTouched] = useState<PartnerAccess[] | null>(null);
