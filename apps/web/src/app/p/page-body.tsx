@@ -24,9 +24,12 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
   }
   const params = await searchParams;
   const link = first(params.link);
-  // [builder's call] A turned-off or idle session wins over the address's note: it is what this browser just learned.
+  // [builder's call] An off or ended session wins over the address's note: it is what this browser just learned. An
+  // `expired` session may only be this browser's 30 days, so it says nothing of the link; only `?link=expired`, where
+  // the route saw the link itself idle, says the link stopped working. Costs if wrong: one string.
   const note = person.kind === 'off' ? COPY.PARTNER_ACCESS_OFF
-    : person.kind === 'expired' || link === 'expired' ? COPY.PARTNER_LINK_EXPIRED
+    : person.kind === 'expired' ? COPY.PARTNER_SESSION_ENDED
+    : link === 'expired' ? COPY.PARTNER_LINK_EXPIRED
     : link === 'invalid' ? COPY.PARTNER_LINK_INVALID
     : first(params.signed) === 'out' ? COPY.PARTNER_SIGNED_OUT
     : null;

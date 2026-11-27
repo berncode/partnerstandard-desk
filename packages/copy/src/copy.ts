@@ -236,10 +236,12 @@ export const COPY = {
   PARTNER_SIGN_IN_SEND: 'Send me a link',
   /** /p?link=invalid: a link that is unknown, turned off or not a link. Never says which. */
   PARTNER_LINK_INVALID: 'That link doesn’t work any more. Ask for a new one below.',
-  /** /p?link=expired, and a session whose link went idle. */
+  /** /p?link=expired only: the route saw the link itself idle for 90 days. */
   PARTNER_LINK_EXPIRED: 'Your link wasn’t used for 90 days, so it stopped working. Ask for a new one below.',
   /** /p?signed=out, after Sign out. */
   PARTNER_SIGNED_OUT: 'You’re signed out.',
+  /** A browser session that ended (its 30 days, or its link idle): says nothing of whether the link still works. */
+  PARTNER_SESSION_ENDED: 'You were signed out. Open the link in your email again, or ask for a new one below.',
   /** A session whose personal link was turned off. */
   PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
   /** The signed-in /p page until Register a deal and Your registrations arrive. */

@@ -41,12 +41,15 @@ describe('the /p page', () => {
     state.person = { kind: 'off' };
     await show();
     expect(screen.getByText('Your access was turned off. Ask your contact if you think this is a mistake.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Work email')).toBeInTheDocument();
   });
 
-  it('an idle session says the link stopped working', async () => {
+  it('an ended session says so and makes no claim about the link, with the form', async () => {
     state.person = { kind: 'expired' };
     await show();
-    expect(screen.getByText(COPY.PARTNER_LINK_EXPIRED)).toBeInTheDocument();
+    expect(screen.getByText('You were signed out. Open the link in your email again, or ask for a new one below.')).toBeInTheDocument();
+    expect(screen.queryByText(/90 days|stopped working/)).toBeNull();
+    expect(screen.getByLabelText('Work email')).toBeInTheDocument();
   });
 
   it('an active session shows the placeholder page and Sign out, no form', async () => {
