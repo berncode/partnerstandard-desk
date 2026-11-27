@@ -64,8 +64,9 @@ People at your partners have no account, so your proxy must not ask them for a l
 - `/s`: a business case shared with a partner.
 - `/n`: the pages that email buttons open, such as a reminder's answer and Unsubscribe.
 - `/api/unsubscribe`: the one-click Unsubscribe of an email.
+- `/_next/static`, `/brand` and `/community`: the app's own styles, scripts and logos. Without them these pages open unstyled.
 
-These are the only addresses a person at a partner opens without an account. Everything else is for your own team and needs the sign-in the app asks for.
+These addresses, with the app's own files, are the only ones a person at a partner opens without an account. Everything else is for your own team and needs the sign-in the app asks for.
 
 If the proxy runs on another machine, set `APP_PORT` to the server's private address and port, like `APP_PORT=10.0.0.5:3000`, and let only the proxy reach it. Don't use plain `3000`: Docker opens such a port to the whole internet, past firewalls like ufw, and the app would answer plain http to anyone.
 
