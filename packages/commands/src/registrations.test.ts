@@ -170,6 +170,23 @@ describe('acceptRegistration', () => {
     expect(JSON.stringify(w.deps.events.events)).not.toContain('Northwind');
   });
 
+  it('refuses, writing nothing and recording nothing, a registration whose partner type is no longer in Partners', async () => {
+    const w = await setup();
+    const gone = await w.deps.dealBooks.apply({ fileId: w.fileId }, {
+      kind: 'register', registeredOn: '2026-11-27', answerHours: 48,
+      values: { partnerId: 'p_gone001', registeredById: 'e_lena01', customer: 'Tailspin', customerWebsite: 'tailspin.example', workDone: 'Calls.' },
+    }, { now: NOW, actor: 'Test' });
+    if (!gone.ok) throw new Error('setup');
+    const before = await w.book();
+    const apply = vi.spyOn(w.deps.dealBooks, 'apply');
+    expect(await accept(w, gone.entityId!, await w.stamp(gone.entityId!))).toEqual({
+      ok: false, error: 'invalid', message: COPY.PARTNER_GONE, fieldErrors: { partnerId: COPY.PARTNER_GONE },
+    });
+    expect(apply).not.toHaveBeenCalled();
+    expect(await w.book()).toEqual(before);
+    expect(events(w)).toEqual([]);
+  });
+
   it('leaves the deal without a partner owner when the person is no longer in People', async () => {
     const w = await setup();
     value(await changePartner(w.deps, owner, { companyId: COMPANY, change: { kind: 'delete', entity: 'person', id: 'e_lena01' } as never }));

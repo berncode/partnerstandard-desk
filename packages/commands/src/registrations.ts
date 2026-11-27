@@ -6,6 +6,7 @@ import {
   REGISTRATION_STATES, registrationConflicts, waitingForAnswer,
   type DealBook, type Registration, type RegistrationChange, type RegistrationConflicts,
 } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can, type CommandName } from './access';
@@ -15,7 +16,7 @@ import { dealsEntry, partnerBookOf, stampOf, withCompany } from './deals';
 import { ownerToday } from './map-shared';
 import { companyOf, ownCompanyOnly } from './own-company';
 import { fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
-import { factsRules } from './shared';
+import { factsRules, refused } from './shared';
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
 const id = z.string().min(1).max(64);
@@ -78,7 +79,8 @@ async function answerTarget(deps: Deps, actor: Actor, company: string, command: 
  * Accepts a waiting registration: it becomes an open deal brought by the partner, protected for the days of Company
  * facts from the day it came in. The deal's partner's owner is the person who registered, when they are still in People
  * on that partner's account, else nobody. The deal and the registration are written in one write; a second answer, or an
- * answer on an old screen, is a conflict and writes nothing. Event: the registration's id and the deal's.
+ * answer on an old screen, is a conflict and writes nothing. A registration whose partner type is no longer in Partners
+ * is refused as `addDeal` refuses it (COPY.PARTNER_GONE), and nothing is written. Event: the registration's id and the deal's.
  */
 export const acceptRegistration = ownCompanyOnly(async function acceptRegistration(
   deps: Deps, actor: Actor, input: unknown,
@@ -98,8 +100,10 @@ export const acceptRegistration = ownCompanyOnly(async function acceptRegistrati
     const partners = await partnerBookOf(deps, actor, company);
     if (!partners.ok) return partners;
     const partner = partners.book.partners.find((p) => p.id === row.partnerId);
+    // A partner type gone from Partners (a hand edit, or removed since this screen read) takes no new deal, as `addDeal`.
+    if (!partner) return refused('partnerId', COPY.PARTNER_GONE);
     const person = partners.book.people.find((p) => p.id === row.registeredById);
-    if (partner && person && person.accountId === partner.accountId) partnerOwnerId = person.id;
+    if (person && person.accountId === partner.accountId) partnerOwnerId = person.id;
   }
   const { rules } = await factsRules(deps, company, mayReadFacts(actor));
   const change: RegistrationChange = {
