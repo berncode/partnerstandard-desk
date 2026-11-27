@@ -29,9 +29,14 @@ function accept(book: DealBook, reg: Registration, over: Partial<Extract<Registr
   );
 }
 
+const LATER = { ...STAMP, now: '2026-11-28T08:00:00.000Z' };
+
+/** Answered at a later time than it came in, so its `updatedAt` differs from the one it had while it waited. */
 function accepted(): { book: DealBook; reg: Registration } {
   const { book, reg } = waiting();
-  const out = accept(book, reg);
+  const out = applyDealChange(
+    book, { kind: 'accept', id: reg.id, expectedUpdatedAt: reg.updatedAt, today: ACCEPT_AT, protectDays: 90, partnerOwnerId: 'e_lena01' }, LATER,
+  );
   if (!out.ok) throw new Error(out.message);
   return { book: out.value, reg: out.value.registrations[0]! };
 }
@@ -68,7 +73,16 @@ describe('register', () => {
     const value = register(EMPTY, { ...VALUES, value: -1 });
     expect(!value.ok && value.fieldErrors?.value).toBeTruthy();
     const customer = register(EMPTY, { ...VALUES, customer: undefined });
-    expect(!customer.ok && customer.fieldErrors?.customer).toBeTruthy();
+    expect(!customer.ok && customer.fieldErrors?.customer).toBe(COPY.REQUIRED('Customer'));
+  });
+
+  it('answers its copy text for a missing key, never the schema’s own', () => {
+    for (const key of ['customer', 'customerWebsite', 'workDone', 'partnerId', 'registeredById'] as const) {
+      const out = register(EMPTY, { ...VALUES, [key]: undefined });
+      const text = !out.ok ? out.fieldErrors?.[key] : undefined;
+      expect(text, key).toBeDefined();
+      expect(text, key).not.toMatch(/Invalid input|expected/);
+    }
   });
 
   it('ignores the fields the app sets', () => {
@@ -133,19 +147,26 @@ describe('accept', () => {
     expect(book.deals).toEqual([]);
   });
 
-  it('says answered for an accepted or declined one, before it checks expectedUpdatedAt', () => {
-    const { book, reg } = accepted();
-    const waitingUpdatedAt = '2026-11-27T09:30:00.000Z';
-    for (const expectedUpdatedAt of [reg.updatedAt, waitingUpdatedAt]) {
+  it.each(['accepted', 'declined'] as const)('says answered for a %s one, before it checks expectedUpdatedAt', (state) => {
+    const { book: start, reg: first } = waiting();
+    const answered = state === 'accepted'
+      ? applyDealChange(start, { kind: 'accept', id: first.id, expectedUpdatedAt: first.updatedAt, today: ACCEPT_AT, protectDays: 90, partnerOwnerId: null }, LATER)
+      : applyDealChange(start, { kind: 'decline', id: first.id, expectedUpdatedAt: first.updatedAt, today: ACCEPT_AT, reason: 'known', note: '' }, LATER);
+    if (!answered.ok) throw new Error(answered.message);
+    const book = answered.value;
+    const reg = book.registrations[0]!;
+    expect(reg.updatedAt).not.toBe(first.updatedAt);
+    for (const expectedUpdatedAt of [reg.updatedAt, first.updatedAt]) {
       const again = accept(book, reg, { expectedUpdatedAt });
       expect(!again.ok && again.error).toBe('conflict');
       expect(!again.ok && again.message).toBe(COPY.REGISTRATION_ANSWERED);
       const decline = applyDealChange(
         book, { kind: 'decline', id: reg.id, expectedUpdatedAt, today: ACCEPT_AT, reason: 'known', note: '' }, STAMP,
       );
+      expect(!decline.ok && decline.error).toBe('conflict');
       expect(!decline.ok && decline.message).toBe(COPY.REGISTRATION_ANSWERED);
     }
-    expect(book.deals).toHaveLength(1);
+    expect(book.deals).toHaveLength(state === 'accepted' ? 1 : 0);
   });
 
   it('says not found for an unknown id', () => {

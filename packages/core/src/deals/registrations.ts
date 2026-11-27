@@ -76,9 +76,9 @@ const short = (max: number) => z.string().max(max, COPY.DEAL_TOO_LONG(max));
 
 export const registrationSchema = z.object({
   id: idSchema,
-  partnerId: z.string().min(1, COPY.REQUIRED('Partner')),
-  registeredById: z.string().min(1, COPY.REQUIRED('Registered by')),
-  customer: z.string().trim().min(1, COPY.REQUIRED('Customer')).max(DEAL_CUSTOMER_MAX, COPY.DEAL_TOO_LONG(DEAL_CUSTOMER_MAX)),
+  partnerId: z.string(COPY.REQUIRED('Partner')).min(1, COPY.REQUIRED('Partner')),
+  registeredById: z.string(COPY.REQUIRED('Registered by')).min(1, COPY.REQUIRED('Registered by')),
+  customer: z.string(COPY.REQUIRED('Customer')).trim().min(1, COPY.REQUIRED('Customer')).max(DEAL_CUSTOMER_MAX, COPY.DEAL_TOO_LONG(DEAL_CUSTOMER_MAX)),
   customerWebsite: z.string(COPY.REGISTRATION_WEBSITE).max(DEAL_WEBSITE_MAX, COPY.DEAL_TOO_LONG(DEAL_WEBSITE_MAX))
     .refine((site) => domainOf(site) !== null, COPY.REGISTRATION_WEBSITE),
   name: short(DEAL_NAME_MAX),
