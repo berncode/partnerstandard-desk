@@ -285,6 +285,12 @@ export const COPY = {
   PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
   /** The signed-in /p page until Register a deal and Your registrations arrive. */
   PARTNER_PAGE_TITLE: 'Your page',
+  /** The one view at /p: a file of the company's that can't be used right now (its Google access broken, or not readable). */
+  PARTNER_VIEW_UNAVAILABLE: 'This can’t be shown right now. Try again later, or tell your contact.',
+  /** ... a business case whose link was stopped, or that isn't the person's company's. */
+  PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
+  /** ... a review summary whose link was turned off, or that isn't the person's company's. */
+  PARTNER_SUMMARY_GONE: 'This summary is no longer shared with you.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */

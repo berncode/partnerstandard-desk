@@ -3,7 +3,7 @@ import { newCompanyFacts } from '../programs/new-program';
 import { DEFAULT_REGISTRATION_RULES } from '../deals/registrations';
 import { PERSON_ROLES } from './types';
 import {
-  decodeAccess, encodeAccess, OFFERED_ACCESS, PARTNER_ACCESS, registerBlock, startingAccess,
+  decodeAccess, encodeAccess, OFFERED_ACCESS, PARTNER_ACCESS, registerBlock, startingAccess, VIEW_KINDS, viewKindsOf,
 } from './partner-access';
 
 describe('startingAccess', () => {
@@ -20,6 +20,21 @@ describe('startingAccess', () => {
   });
   it('keeps all four kinds in the data model', () => {
     expect(PARTNER_ACCESS).toEqual(['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries']);
+  });
+});
+
+describe('viewKindsOf', () => {
+  it('lists the menu in VIEW_KINDS order, from the ticks and the plan', () => {
+    expect(VIEW_KINDS).toEqual(['deals', 'plan', 'cases', 'reviews']);
+    expect(viewKindsOf(['registerDeals'], false)).toEqual(['deals']);
+    expect(viewKindsOf(['sharedDeals'], true)).toEqual(['deals', 'plan']);
+    expect(viewKindsOf(['reviewSummaries', 'businessCase'], false)).toEqual(['cases', 'reviews']);
+    expect(viewKindsOf([], true)).toEqual(['plan']);
+    expect(viewKindsOf([], false)).toEqual([]);
+  });
+  it('shows Deals once for both of its ticks, and every kind for all four with a plan', () => {
+    expect(viewKindsOf(['registerDeals', 'sharedDeals'], false)).toEqual(['deals']);
+    expect(viewKindsOf(PARTNER_ACCESS, true)).toEqual(['deals', 'plan', 'cases', 'reviews']);
   });
 });
 

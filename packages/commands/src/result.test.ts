@@ -58,3 +58,11 @@ describe('UNRECORDED_COMMANDS for partner access', () => {
     }
   });
 });
+
+describe('UNRECORDED_COMMANDS for the view (partner access, part 2)', () => {
+  it('holds the four reads of the view', () => {
+    for (const command of ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews'] as const) {
+      expect(UNRECORDED_COMMANDS).toContain(command);
+    }
+  });
+});

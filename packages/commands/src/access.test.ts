@@ -4,7 +4,7 @@ import {
   ACCESS_NEEDED, can, COMMAND_NAMES, DECISION_CHANGES, DECISION_COMMANDS, isDecision, isMarketDecision, OWNER_ONLY_COMMANDS, PARTNER_PERSON_COMMANDS, READ_COMMANDS,
   type CommandName,
 } from './access';
-import type { WorkspaceRole } from '@partner-desk/core';
+import { PARTNER_ACCESS, type PartnerAccess, type WorkspaceRole } from '@partner-desk/core';
 import { withProposal, type Actor } from './actor';
 
 const mine = { ownerUserId: 'u1' };
@@ -23,7 +23,8 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.read', 'maps.notifyRead',
   'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
-  'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit'];
+  'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -33,8 +34,10 @@ const link: Actor = { kind: 'link', userId: 'u1', linkId: 'ml_1', mapId: 'map_1'
 describe('can', () => {
   it('lets the owner do everything', () => {
     const needChange: CommandName[] = ['partners.change', 'partners.import', 'partners.remove', 'markets.change'];
-    // The person at a partner's two commands are theirs alone (partner access, decision 1).
-    const theirs: CommandName[] = ['registrations.mine', 'registrations.submit'];
+    // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
+    const theirs: CommandName[] = [
+      'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+    ];
     for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
     expect(can(owner, 'markets.change', mine, { kind: 'updateInfo', patch: { status: 'validated' } })).toBe(true);
     expect(can(owner, 'partners.import', mine, { kind: 'add', entity: 'partner', values: { company: 'Acme' } })).toBe(true);
@@ -507,8 +510,13 @@ describe('can for the person at the partner (partner access, task 5)', () => {
     });
 
   it('names the commands and who may run which', () => {
-    expect(PARTNER_PERSON_COMMANDS).toEqual(['registrations.mine', 'registrations.submit']);
-    expect(ACCESS_NEEDED).toEqual({ 'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals' });
+    expect(PARTNER_PERSON_COMMANDS).toEqual([
+      'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+    ]);
+    expect(ACCESS_NEEDED).toEqual({
+      'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+      'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
+    });
     for (const command of NEW_OWNER_COMMANDS) expect(OWNER_ONLY_COMMANDS).toContain(command);
     expect(OWNER_ONLY_COMMANDS).toContain('partnerAccess.read');
     expect(READ_COMMANDS).toContain('partnerAccess.read');
@@ -549,7 +557,7 @@ describe('can for the person at the partner (partner access, task 5)', () => {
     const resources = [own, { ...own, mapId: 'map_aaaaaaaaaa' }, { ownerUserId: 'u_anna' }, { ownerUserId: 'u_anna', mapId: 'map_aaaaaaaaaa' }];
     const everything = { ...lena, access: ['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries'] } as Actor;
     const others = COMMAND_NAMES.filter((c) => !PARTNER_PERSON_COMMANDS.includes(c));
-    expect(others.length).toBe(COMMAND_NAMES.length - 2);
+    expect(others.length).toBe(COMMAND_NAMES.length - PARTNER_PERSON_COMMANDS.length);
     for (const actor of [lena, everything]) {
       for (const command of others) {
         for (const resource of resources) {
@@ -560,7 +568,8 @@ describe('can for the person at the partner (partner access, task 5)', () => {
         }
       }
     }
-    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual(MINE.slice().sort((a, b) => COMMAND_NAMES.indexOf(a) - COMMAND_NAMES.indexOf(b)));
+    // With Register deals alone: her two, and the view's menu, which needs a live link and no tick (part 2, decision 9).
+    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read']);
   });
 
   it('refuses the person on a company server: no member role opens a command', () => {
@@ -612,6 +621,57 @@ describe('can for the person at the partner (partner access, task 5)', () => {
         const a = { ...memberOf(role, 'agent'), level } as Actor;
         expect(COMMAND_NAMES.filter((c) => NEW_COMMANDS.includes(c) && can(a, c, ws)), `${role} ${level}`).toEqual(['registrations.read']);
       }
+    }
+  });
+});
+
+describe('can for the view of the person at the partner (partner access, part 2)', () => {
+  const ben: Actor = {
+    kind: 'partnerPerson', userId: 'u_anna', linkId: 'pl_ben0000000000001', companyId: 'co_test000001', accountId: 'a_lit001', personId: 'e_benk01',
+    access: [], name: 'Ben Kim',
+  };
+  const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
+  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews'];
+  const TICKED: Array<[CommandName, PartnerAccess]> = [
+    ['partnerView.deals', 'sharedDeals'], ['partnerView.cases', 'businessCase'], ['partnerView.reviews', 'reviewSummaries'],
+  ];
+
+  it('the person runs the view’s reads', () => {
+    expect(can(ben, 'partnerView.read', own)).toBe(true);
+    for (const [command, tick] of TICKED) {
+      expect(can(ben, command, own), command).toBe(false);
+      expect(can({ ...ben, access: [tick] } as Actor, command, own), command).toBe(true);
+      // Another tick does not stand in for this one.
+      const others = PARTNER_ACCESS.filter((t) => t !== tick);
+      expect(can({ ...ben, access: others } as Actor, command, own), command).toBe(false);
+    }
+    const everything = { ...ben, access: [...PARTNER_ACCESS] } as Actor;
+    for (const command of VIEW) {
+      expect(can(everything, command, { ownerUserId: 'u_anna' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_anna', accountId: '' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_anna', accountId: 'a_fab001' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_bert', accountId: 'a_lit001' }), command).toBe(false);
+      expect(can(everything, command, own), command).toBe(true);
+    }
+  });
+
+  it('nobody else', () => {
+    const planLink: Actor = { ...link, userId: 'u_anna' };
+    const proposing: Actor = { ...agent('propose'), userId: 'u_anna' };
+    const actors: Actor[] = [{ ...owner, userId: 'u_anna' }, proposing, { ...agent('read'), userId: 'u_anna' }, planLink];
+    for (const actor of actors) {
+      for (const command of VIEW) {
+        for (const resource of [own, { ...own, mapId: 'map_1' }, { ownerUserId: 'u_anna' }, { ownerUserId: 'u_anna', mapId: 'map_1' }]) {
+          expect(can(actor, command, resource), `${actor.kind} ${command}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('puts none of them among the company’s reads or the owner’s commands', () => {
+    for (const command of VIEW) {
+      expect(READ_COMMANDS).not.toContain(command);
+      expect(OWNER_ONLY_COMMANDS).not.toContain(command);
     }
   });
 });

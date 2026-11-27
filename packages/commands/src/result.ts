@@ -6,9 +6,11 @@ import type { Deps } from './deps';
 
 /**
  * The commands that record no event: every read, and a database file's download, which is a read too though no agent
- * may run it (the owner, 2026-11-14).
+ * may run it (the owner, 2026-11-14). The person at a partner's reads too: their own registrations and the one view's.
  */
-export const UNRECORDED_COMMANDS: readonly CommandName[] = [...READ_COMMANDS, 'files.export', 'registrations.mine'];
+export const UNRECORDED_COMMANDS: readonly CommandName[] = [
+  ...READ_COMMANDS, 'files.export', 'registrations.mine', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+];
 
 export type CommandResult<T> =
   | { ok: true; value: T }

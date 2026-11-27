@@ -19,6 +19,24 @@ export function startingAccess(role: PersonRole): PartnerAccess[] {
   return ['businessCase', 'reviewSummaries'];
 }
 
+/** The one view's menu items (part 2, decision 7), in the order the menu shows them. */
+export const VIEW_KINDS = ['deals', 'plan', 'cases', 'reviews'] as const;
+export type ViewKind = (typeof VIEW_KINDS)[number];
+
+/**
+ * The menu, in VIEW_KINDS order: deals with Register deals or See all shared deals, the plan when the person holds a
+ * partner-side plan link (`hasPlan`), cases with Business case, reviews with Review summaries.
+ */
+export function viewKindsOf(access: readonly PartnerAccess[], hasPlan: boolean): ViewKind[] {
+  const shown: Record<ViewKind, boolean> = {
+    deals: access.includes('registerDeals') || access.includes('sharedDeals'),
+    plan: hasPlan,
+    cases: access.includes('businessCase'),
+    reviews: access.includes('reviewSummaries'),
+  };
+  return VIEW_KINDS.filter((kind) => shown[kind]);
+}
+
 /** Kinds once each, in PARTNER_ACCESS order, joined by commas. */
 export function encodeAccess(access: readonly PartnerAccess[]): string {
   return PARTNER_ACCESS.filter((kind) => access.includes(kind)).join(',');
