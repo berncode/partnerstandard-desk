@@ -16,7 +16,7 @@ import { asOwner, done, refused } from './context';
 
 const accountInput = z.object({ accountId: z.unknown() }).strict();
 const ticksInput = z.object({ accountId: z.unknown(), personId: z.unknown(), access: z.unknown() }).strict();
-const issueInput = z.object({ accountId: z.unknown(), personId: z.unknown(), access: z.unknown(), seenLinkId: z.unknown().optional() }).strict();
+const issueInput = z.object({ accountId: z.unknown(), personId: z.unknown(), access: z.unknown() }).strict();
 const personInput = z.object({ accountId: z.unknown(), personId: z.unknown() }).strict();
 
 /** The first field error, else the message: the person's own words for what is missing (no tick, no email). */

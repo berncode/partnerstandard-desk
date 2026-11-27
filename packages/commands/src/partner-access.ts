@@ -71,7 +71,7 @@ const OFFERED = z.enum(OFFERED_ACCESS as unknown as [PartnerAccess, ...PartnerAc
 const access = z.array(OFFERED).max(PARTNER_ACCESS.length);
 const readInput = z.object({ companyId, accountId: id }).strict();
 const ticksInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
-const issueInput = z.object({ companyId, accountId: id, personId: id, access, seenLinkId: id.optional() }).strict();
+const issueInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
 const turnOffInput = z.object({ companyId, accountId: id, personId: id }).strict();
 
 const NO_LINK: Failure = { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
@@ -176,15 +176,17 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
 
 /**
  * Send link and Copy link: the person's one link gets a new token, which replaces the one before (the row stays, so the
- * browsers signed in stay signed in). The first time makes the row, and the company's Deals file when it has none and the ticks hold Register deals. The
- * token goes back once, to the screen that asked, with the address and name to send it to; only its hash is kept.
+ * browsers signed in stay signed in), and keeps the ticks it holds. The ticks sent only ever start a new row: the first
+ * link, or the one that takes the place of a link made for another address or account. The company's Deals file is made
+ * when it has none and the stored ticks hold Register deals, before any token goes out. The token goes back once, to
+ * the screen that asked, with the address and name to send it to; only its hash is kept.
  */
 export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ token: string; email: string; personName: string; link: PersonLinkView }>> {
   const parsed = issueInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, accountId, personId, seenLinkId } = parsed.data;
+  const { companyId: company, accountId, personId } = parsed.data;
   const sent = inOrder(parsed.data.access);
   const target = await partnersFor(deps, actor, company, 'partnerAccess.link');
   if (!target.ok) return target;
@@ -196,15 +198,14 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   const { person } = found;
   const owner = target.entry.ownerUserId;
   const existing = await liveLinkOf(deps, owner, person);
-  // [builder's call] A live link the caller did not name keeps its stored ticks: a panel opened before the link existed
-  // (a second tab) shows the role's start ticks and must not widen the row without anyone ticking a box. The answer
-  // carries the stored ticks, so the panel then shows the truth. Costs if wrong: a Send from such a stale panel does
-  // not store the ticks it showed, and the person ticks again.
-  const keeps = existing?.mine === true && existing.link.id !== seenLinkId;
-  let ticks = keeps ? inOrder(existing!.link.access) : sent;
+  // A live link of the person keeps the ticks it holds, whoever sends: on a live link every tick saves at once
+  // (`setPartnerAccess`), so the ticks a panel sends are only what that tab last saw, maybe before a colleague or another
+  // tab unticked a box. Nobody ticked what a stale tab sends. The answer carries the stored ticks, so the panel then shows
+  // the truth. [builder's call] Costs if wrong: a person who ticks before the panel has read the link ticks again.
+  let ticks = existing?.mine ? inOrder(existing.link.access) : sent;
   // [builder's call] (decision 2) The Deals file is made only for a person who gets Register deals, as setPartnerAccess does:
   // a sponsor with a link never registers. It follows the ticks that end up stored. Where a row exists already, the file
-  // comes before the ticks are written. A new row is made first and the file after, once a create race is known, and the
+  // comes before its new token is written. A new row is made first and the file after, once a create race is known, and the
   // row is turned off again when the file cannot be made: no token has gone out by then. Costs if wrong: one condition.
   const dealsFor = async (stored: readonly PartnerAccess[]): Promise<Failure | null> => {
     if (!stored.includes('registerDeals')) return null;
@@ -216,16 +217,16 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   const token = newToken();
   const tokenHash = hashToken(token);
   const hash = emailHash(person.email);
-  // Each write names its row and skips a turned-off one; false means Turn off won the race, so no token goes out.
-  const reissue = async (row: PartnerLink, stored: boolean): Promise<boolean> =>
-    (stored || (await deps.partnerLinks.setAccess(row.id, ticks))) && (await deps.partnerLinks.reissue(row.id, tokenHash, now));
+  // A reissue writes the token only, never the ticks. It names its row and skips a turned-off one; false means Turn off
+  // won the race, so no token goes out.
+  const reissue = (row: PartnerLink): Promise<boolean> => deps.partnerLinks.reissue(row.id, tokenHash, now);
 
   let linkId: string;
   let lastUsedAt: IsoDateTime | null = null;
   if (existing?.mine) {
     const noFile = await dealsFor(ticks);
     if (noFile) return noFile;
-    if (!(await reissue(existing.link, keeps))) return NO_LINK;
+    if (!(await reissue(existing.link))) return NO_LINK;
     linkId = existing.link.id;
     lastUsedAt = existing.link.lastUsedAt;
   } else {
@@ -240,15 +241,15 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
       });
     } catch (error) {
       if (!(error instanceof DuplicateEntry)) throw error;
-      // A second Send at the same moment won: reissue its row, and ours is not made. The winner is a row the caller never
-      // saw: it keeps its ticks.
+      // A second Send at the same moment won: reissue its row, and ours is not made. The winner keeps its ticks, as every
+      // link that exists does.
       const winner = await liveLinkOf(deps, owner, person);
       if (!winner?.mine) throw error;
       made = false;
       ticks = inOrder(winner.link.access);
       const noFile = await dealsFor(ticks);
       if (noFile) return noFile;
-      if (!(await reissue(winner.link, true))) return NO_LINK;
+      if (!(await reissue(winner.link))) return NO_LINK;
       linkId = winner.link.id;
       lastUsedAt = winner.link.lastUsedAt;
     }

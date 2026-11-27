@@ -238,17 +238,31 @@ describe('PersonAccess: Send link and Copy link', () => {
     await waitFor(() => expect(changed).toHaveBeenCalledWith(link()));
   });
 
-  it('names no link when it shows none, and the link it shows when it has one', async () => {
+  it('never names a link: Send link and Copy link carry the person and the ticks on screen only', async () => {
     actions.partnerAccessCopy.mockResolvedValue({ ok: true, link: link(), url: 'https://desk.example/p/t' });
+    actions.partnerAccessSend.mockResolvedValue({ ok: true, link: link(), message: 'ok' });
     const user = userEvent.setup();
     const { unmount } = render(<Panel />);
     await user.click(screen.getByRole('button', { name: COPY.MAP_COPY_LINK }));
     expect(actions.partnerAccessCopy).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: ['registerDeals'] });
     unmount();
-    actions.partnerAccessSend.mockResolvedValue({ ok: true, link: link(), message: 'ok' });
     render(<Panel initial={link({ linkId: 'pl_seen' })} />);
     await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
-    expect(actions.partnerAccessSend).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', seenLinkId: 'pl_seen', access: ['registerDeals'] });
+    expect(actions.partnerAccessSend).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: ['registerDeals'] });
+    await user.click(screen.getByRole('button', { name: COPY.MAP_COPY_LINK }));
+    expect(actions.partnerAccessCopy).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: ['registerDeals'] });
+  });
+
+  it.each(['send', 'copy'] as const)('a live link shown with four ticks, three stored: after %s the panel shows the three from the answer', async (which) => {
+    const three = ['registerDeals', 'businessCase', 'reviewSummaries'] as const;
+    const stored = link({ personId: 'e_benk01', access: [...three] });
+    actions.partnerAccessSend.mockResolvedValue({ ok: true, link: stored, message: 'ok' });
+    actions.partnerAccessCopy.mockResolvedValue({ ok: true, link: stored, url: 'https://desk.example/p/t' });
+    const user = userEvent.setup();
+    render(<Panel who={ben} mail initial={link({ personId: 'e_benk01', access: [...OFFERED_ACCESS] })} />);
+    expect(checked()).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: which === 'send' ? COPY.MAP_SEND_LINK : COPY.MAP_COPY_LINK }));
+    await waitFor(() => expect(checked()).toEqual(three.map((kind) => PARTNER_ACCESS_LABELS[kind])));
   });
 
   it('shows the stored ticks when the server kept the link it had (a panel opened before the link existed)', async () => {
