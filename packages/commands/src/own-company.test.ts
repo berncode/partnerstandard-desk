@@ -134,6 +134,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // The webhook commands take none: a webhook is its person's, found by the actor's user id. So is listing proposals.
     // `runTool` takes an agent's context, whose company is its person's own (`agentContext`), and runs wrapped commands.
     // `exportFile` takes a database file id and checks the file's company against the actor's own (`companyOf`).
+    // `readMyRegistrations` is a person at a partner's own: the company comes from the actor, and it takes no company id.
     // The member and invite commands (plan 15) reach only the actor's own workspace, through `deps.team`.
     const NO_COMPANY_ID = [
       'cancelInvite', 'createInvite', 'listInvites', 'listMembers', 'removeMember', 'setMemberRole',
@@ -142,7 +143,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       'archiveMarket', 'changeMap', 'changeMarket', 'closeReview', 'copyCase', 'copyMarket', 'createWebhook', 'deleteCase', 'deleteMap',
       'deleteProgram', 'deleteWebhook', 'endMapSession', 'endStaleAccess', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
       'mapSharing', 'openReview',
-      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readProgram', 'readReview', 'recalculateCase',
+      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
       'saveMapNotifySettings', 'saveProgram', 'saveTimeZone', 'shareCase', 'shareMap', 'shiftMapDates', 'testWebhook', 'timeZoneSetting',
       'turnOffWebhook', 'turnOnWebhook', 'unshareCase',

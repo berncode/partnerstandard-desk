@@ -78,6 +78,14 @@ export const COPY = {
   /** Accepting or declining a registration that was answered already. */
   REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
   REGISTRATION_REASON: 'Pick a reason.',
+  /** A person at a partner registers a deal for a partner type that isn't signed yet. */
+  REGISTER_NOT_SIGNED: 'This partnership isn’t signed yet. You can register deals once it is.',
+  /** ... for a partner type that was closed or has exited. */
+  REGISTER_ENDED: 'This partnership has ended. No new deals can be registered.',
+  /** Too many registrations from one link or one place in an hour. */
+  REGISTER_LIMITED: 'Too many registrations at once. Try again in an hour.',
+  /** The company's Deals file can't be used right now (none, or its Google access is broken). */
+  REGISTER_UNAVAILABLE: 'Registering doesn’t work right now. Try again later, or tell your contact.',
   REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
   REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
   REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
