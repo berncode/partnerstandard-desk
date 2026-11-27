@@ -129,3 +129,51 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   await page.reload();
   await expect(main(page).getByRole('textbox', { name: 'Deals won: actual' })).toHaveValue('1');
 });
+
+const GONE = 'Your deals file is missing';
+const START = 'Start a new Deals file';
+
+/** A signed partner with one deal, then its Deals file thrown away as if trashed in Drive. */
+async function withLostDeals(page: Page, name: string): Promise<{ accountId: string }> {
+  const { accountId } = await signedPartner(page, name);
+  await page.goto(`/partners/${accountId}`);
+  const area = main(page).getByRole('region', { name: 'Deals we work on together' });
+  await area.getByRole('button', { name: 'Add deal' }).click();
+  const form = area.getByRole('form', { name: 'Add deal' });
+  await form.getByLabel('Customer').fill('Northwind');
+  const added = actionAnswer(page, '"customer":"Northwind"');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await added;
+  await expect(area.getByRole('listitem').filter({ hasText: 'Northwind' })).toHaveCount(1);
+  await seed(page, { fixture: 'loseDeals' });
+  return { accountId };
+}
+
+test('a Deals file that is gone: a partner’s page starts a new list, and the next deal is saved', async ({ page }) => {
+  const { accountId } = await withLostDeals(page, 'Deals Loser');
+  await page.goto(`/partners/${accountId}`);
+  const area = main(page).getByRole('region', { name: 'Deals we work on together' });
+  await expect(area.getByText(GONE)).toBeVisible();
+  await area.getByRole('button', { name: START }).click();
+  await expect(area).toContainText('No deals yet. Add the first one you work on together.');
+  await expect(area.getByText(GONE)).toBeHidden();
+
+  await area.getByRole('button', { name: 'Add deal' }).click();
+  const form = area.getByRole('form', { name: 'Add deal' });
+  await form.getByLabel('Customer').fill('Contoso');
+  const added = actionAnswer(page, '"customer":"Contoso"');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await added;
+  await page.reload();
+  await expect(area.getByRole('listitem')).toHaveCount(1);
+  await expect(area.getByRole('listitem').filter({ hasText: 'Contoso' })).toHaveCount(1);
+});
+
+test('a Deals file that is gone: the Deals page starts a new list and shows it empty without a reload', async ({ page }) => {
+  await withLostDeals(page, 'Deals Page Loser');
+  await page.goto('/deals');
+  await expect(main(page).getByText(GONE)).toBeVisible();
+  await main(page).getByRole('button', { name: START }).click();
+  await expect(main(page).getByText('No deals yet. You add a deal on a partner')).toBeVisible();
+  await expect(main(page).getByText(GONE)).toBeHidden();
+});
