@@ -1,9 +1,9 @@
-import { COPY } from '@partner-desk/copy';
+import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import { describe, expect, it } from 'vitest';
 import { registrationAnswerEmail } from './registration-answer';
 
 const accepted = { kind: 'accepted' as const, by: 'Ruth', personName: 'Lena Ortiz', customer: 'Northwind', until: '25 Feb 2027', url: 'https://desk.example/p', replyTo: true };
-const declined = { kind: 'declined' as const, by: 'Ruth', personName: 'Lena Ortiz', customer: 'Northwind', reason: 'Details missing', note: 'Add the customer’s website.', url: 'https://desk.example/p', replyTo: true };
+const declined = { kind: 'declined' as const, by: 'Ruth', personName: 'Lena Ortiz', customer: 'Northwind', reason: DECLINE_REASON_LABELS.details, note: 'Add the customer’s website.', url: 'https://desk.example/p', replyTo: true };
 
 describe('registrationAnswerEmail', () => {
   it('an accept says until when the deal is protected, and has the reply note only with a reply-to', async () => {
@@ -22,7 +22,7 @@ describe('registrationAnswerEmail', () => {
   it('a decline gives the reason, and the note only when there is one', async () => {
     const email = await registrationAnswerEmail(declined);
     expect(email.subject).toBe('Your registration of Northwind was declined');
-    expect(email.text).toContain('Ruth declined your registration of Northwind. The reason: Details missing.');
+    expect(email.text).toContain('Ruth declined your registration of Northwind. The reason: Required details are missing.');
     expect(email.text).toContain('They added: Add the customer’s website.');
     expect((await registrationAnswerEmail({ ...declined, note: '' })).text).not.toContain('They added');
   });
