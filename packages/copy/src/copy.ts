@@ -5,6 +5,9 @@ function plainType(typeLabel: string): string {
 
 /** The label of the partner type Other, as PARTNER_TYPE_LABELS has it. It reads "partner" in a sentence. */
 const OTHER_LABEL = 'Other';
+/** The People section on a partner's page, and its Access button: named again where a line points at them. */
+const PEOPLE_TITLE = 'People';
+const ACCESS_BUTTON = 'Access';
 
 /** The type as a noun after "your": "reseller", "OEM partner"; "partner" for Other. */
 function typeNoun(typeLabel: string): string {
@@ -238,7 +241,7 @@ export const COPY = {
   /** Changing the ticks of a person who has no link yet. */
   ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
   /** Access for a person, on the partner page (People). */
-  ACCESS_BUTTON: 'Access',
+  ACCESS_BUTTON,
   ACCESS_FOR: (name: string) => `Access for ${name}`,
   ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
   ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
@@ -932,7 +935,7 @@ export const COPY = {
   CHANNEL: 'Channel',
   SERVICE: 'Service',
   NO_HYPOTHESIS_YET: 'No partner hypothesis picked yet.',
-  PEOPLE_TITLE: 'People',
+  PEOPLE_TITLE,
   PEOPLE_TEXT: 'Who you talk to: a contact, the sponsor who backs the partnership, and the sellers who will sell it.',
   PEOPLE_EMPTY: 'No people yet. Add the sponsor and the sellers you meet on the calls.',
   ACTIVE_SELLERS: (count: number) => `${count} active ${count === 1 ? 'seller' : 'sellers'}`,
@@ -1929,12 +1932,13 @@ export const COPY = {
   DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
   /** Under the section's title: the people of this company whose personal link opens See all shared deals now. */
   DEALS_SEEN_BY: (names: string[]) => {
+    if (names.length === 0) return '';
     if (names.length === 1) return `${names[0]} can see this list on their own page.`;
     const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     return `${listed} can see this list on their own pages.`;
   },
   /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
-  DEALS_SEEN_WHERE: 'You change this under People, with Access.',
+  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${ACCESS_BUTTON}.`,
   /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
   DEALS_PROBLEM_GONE: 'Your deals file is missing',
   DEALS_PROBLEM_GONE_TEXT:

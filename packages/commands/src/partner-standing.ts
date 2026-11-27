@@ -8,7 +8,8 @@ import { ACCESS_NEEDED, can, type CommandName } from './access';
 import type { Actor, PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
 import type { MapLink, PartnerLink } from './directory';
-import { holderOf, partnerLinkState } from './partner-access';
+import { holderOf } from './link-holder';
+import { partnerLinkState } from './partner-access';
 import { FORBIDDEN, fromStore, type Failure } from './result';
 
 /** The person the actor is, as the company's files and our link table have them right now. */

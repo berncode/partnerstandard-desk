@@ -607,11 +607,24 @@ describe('DealsArea: who can see the list', () => {
     expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
   });
 
-  it('a link that does not open their page now (idle, or made for another address) names nobody', async () => {
-    showWith([link('e_benk01', { state: 'expired', opens: false }), link('e_lena01', { opens: false })]);
+  it('a link that does not open their page (made for another address) names nobody; an idle one that opens is named', async () => {
+    showWith([link('e_benk01', { state: 'expired', opens: true }), link('e_lena01', { opens: false })]);
     const found = await region();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(within(found).queryByText(/can see this list/)).toBeNull();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(/Lena Ortiz/)).toBeNull();
+  });
+
+  it('a viewer, or a page that needs a new sign-in, sees the names but not where to change them', async () => {
+    mocks.accessRead.mockResolvedValue({ ok: true, links: [link('e_benk01')], mailConfigured: true });
+    const { unmount } = renderPartner(<StorageProvider storage="database" viewer><AccessProvider>{ui(server())}</AccessProvider></StorageProvider>, team);
+    let found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
+    unmount();
+    renderPartner(<AccessProvider>{ui(server())}</AccessProvider>, team, { readOnly: true });
+    found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
   });
 
   it('while the access read loads or when it fails: no line', async () => {

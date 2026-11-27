@@ -47,17 +47,22 @@ describe('sharedDealsViewers', () => {
   ];
   it('names the account’s people whose link ticks See all shared deals, in People order', () => {
     expect(sharedDealsViewers(people, 'a_lit001', [
-      { personId: 'e_benk01', access: ['sharedDeals'] }, { personId: 'e_lena01', access: ['registerDeals'] }, { personId: 'e_sara01', access: ['sharedDeals'] },
+      { personId: 'e_benk01', access: ['sharedDeals'], opens: true }, { personId: 'e_lena01', access: ['registerDeals'], opens: true }, { personId: 'e_sara01', access: ['sharedDeals'], opens: true },
     ])).toEqual(['Ben Kim']);
     expect(sharedDealsViewers(people, 'a_lit001', [
-      { personId: 'e_benk01', access: ['sharedDeals'] }, { personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'] },
+      { personId: 'e_benk01', access: ['sharedDeals'], opens: true }, { personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'], opens: true },
     ])).toEqual(['Lena Ortiz', 'Ben Kim']);
   });
   it('no link, nobody', () => {
     expect(sharedDealsViewers(people, 'a_lit001', [])).toEqual([]);
   });
+  it('a link that does not open the person’s page names nobody, whatever it ticks', () => {
+    expect(sharedDealsViewers(people, 'a_lit001', [
+      { personId: 'e_benk01', access: ['sharedDeals'], opens: false }, { personId: 'e_lena01', access: ['sharedDeals'], opens: true },
+    ])).toEqual(['Lena Ortiz']);
+  });
   it('a link of somebody no longer in People names nobody', () => {
-    expect(sharedDealsViewers(people, 'a_lit001', [{ personId: 'e_gone01', access: ['sharedDeals'] }])).toEqual([]);
+    expect(sharedDealsViewers(people, 'a_lit001', [{ personId: 'e_gone01', access: ['sharedDeals'], opens: true }])).toEqual([]);
   });
 });
 

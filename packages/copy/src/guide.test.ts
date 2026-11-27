@@ -306,8 +306,11 @@ describe('the guide after the one view (partner access, part 2)', () => {
 
   it('What your partner sees names the four ticks and the menu, as the screens do', () => {
     const body = text('your-partner');
-    for (const name of [...Object.values(PARTNER_ACCESS_LABELS), ...Object.values(PARTNER_VIEW_LABELS)]) expect(body, name).toContain(ui(name));
-    expect(body).toContain(`With more than one, it starts with a short menu: ${ui(PARTNER_VIEW_LABELS.deals)}, ${ui(PARTNER_VIEW_LABELS.plan)}, ${ui(PARTNER_VIEW_LABELS.cases)} and ${ui(PARTNER_VIEW_LABELS.reviews)}.`);
+    for (const name of Object.values(PARTNER_ACCESS_LABELS)) expect(body, name).toContain(ui(name));
+    // The page opens the ticks and the MAP the person is in (the plan is not a tick); the menu only when there is more
+    // than one of these, and never said to hold all four.
+    expect(body).toContain(`Their page opens what you ticked, and the MAP they are in. With more than one of these, it starts with a short menu, such as ${ui(PARTNER_VIEW_LABELS.deals)} and ${ui(PARTNER_VIEW_LABELS.plan)}.`);
+    expect(body).not.toMatch(/short menu: /);
   });
 
   it('the ticks: what unticking ends, and what it does not', () => {
@@ -325,10 +328,13 @@ describe('the guide after the one view (partner access, part 2)', () => {
     for (const s of GUIDE_SECTIONS) for (const t of texts(s)) expect(t, s.id).not.toMatch(/MAP link[^.]*opens (their|the person’s) page/);
   });
 
-  it('states as built: one case or one summary is still a list, a new link ends the one before even when its email fails, and a customer can be registered again', () => {
+  it('states as built: one case or one summary is still a list, the old link stops working even when the new one’s email fails, and a customer can be registered again', () => {
     const body = text('your-partner');
     expect(body).toMatch(/also when there is only one/);
-    expect(body).toContain(`A new link ends the one before at once, also when its email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
+    expect(body).toContain(`The old link stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
+    expect(body).not.toMatch(/A new link ends the one before/);
+    // A case's control is Stop sharing; a summary's is to turn off its link.
+    expect(body).toContain('Stop sharing a case, or turn off a summary’s link, and it leaves their page.');
     expect(text('deals')).toMatch(/won, lost or removed, they can register it again/);
   });
 });

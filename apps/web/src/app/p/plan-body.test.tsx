@@ -146,6 +146,14 @@ describe('PlanPresent: the present view answers as the plan’s page', () => {
     expect(state.redirect).not.toHaveBeenCalled();
   });
 
+  it('a plan in the menu that is no longer shared: the note inside the frame, as on the plan’s page', async () => {
+    state.plan.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.PARTNER_PLAN_GONE });
+    render(await PlanPresent({ read: ONE, mapId: MAP }));
+    expect(screen.getByText(COPY.PARTNER_PLAN_GONE)).toBeInTheDocument();
+    expect(screen.getByText(COPY.REGISTER_SIGNED_IN_AS(ONE.view.personName, ONE.view.partnerName))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.SIGN_OUT })).toBeInTheDocument();
+  });
+
   it('with the plan: the plan read only, with the way back to it in the view', async () => {
     const read = { ...mapSnapshot(), fileUrl: '', info: planInfoFor(SAMPLE_PLAN.info, SAMPLE_RECORD, MAP_TODAY) };
     state.plan.mockResolvedValue({ ok: true, value: { ...planOf().value, read } });

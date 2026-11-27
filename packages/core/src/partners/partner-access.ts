@@ -39,14 +39,14 @@ export function viewKindsOf(access: readonly PartnerAccess[], hasPlan: boolean):
 
 /**
  * "Who can see it" on the company's side (part 2, decision 15): the names, in People order, of the account's people whose
- * link ticks See all shared deals. `links` are the links that open the person's page now (the commands' rule, the one
- * every command of the person checks): a link of a person no longer in People names nobody.
+ * link opens their page (`opens`, the commands' rule: not turned off, idle or not, and the person still its holder) and
+ * ticks See all shared deals. A link of a person no longer in People names nobody.
  */
 export function sharedDealsViewers(
   people: readonly Pick<Person, 'id' | 'accountId' | 'name'>[], accountId: string,
-  links: readonly { personId: string; access: readonly PartnerAccess[] }[],
+  links: readonly { personId: string; access: readonly PartnerAccess[]; opens: boolean }[],
 ): string[] {
-  const seeing = new Set(links.filter((link) => link.access.includes('sharedDeals')).map((link) => link.personId));
+  const seeing = new Set(links.filter((link) => link.opens && link.access.includes('sharedDeals')).map((link) => link.personId));
   return people.filter((p) => p.accountId === accountId && seeing.has(p.id)).map((p) => p.name);
 }
 

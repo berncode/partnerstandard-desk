@@ -65,19 +65,18 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   const { account, partner, book, readOnly, today } = usePartner();
   const partnerId = partner.id;
   const { access } = useAccess();
-  // "Who can see it" (decision 15): the people whose link opens See all shared deals now, from the page's one access read
-  // (`opens` is the rule every command of the person checks), so a tick in People changes it at once. Nothing while that
-  // read loads or failed.
-  const viewers = access.status === 'ready'
-    ? sharedDealsViewers(book.people, account.id, Object.values(access.links).filter((link) => link.opens))
-    : [];
-  // [builder's call] Under the title as the Section's own description, the two sentences each in their own span. Costs if
-  // wrong: a style.
-  const seenBy = viewers.length > 0 ? <><span>{COPY.DEALS_SEEN_BY(viewers)}</span> <span>{COPY.DEALS_SEEN_WHERE}</span></> : undefined;
-  // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
-  const preview = usePreviewPathname() !== null;
   const viewer = useViewer();
   const locked = viewer || readOnly;
+  // "Who can see it" (decision 15): the people whose link opens their page with See all shared deals ticked, from the
+  // page's one access read, so a tick in People changes it at once. Nothing while that read loads or failed.
+  const viewers = access.status === 'ready' ? sharedDealsViewers(book.people, account.id, Object.values(access.links)) : [];
+  // [builder's call] Under the title as the Section's own description, the two sentences each in their own span. Costs if
+  // wrong: a style. Where to change it only for someone who may: the Access panel's boxes are enabled by the same rule.
+  const seenBy = viewers.length > 0
+    ? <><span>{COPY.DEALS_SEEN_BY(viewers)}</span>{!locked && <> <span>{COPY.DEALS_SEEN_WHERE}</span></>}</>
+    : undefined;
+  // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
+  const preview = usePreviewPathname() !== null;
   // The list as last read, and for which partner type: another type's list counts as still loading.
   const [read, setRead] = useState<{ partnerId: string; list: List } | null>(null);
   const [reads, setReads] = useState(0);

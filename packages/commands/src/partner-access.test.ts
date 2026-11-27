@@ -110,11 +110,11 @@ describe('readPartnerAccess', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
-  it('shows an idle link as expired', async () => {
+  it('shows an idle link as expired, and as one that opens: asking at /p brings it back, nobody at the company acts (decision 15)', async () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     w.deps.clock = () => daysAgo(-91);
-    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links[0]!).toMatchObject({ state: 'expired', opens: false });
+    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links[0]!).toMatchObject({ state: 'expired', opens: true });
   });
 
   it('says a link opens the person’s page only while the person is in People, of the account, with the address it went to', async () => {
@@ -141,6 +141,12 @@ describe('readPartnerAccess', () => {
     const moved = await ready();
     await handEdit(moved, { kind: 'update', entity: 'person', id: moved.ben, patch: { accountId: moved.fabrikam } });
     expect(await opens(moved)).toEqual({ [moved.lena]: true, [moved.ben]: false });
+    // Idle opens: the person asks for a new link at /p and the same row comes back. With a hand edit as well, it does not.
+    const idle = await ready();
+    idle.deps.clock = () => daysAgo(-91);
+    expect(await opens(idle)).toEqual({ [idle.lena]: true, [idle.ben]: true });
+    await handEdit(idle, { kind: 'update', entity: 'person', id: idle.ben, patch: { email: 'ben.k@example.com' } });
+    expect(await opens(idle)).toEqual({ [idle.lena]: true, [idle.ben]: false });
     // The case of an address changes nothing.
     const cased = await ready();
     await handEdit(cased, { kind: 'update', entity: 'person', id: cased.ben, patch: { email: 'Ben.Kim@Example.com' } });
@@ -649,5 +655,11 @@ describe('who may run them', () => {
     const result = value(await issuePartnerLink(w.deps, manager, lenaInput(w)));
     expect(w.deps.partnerLinks.rows[0]).toMatchObject({ id: result.link.linkId, ownerUserId: 'ws_aaaaaaaaaa' });
     expect(w.deps.events.events[0]).toMatchObject({ actorKind: 'owner' });
+  });
+});
+
+describe('the package', () => {
+  it('keeps the rule of who holds a link to itself: `holderOf` is not exported', async () => {
+    expect(await import('./index')).not.toHaveProperty('holderOf');
   });
 });

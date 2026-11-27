@@ -12,6 +12,7 @@ import { addDeal, ensureDealBook } from './deals';
 import { emailHash, revokeMapLinks, shareMap } from './map-links';
 import { changeMap, startMap } from './maps';
 import { readPartnerAccess, setPartnerAccess, turnOffPartnerAccess } from './partner-access';
+import { openPartnerLink, requestNewPartnerLink, resolvePartnerSession, type PartnerRelinkDeps } from './partner-links';
 import { listSentSummaries, listSharedCases, readPartnerView, readSharedDeals } from './partner-view';
 import { changePartner, readPartners } from './partners';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
@@ -649,31 +650,43 @@ describe('the view’s reads, refused', () => {
 });
 
 describe('“who can see it” on the company’s side tells what the view shows', () => {
-  /** The names the Deals section shows (the same filter as `DealsArea`), and who the view really shows all shared deals. */
+  /**
+   * The names the Deals section shows for each company (`sharedDealsViewers`, with the links' `opens`, as `DealsArea`
+   * calls it), and whose view really shows that company's shared deals now.
+   */
   async function both(w: World) {
-    const { links } = value(await readPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001' }));
     const read = await w.deps.partnerBooks.read({ fileId: w.partners.fileId });
     if (!read.ok) throw new Error('read');
-    const named = sharedDealsViewers(read.snapshot.value.people, 'a_lit001', links.filter((l) => l.opens));
-    const shown: string[] = [];
-    for (const [name, actor] of [['Lena Ortiz', w.lena], ['Ben Kim', w.ben]] as const) {
-      if ((await readSharedDeals(w.deps, actor, {})).ok) shown.push(name);
-    }
-    return { named, shown };
+    const people = read.snapshot.value.people;
+    const named = async (accountId: string) =>
+      sharedDealsViewers(people, accountId, value(await readPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId })).links);
+    const shown = async (actors: ReadonlyArray<readonly [string, PartnerPersonActor]>) => {
+      const names: string[] = [];
+      for (const [name, actor] of actors) if ((await readSharedDeals(w.deps, actor, {})).ok) names.push(name);
+      return names;
+    };
+    return {
+      litware: { named: await named('a_lit001'), shown: await shown([['Lena Ortiz', w.lena], ['Ben Kim', w.ben]]) },
+      fabrikam: { named: await named('a_fab001'), shown: await shown([['Sara Diaz', w.sara]]) },
+    };
   }
+  const IDLE = new Date(Date.parse(NOW) + 91 * DAY_MS).toISOString();
 
   it('agrees for the links as they are, and after every way a link stops opening', async () => {
     const situations: Array<[string, (w: World) => Promise<void>]> = [
       ['as set up', async () => {}],
       ['Lena ticked too', async (w) => {
         value(await setPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'] }));
+        // The session's ticks, as `resolvePartnerSession` builds them from the link's row on each request.
         w.lena = { ...w.lena, access: ['registerDeals', 'sharedDeals'] };
       }],
       ['Ben unticked', async (w) => {
         value(await setPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01', access: ['businessCase'] }));
       }],
       ['Ben turned off', async (w) => { value(await turnOffPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01' })); }],
-      ['Ben idle for 91 days', async (w) => { w.deps.clock = () => new Date(Date.parse(NOW) + 91 * DAY_MS).toISOString(); }],
+      ['Ben’s address changed in the app (the sweep)', async (w) => {
+        value(await changePartner(w.deps, owner, { companyId: COMPANY, change: { kind: 'update', entity: 'person', id: 'e_benk01', patch: { email: 'ben.k@example.com' } } }));
+      }],
       ['Ben’s address changed by hand', async (w) => editPartners(w, { kind: 'update', entity: 'person', id: 'e_benk01', patch: { email: 'ben.k@example.com' } })],
       ['Ben moved to Fabrikam by hand', async (w) => editPartners(w, { kind: 'update', entity: 'person', id: 'e_benk01', patch: { accountId: 'a_fab001' } })],
       ['Ben removed by hand', async (w) => editPartners(w, { kind: 'delete', entity: 'person', id: 'e_benk01' })],
@@ -683,12 +696,38 @@ describe('“who can see it” on the company’s side tells what the view shows
       const w = await setup();
       await change(w);
       const out = await both(w);
-      expect(out.named, situation).toEqual(out.shown);
-      named[situation] = out.named;
+      expect(out.litware.named, situation).toEqual(out.litware.shown);
+      // Sara is another partner of the same company: she sees Fabrikam's list, and is never on Litware's line.
+      expect(out.fabrikam, situation).toEqual({ named: ['Sara Diaz'], shown: ['Sara Diaz'] });
+      named[situation] = out.litware.named;
     }
     expect(named).toEqual({
-      'as set up': ['Ben Kim'], 'Lena ticked too': ['Lena Ortiz', 'Ben Kim'], 'Ben unticked': [], 'Ben turned off': [], 'Ben idle for 91 days': [],
-      'Ben’s address changed by hand': [], 'Ben moved to Fabrikam by hand': [], 'Ben removed by hand': [],
+      'as set up': ['Ben Kim'], 'Lena ticked too': ['Lena Ortiz', 'Ben Kim'], 'Ben unticked': [], 'Ben turned off': [],
+      'Ben’s address changed in the app (the sweep)': [], 'Ben’s address changed by hand': [], 'Ben moved to Fabrikam by hand': [], 'Ben removed by hand': [],
     });
+  });
+
+  it('the one difference, on purpose: an idle person is named, is refused until they ask at /p, then sees the list with the same ticks', async () => {
+    const w = await setup();
+    w.deps.clock = () => IDLE;
+    const idle = await both(w);
+    expect(idle.litware).toEqual({ named: ['Ben Kim'], shown: [] });
+    expect(await readSharedDeals(w.deps, w.ben, {})).toMatchObject({ ok: false, error: 'forbidden' });
+    // Ben asks for a new link at /p: the same row gets a new token, its ticks unchanged, and nobody at the company acts.
+    let token = '';
+    const deferred: Array<() => Promise<void>> = [];
+    const relink: PartnerRelinkDeps = {
+      ...w.deps, defer: (work) => { deferred.push(work); }, partnerBooksOf: async () => w.deps.partnerBooks,
+      mail: { sendLink: async (_to, t) => { token = t; } },
+    };
+    expect((await requestNewPartnerLink(relink, { email: 'ben.kim@example.com', ip: null })).ok).toBe(true);
+    for (const work of deferred) await work();
+    const opened = await openPartnerLink(w.deps, token);
+    if (opened.kind !== 'session') throw new Error(`expected a session, got ${opened.kind}`);
+    const session = await resolvePartnerSession(w.deps, opened.sessionToken);
+    if (session.kind !== 'active') throw new Error(`expected an active session, got ${session.kind}`);
+    expect(session.actor).toMatchObject({ linkId: 'pl_ben0000000000001', access: [...ALL] });
+    expect((await readSharedDeals(w.deps, session.actor, {})).ok).toBe(true);
+    expect((await both(w)).litware.named).toEqual(['Ben Kim']);
   });
 });

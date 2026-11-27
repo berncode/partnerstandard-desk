@@ -2,7 +2,7 @@
 // and Copy link) and Turn off. A link is a row of PartnerStandard Desk's table: ids, the address as a hash and the ticks,
 // never a name or an address. The token is returned once to the screen that asks; only its hash is kept.
 import {
-  OFFERED_ACCESS, PARTNER_ACCESS, randomSuffix, type IsoDateTime, type PartnerAccess, type PartnerAccount, type PartnerBook, type Person,
+  OFFERED_ACCESS, PARTNER_ACCESS, randomSuffix, type IsoDateTime, type PartnerAccess, type PartnerBook, type Person,
 } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
@@ -14,6 +14,7 @@ import { DuplicateEntry, type PartnerLink } from './directory';
 import { ensureDealBook } from './deals';
 import { idleFor } from './link-times';
 import { emailHash, normalizeEmail } from './map-links';
+import { holderOf } from './link-holder';
 import { ownCompanyOnly } from './own-company';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, newToken } from './share-tokens';
@@ -39,17 +40,6 @@ export function partnerLinkState(link: PartnerLink, now: IsoDateTime): PartnerLi
   return idleFor(since, now, PARTNER_LINK_IDLE_DAYS) ? 'expired' : 'active';
 }
 
-/**
- * The link's person as Partners has them now: in People, of the link's account (which Partners still lists), with an
- * address that hashes as the link's. Else null: the link is not theirs any more, whatever our table says. The one rule
- * for `standing` (every command of the person) and for the company's `opens`.
- */
-export function holderOf(book: PartnerBook, link: Pick<PartnerLink, 'personId' | 'accountId' | 'emailHash'>): { person: Person; account: PartnerAccount } | null {
-  const person = book.people.find((p) => p.id === link.personId);
-  const account = person && person.accountId === link.accountId ? book.accounts.find((a) => a.id === person.accountId) : undefined;
-  return person && account && emailHash(person.email ?? '') === link.emailHash ? { person, account } : null;
-}
-
 /** What the panel shows of a person's link: ids, the ticks, and whether it works. */
 export interface PersonLinkView {
   personId: string;
@@ -57,22 +47,21 @@ export interface PersonLinkView {
   access: PartnerAccess[];
   state: 'active' | 'expired';
   /**
-   * Whether the link opens the person's page now, as every command of the person checks it (`standing`): active, and its
-   * person in People, of its account, with the address it went to. The Deals section names only these (decision 15).
+   * Whether the link opens the person's page: not turned off, and its person in People, of its account, with the address
+   * it went to (`holderOf`, as every command of the person checks it). Idle or not (decision 15): an idle person asks for
+   * a new link at /p and the same row, ticks unchanged, works again, with nobody at the company acting
+   * (`requestNewPartnerLink`); until then the view's commands refuse it. The Deals section names only these.
    */
   opens: boolean;
   issuedAt: IsoDateTime;
   lastUsedAt: IsoDateTime | null;
 }
 
-/** `holds`: the link's person is still its holder (`holderOf`), so an active link opens their page. */
+/** `holds`: the link's person is still its holder (`holderOf`), so the link opens their page, idle or not. */
 const viewOf = (link: PartnerLink, now: IsoDateTime, holds: boolean): PersonLinkView | null => {
   const state = partnerLinkState(link, now);
   if (state === 'off') return null;
-  return {
-    personId: link.personId, linkId: link.id, access: [...link.access], state, opens: state === 'active' && holds, issuedAt: link.issuedAt,
-    lastUsedAt: link.lastUsedAt,
-  };
+  return { personId: link.personId, linkId: link.id, access: [...link.access], state, opens: holds, issuedAt: link.issuedAt, lastUsedAt: link.lastUsedAt };
 };
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
@@ -127,8 +116,8 @@ async function liveLinkOf(
 // The company's commands
 
 /**
- * The links of one partner company's people, as the panel shows them, each with whether it opens the person's page now
- * (`opens`). Reads our table, and the Partners file only when there is a link (the page has just read it, so the read
+ * The links of one partner company's people, as the panel shows them, each with whether it opens the person's page
+ * (`opens`: its person is still its holder, idle or not). Reads our table, and the Partners file only when there is a link (the page has just read it, so the read
  * cache answers); records nothing. [builder's call] A Partners file that can't be read, or a store that throws, leaves
  * the panel as it was and says no link opens: the Deals section then names nobody rather than someone who may not see
  * it. Costs if wrong: the line is missing while Google fails.
@@ -149,6 +138,8 @@ export const readPartnerAccess = ownCompanyOnly(async function readPartnerAccess
     const read = await bookOf(deps, target.entry.fileId);
     if (read.ok) book = read.book;
   } catch {
+    // Also a `ReconnectRequired` or `TokenUnavailable`: this read only decides `opens`, and the page's own read of the
+    // same file is what tells the owner to reconnect. The panel keeps working on our table alone.
     book = null;
   }
   return ok({ links: links.flatMap((link) => viewOf(link, now, book !== null && holderOf(book, link) !== null) ?? []) });

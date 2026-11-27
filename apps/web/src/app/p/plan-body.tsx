@@ -20,7 +20,7 @@ import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
 import { buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { planInViewChange } from './plan/actions';
-import { endIfForbidden, guarded, NotShared, ViewNote, type ViewRead } from './view';
+import { endIfForbidden, guarded, NotShared, ViewFrame, ViewNote, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
 
@@ -91,14 +91,15 @@ export async function PlanBody({ read }: { read: Ready }): Promise<ReactNode> {
 /**
  * `/p/plan/{mapId}/present`: the plan read only, as the plan link's present view shows it. It answers as the plan's page
  * does: a person whose menu has no plan gets the not-shared note in the frame (never the plan's own answers or the
- * redirect to `/m`), else `readPlanFor`. [builder's call] No view frame around the plan itself, as the plan link's present
+ * redirect to `/m`), else `readPlanFor`, whose notes show in the frame too. [builder's call] No view frame around the plan itself, as the plan link's present
  * view has no banner, so it prints clean; its Back link returns to the plan in the view. Costs if wrong: the frame's one
  * header row.
  */
 export async function PlanPresent({ read, mapId }: { read: Ready; mapId: string }): Promise<ReactNode> {
   if (!read.view.kinds.includes('plan')) return <NotShared view={read.view} kind="plan" />;
   const found = await readPlanFor(read, mapId);
-  if (found.kind === 'note') return found.note;
+  // A note goes inside the frame, as the plan's page shows it (`KindPage`).
+  if (found.kind === 'note') return <ViewFrame view={read.view} current="plan">{found.note}</ViewFrame>;
   const { plan, today } = found;
   const { person } = read;
   return (
