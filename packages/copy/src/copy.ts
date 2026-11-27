@@ -114,6 +114,11 @@ export const COPY = {
   MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
   /** ... once that time has passed. */
   MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
+  /** "Accepted · Demo": an accepted registration whose deal is open, with the deal's stage. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_ACCEPTED_AT: (stage: string) => `Accepted · ${stage}`,
+  /** Where "Protected until" stood, once the deal is won or lost. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_WON_ON: (day: string) => `Won on ${day}`,
+  MY_REGISTRATION_LOST_ON: (day: string) => `Lost on ${day}`,
   PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
   PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
   /** A person at a partner whose link has no tick left. */

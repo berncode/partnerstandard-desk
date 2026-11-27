@@ -1,13 +1,18 @@
 // Test data for the /p pages: what `readMyRegistrations`, `readPartnerView`, `readSharedDeals`, `listSharedCases`,
 // `readSharedCase`, `listSentSummaries` and `readSentSummary` answer, made up (Litware, Northwind, Contoso).
 import type {
-  MyRegistration, PartnerPage, PartnerView, SentSummaryRow, SharedCaseRow, SharedDeal, SharedDeals, SharedRegistration, SummaryView,
+  MyRegistration, PartnerPage, RegistrationDeal, PartnerView, SentSummaryRow, SharedCaseRow, SharedDeal, SharedDeals, SharedRegistration, SummaryView,
 } from '@partner-desk/commands';
 import { EXAMPLES, partnerSide, type PartnerCaseView } from '@partner-desk/core';
 
 export const registration = (over: Partial<MyRegistration> = {}): MyRegistration => ({
   id: 'dr_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Support plan', value: 12000,
-  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', ...over,
+  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, ...over,
+});
+
+/** The deal an accepted registration became, as its registrant sees it: open at the first stage unless said otherwise. */
+export const registrationDeal = (over: Partial<RegistrationDeal> = {}): RegistrationDeal => ({
+  status: 'open', stage: 'registered', closedOn: null, nextStep: null, ...over,
 });
 
 export const pageOf = (over: Partial<PartnerPage> = {}): PartnerPage => ({
@@ -22,7 +27,7 @@ export const viewOf = (over: Partial<PartnerView> = {}): PartnerView => ({
 });
 
 export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
-  id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', name: 'Support plan', value: 12000, status: 'open', closedOn: null,
+  id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', name: 'Support plan', value: 12000, status: 'open', stage: 'registered', closedOn: null,
   broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', ...over,
 });
 

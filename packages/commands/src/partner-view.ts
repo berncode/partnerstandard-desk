@@ -5,7 +5,7 @@
 // field: never a row's `updatedBy`, an address, a token, our side of a case or another partner's anything. A case and a
 // summary are opened by id through `readSharedCase` (cases.ts) and `readSentSummary` (review-links.ts).
 import {
-  PARTNER_ACCESS, sortDeals, viewKindsOf, type Currency, type DealBook, type DealBroughtBy, type DealStatus, type IsoDate,
+  PARTNER_ACCESS, openStage, sortDeals, viewKindsOf, type Currency, type DealBook, type DealBroughtBy, type DealStage, type DealStatus, type IsoDate,
   type IsoDateTime, type Partner, type PartnerAccess, type ViewKind,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
@@ -34,7 +34,7 @@ export interface PartnerView {
   now: IsoDateTime;
 }
 
-/** A deal as the person at the partner sees it (decision 11): its id only to key a row. */
+/** A deal as the person at the partner sees it (decision 11): its id only to key a row */
 export interface SharedDeal {
   id: string;
   partnerId: string;
@@ -42,6 +42,8 @@ export interface SharedDeal {
   name: string;
   value: number | null;
   status: DealStatus;
+  /** An open deal's stage as every screen shows it (none reads as the first); null once won or lost. Never the day it got there (plan decision 9). */
+  stage: DealStage | null;
   closedOn: IsoDate | null;
   broughtBy: DealBroughtBy;
   /** The typed name of our owner. */
@@ -128,12 +130,13 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
   const ids = new Set(s.types.map((t) => t.id));
   const nameOf = colleagueName(s);
   const deals: SharedDeal[] = sortDeals((book?.deals ?? []).filter((d) => ids.has(d.partnerId))).map((d) => ({
-    id: d.id, partnerId: d.partnerId, customer: d.customer, name: d.name, value: d.value, status: d.status, closedOn: d.closedOn,
+    id: d.id, partnerId: d.partnerId, customer: d.customer, name: d.name, value: d.value, status: d.status, stage: openStage(d), closedOn: d.closedOn,
     broughtBy: d.broughtBy, ourOwner: d.ourOwner, partnerOwnerName: nameOf(d.partnerOwnerId), nextStep: d.nextStep,
   }));
   const registrations: SharedRegistration[] = (book?.registrations ?? []).filter((r) => ids.has(r.partnerId))
     .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
-    .map((r) => ({ ...myRegistrationOf(r), registeredByName: nameOf(r.registeredById) }));
+    // The deal's own row above has the next step: an accepted registration here shows none (plan decision 10).
+    .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false }), registeredByName: nameOf(r.registeredById) }));
   const { currency } = await facts;
   return ok({
     partnerName: s.partnerName, currency, timeZone: await ownerTimeZone(deps, owner), now: deps.clock(), partnerTypes: s.types.map(refOf),

@@ -4,7 +4,7 @@
 // No directive: it renders on the server on the Deals page, and inside the register page's client part next to the form.
 import type { SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
 import { dayLabel, formatMoney, type Currency } from '@partner-desk/core';
-import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import type { ReactNode } from 'react';
 import { todayIn } from '@/ui/dates';
 import { ByType } from './by-type';
@@ -28,7 +28,7 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
           {deal.name && <span className="text-ink-2"> · {deal.name}</span>}
           {deal.value !== null && <span className="text-ink-2"> · {valueOf(deal.value, shared.currency)}</span>}
         </p>
-        <p className="text-sm font-medium">{DEAL_STATUS_LABELS[deal.status]}</p>
+        <p className="text-sm font-medium">{deal.stage ? DEAL_STAGE_LABELS[deal.stage] : DEAL_STATUS_LABELS[deal.status]}</p>
       </div>
       <div className="flex flex-wrap gap-x-3 text-xs text-ink-3">
         <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>

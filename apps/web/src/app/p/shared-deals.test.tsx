@@ -4,7 +4,7 @@
 import { COPY } from '@partner-desk/copy';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { sharedDeal, sharedOf, sharedRegistration } from './fixtures';
+import { registrationDeal, sharedDeal, sharedOf, sharedRegistration } from './fixtures';
 import { SharedDealsList } from './shared-deals';
 
 const show = (over: Parameters<typeof sharedOf>[0] = {}, level: 2 | 3 = 2) => render(<SharedDealsList shared={sharedOf(over)} companyName="Contoso" level={level} />);
@@ -18,7 +18,8 @@ describe('SharedDealsList', () => {
     expect(within(row).getByText('Northwind')).toBeInTheDocument();
     expect(within(row).getByText(/Support plan/)).toBeInTheDocument();
     expect(within(row).getByText(/€12,000/)).toBeInTheDocument();
-    expect(within(row).getByText('Open')).toBeInTheDocument();
+    expect(within(row).getByText('Registered')).toBeInTheDocument();
+    expect(within(row).queryByText('Open')).toBeNull();
     expect(within(row).getByText('Brought by Litware Group')).toBeInTheDocument();
     expect(within(row).getByText('Owner at Contoso: Anna')).toBeInTheDocument();
     expect(within(row).getByText('Owner at Litware Group: Lena Ortiz')).toBeInTheDocument();
@@ -26,8 +27,15 @@ describe('SharedDealsList', () => {
     expect(within(row).queryByText(/Closed on/)).toBeNull();
   });
 
+  it('an open deal reads its stage in the status slot, and never a since', () => {
+    show({ deals: [sharedDeal({ stage: 'demo' })] });
+    const row = dealRows()[0]!;
+    expect(within(row).getByText('Demo')).toBeInTheDocument();
+    expect(within(row).queryByText(/since/i)).toBeNull();
+  });
+
   it('a deal we brought names our company; a won one says when it closed; no partner owner, no line for it', () => {
-    show({ deals: [sharedDeal({ broughtBy: 'us', status: 'won', closedOn: '2026-11-10', partnerOwnerName: null, nextStep: '' })] });
+    show({ deals: [sharedDeal({ broughtBy: 'us', status: 'won', stage: null, closedOn: '2026-11-10', partnerOwnerName: null, nextStep: '' })] });
     const row = dealRows()[0]!;
     expect(within(row).getByText('Brought by Contoso')).toBeInTheDocument();
     expect(within(row).getByText('Won')).toBeInTheDocument();
@@ -56,7 +64,7 @@ describe('SharedDealsList', () => {
       registrations: [
         sharedRegistration(),
         sharedRegistration({ id: 'dr_shared2', customer: 'Wingtip', registeredByName: 'Ben Kim', state: 'declined', reason: 'known', note: 'We sell to them already.' }),
-        sharedRegistration({ id: 'dr_shared3', customer: 'Tailspin', registeredByName: null, state: 'accepted', protectedUntil: '2027-02-25' }),
+        sharedRegistration({ id: 'dr_shared3', customer: 'Tailspin', registeredByName: null, state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal() }),
       ],
     });
     expect(screen.getByRole('heading', { name: 'Registrations from Litware Group' })).toBeInTheDocument();
@@ -70,7 +78,7 @@ describe('SharedDealsList', () => {
     expect(within(second!).getByText('The customer is already known')).toBeInTheDocument();
     expect(within(second!).getByText('We sell to them already.')).toBeInTheDocument();
     expect(within(third!).getByText('Registered on 27 Nov 2026')).toBeInTheDocument();
-    expect(within(third!).getByText('Accepted')).toBeInTheDocument();
+    expect(within(third!).getByText('Accepted · Registered')).toBeInTheDocument();
     expect(within(third!).getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
     expect(screen.queryByText(/Registered 27 Nov 2026/)).toBeNull();
   });
@@ -116,7 +124,7 @@ describe('SharedDealsList', () => {
   });
 
   it('reads whole sentences from the app’s words: the owners, the next step, the day it closed', () => {
-    show({ deals: [sharedDeal({ status: 'lost', closedOn: '2026-11-10' })] });
+    show({ deals: [sharedDeal({ status: 'lost', stage: null, closedOn: '2026-11-10' })] });
     const row = dealRows()[0]!;
     expect(within(row).getByText(COPY.SHARED_OWNER_LINE('Contoso', 'Anna'))).toBeInTheDocument();
     expect(within(row).getByText(COPY.SHARED_OWNER_LINE('Litware Group', 'Lena Ortiz'))).toBeInTheDocument();

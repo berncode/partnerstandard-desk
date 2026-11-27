@@ -1,23 +1,45 @@
 import type { MyRegistration, PartnerPage } from '@partner-desk/commands';
 import { dayLabel, formatMoney } from '@partner-desk/core';
-import { COPY, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
+import { COPY, DEAL_STAGE_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { timeWithZoneIn } from '@/ui/dates';
 
 /** What a row needs of its read besides itself: the currency, the owner's zone and the read's own clock. */
 export type RegistrationContext = Pick<PartnerPage, 'currency' | 'timeZone' | 'now'>;
 
-/** What a registration says of where it stands. Everything here is a field of the page's answer: no deal id, no one's name. */
+/**
+ * What the state reads: "Accepted · Demo" while the accepted registration's deal is open, else the state alone. [builder's call]
+ * (plan decision 10)
+ */
+function stateText(row: MyRegistration): string {
+  const stage = row.state === 'accepted' && row.deal?.status === 'open' ? row.deal.stage : null;
+  return stage ? COPY.MY_REGISTRATION_ACCEPTED_AT(DEAL_STAGE_LABELS[stage]) : REGISTRATION_STATE_LABELS[row.state];
+}
+
+/** What a registration says of where it stands. Everything here is a field of the page's answer: no one's name. */
 function Standing({ row, page, today }: { row: MyRegistration; page: RegistrationContext; today: string }) {
   if (row.state === 'waiting') {
     const when = timeWithZoneIn(row.answerBy, page.timeZone);
     // The page's own clock (the command's `now`), so what the server shows and the browser shows agree.
     return <p className="text-xs text-ink-3">{row.answerBy > page.now ? COPY.MY_REGISTRATION_ANSWER_BY(when) : COPY.MY_REGISTRATION_ANSWER_LATE(when)}</p>;
   }
-  if (row.state === 'accepted' && row.protectedUntil) {
-    // The last day is still protected: it ended once today is past it.
-    const text = row.protectedUntil < today ? COPY.PROTECTION_ENDED(dayLabel(row.protectedUntil), row.extended) : COPY.PROTECTED_UNTIL(dayLabel(row.protectedUntil), row.extended);
-    return <p className="text-xs text-ink-3">{text}</p>;
+  if (row.state === 'accepted') {
+    const { deal } = row;
+    // Won or lost: the day takes the protection's place, which the command no longer answers.
+    if (deal && deal.status !== 'open') {
+      const day = deal.closedOn && dayLabel(deal.closedOn);
+      return day ? <p className="text-xs text-ink-3">{deal.status === 'won' ? COPY.MY_REGISTRATION_WON_ON(day) : COPY.MY_REGISTRATION_LOST_ON(day)}</p> : null;
+    }
+    const until = row.protectedUntil;
+    return (
+      <>
+        {until && (
+          // The last day is still protected: it ended once today is past it.
+          <p className="text-xs text-ink-3">{until < today ? COPY.PROTECTION_ENDED(dayLabel(until), row.extended) : COPY.PROTECTED_UNTIL(dayLabel(until), row.extended)}</p>
+        )}
+        {deal?.nextStep && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_NEXT_STEP(deal.nextStep)}</p>}
+      </>
+    );
   }
   if (row.state === 'declined') {
     return (
@@ -44,7 +66,7 @@ export function RegistrationRow({ row, page, today, who }: { row: MyRegistration
           {row.value !== null && page.currency && <span className="text-ink-2"> · {formatMoney(row.value, page.currency)}</span>}
           {row.value !== null && !page.currency && <span className="text-ink-2"> · {row.value.toLocaleString('en-US')}</span>}
         </p>
-        <p className="text-sm font-medium">{REGISTRATION_STATE_LABELS[row.state]}</p>
+        <p className="text-sm font-medium">{stateText(row)}</p>
       </div>
       <p className="text-xs text-ink-3">{who ?? COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
       <Standing row={row} page={page} today={today} />

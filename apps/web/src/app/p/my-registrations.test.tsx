@@ -2,7 +2,7 @@
 import { DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { pageOf, registration } from './fixtures';
+import { pageOf, registration, registrationDeal } from './fixtures';
 import { MyRegistrations } from './my-registrations';
 
 const show = (registrations = [registration()], over: Partial<ReturnType<typeof pageOf>> = {}, today = '2026-11-27') => {
@@ -35,28 +35,65 @@ describe('Your registrations', () => {
     expect(screen.queryByText(/You get an answer by/)).toBeNull();
   });
 
-  it('an accepted row says when the protection ends, and that it was extended', () => {
-    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' }), registration({ id: 'dr_bbbbbb', customer: 'Contoso', state: 'accepted', protectedUntil: '2027-03-27', extended: true })]);
-    expect(screen.getAllByText('Accepted')).toHaveLength(2);
+  it('an accepted row with its deal open says the stage, when the protection ends, and that it was extended', () => {
+    show([
+      registration({ state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal() }),
+      registration({ id: 'dr_bbbbbb', customer: 'Contoso', state: 'accepted', protectedUntil: '2027-03-27', extended: true, deal: registrationDeal({ stage: 'first_call' }) }),
+    ]);
+    expect(screen.getByText('Accepted · Registered')).toBeInTheDocument();
+    expect(screen.getByText('Accepted · First call')).toBeInTheDocument();
     expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
     expect(screen.getByText('Protected until 27 Mar 2027, extended once')).toBeInTheDocument();
     expect(screen.queryByText(/answer by|answer was due/i)).toBeNull();
   });
 
   it('an accepted, extended row whose protection is over says both', () => {
-    show([registration({ state: 'accepted', protectedUntil: '2000-03-27', extended: true })]);
+    show([registration({ state: 'accepted', protectedUntil: '2000-03-27', extended: true, deal: registrationDeal() })]);
     expect(screen.getByText('Protection ended on 27 Mar 2000, extended once')).toBeInTheDocument();
   });
 
   it('an accepted row whose protection is over says it ended', () => {
-    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })], {}, '2027-02-26');
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal() })], {}, '2027-02-26');
     expect(screen.getByText('Protection ended on 25 Feb 2027')).toBeInTheDocument();
     expect(screen.queryByText(/Protected until/)).toBeNull();
   });
 
   it('the last day is still protected', () => {
-    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })], {}, '2027-02-25');
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal() })], {}, '2027-02-25');
     expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
+  });
+
+  it('an open deal shows its next step under the protection, and no line when it has none', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal({ stage: 'demo', nextStep: 'Demo on Friday' }) })]);
+    expect(screen.getByText('Accepted · Demo')).toBeInTheDocument();
+    expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
+    expect(screen.getByText('Next step: Demo on Friday')).toBeInTheDocument();
+  });
+
+  it.each([null, ''])('a next step of %j shows no next-step line', (nextStep) => {
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25', deal: registrationDeal({ nextStep }) })]);
+    expect(screen.queryByText(/Next step/)).toBeNull();
+  });
+
+  it('a won deal: the state says only Accepted, and the day it was won takes the protection’s place', () => {
+    show([registration({ state: 'accepted', deal: registrationDeal({ status: 'won', stage: null, closedOn: '2026-12-10' }) })]);
+    expect(screen.getByText('Accepted')).toBeInTheDocument();
+    expect(screen.getByText('Won on 10 Dec 2026')).toBeInTheDocument();
+    expect(screen.queryByText(/Protect/)).toBeNull();
+    expect(screen.queryByText(/Next step/)).toBeNull();
+  });
+
+  it('a lost deal says the day it was lost', () => {
+    show([registration({ state: 'accepted', deal: registrationDeal({ status: 'lost', stage: null, closedOn: '2026-12-10' }) })]);
+    expect(screen.getByText('Accepted')).toBeInTheDocument();
+    expect(screen.getByText('Lost on 10 Dec 2026')).toBeInTheDocument();
+    expect(screen.queryByText(/Protect/)).toBeNull();
+  });
+
+  it('an accepted row whose deal is gone says Accepted alone', () => {
+    show([registration({ state: 'accepted', deal: null })]);
+    expect(screen.getByText('Accepted')).toBeInTheDocument();
+    expect(screen.queryByText(/Protect|Won on|Lost on|Next step/)).toBeNull();
   });
 
   it('a declined row gives the reason in a sentence and the company’s line', () => {
