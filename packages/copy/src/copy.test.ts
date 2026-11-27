@@ -77,6 +77,15 @@ describe('the app’s words', () => {
   });
 });
 
+describe('Turn off says what ends and what stays', () => {
+  it('ends the person’s page and their plan links; links for a business case or a review summary stay open', () => {
+    expect(COPY.ACCESS_TURN_OFF_TEXT('Lena Ortiz')).toBe(
+      'Lena Ortiz can no longer open their page or their links to Mutual Action Plans, on any device. '
+        + 'Links you sent for a business case or a review summary stay open. Stop those where you shared them.',
+    );
+  });
+});
+
 describe('the person’s page counts days and hours', () => {
   it.each([
     [0, 'A deal you register is protected for 0 days from the day you register it.'],

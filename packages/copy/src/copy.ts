@@ -249,7 +249,10 @@ export const COPY = {
   ACCESS_COPIED: 'Link copied.',
   ACCESS_TURN_OFF: 'Turn off',
   ACCESS_TURN_OFF_TITLE: (name: string) => `Turn off access for ${name}?`,
-  ACCESS_TURN_OFF_TEXT: (name: string) => `${name} can no longer open anything you shared, on any device. Their links to Mutual Action Plans stop working too.`,
+  /** What Turn off ends (the person's page, their partner-side plan links) and what it leaves open (links not tied to a person). */
+  ACCESS_TURN_OFF_TEXT: (name: string) =>
+    `${name} can no longer open their page or their links to Mutual Action Plans, on any device. `
+    + 'Links you sent for a business case or a review summary stay open. Stop those where you shared them.',
   ACCESS_TURNED_OFF: (plans: number) => (plans === 0 ? 'Access turned off.' : `Access turned off, and ${plans === 1 ? '1 plan link' : `${plans} plan links`} too.`),
   ACCESS_LOAD_FAILED: 'Access couldn’t be loaded. Reload the page to try again.',
   /** Asking for a new personal link at /p: the same words whether or not the address has a link. */

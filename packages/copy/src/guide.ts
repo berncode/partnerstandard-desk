@@ -497,14 +497,15 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       `On a partner, under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.ACCESS_BUTTON)} beside a person with an email.`,
       `Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. ${ui(COPY.MAP_SEND_LINK)} works when the app can send email. A new link replaces the one before; browsers that are already signed in stay signed in.`,
-      `To end everything the person can open, click ${ui(COPY.ACCESS_TURN_OFF)}. Their links to Mutual Action Plans stop too.`,
+      `Click ${ui(COPY.ACCESS_TURN_OFF)} to end the person’s page and their links to Mutual Action Plans. Links you sent for a business case or a review summary stay open: stop those where you shared them.`,
       `On the MAP, click ${ui(COPY.MAP_SHARE)}. Everyone in its People with an email, on either side, gets their own link. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
       `To turn one person’s link off, click ${ui(COPY.MAP_REVOKE)}, then ${ui(COPY.MAP_REMOVE_ACCESS)}.`,
       `On a held review, click ${ui(COPY.REVIEW_SUMMARY_SEND)}, check the people under ${ui(COPY.REVIEW_SUMMARY_TO)}, and check ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} only if they should see the numbers. Then click ${ui(COPY.REVIEW_SUMMARY_SEND)}.`,
       'On a business case’s last tab, share a link with the partner. There you can also stop sharing, or make a new link, which turns the old one off.',
     ],
     appDoes: [
-      'The person signs in at your address followed by /p. When their link stops working, they type their work email there and get a new one.',
+      'Their link email names where the person signs in: the app’s address followed by /p. When their link goes unused for 90 days, they type their work email there and get a new one. '
+        + `A link you turned off, or one whose person’s email changed, gets none that way: send them a new link under ${ui(COPY.PEOPLE_TITLE)}.`,
       'Changing a person’s email or removing them turns their access off.',
       'A personal link stops working when it goes unused for 90 days.',
       'When you answer a registration, the person gets an email with your answer, if the app can send email.',

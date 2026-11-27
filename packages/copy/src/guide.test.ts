@@ -220,7 +220,10 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).toMatch(/replaces the one before/);
     expect(body).toMatch(/already signed in stay signed in/);
     expect(body).toMatch(/Changing a person’s email or removing them turns their access off/);
-    expect(body).toMatch(/links to Mutual Action Plans stop too/);
+    // Turn off says what it ends, and what it leaves open.
+    expect(body).toContain(`Click ${ui(COPY.ACCESS_TURN_OFF)} to end the person’s page and their links to Mutual Action Plans.`);
+    expect(body).toContain('Links you sent for a business case or a review summary stay open: stop those where you shared them.');
+    expect(body).not.toMatch(/To end everything/);
     // The MAP, review and case lines stay.
     for (const name of [COPY.MAP_SHARE, COPY.REVIEW_SUMMARY_SEND]) expect(body).toContain(ui(name));
   });
@@ -259,6 +262,17 @@ describe('the guide after personal links and deal registration', () => {
     expect(lines.find((l) => /proposal/i.test(l))).toMatch(/come next/);
     expect(lines.filter((l) => /how many registrations and proposals wait/.test(l))).toHaveLength(1);
     expect(lines.find((l) => /how many registrations and proposals wait/.test(l))).toMatch(/beside/);
+  });
+
+  it('your-partner: a new link at /p comes only for a link unused for 90 days, said for both editions', () => {
+    const lines = texts(section('your-partner'));
+    const signIn = lines.find((l) => /followed by \/p/.test(l))!;
+    expect(signIn).toBe(
+      'Their link email names where the person signs in: the app’s address followed by /p. When their link goes unused for 90 days, '
+        + `they type their work email there and get a new one. A link you turned off, or one whose person’s email changed, gets none that way: send them a new link under ${ui(COPY.PEOPLE_TITLE)}.`,
+    );
+    // Not "your address": hosted, the address is PartnerStandard Desk's, not the company's.
+    for (const t of everyLine()) expect(t).not.toMatch(/at your address/);
   });
 
   it('your-partner: Send link needs email, a personal link goes unused for 90 days, and the answer is emailed', () => {
