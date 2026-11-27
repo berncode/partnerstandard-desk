@@ -134,6 +134,13 @@
       "when": 1794672195430,
       "tag": "0018_drop_read_events",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795733551501,
+      "tag": "0019_deal_books",
+      "breakpoints": true
     }
   ]
 }

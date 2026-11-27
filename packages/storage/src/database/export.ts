@@ -6,7 +6,7 @@ import { SHEET_COPY } from '@partner-desk/copy';
 import { CASE_TABS, readCaseBook } from '../sheet-codec/case-layout';
 import { decodeMap, decodeMarket } from '../sheet-codec/decode';
 import type { Cell, Workbook } from '../sheet-codec/grid';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
 import { COMPANY_TABS, PROGRAM_TABS, readProgramBook } from '../sheet-codec/program-layout';
 import { readTabsOf } from './file-store';
@@ -25,7 +25,7 @@ export interface ExportedFile {
 
 const TAB_ORDER: Record<WorkFileKind, readonly string[]> = {
   partners: PARTNERS_LAYOUT.tabOrder, market: MARKET_LAYOUT.tabOrder, map: MAP_LAYOUT.tabOrder,
-  program: PROGRAM_TABS, companyFacts: COMPANY_TABS, businessCase: CASE_TABS,
+  program: PROGRAM_TABS, companyFacts: COMPANY_TABS, businessCase: CASE_TABS, deals: DEALS_LAYOUT.tabOrder,
 };
 
 /** The tabs of `wb` in the kind's order, then the rest in the order the body has them. */
@@ -42,6 +42,7 @@ export function exportName(kind: WorkFileKind, wb: Workbook): string {
   try {
     if (kind === 'partners') return D.partnersFile;
     if (kind === 'companyFacts') return D.companyFactsFile;
+    if (kind === 'deals') return D.dealsFile;
     if (kind === 'market') {
       const decoded = decodeMarket(wb);
       if (decoded.ok) return D.marketFile(decoded.value.value.info.marketName, PARTNER_TYPE_LABELS[decoded.value.value.info.partnerType]);
@@ -66,7 +67,8 @@ export function exportName(kind: WorkFileKind, wb: Workbook): string {
 }
 
 const FALLBACK_NAMES: Record<WorkFileKind, string> = {
-  partners: SHEET_COPY.DRIVE.partnersFile, companyFacts: SHEET_COPY.DRIVE.companyFactsFile, ...SHEET_COPY.DRIVE.plainFile,
+  partners: SHEET_COPY.DRIVE.partnersFile, companyFacts: SHEET_COPY.DRIVE.companyFactsFile, deals: SHEET_COPY.DRIVE.dealsFile,
+  ...SHEET_COPY.DRIVE.plainFile,
 };
 
 /**

@@ -51,9 +51,9 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
  */
 export const DATABASE_GUIDE_ANSWERS: ReadonlyMap<string, { hosted: string; answer: string | null }> = new Map([
   ['Where are my files?', {
-    hosted: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, each market, MAP, business case and program are spreadsheets there. '
+    hosted: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, your deals, each market, MAP, business case and program are spreadsheets there. '
       + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
-    answer: 'In your company’s own database, on its server: your partners, each market, MAP, business case and program. '
+    answer: 'In your company’s own database, on its server: your partners, your deals, each market, MAP, business case and program. '
       + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Each market, MAP, business case and program page has ${ui(DATABASE_COPY.OPEN_IN_SHEETS)} or ${ui(DATABASE_COPY.MAP_OPEN_SHEET)}, which gives you a copy. `
       + 'Deleting a case, a MAP or a program moves it to the trash, where an admin can restore it later.',
   }],

@@ -144,6 +144,26 @@ describe('TursoDirectory', () => {
     expect(await directory.partnerBook(COMPANY)).toEqual({ fileId: 'new', ownerUserId: 'u1' });
   });
 
+  it('finds a company’s Deals file, and a second one for the company or the file is a DuplicateEntry', async () => {
+    const { directory } = await setup();
+    expect(await directory.dealBook(COMPANY)).toBeNull();
+    await directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u1', fileId: 'fd' });
+    expect(await directory.dealBook(COMPANY)).toEqual({ fileId: 'fd', ownerUserId: 'u1' });
+    await expect(directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u2', fileId: 'fd2' })).rejects.toBeInstanceOf(DuplicateEntry);
+    await expect(directory.addDealBook({ companyId: 'co_bbbbbbbbbb', ownerUserId: 'u2', fileId: 'fd' })).rejects.toBeInstanceOf(DuplicateEntry);
+    expect(await directory.dealBook('co_bbbbbbbbbb')).toBeNull();
+  });
+
+  it('fileIdsForOwner lists the user’s Deals file, and deleteForOwner removes its row', async () => {
+    const { directory } = await setup();
+    await directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u1', fileId: 'fd' });
+    await directory.addDealBook({ companyId: 'co_bbbbbbbbbb', ownerUserId: 'u2', fileId: 'fd2' });
+    expect(await directory.fileIdsForOwner('u1')).toEqual(['fd']);
+    expect(await directory.deleteForOwner('u1')).toEqual({ fileIds: ['fd'] });
+    expect(await directory.dealBook(COMPANY)).toBeNull();
+    expect(await directory.dealBook('co_bbbbbbbbbb')).toEqual({ fileId: 'fd2', ownerUserId: 'u2' });
+  });
+
   it('fileIdsForOwner lists the user’s market and book files and removes nothing', async () => {
     const { directory } = await setup();
     await directory.addPartnerBook({ companyId: COMPANY, ownerUserId: 'u1', fileId: 'fb' });

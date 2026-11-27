@@ -4,11 +4,11 @@
 // (COPY, the stage, step and view labels, and the lists the app shows), marked with ui(), so a renamed button renames itself here.
 import { COPY, copyFor } from './copy';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
-  '/this-week', '/partners', '/markets', '/programs', '/business-cases', '/plans', '/reviews', '/call-guide', '/company-facts', '/settings',
+  '/this-week', '/partners', '/markets', '/programs', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings',
 ] as const;
 export type GuidePage = (typeof GUIDE_PAGES)[number];
 
@@ -76,7 +76,7 @@ export const partLines = (part: GuidePart): string[] => [
 /** The sections, in the spec's order (section 5, 1 to 18), with Agents and the API before the questions (plan 10 built them). */
 export const GUIDE_SECTION_IDS = [
   'the-idea', 'set-up', 'markets', 'programs', 'researched', 'discovery-call', 'qualification', 'map', 'business-cases',
-  'signing', 'closing', 'onboarding', 'reviews', 'expansion', 'exit', 'this-week', 'your-partner', 'agents', 'questions',
+  'signing', 'closing', 'onboarding', 'deals', 'reviews', 'expansion', 'exit', 'this-week', 'your-partner', 'agents', 'questions',
 ] as const;
 export type GuideSectionId = (typeof GUIDE_SECTION_IDS)[number];
 
@@ -337,6 +337,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Only a partner that hasn’t signed can be closed. A signed one ends with ${ui(COPY.MARK_EXITED)}.`,
       `Removing a partner type is different: the remove button under the stepper takes that type out of ${ui(COPY.NAV_PARTNERS)}, and with the company’s last type, the company and its contacts too. `
         + 'You choose whether its cases and MAP go to the Drive trash or stay in Drive; either way their links stop working. To stop working with a partner, close it or exit it.',
+      `Removing a partner type also removes its deals, and the dialog says how many.`,
       `An agent may propose closing, as ${ui(CLOSED_LABELS.not_now)} or ${ui(CLOSED_LABELS.no)} with its reason. The proposal waits under the stepper, and ${ui(COPY.PROPOSAL_ACCEPT)} opens the close dialog filled in: check it and click ${ui(COPY.CLOSE_PARTNER)}.`,
     ],
     diagram: 'howItEnds',
@@ -363,6 +364,29 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'deals',
+    title: 'Deals you work on together',
+    // [builder's call] No hub link: the method package has none for deals, and adding one is not this task's to do.
+    why: 'The deals you work on together with a partner, kept short: who the customer is, what the deal is worth and where it stands. It is a short list, not a CRM.',
+    where: [
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.DEALS_AREA_TITLE] },
+      { page: '/deals', trail: [COPY.NAV_DEALS] },
+    ],
+    steps: [
+      `Open the partner type of a signed partner. Under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`,
+      `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
+      `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STATUS)} to ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} and set ${ui(COPY.DEAL_FIELD_CLOSED_ON)}. Change a deal right in its row.`,
+      `Have the deals in a table already? Click ${ui(COPY.DEALS_PASTE)}, paste the rows or pick a file, and check the preview. Untick what you don’t want, then add the rest in one step.`,
+      `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} to filter. A row opens its partner.`,
+    ],
+    appDoes: [
+      'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no sales stages and no forecast.',
+      'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
+      `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
+      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. Your partner can’t see the list.`,
+    ],
+  },
+  {
     id: 'reviews',
     title: `${S.growth} and business reviews`,
     why: `A business review closes each horizon of the MAP: what was done, what it brought, and what comes next. That loop is ${EVALUATION_LABEL}, and it runs for as long as the partnership does.`,
@@ -375,6 +399,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Three weeks before a horizon ends, its review comes up. Click ${ui(COPY.MAP_PREPARE_REVIEW)} under ${ui(COPY.REVIEW_AREA_TITLE)} on the partner type, or open it from ${ui(COPY.NAV_REVIEWS)} in the sidebar.`,
       `Check the ${ui(COPY.REVIEW_DATE)}, then click ${ui(COPY.REVIEW_START_PREP)}. The prep fills itself from the MAP, the business case and the last review.`,
       `Under ${ui(COPY.REVIEW_AREA_RESULTS)}, fill in the ${ui(COPY.REVIEW_SCORECARD)}: what happened against the targets. Say why each activity that isn’t done isn’t.`,
+      `For the deals, the ${ui(COPY.REVIEW_SCORECARD)} offers numbers counted from your deals list. Click “Use” beside one to put it in. Nothing is filled in by itself.`,
       `Under ${ui(COPY.REVIEW_AREA_HYPOTHESIS)}, answer ${ui(COPY.REVIEW_ANSWER_LABELS.holds)}, ${ui(COPY.REVIEW_ANSWER_LABELS.changed)} or ${ui(COPY.REVIEW_ANSWER_LABELS.doesnt_hold)} for each partner hypothesis.`,
       `Under ${ui(COPY.REVIEW_AREA_NEXT)}, click ${ui(COPY.REVIEW_ADD_COMMITMENT)} for each thing either side will do, with a side and a due date, and set the ${ui(COPY.REVIEW_TARGETS_NEXT)}.`,
       `Under ${ui(COPY.REVIEW_AREA_BLOCKERS)}, click ${ui(COPY.REVIEW_ADD_BLOCKER)} for what stands in the way. ${ui(COPY.REVIEW_MAKE_COMMITMENT)} turns one into a commitment.`,
@@ -385,6 +410,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     appDoes: [
       `Closing the review, in one step: it is marked held on the ${ui(COPY.REVIEW_HELD_ON_LABEL)} date, the next horizon starts that day, each commitment becomes an activity in the MAP, and the next review is set to the new horizon’s last day.`,
       `The first review closes onboarding, and the app offers to move the partner to ${ui(S.growth)}. Follow the offer and click ${ui(S.growth)} on the stepper. The stage never changes by itself.`,
+      `The deals list gives three numbers: ${ui(COPY.REVIEW_NUMBER_LABELS.dealsWon)} in this horizon, ${ui(COPY.REVIEW_NUMBER_LABELS.openDeals)} and ${ui(COPY.REVIEW_NUMBER_LABELS.openValue)}. A hint says how many of the won deals the partner brought. A partner with no deals on the list gets no offer.`,
       `On the partner type, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held reviews and, when there is a business case, compares the results since signing with it.`,
     ],
     diagram: 'mapOverTime',
@@ -526,12 +552,13 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         heading: 'What a helper may do',
         lines: [
           'You choose one of three levels when you connect it. People always decide: no helper can sign, close, move a stage or send anything to a partner.',
+          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list. It can never add, import or remove a deal.`,
         ],
         table: {
           head: ['Level', 'It can', 'For example'],
           rows: [
-            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs and reviews.', '“Summarize where Tallis Cloud stands.”'],
-            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and fill in reviews.', '“Mark the webinar plan done.”'],
+            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs, reviews and deals.', '“Summarize where Tallis Cloud stands.”'],
+            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and deals, and fill in reviews.', '“Mark the webinar plan done.”'],
             [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a step or stage, closing, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
@@ -602,7 +629,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   },
   {
     question: 'Where are my files?',
-    answer: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, each market, MAP, business case and program are spreadsheets there. '
+    answer: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, your deals, each market, MAP, business case and program are spreadsheets there. '
       + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
   },
   {
@@ -806,7 +833,7 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
   [
-    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS,
+    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_BROUGHT_BY_LABELS,
     GUIDE_PLACES,
   ].forEach(collect);
   return names;

@@ -1,0 +1,107 @@
+import { addDeal, changePartner, ownerOf, readPartners, type Actor } from '@partner-desk/commands';
+import { newCompanyFacts } from '@partner-desk/core';
+import { makeTestDeps } from '@partner-desk/commands/testing';
+import { COPY } from '@partner-desk/copy';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OwnerSession } from '@/server/runtime';
+
+const COMPANY = 'co_aaaaaaaaaa';
+const state = vi.hoisted(() => ({ session: null as OwnerSession | null, deps: null as unknown as ReturnType<typeof makeTestDeps> }));
+vi.mock('@/server/runtime', () => ({
+  currentOwner: async () => state.session,
+  depsFor: () => state.deps,
+  companyFor: async () => ({ companyId: COMPANY, name: 'Halden' }),
+  actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
+}));
+
+const { dealAdd, dealChange, dealRemove, dealsImport, dealsRead } = await import('./deals');
+
+const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
+const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
+
+async function partnerType(type: 'reseller' | 'technology'): Promise<string> {
+  await readPartners(state.deps, anna, { companyId: COMPANY });
+  const send = (change: unknown) => changePartner(state.deps, anna, { companyId: COMPANY, change });
+  const account = await send({ kind: 'add', entity: 'account', values: { company: `Acme ${type}` } });
+  if (!account.ok || !account.value.entityId) throw new Error('setup');
+  const partner = await send({ kind: 'add', entity: 'partner', values: { accountId: account.value.entityId, partnerType: type } });
+  if (!partner.ok || !partner.value.entityId) throw new Error('setup');
+  return partner.value.entityId;
+}
+
+beforeEach(() => {
+  state.session = session;
+  state.deps = makeTestDeps({ companies: { u_anna: COMPANY } });
+});
+
+describe('dealsRead', () => {
+  it('answers no deals before the first one, and the deals of one partner type with partnerId', async () => {
+    const one = await partnerType('reseller');
+    const two = await partnerType('technology');
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [] });
+    for (const [partnerId, customer] of [[one, 'Kestrel Bakery'], [one, 'Moss Cafe'], [two, 'Ferry Co']]) {
+      expect((await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer } })).ok).toBe(true);
+    }
+    const all = await dealsRead({});
+    expect(all.ok && all.deals.map((d) => d.customer).sort()).toEqual(['Ferry Co', 'Kestrel Bakery', 'Moss Cafe']);
+    const mine = await dealsRead({ partnerId: one });
+    expect(mine.ok && mine.deals.map((d) => d.customer).sort()).toEqual(['Kestrel Bakery', 'Moss Cafe']);
+  });
+
+  it('refuses input it does not know, and answers auth when signed out', async () => {
+    expect(await dealsRead({ companyId: COMPANY })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    expect(await dealsRead({})).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
+describe('dealsRead with the currency', () => {
+  it('answers the Company facts currency next to the deals, and null without a Company facts file, which it never makes', async () => {
+    const partnerId = await partnerType('reseller');
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
+    expect(await state.deps.directory.companyFacts(COMPANY)).toBeNull();
+    const made = await state.deps.companyFacts.create(ownerOf(anna), COMPANY, { ...newCompanyFacts(COMPANY), currency: 'GBP' });
+    await state.deps.directory.addCompanyFacts({ companyId: COMPANY, ownerUserId: anna.userId, fileId: made.fileId });
+    // Before the first deal there is no value to show: Company facts is not read.
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
+    const added = await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!added.ok) throw new Error('setup');
+    const deal = added.value.snapshot.value.deals[0]!;
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [deal], issues: [], currency: 'GBP' });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [deal], issues: [] });
+  });
+});
+
+describe('the deal writes', () => {
+  it('add, change and remove a deal of the signed-in person’s own company', async () => {
+    const partnerId = await partnerType('reseller');
+    const added = await dealAdd({ values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!added.ok) throw new Error(added.message);
+    const deal = added.snapshot.value.deals.find((d) => d.id === added.entityId)!;
+    expect(deal).toMatchObject({ customer: 'Kestrel Bakery', status: 'open', closedOn: null });
+    const won = await dealChange({ id: deal.id, patch: { status: 'won' }, expectedUpdatedAt: deal.updatedAt });
+    expect(won.ok && won.snapshot.value.deals[0]).toMatchObject({ status: 'won', closedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    // Changed since the screen read it (the test clock stands still, so an older time stands for that).
+    expect(await dealChange({ id: deal.id, patch: { status: 'lost' }, expectedUpdatedAt: '2020-01-01T00:00:00.000Z' }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    const removed = await dealRemove({ id: deal.id });
+    expect(removed.ok && removed.snapshot.value.deals).toEqual([]);
+  });
+
+  it('imports a partner’s deals in one write', async () => {
+    const partnerId = await partnerType('reseller');
+    const changes = ['Kestrel Bakery', 'Moss Cafe'].map((customer) => ({ kind: 'add', values: { partnerId, customer } }));
+    const imported = await dealsImport({ partnerId, changes });
+    expect(imported.ok && imported.added).toBe(2);
+  });
+
+  it('takes the company from the session, never from the input, and answers auth when signed out', async () => {
+    const partnerId = await partnerType('reseller');
+    expect(await dealAdd({ companyId: 'co_bbbbbbbbbb', values: { partnerId, customer: 'X' } })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealChange({ companyId: 'co_bbbbbbbbbb', id: 'd_aaaaaa', patch: {} })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealRemove({ companyId: 'co_bbbbbbbbbb', id: 'd_aaaaaa' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealsImport({ companyId: 'co_bbbbbbbbbb', partnerId, changes: [] })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    expect(await dealAdd({ values: { partnerId, customer: 'X' } })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});

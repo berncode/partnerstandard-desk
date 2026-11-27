@@ -9,6 +9,7 @@ export * from './events';
 export * from './deps';
 export * from './result';
 export * from './partners';
+export * from './deals';
 export * from './markets';
 export * from './programs';
 export * from './cases';

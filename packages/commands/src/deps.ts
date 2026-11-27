@@ -2,7 +2,9 @@ import type { Team } from './team';
 import type { Trash } from './trash';
 import type { IsoDateTime } from '@partner-desk/core';
 import { COPY, type Copy } from '@partner-desk/copy';
-import type { CaseStore, CompanyFactsStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, ExportedFile } from '@partner-desk/storage';
+import type {
+  CaseStore, CompanyFactsStore, DealBookStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, ExportedFile,
+} from '@partner-desk/storage';
 import type { CompanyNames } from './companies';
 import type { Directory, MapEventLog, MapLinks, MapSessions, RateLimiter, ReviewLinks, ShareLinks } from './directory';
 import type { EventSink } from './events';
@@ -16,6 +18,8 @@ export interface Deps {
   companyFacts: CompanyFactsStore;
   cases: CaseStore;
   maps: MapStore;
+  /** One Deals file per company: the deals of all its partners. */
+  dealBooks: DealBookStore;
   directory: Directory;
   shareLinks: ShareLinks;
   /** Held reviews' summary links (reviews spec 5.6): ids and token hashes only. */

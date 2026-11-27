@@ -27,6 +27,7 @@ describe('NavLinks', () => {
       ['Programs', '/programs'],
       ['Business cases', '/business-cases'],
       ['Mutual Action Plans', '/plans'],
+      ['Deals', '/deals'],
       ['Business reviews', '/reviews'],
       ['How it works', '/guide'],
       ['Call guide', '/call-guide'],

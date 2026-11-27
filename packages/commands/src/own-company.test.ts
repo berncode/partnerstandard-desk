@@ -5,7 +5,7 @@ import * as commands from './index';
 import {
   changePartner, createCase, createMarket, createProgram, importPartners, listCases, listMapIds, listMaps, listMarkets, listPrograms,
   listReviews, readCompanyFacts, readPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
-  acceptProposal, rejectProposal,
+  acceptProposal, rejectProposal, readDeals, addDeal, changeDeal, removeDeal, importDeals,
 } from './index';
 import { isOwnCompanyOnly, ownCompanyOnly } from './own-company';
 import { FORBIDDEN, ok } from './result';
@@ -19,7 +19,7 @@ const agent: Actor = { kind: 'agent', userId: 'u1', displayName: 'Ruth', agentNa
 
 /** The store and table parts of `Deps`: everything a command could read or write, apart from the companies. */
 const WATCHED = [
-  'partnerBooks', 'markets', 'programs', 'companyFacts', 'cases', 'maps', 'directory', 'shareLinks', 'reviewLinks', 'mapLinks',
+  'partnerBooks', 'markets', 'programs', 'companyFacts', 'cases', 'maps', 'dealBooks', 'directory', 'shareLinks', 'reviewLinks', 'mapLinks',
   'mapSessions', 'mapEvents', 'rateLimits', 'events', 'webhooks',
 ] as const;
 
@@ -68,6 +68,11 @@ const COMPANY_COMMANDS: Array<[string, Command, Record<string, unknown>]> = [
   ['withdrawProposal', withdrawProposal, { proposalId: 'prp_aaaaaaaaaa' }],
   ['acceptProposal', acceptProposal, { proposalId: 'prp_aaaaaaaaaa' }],
   ['rejectProposal', rejectProposal, { proposalId: 'prp_aaaaaaaaaa', note: 'No' }],
+  ['readDeals', readDeals, {}],
+  ['addDeal', addDeal, { values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }],
+  ['changeDeal', changeDeal, { id: 'd_1', patch: { nextStep: 'Call' } }],
+  ['removeDeal', removeDeal, { id: 'd_1' }],
+  ['importDeals', importDeals, { partnerId: 'p_1', changes: [{ kind: 'add', values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }] }],
 ];
 
 describe('commands refuse a company id that is not the actor\'s own', () => {

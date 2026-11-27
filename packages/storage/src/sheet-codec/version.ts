@@ -9,9 +9,10 @@ import { COMPANY_TAB } from './program-records';
 
 /**
  * `program` and `companyFacts` are Program Designer's layout (program-layout.ts): Setting / Value tabs and list tabs.
- * `businessCase` is one business case in the same layout (case-layout.ts). `map` is one MAP (map-layout.ts).
+ * `businessCase` is one business case in the same layout (case-layout.ts). `map` is one MAP (map-layout.ts). `deals` is
+ * one company's deals with its partners (layouts.ts).
  */
-export const WORKBOOK_KINDS = ['partners', 'market', 'program', 'companyFacts', 'businessCase', 'map'] as const;
+export const WORKBOOK_KINDS = ['partners', 'market', 'program', 'companyFacts', 'businessCase', 'map', 'deals'] as const;
 export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
 
 /**
@@ -23,10 +24,10 @@ export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
  * version 2 added our figures and the Our cost lines tab, MAP version 2 the three review tabs and MAP version 3 a review
  * item's Owner and Milestone by name and the review's "Sent to" (owner, 2026-11-01), upgraded the same way.
  */
-export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3 };
+export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3, deals: 1 };
 
 /** The oldest version of each kind this app reads. An older file is "old": not read, not upgraded. */
-export const OLDEST_READABLE_VERSIONS: Record<WorkbookKind, number> = { partners: 2, market: 1, program: 1, companyFacts: 1, businessCase: 1, map: 1 };
+export const OLDEST_READABLE_VERSIONS: Record<WorkbookKind, number> = { partners: 2, market: 1, program: 1, companyFacts: 1, businessCase: 1, map: 1, deals: 1 };
 
 /**
  * One cell an upgrade fills in. `row` is 1-based, `col` 0-based. `anchorCol` is the column whose cell shows the row is
@@ -172,7 +173,7 @@ function reviewNames(wb: Workbook): UpgradeCell[] {
 // MIGRATIONS[kind][n] upgrades a workbook of that kind from schema version OLDEST + n to OLDEST + n + 1.
 const MIGRATIONS: Record<WorkbookKind, Array<(wb: Workbook) => UpgradeCell[]>> = {
   partners: [addProgramColumns, addMapColumns, addProposalsTab], market: [addFeedsProgramRow], program: [], companyFacts: [addOurFigures], businessCase: [],
-  map: [addReviewTabs, reviewNames],
+  map: [addReviewTabs, reviewNames], deals: [],
 };
 
 /** `wb` with `cells` set, without changing `wb`. */

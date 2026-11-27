@@ -61,10 +61,17 @@ describe('the agent tool registry', () => {
   it('the read tools are the fourteen of spec 5.1, list_webhooks (spec 7.1) and list_proposals (proposals spec 6.2), all GET', () => {
     const read = AGENT_TOOLS.filter((t) => t.level === 'read');
     expect(read.map((t) => t.name).sort()).toEqual([
-      'get_case', 'get_company_facts', 'get_map', 'get_market', 'get_partner', 'get_program', 'get_review', 'list_cases', 'list_maps',
+      'get_case', 'get_company_facts', 'get_map', 'get_market', 'get_partner', 'get_program', 'get_review', 'list_cases', 'list_deals', 'list_maps',
       'list_markets', 'list_partners', 'list_programs', 'list_proposals', 'list_reviews', 'list_webhooks', 'this_week',
     ]);
     for (const t of read) expect(t.rest.method).toBe('GET');
+  });
+
+  it('deals have two tools only: list_deals and update_deal, none to add, import or remove one', () => {
+    expect(AGENT_TOOLS.filter((t) => /deal/.test(t.name)).map((t) => `${t.name} ${t.level}`).sort()).toEqual(['list_deals read', 'update_deal change']);
+    const dir = fileURLToPath(new URL('.', import.meta.url));
+    const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+    for (const file of sources) expect({ file, adds: /\b(addDeal|importDeals|removeDeal)\b/.test(readFileSync(join(dir, file), 'utf8')) }).toEqual({ file, adds: false });
   });
 
   it('toolsFor: read and calc always, change at change or propose, propose at propose only', () => {

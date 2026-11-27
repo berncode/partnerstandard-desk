@@ -145,7 +145,7 @@ function Scorecard() {
   const { read, plan, number, targetOf, setNumber } = useReview();
   const dealsWon = number('dealsWon')?.actual ?? null;
   const suggestion = (key: ScoreKey): number | null => {
-    if (key === 'categoryNumber') return read.prefill.categoryNumber ?? null;
+    if (key === 'categoryNumber' || key === 'dealsWon' || key === 'openDeals' || key === 'openValue') return read.prefill[key] ?? null;
     if ((key === 'weBill' || key === 'partnerEarns') && read.perDeal && dealsWon !== null) return dealsWon * read.perDeal[key];
     return null;
   };
@@ -154,6 +154,7 @@ function Scorecard() {
     return {
       key, label: numberLabel(key, read.categoryNumber), actual: row?.actual ?? null, target: targetOf(key), source: row?.source ?? null,
       note: row?.note ?? '', suggestion: suggestion(key),
+      hint: key === 'dealsWon' && read.dealsHint ? COPY.REVIEW_DEALS_HINT(read.dealsHint.won, read.dealsHint.wonByPartner) : null,
     };
   });
   const live = new Map(plan.activities.map((a) => [a.id, a]));

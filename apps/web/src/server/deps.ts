@@ -6,13 +6,14 @@ import {
   TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
 import {
-  cacheReads, createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseMapStore, createDatabaseMarketStore,
-  createDatabasePartnerBookStore, createDatabaseProgramStore, exportWorkFile, serializeApplies, type CaseStore, type CompanyFactsStore, type FileLock,
-  type MapStore, type MarketStore, type PartnerBookStore, type ProgramStore, type ReadCache, type WorkFiles,
+  cacheReads, createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseDealBookStore, createDatabaseMapStore,
+  createDatabaseMarketStore, createDatabasePartnerBookStore, createDatabaseProgramStore, exportWorkFile, serializeApplies, type CaseStore,
+  type CompanyFactsStore, type DealBookStore, type FileLock, type MapStore, type MarketStore, type PartnerBookStore, type ProgramStore,
+  type ReadCache, type WorkFiles,
 } from '@partner-desk/storage';
 import {
-  createGoogleCaseStore, createGoogleCompanyFactsStore, createGoogleMapStore, createGoogleMarketStore, createGooglePartnerBookStore,
-  createGoogleProgramStore, type GoogleClient, type SheetMetaCache,
+  createGoogleCaseStore, createGoogleCompanyFactsStore, createGoogleDealBookStore, createGoogleMapStore, createGoogleMarketStore,
+  createGooglePartnerBookStore, createGoogleProgramStore, type GoogleClient, type SheetMetaCache,
 } from '@partner-desk/storage/google';
 import type { Log } from './log';
 
@@ -71,6 +72,7 @@ export interface Stores {
   companyFacts: CompanyFactsStore;
   cases: CaseStore;
   maps: MapStore;
+  dealBooks: DealBookStore;
 }
 
 /**
@@ -84,7 +86,7 @@ export function fileStoresFor(wiring: Wiring, userId: string, storage: StorageKi
     return {
       partnerBooks: createDatabasePartnerBookStore(options), markets: createDatabaseMarketStore(options),
       programs: createDatabaseProgramStore(options), companyFacts: createDatabaseCompanyFactsStore(options),
-      cases: createDatabaseCaseStore(options), maps: createDatabaseMapStore(options),
+      cases: createDatabaseCaseStore(options), maps: createDatabaseMapStore(options), dealBooks: createDatabaseDealBookStore(options),
     };
   }
   if (storage !== 'google') {
@@ -98,7 +100,7 @@ export function fileStoresFor(wiring: Wiring, userId: string, storage: StorageKi
   return {
     partnerBooks: createGooglePartnerBookStore(options), markets: createGoogleMarketStore(options),
     programs: createGoogleProgramStore(options), companyFacts: createGoogleCompanyFactsStore(options),
-    cases: createGoogleCaseStore(options), maps: createGoogleMapStore(options),
+    cases: createGoogleCaseStore(options), maps: createGoogleMapStore(options), dealBooks: createGoogleDealBookStore(options),
   };
 }
 
@@ -112,7 +114,7 @@ function storesFor(wiring: Wiring, userId: string, storage: StorageKind): Stores
     return {
       partnerBooks: serializeApplies(raw.partnerBooks, lock), markets: serializeApplies(raw.markets, lock),
       programs: serializeApplies(raw.programs, lock), companyFacts: serializeApplies(raw.companyFacts, lock),
-      cases: serializeApplies(raw.cases, lock), maps: serializeApplies(raw.maps, lock),
+      cases: serializeApplies(raw.cases, lock), maps: serializeApplies(raw.maps, lock), dealBooks: serializeApplies(raw.dealBooks, lock),
     };
   }
   const { db, cache } = wiring;
@@ -127,6 +129,7 @@ function storesFor(wiring: Wiring, userId: string, storage: StorageKind): Stores
     companyFacts: cacheReads(serializeApplies(raw.companyFacts, lock), cache, marks, { keyPrefix: userId }),
     cases: cacheReads(serializeApplies(raw.cases, lock), cache, marks, { keyPrefix: userId }),
     maps: cacheReads(serializeApplies(raw.maps, lock), cache, marks, { keyPrefix: userId }),
+    dealBooks: cacheReads(serializeApplies(raw.dealBooks, lock), cache, marks, { keyPrefix: userId }),
   };
 }
 

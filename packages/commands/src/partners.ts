@@ -12,7 +12,7 @@ import { casesOf, dropCases, revokeCaseLinks } from './shared';
 import type { Deps } from './deps';
 import { DuplicateEntry } from './directory';
 import { checkPartnerPrograms } from './program-links';
-import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, touchedIds, type CommandResult } from './result';
+import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, touchedIds, type CommandResult, type Failure } from './result';
 import { ownCompanyOnly } from './own-company';
 import { partnerWebhooks } from './webhooks';
 
@@ -232,7 +232,8 @@ export const importPartners = ownCompanyOnly(async function importPartners(
  * Removes one partner type from its company, in one write: the partner type and, when it was the company's last one,
  * the company's contacts and the company (core's `deleteSectionChanges`, worked out on the file as it is now). Only
  * when that is exactly what the person saw going (`expected`): a contact added since, or one already gone, is a
- * conflict, and nothing is written. A decision: only a person removes a partner type, never an agent.
+ * conflict, and nothing is written. The type's deals (rows of the company's Deals file) go with it, in one write after
+ * the partner type, as its cases and MAP do. A decision: only a person removes a partner type, never an agent.
  */
 export const removePartnerType = ownCompanyOnly(async function removePartnerType(
   deps: Deps, actor: Actor, input: unknown,
@@ -255,6 +256,12 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   const going = new Set(changes.flatMap((c) => ('id' in c ? [c.id] : [])));
   const seen = new Set(parsed.data.expected);
   if (going.size !== seen.size || [...going].some((rowId) => !seen.has(rowId))) return CONFLICT;
+  // The type's deals go with it. The Deals file must read before anything is written: one that can't be read refuses
+  // the whole removal, except one that is gone, which has no deals to take along. A company with no Deals file makes no
+  // call here.
+  const dealBook = await deps.directory.dealBook(company);
+  const deals = dealBook && isOwner(actor, dealBook) ? await dealsOf(deps, dealBook.fileId, partnerId) : null;
+  if (deals && !deals.ok) return deals;
   // The links go off before the write: a write refused then leaves only the links off, and can be made again.
   await revokeCaseLinks(deps, actor, cases);
   await revokeMapAccess(deps, actor.userId, maps.map((m) => m.mapId));
@@ -264,8 +271,25 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   // Only after the partner type is gone: a removal refused above leaves its cases' and MAP's rows and files as they were.
   await dropCases(deps, actor, cases, items ?? 'keep');
   await dropMaps(deps, actor, maps, items ?? 'keep');
+  // [builder's call] The deals go last, in the same phase as the cases and the MAP: a refusal now has the partner type
+  // already gone and its deals left in the Deals file, so the person is told, and the cases and the MAP are not stranded.
+  if (dealBook && deals?.ok && deals.ids.length > 0) {
+    const gone = await deps.dealBooks.applyMany({ fileId: dealBook.fileId }, deals.ids.map((dealId) => ({ kind: 'delete' as const, id: dealId })), { now: deps.clock(), actor: actorLabel(actor) });
+    if (!gone.ok) return fromStore(gone);
+    await record(deps, actor, 'deals.remove', dealBook.fileId, deals.ids);
+  }
   return ok({ snapshot: out.snapshot, entityIds: out.entityIds });
 });
+
+/**
+ * The ids of the deals of one partner type in the Deals file as it is now: none when the file is gone, else the store's
+ * refusal when it can't be read.
+ */
+async function dealsOf(deps: Deps, fileId: string, partnerId: string): Promise<{ ok: true; ids: string[] } | Failure> {
+  const read = await deps.dealBooks.read({ fileId });
+  if (!read.ok) return read.error === 'file_not_found' ? { ok: true, ids: [] } : fromStore(read);
+  return { ok: true, ids: read.snapshot.value.deals.filter((d) => d.partnerId === partnerId).map((d) => d.id) };
+}
 
 /**
  * Makes a new Partner book when the file is gone, or was made by an earlier version (that file goes to the trash).

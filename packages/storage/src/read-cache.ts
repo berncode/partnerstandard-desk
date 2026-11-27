@@ -1,6 +1,6 @@
 // The read cache, for both stores. The Recruitment app's `partial` failures were Notion's and are left out.
 import type {
-  CaseStore, CompanyFactsStore, FileRef, FileStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, Snapshot, StoreError,
+  CaseStore, CompanyFactsStore, DealBookStore, FileRef, FileStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, Snapshot, StoreError,
 } from './types';
 import type { ExclusiveScope } from './serialize';
 import type { WriteMarks } from './write-marks';
@@ -77,7 +77,7 @@ type AnyStore = FileStore<unknown, unknown> & {
   writeOutputs?(ref: FileRef, ...args: never[]): Promise<void>;
   exclusive?<R>(ref: FileRef, scope: ExclusiveScope, work: () => Promise<R>): Promise<R | StoreError>;
 };
-type AnyFileStore = PartnerBookStore | MarketStore | ProgramStore | CompanyFactsStore | CaseStore | MapStore;
+type AnyFileStore = PartnerBookStore | MarketStore | ProgramStore | CompanyFactsStore | CaseStore | MapStore | DealBookStore;
 type Marks = Pick<WriteMarks, 'mark' | 'latest'>;
 
 /**
@@ -92,6 +92,7 @@ export function cacheReads(store: ProgramStore, cache: ReadCache, marks?: Marks,
 export function cacheReads(store: CompanyFactsStore, cache: ReadCache, marks?: Marks, options?: { keyPrefix?: string }): CompanyFactsStore;
 export function cacheReads(store: CaseStore, cache: ReadCache, marks?: Marks, options?: { keyPrefix?: string }): CaseStore;
 export function cacheReads(store: MapStore, cache: ReadCache, marks?: Marks, options?: { keyPrefix?: string }): MapStore;
+export function cacheReads(store: DealBookStore, cache: ReadCache, marks?: Marks, options?: { keyPrefix?: string }): DealBookStore;
 export function cacheReads(
   inner: AnyFileStore, cache: ReadCache, marks?: Marks, options: { keyPrefix?: string } = {},
 ): AnyFileStore {

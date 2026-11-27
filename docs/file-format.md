@@ -10,7 +10,7 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 ## Reading them
 
 - **Every workbook has a `_meta` tab**, with the columns `key` and `value`: its format version (`schemaVersion`), its ids and `createdWith`. A file without it, or without a whole-number version or its ids, is not one of ours, and the app leaves it alone.
-- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Market` a market's id, `Review ID` a review's id. Two exceptions in a MAP: `Owner` holds a person's name and `Milestone` a milestone's name.
+- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Partner’s owner` a People id, `Market` a market's id, `Review ID` a review's id. In a Deals file, `Partner` and `Partner’s owner` name rows of the Partners file. Two exceptions in a MAP: `Owner` holds a person's name and `Milestone` a milestone's name.
 - **Values:** dates as `2026-11-09`, times as `2026-11-09T14:30:00.000Z` (UTC), amounts as plain numbers, 4C scores from 0 to 3. A choice from a list is the label the app shows (for example `Confirmed`); the labels are in `packages/copy/src/option-labels.ts` and `packages/method`.
 - **Yes or no:** Partners, market and MAP files write `yes` or leave the cell empty. Program, Company facts and business case files write `Yes` or `No`, and a few case settings `On` or `Off`.
 - **Several values in one cell:** `Value points` holds ids separated by commas; `Must-haves` one item per line.
@@ -21,7 +21,7 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 Reading changes nothing. Writing is for an admin who knows what a change does: the workbooks are the app's database, on Google Drive and on a company server alike. If a tool of yours writes:
 
 - **Keep the tabs' names, the headers, the ids and `_meta` as they are.**
-- **Ids are unique in the whole file**, not only in their tab (Partners, market and MAP files). A row with an empty id gets one from the app on its next save.
+- **Ids are unique in the whole file**, not only in their tab (Partners, market, MAP and Deals files). A row with an empty id gets one from the app on its next save.
 - **Columns are found by their header,** so their order may change, and a column the app doesn't know is left as it is. Not so on the field tabs `Market` (a market) and `Plan` (a MAP), nor in `_meta`: there the name stays in column A and the value in B.
 - **On a field tab** (`Setting` and `Value`) of a program, Company facts or business case, one value the app can't read makes the whole file unreadable until it is fixed. In a table, a row it can't read is left out and never overwritten; the screen shows it as needing attention.
 - **The app reads the file again before each save** and changes only what it saves.
@@ -119,6 +119,16 @@ Format version 3. The app also reads versions 1 and 2, and brings such a file up
 | `Reviews` | One row each, found by its id, under the columns `ID`, `Horizon`, `State`, `Held on`, `Business case ID`, `Decisions`, `Relationship note`, `Next horizon (days)`, `Scorecard in summary`, `Summary sent`, `Sent to`, `Last updated`, `Updated by`. |
 | `Review numbers` | One row each, found by its id, under the columns `ID`, `Review ID`, `Number`, `Actual`, `Target`, `Source`, `Note`, `Next target`. |
 | `Review items` | One row each, found by its id, under the columns `ID`, `Review ID`, `Kind`, `Activity or hypothesis ID`, `Title`, `Side`, `Owner`, `Due date`, `Milestone`, `Answer`, `Note`, `Moved to the plan`. |
+| `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
+
+### Deals (`deals`)
+
+Format version 1.
+
+| Tab | Holds |
+| --- | --- |
+| `Start here` | For people to read: the app writes it and never reads it back. |
+| `Deals` | One row each, found by its id, under the columns `ID`, `Partner`, `Customer`, `Customer website`, `Deal`, `Value`, `Status`, `Closed on`, `Brought by`, `Our owner`, `Partner’s owner`, `Next step`, `Updated`, `Updated by`. |
 | `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
 
 <!-- end of generated -->

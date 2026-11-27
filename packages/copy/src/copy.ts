@@ -57,6 +57,20 @@ export const COPY = {
   /** A second section of one type on an account. `typeLabel` is the partner type's label, as PARTNER_TYPE_LABELS has it. */
   ALREADY_THIS_TYPE: (company: string, typeLabel: string) => `${company} is already ${typeWithArticle(typeLabel)}.`,
   TYPE_FIXED: 'The partner type can’t change. Add the right type, then delete the wrong one.',
+  /** A text field of a deal over its limit. */
+  DEAL_TOO_LONG: (max: number) => `Keep this to ${max} characters or fewer.`,
+  /** A pasted deal row the app can't read. `allowed` lists the labels it does read. */
+  DEAL_IMPORT_BAD_VALUE: (value: string) => `We couldn’t read “${value}” as a number. Use a number, like 12000.`,
+  /** A pasted value such as "12.000": a dot before three digits may be a decimal mark or a thousands mark. */
+  DEAL_IMPORT_UNCLEAR_VALUE: (value: string) =>
+    `We couldn’t tell whether “${value}” means ${Number(value)} or ${Number(value.replace('.', ''))}. Write it without the dot.`,
+  DEAL_IMPORT_BAD_STATUS: (value: string, allowed: string) => `“${value}” isn’t a status. Use one of: ${allowed}.`,
+  DEAL_IMPORT_BAD_DATE: (value: string) => `We couldn’t read “${value}” as a date. Use the form 2026-12-31.`,
+  DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
+  DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
+  DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
+  /** A deal stays with the partner it was added to. */
+  DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',
@@ -241,9 +255,9 @@ export const COPY = {
   AGENT_ALLOW_RETURN_APP: (scheme: string) => `After you allow it, you go back to an app on this device (${scheme}).`,
   AGENT_ALLOW_LEVEL: 'What it can do',
   AGENT_LEVEL_READ: 'Read only',
-  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs and reviews.',
+  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews and deals.',
   AGENT_LEVEL_CHANGE: 'Read and change',
-  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
+  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
   AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
@@ -1045,6 +1059,14 @@ export const COPY = {
   REVIEW_NOTE_OF: (name: string) => `${name}: note`,
   REVIEW_NO_SOURCE: 'No source',
   REVIEW_USE_VALUE: (value: string) => `Use ${value}`,
+  /** The deals won row's hint: what the deals list holds for the horizon, and how many of those the partner brought. */
+  REVIEW_DEALS_HINT: (won: number, wonByPartner: number) => {
+    if (won === 0) return 'None on the deals list';
+    const by = wonByPartner === 0 ? 'none brought by the partner'
+      : wonByPartner === won ? (won === 1 ? 'brought by the partner' : 'all brought by the partner')
+        : `${wonByPartner} brought by the partner`;
+    return `${won} on the deals list, ${by}`;
+  },
   REVIEW_NOT_A_NUMBER: 'Type a number, like 12000 or 12.5.',
   REVIEW_NO_CASE: 'No business case',
   REVIEW_NO_CASE_TEXT: 'There are no targets from a business case. Type them yourself.',
@@ -1267,13 +1289,17 @@ export const COPY = {
   MAP_DUE: 'Due',
   MAP_NONE_AGREED: 'None agreed yet.',
   /** Remove a partner type with a MAP, or a new Partners file with MAPs (spec 5.6). */
-  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number) => {
+  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number, deals = 0) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? '1 business case' : `${cases} business cases`] : []),
       ...(maps > 0 ? [maps === 1 ? 'a MAP' : `${maps} MAPs`] : []),
+      ...(deals > 0 ? [deals === 1 ? '1 deal' : `${deals} deals`] : []),
     ];
-    return `${company} has ${parts.join(' and ')} as ${typeWithArticle(typeLabel)}.`;
+    const list = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(' and ');
+    return `${company} has ${list} as ${typeWithArticle(typeLabel)}.`;
   },
+  /** Removing a partner type that has deals: they are rows, not files, so they go with it and nothing asks. */
+  DEALS_REMOVED_WITH_TYPE: (deals: number) => (deals === 1 ? 'The deal is removed with it.' : 'The deals are removed with it.'),
   ITEMS_WHAT_HAPPENS: (cases: number, maps: number) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? 'the case' : 'the cases'] : []),
@@ -1712,6 +1738,52 @@ export const COPY = {
   CASE_AREA_TEXT: 'What the partner earns and what you get, over five years. A case keeps its numbers until you update it.',
   CASE_AREA_EMPTY: 'No case yet for this partner type.',
   CASE_AREA_LOADING: 'Loading the cases',
+  /** The deals a partner type works on with us, on its page (the deals list's spec). */
+  DEALS_AREA_TITLE: 'Deals we work on together',
+  DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
+  DEALS_AREA_LOADING: 'Loading the deals',
+  ADD_DEAL: 'Add deal',
+  DEAL_FIELD_CUSTOMER: 'Customer',
+  DEAL_FIELD_WEBSITE: 'Customer website',
+  DEAL_FIELD_NAME: 'Deal',
+  DEAL_FIELD_VALUE: 'Value',
+  DEAL_FIELD_STATUS: 'Status',
+  DEAL_FIELD_CLOSED_ON: 'Closed on',
+  DEAL_FIELD_BROUGHT_BY: 'Brought by',
+  DEAL_FIELD_OUR_OWNER: 'Our owner',
+  DEAL_FIELD_PARTNER_OWNER: 'Partner’s owner',
+  DEAL_FIELD_NEXT_STEP: 'Next step',
+  /** Partner's owner when it names nobody, or someone no longer among the partner's people. */
+  DEAL_NOBODY: 'Nobody',
+  DEAL_REMOVE_TITLE: 'Remove this deal?',
+  DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it stays on the list.',
+  /** The Deals page, every deal of every partner (the deals list's spec). */
+  NAV_DEALS: 'Deals',
+  DEALS_SUBTITLE: 'The deals you work on together with your partners. Open ones come first.',
+  DEALS_CRM_NOTE: 'If you also keep these deals in a CRM, this list is a second record until the two are joined through the API or a connection.',
+  DEALS_EMPTY: 'No deals yet. You add a deal on a partner, under Deals we work on together.',
+  DEALS_FILTER: 'Show deals',
+  DEALS_LIST: 'Deals',
+  /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
+  DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
+  DEALS_REMOVED_PARTNER: 'Removed partner',
+  /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
+  DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
+  PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',
+  /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */
+  DEALS_PASTE: 'Paste a table',
+  DEALS_IMPORT_TITLE: 'Paste a table of deals',
+  DEALS_IMPORT_HELP: 'One row per deal. The first row names the columns: Customer, Customer website, Deal, Value, Status, Closed on, Brought by, Our owner, Next step. Only Customer is needed.',
+  DEALS_IMPORT_NO_COLUMNS: 'We couldn’t find the columns. The first row has to name them, and one of them has to be Customer.',
+  DEALS_IMPORT_PASTE: 'Paste the table',
+  DEALS_IMPORT_PLACEHOLDER: 'Customer, Deal, Value, Status',
+  DEALS_IMPORT_NEW: 'New',
+  DEALS_IMPORT_SAME: 'Already on the list',
+  /** [builder's call] The partner import's "already in this table" is a fragment after a name: a deal row gets a sentence. */
+  DEAL_IMPORT_TWICE: 'The same deal is in this table twice.',
+  DEALS_IMPORT_ADD: (count: number) => `Add ${count} ${count === 1 ? 'deal' : 'deals'}`,
+  DEALS_IMPORT_TOO_MANY_ROWS: (max: number) => `More than ${max} rows. Paste fewer at a time.`,
+  DEALS_IMPORTED: (count: number) => `${count} ${count === 1 ? 'deal' : 'deals'} added.`,
   CASE_MADE: (date: string) => `Made ${date}`,
   CASE_MADE_IN_STAGE: (date: string, stage: string) => `Made ${date}, in ${stage}`,
   CASE_NUMBERS: (partner: string, earns: string, net: string) => `Over five years: ${partner} earns ${earns}, and your net value is ${net}.`,
@@ -2302,6 +2374,8 @@ export const SHEET_COPY = {
     changes: 'Changes',
     /** In the Partners file: what agents proposed and the person's answers (format version 5). */
     proposals: 'Proposals',
+    /** The Deals file: one row per deal, of every partner. */
+    deals: 'Deals',
   },
   HEADERS: {
     id: 'ID',
@@ -2371,6 +2445,20 @@ export const SHEET_COPY = {
     aboutId: 'About ID',
     what: 'What changed and why',
     call: 'Call',
+    // The Deals tab. Its other columns use ID, Partner, Status, Updated and Updated by.
+    customer: 'Customer',
+    customerWebsite: 'Customer website',
+    deal: 'Deal',
+    value: 'Value',
+    closedOn: 'Closed on',
+    broughtBy: 'Brought by',
+    ourOwner: 'Our owner',
+    /**
+     * A person on the People tab of the Partners file, by their ID. [builder's call] A typographic apostrophe, as in the
+     * other headers ("How we’ll know"); a header is found ignoring punctuation, so a typed ' reads too.
+     */
+    partnerOwner: 'Partner’s owner',
+    nextStep: 'Next step',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -2411,6 +2499,11 @@ export const SHEET_COPY = {
     dates: '• Write dates as YYYY-MM-DD, for example 2026-10-21.',
     mapColumns: '• MAP health and Next milestone come from each partner type’s MAP. PartnerStandard Desk writes over them.',
     proposals: '• The Proposals tab holds what your agents proposed and your answers. PartnerStandard Desk writes it.',
+    openDeals: 'Open your deals in PartnerStandard Desk:',
+    // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
+    deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
+    dealLists: '• Use the dropdowns for Status and Brought by.',
+    dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -2459,6 +2552,8 @@ export const SHEET_COPY = {
     filePrefix: 'PartnerStandard Desk – ',
     earlierFilePrefixes: ['Partner Desk – '],
     partnersFile: 'PartnerStandard Desk – Partners',
+    /** The company's deals with its partners, one file per company. */
+    dealsFile: 'PartnerStandard Desk – Deals',
     marketFile: (market: string, partnerType: string) => `PartnerStandard Desk – ${market} · ${partnerType}`,
     /** The company's facts for its programs (Program Designer's "Company facts" spreadsheet). */
     companyFactsFile: 'PartnerStandard Desk – Company facts',

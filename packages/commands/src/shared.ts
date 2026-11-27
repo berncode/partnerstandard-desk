@@ -1,5 +1,5 @@
 // Helpers the commands share. Not exported from the package: every command checks access itself.
-import { newCompanyFacts, type Issue } from '@partner-desk/core';
+import { newCompanyFacts, type Currency, type Issue } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, TokenUnavailable, type CreatedFile } from '@partner-desk/storage';
 import { ownerOf, type Actor } from './actor';
@@ -20,6 +20,23 @@ export const refused = (field: string, message: string): Failure => ({ ok: false
 /** Best effort: a log line must never make a command fail. */
 export function logQuietly(deps: Pick<Deps, 'log'>, event: string, ids: Record<string, string>): void {
   try { deps.log(event, ids); } catch { /* logging must not throw either */ }
+}
+
+/**
+ * The Company facts currency, read through the directory and the store: it makes no file and records no event. Null when
+ * the company has no Company facts file, `owns` refuses it, or it can't be read, even by a throw.
+ */
+export async function factsCurrency(
+  deps: Pick<Deps, 'directory' | 'companyFacts'>, company: string, owns: (entry: { ownerUserId: string }) => boolean,
+): Promise<Currency | null> {
+  try {
+    const facts = await deps.directory.companyFacts(company);
+    if (!facts || !owns(facts)) return null;
+    const read = await deps.companyFacts.read({ fileId: facts.fileId });
+    return read.ok ? read.snapshot.value.currency : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { READ_COMMANDS, type CommandName } from '../access';
 import type { Actor, AgentActor, AgentLevel } from '../actor';
 import { createCase } from '../cases';
+import { addDeal } from '../deals';
 import { startMap } from '../maps';
 import { createMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
@@ -83,6 +84,7 @@ const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; co
   list_maps: { input: () => ({}), commands: ['maps.list'] },
   get_map: { input: (f) => ({ mapId: f.mapId }), commands: ['maps.read'] },
   list_reviews: { input: () => ({}), commands: ['reviews.list'] },
+  list_deals: { input: () => ({}), commands: ['deals.read'] },
   list_webhooks: { input: () => ({}), commands: ['webhooks.list'] },
   get_review: { input: (f) => ({ mapId: f.mapId, reviewId: f.reviewId }), commands: ['reviews.read'] },
 };
@@ -115,6 +117,45 @@ describe('the read tools', () => {
       expect({ name, ok: result.ok }).toEqual({ name, ok: true });
     }
     expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_deals answers one partner\'s deals or one status, in the deals list\'s order, each with its updatedAt', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const two = await addPartner(deps, anna, ANNA_CO, 'Beta');
+    const add = async (partnerId: string, values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId, ...values } })).entityId;
+    const open = await add(one.partnerId, { customer: 'Kestrel Bakery' });
+    const lost = await add(one.partnerId, { customer: 'Old Mill', status: 'lost', closedOn: '2026-09-01' });
+    const won = await add(one.partnerId, { customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    const other = await add(two.partnerId, { customer: 'Birch Co' });
+    deps.events.events.length = 0;
+    type Listed = { items: Array<{ id: string; updatedAt: string | null }>; nextCursor: string | null };
+    const ids = async (input: Record<string, unknown>) => (value(await runTool(ctx, 'list_deals', input)) as Listed).items.map((d) => d.id);
+    expect(await ids({ partnerId: one.partnerId })).toEqual([open, won, lost]);
+    expect(await ids({ partnerId: two.partnerId })).toEqual([other]);
+    expect(await ids({ status: 'open' })).toHaveLength(2);
+    expect(await ids({ partnerId: one.partnerId, status: 'won' })).toEqual([won]);
+    expect(await ids({ partnerId: 'pa_nobody' })).toEqual([]);
+    const all = value(await runTool(ctx, 'list_deals', { limit: 3 })) as Listed;
+    expect(all.items).toHaveLength(3);
+    expect(all.nextCursor).not.toBeNull();
+    for (const d of all.items) expect(d.updatedAt).toEqual(expect.any(String));
+    const rest = value(await runTool(ctx, 'list_deals', { limit: 3, cursor: all.nextCursor! })) as Listed;
+    expect(rest.items).toHaveLength(1);
+    expect(rest.nextCursor).toBeNull();
+    expect((await runTool(ctx, 'list_deals', { status: 'maybe' })).ok).toBe(false);
+    expect((await runTool(ctx, 'list_deals', { companyId: BEN_CO })).ok).toBe(false);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_deals answers an empty list for a company without deals, and never Ben\'s deals to Anna', async () => {
+    const { deps, ctx } = await setup();
+    expect(value(await runTool(ctx, 'list_deals', {}))).toEqual({ items: [], nextCursor: null });
+    const theirs = await addPartner(deps, ben, BEN_CO, 'Their Partner');
+    const added = await addDeal(deps, ben, { companyId: BEN_CO, values: { partnerId: theirs.partnerId, customer: 'Secret Buyer' } });
+    expect(added.ok).toBe(true);
+    expect(value(await runTool(ctx, 'list_deals', { partnerId: theirs.partnerId }))).toEqual({ items: [], nextCursor: null });
   });
 
   it('list_partners pages 120 partners as 50, 50, 20 and filters by stage', async () => {

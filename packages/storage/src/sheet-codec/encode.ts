@@ -1,17 +1,18 @@
 // The encoders for both workbooks, with an "Updated by" column.
 import {
-  COLLECTION, MAP_COLLECTION, MARKET_COLLECTION, type MapInfo, type MapPlan, type Market, type MarketField, type MarketInfo, type PartnerBook,
+  COLLECTION, MAP_COLLECTION, MARKET_COLLECTION, type DealBook, type MapInfo, type MapPlan, type Market, type MarketField, type MarketInfo,
+  type PartnerBook,
 } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { ColumnDef, InfoFieldDef } from './columns';
 import type { Cell, Grid, Workbook } from './grid';
 import { labelFor } from './labels';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './layouts';
 import { formatLaterHorizons, MAP_LAYOUT, type PlanFieldDef } from './map-layout';
 import { CURRENT_SCHEMA_VERSIONS, type WorkbookKind } from './version';
 
 export interface WorkbookMeta {
-  /** Link to the partners or the market in the app, shown on the "Start here" tab. */
+  /** Link to the partners, the market, the plans or the deals in the app, shown on the "Start here" tab. */
   appUrl: string;
 }
 
@@ -137,6 +138,16 @@ export function encodeMarket(market: Market, meta: WorkbookMeta): Workbook {
     [layout.tabs.info]: [[...layout.infoHeader], ...layout.infoFields.map((field) => encodeInfoRow(field, market.info))],
     ...entityTabs(layout, (entity) => market[MARKET_COLLECTION[entity]]),
     [layout.tabs.meta]: metaRows('market', [['marketId', market.info.marketId], ['companyId', market.info.companyId]]),
+  });
+}
+
+/** A company's Deals file: the Start here tab, the Deals tab and the company in `_meta`. */
+export function encodeDeals(book: DealBook, meta: WorkbookMeta): Workbook {
+  const layout = DEALS_LAYOUT;
+  return inOrder(layout.tabOrder, {
+    [layout.tabs.start]: startHereRows(meta.appUrl, S.openDeals, [S.keepIds, S.deals, S.dealLists, S.dealValue, S.dates]),
+    ...entityTabs(layout, () => book.deals),
+    [layout.tabs.meta]: metaRows('deals', [['companyId', book.companyId]]),
   });
 }
 

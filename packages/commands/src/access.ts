@@ -19,6 +19,7 @@ export const COMMAND_NAMES = [
   'files.export',
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel',
   'trash.list', 'trash.restore',
+  'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -26,7 +27,7 @@ export type CommandName = (typeof COMMAND_NAMES)[number];
 export const READ_COMMANDS: readonly CommandName[] = [
   'partners.read', 'markets.read', 'markets.list', 'companyFacts.read', 'programs.list', 'programs.read', 'cases.list', 'cases.read',
   'maps.list', 'maps.read', 'reviews.list', 'reviews.read', 'week.read', 'webhooks.list', 'webhooks.deliveries', 'proposals.list',
-  'members.list', 'company.read', 'maps.notifyRead',
+  'members.list', 'company.read', 'maps.notifyRead', 'deals.read',
 ];
 
 /**
@@ -46,6 +47,9 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel',
   // The trash (plan 16): what a person deleted, brought back by a person.
   'trash.list', 'trash.restore',
+  // Deals (the deals list's spec): an agent changes a deal that is there, and never adds, imports or removes one. Adding
+  // is its own command so this list alone keeps agents from adding [builder's call].
+  'deals.add', 'deals.import', 'deals.remove',
 ];
 
 /**

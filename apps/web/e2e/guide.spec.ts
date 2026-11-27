@@ -8,13 +8,13 @@ async function signIn(page: Page, name: string, next = '/partners') {
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const journeyBox = (page: Page, name: RegExp) => page.getByRole('group', { name: /partner journey/ }).getByRole('link', { name });
 
-test('the guide is open to everyone and prerendered, with the journey and 19 sections', async ({ page }) => {
+test('the guide is open to everyone and prerendered, with the journey and 20 sections', async ({ page }) => {
   const response = await page.goto('/guide');
   expect(response?.status()).toBe(200);
   expect(response?.headers()['x-nextjs-prerender']).toContain('1');
   expect(response?.headers()['set-cookie']).toBeUndefined();
   await expect(page.getByRole('heading', { level: 1, name: 'How PartnerStandard Desk works' })).toBeVisible();
-  await expect(page.locator('h2[id]')).toHaveCount(19);
+  await expect(page.locator('h2[id]')).toHaveCount(20);
   await expect(page.getByRole('group', { name: /partner journey/ })).toBeVisible();
 });
 

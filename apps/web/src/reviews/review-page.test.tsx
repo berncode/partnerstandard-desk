@@ -171,6 +171,20 @@ describe('the review page', () => {
     expect(actions.close).not.toHaveBeenCalled();
   });
 
+  it('offers the deals list’s numbers with Use value, and says what the list holds for the deals won', async () => {
+    const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }), {
+      prefill: { weBill: null, partnerEarns: null, categoryNumber: null, dealsWon: 2, openDeals: 1, openValue: 5000 },
+      dealsHint: { won: 2, wonByPartner: 1 }, caseCurrency: 'EUR',
+    });
+    const row = (label: string) => screen.getByRole('row', { name: new RegExp(`^${label}(?!\\s*value)`) });
+    const valueRow = screen.getByRole('row', { name: /^Open deals value/ });
+    expect(within(row('Deals won')).getByText('2 on the deals list, 1 brought by the partner')).toBeInTheDocument();
+    expect(within(row('Deals won')).getByRole('button', { name: 'Use 2' })).toBeInTheDocument();
+    expect(within(row('Open deals')).getByRole('button', { name: 'Use 1' })).toBeInTheDocument();
+    await user.click(within(valueRow).getByRole('button', { name: /^Use .*5,000$/ }));
+    expect(vi.mocked(actions.change).mock.calls.at(-1)![0].change).toMatchObject({ kind: 'add', entity: 'reviewNumber', values: { key: 'openValue', actual: 5000 } });
+  });
+
   it('closes once everything typed is saved, then shows the held review; the targets are kept by closeReview itself', async () => {
     const commitment = makeReviewItem({ id: 'ri_c1', reviewId: 'rv_1', kind: 'commitment', title: 'Train five sellers', side: 'partner', dueDate: '2026-12-01' });
     const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP], reviewItems: [commitment] }), {

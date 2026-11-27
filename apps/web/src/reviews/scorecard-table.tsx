@@ -22,6 +22,8 @@ export interface ScoreRow {
   note: string;
   /** What the actual could be, from the MAP, the account or the case: offered with one click while the actual is empty. */
   suggestion: number | null;
+  /** One line under the actual, such as what the deals list holds. */
+  hint?: string | null;
 }
 
 export type ScorePatch = Partial<Pick<ScoreRow, 'actual' | 'target' | 'source' | 'note'>>;
@@ -110,6 +112,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
         {editable ? (
           <>
             <NumberField value={row.actual} label={COPY.REVIEW_ACTUAL_OF(row.label)} money={field} onCommit={(actual) => onChange({ actual })} />
+            {row.hint && <p className="mt-1 text-xs text-ink-3">{row.hint}</p>}
             {row.actual === null && suggestion !== null && (
               <button type="button" onClick={() => onChange({ actual: suggestion })}
                 className="mt-1 rounded-md px-1 text-xs font-medium text-brand-strong underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
