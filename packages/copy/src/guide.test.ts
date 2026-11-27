@@ -236,6 +236,12 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, read only, and the section says who.`);
   });
 
+  it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
+    const both = `With ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}.`;
+    expect(text('deals')).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations. ${both}`);
+    expect(text('your-partner')).toContain(`sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. ${both}`);
+  });
+
   it('Deals tells Accept, Decline, the Declined filter, the waiting block and the extension without a fixed number', () => {
     const body = text('deals');
     for (const name of [COPY.REGISTRATION_ACCEPT, COPY.REGISTRATION_DECLINE, COPY.DEALS_FILTER_DECLINED, COPY.REGISTRATIONS_WAITING, COPY.NAV_COMPANY_FACTS]) {
