@@ -124,7 +124,8 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   const deals = await deps.directory.dealBook(who.standing.named.companyId);
   let rows: Registration[] = [];
   if (deals) {
-    if (deals.ownerUserId !== entry.ownerUserId) return FORBIDDEN;
+    // A file the person can't use is unavailable, as for a write: `forbidden` always means their access is gone.
+    if (deals.ownerUserId !== entry.ownerUserId) return unavailable();
     const read = await deps.dealBooks.read({ fileId: deals.fileId });
     if (!read.ok) return fromStore(read);
     // Their own rows of their own company's partner types: a type removed from Partners takes its registrations out of view.

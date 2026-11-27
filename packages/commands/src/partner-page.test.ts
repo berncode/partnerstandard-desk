@@ -248,6 +248,8 @@ describe('submitRegistration', () => {
     const eleventh = await submitRegistration(w.deps, w.lena, { ...NORTHWIND, customer: 'Customer 11', customerWebsite: 'customer11.example' }, ip);
     expect(eleventh).toMatchObject({ ok: false, error: 'invalid', message: COPY.REGISTER_LIMITED });
     expect((await w.book()).registrations).toHaveLength(before);
+    expect(w.deps.events.events).toHaveLength(10);
+    expect(w.deps.events.events.every((e) => e.command === 'registrations.submit')).toBe(true);
 
     const other = await setup();
     const key = `registration:ip:${hashToken('198.51.100.7')}`;
@@ -255,6 +257,7 @@ describe('submitRegistration', () => {
     expect(await submitRegistration(other.deps, other.lena, NORTHWIND, { ip: '198.51.100.7' }))
       .toMatchObject({ ok: false, error: 'invalid', message: COPY.REGISTER_LIMITED });
     expect((await other.book()).registrations).toHaveLength(2);
+    expect(other.deps.events.events).toEqual([]);
   });
 
   it('counts an unknown address as one address', async () => {
@@ -304,5 +307,45 @@ describe('submitRegistration', () => {
     const sent = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
     const page = value(await readMyRegistrations(w.deps, w.lena, {}));
     expect(page.registrations).toEqual<MyRegistration[]>([sent]);
+  });
+});
+
+describe('the link row’s own tick and the Deals file of another owner', () => {
+  const unticked = async (w: World) => { await w.deps.partnerLinks.setAccess('pl_lena000000000001', []); };
+  const otherOwners = async (w: World) => {
+    await w.deps.directory.removeDealBook({ companyId: COMPANY, fileId: w.deals.fileId });
+    await w.deps.directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u_other', fileId: w.deals.fileId });
+  };
+
+  it('refuses both commands when the link row lost the tick but the session still carries it', async () => {
+    const w = await setup();
+    await unticked(w);
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect((await w.book()).registrations).toHaveLength(2);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('writes nothing when the tick goes between the session check and the write', async () => {
+    const w = await setup();
+    const realGet = w.deps.partnerLinks.get.bind(w.deps.partnerLinks);
+    let reads = 0;
+    w.deps.partnerLinks.get = async (id) => {
+      reads++;
+      if (reads === 2) await unticked(w);
+      return realGet(id);
+    };
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(reads).toBe(2);
+    expect((await w.book()).registrations).toHaveLength(2);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('answers unavailable, not forbidden, for a Deals file of another owner, in both commands', async () => {
+    const w = await setup();
+    await otherOwners(w);
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'file_not_found', message: COPY.REGISTER_UNAVAILABLE });
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'file_not_found', message: COPY.REGISTER_UNAVAILABLE });
+    expect(w.deps.events.events).toEqual([]);
   });
 });
