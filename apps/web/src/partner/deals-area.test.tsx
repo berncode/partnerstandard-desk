@@ -188,6 +188,36 @@ describe('DealsArea: the deals', () => {
     expect(s.change).toHaveBeenLastCalledWith({ id: 'd_aaaaaa', patch: { status: 'open' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` });
   });
 
+  it('keeps every field in the same place for an open and a won deal, Closed on’s place empty while open', async () => {
+    renderPartner(ui(server([deal(), deal({ id: 'd_bbbbbb', customer: 'Moss Cafe', status: 'won', closedOn: '2026-11-02' })])), signed);
+    const labels = (row: HTMLElement) => [...row.querySelectorAll('dt')].map((dt) => dt.textContent);
+    const places = (row: HTMLElement) => row.querySelector('dl')!.children.length;
+    const open = await rowOf('Northwind');
+    const won = await rowOf('Moss Cafe');
+    const order = [
+      COPY.DEAL_FIELD_NAME, COPY.DEAL_FIELD_VALUE, COPY.DEAL_FIELD_STATUS,
+      COPY.DEAL_FIELD_WEBSITE, COPY.DEAL_FIELD_BROUGHT_BY, COPY.DEAL_FIELD_CLOSED_ON,
+      COPY.DEAL_FIELD_OUR_OWNER, COPY.DEAL_FIELD_PARTNER_OWNER, COPY.DEAL_FIELD_NEXT_STEP,
+    ];
+    expect(labels(won)).toEqual(order);
+    expect(labels(open)).toEqual(order.filter((label) => label !== COPY.DEAL_FIELD_CLOSED_ON));
+    expect(places(open)).toBe(9);
+    expect(places(won)).toBe(9);
+  });
+
+  it('a won deal without a close date (a hand edit) offers to set one, and saves it', async () => {
+    const s = server([deal({ status: 'won', closedOn: null })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.click(within(row).getByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: ${COPY.MAP_NO_DATE}` }));
+    const input = within(row).getByLabelText(COPY.DEAL_FIELD_CLOSED_ON);
+    fireEvent.change(input, { target: { value: '2026-10-30' } });
+    fireEvent.blur(input);
+    expect(await within(row).findByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: 30 Oct 2026` })).toBeInTheDocument();
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { closedOn: '2026-10-30' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+  });
+
   it('lets the person change the close date', async () => {
     const s = server([deal({ status: 'won', closedOn: '2026-11-02' })]);
     const user = userEvent.setup();

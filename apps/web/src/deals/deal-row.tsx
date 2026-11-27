@@ -1,8 +1,10 @@
 'use client';
 
 // One deal as a row: the customer, then its fields with their labels beside them. Each field saves on its own when it
-// changes. With `readOnly` the row shows its values as text, with no control: for a viewer, a page that needs a new
-// sign-in, and the list of all deals.
+// changes. With `readOnly` the row shows its values as text, with no control: for a viewer and a page that needs a new
+// sign-in. Every field has its own place, the same in every row at every width: on a wide screen three columns, Deal,
+// Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. On a phone they
+// stack in that order.
 import { DEAL_BROUGHT_BY, DEAL_STATUSES, parseNumber, type Currency, type Deal, type DealBroughtBy, type DealStatus, type Person } from '@partner-desk/core';
 import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -39,13 +41,19 @@ const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABE
 export const dealValue = (value: number, currency: Currency | null): string =>
   (currency ? formatMoney(value, currency) : formatNumber(value));
 
-/** Closed on shows only while the deal is won or lost, and once it has a date (the server fills one in). */
-const showsClosedOn = (deal: Deal): deal is Deal & { closedOn: string } => deal.status !== 'open' && deal.closedOn !== null;
+/**
+ * Closed on shows while the deal is won or lost, also without a date (after a hand edit in the sheet), so a date can be
+ * set. While the deal is open its place stays empty.
+ */
+const showsClosedOn = (deal: Deal): boolean => deal.status !== 'open';
+
+/** A field's place kept empty, so every other field stays where it is in every row; a phone's stack needs none. */
+const EmptyPlace = () => <div aria-hidden className="hidden sm:block" />;
 
 /** One field: its label beside its value, and why its last save was refused under the value. */
-function Pair({ label, error, wide, children }: { label: string; error?: string; wide?: boolean; children: ReactNode }) {
+function Pair({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
-    <div className={cn('grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-2', wide && 'sm:col-span-2 lg:col-span-3')}>
+    <div className="grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-2">
       <dt className="pt-1 text-xs text-ink-3">{label}</dt>
       <dd className="min-w-0 text-sm">
         {children}
@@ -60,30 +68,34 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
   const owner = people.find((p) => p.id === deal.partnerOwnerId) ?? null;
 
   if (readOnly) {
-    // Text only, and only the fields that have something to say [builder's call].
+    // Text only. [builder's call] A field with nothing to say leaves its place empty, as Closed on does on an open deal,
+    // so the fields sit where they sit in an editable row. Costs if wrong: the empty places are left out again (one filter).
     const facts: Array<[string, string]> = [
-      [COPY.DEAL_FIELD_WEBSITE, deal.customerWebsite],
       [COPY.DEAL_FIELD_NAME, deal.name],
       [COPY.DEAL_FIELD_VALUE, deal.value === null ? '' : dealValue(deal.value, currency)],
       [COPY.DEAL_FIELD_STATUS, DEAL_STATUS_LABELS[deal.status]],
-      [COPY.DEAL_FIELD_CLOSED_ON, showsClosedOn(deal) ? formatDate(deal.closedOn) : ''],
+      [COPY.DEAL_FIELD_WEBSITE, deal.customerWebsite],
       [COPY.DEAL_FIELD_BROUGHT_BY, DEAL_BROUGHT_BY_LABELS[deal.broughtBy]],
+      [COPY.DEAL_FIELD_CLOSED_ON, showsClosedOn(deal) && deal.closedOn !== null ? formatDate(deal.closedOn) : ''],
       [COPY.DEAL_FIELD_OUR_OWNER, deal.ourOwner],
       [COPY.DEAL_FIELD_PARTNER_OWNER, owner?.name ?? ''],
+      [COPY.DEAL_FIELD_NEXT_STEP, deal.nextStep],
     ];
     return (
       <li className="grid gap-2 px-3 py-2">
         <p className="text-sm font-medium break-words">{deal.customer}</p>
         <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-          {facts.filter(([, value]) => value !== '').map(([label, value]) => <Pair key={label} label={label}><span className="block pt-0.5 break-words">{value}</span></Pair>)}
-          {deal.nextStep && <Pair label={COPY.DEAL_FIELD_NEXT_STEP} wide><span className="block pt-0.5 break-words">{deal.nextStep}</span></Pair>}
+          {facts.map(([label, value]) => (value === ''
+            ? <EmptyPlace key={label} />
+            : <Pair key={label} label={label}><span className="block pt-0.5 break-words">{value}</span></Pair>))}
         </dl>
       </li>
     );
   }
 
-  const text = (field: 'customerWebsite' | 'name' | 'ourOwner' | 'nextStep', label: string, wide = false) => (
-    <Pair label={label} error={errors[field]} wide={wide}>
+  // [builder's call] An empty text field shows the shared "click to write" placeholder. Costs if wrong: one copy key.
+  const text = (field: 'customerWebsite' | 'name' | 'ourOwner' | 'nextStep', label: string) => (
+    <Pair label={label} error={errors[field]}>
       <InlineText value={deal[field]} label={label} field={field} placeholder={COPY.CLICK_TO_WRITE} className="text-sm text-ink-2"
         onCommit={(value) => save({ [field]: value.trim() } as DealPatch)} />
     </Pair>
@@ -100,23 +112,24 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
       </div>
       <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-        {text('customerWebsite', COPY.DEAL_FIELD_WEBSITE)}
         {text('name', COPY.DEAL_FIELD_NAME)}
         <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />
         <Pair label={COPY.DEAL_FIELD_STATUS} error={errors.status}>
           <PillSelect label={COPY.DEAL_FIELD_STATUS} value={deal.status} options={STATUS_OPTIONS} className="h-7"
             onChange={(status) => save({ status: status as DealStatus })} />
         </Pair>
-        {showsClosedOn(deal) && (
-          <Pair label={COPY.DEAL_FIELD_CLOSED_ON} error={errors.closedOn}>
-            <DateField value={deal.closedOn} label={COPY.DEAL_FIELD_CLOSED_ON} display={formatDate(deal.closedOn)}
-              onChange={(closedOn) => save({ closedOn })} />
-          </Pair>
-        )}
+        {text('customerWebsite', COPY.DEAL_FIELD_WEBSITE)}
         <Pair label={COPY.DEAL_FIELD_BROUGHT_BY} error={errors.broughtBy}>
           <PillSelect label={COPY.DEAL_FIELD_BROUGHT_BY} value={deal.broughtBy} options={BROUGHT_BY_OPTIONS} className="h-7"
             onChange={(broughtBy) => save({ broughtBy: broughtBy as DealBroughtBy })} />
         </Pair>
+        {showsClosedOn(deal) ? (
+          <Pair label={COPY.DEAL_FIELD_CLOSED_ON} error={errors.closedOn}>
+            {/* [builder's call] A won or lost deal without a date reads "No date", as a MAP date does. Costs if wrong: one copy key. */}
+            <DateField value={deal.closedOn} label={COPY.DEAL_FIELD_CLOSED_ON} display={deal.closedOn ? formatDate(deal.closedOn) : COPY.MAP_NO_DATE}
+              tone={deal.closedOn ? 'later' : 'none'} onChange={(closedOn) => save({ closedOn })} />
+          </Pair>
+        ) : <EmptyPlace />}
         {text('ourOwner', COPY.DEAL_FIELD_OUR_OWNER)}
         <Pair label={COPY.DEAL_FIELD_PARTNER_OWNER} error={errors.partnerOwnerId}>
           {/* Someone no longer among the partner's people reads as Nobody. */}
@@ -124,7 +137,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
             options={[['', COPY.DEAL_NOBODY], ...people.map((p) => [p.id, p.name] as const)]}
             onChange={(id) => save({ partnerOwnerId: id === '' ? null : id })} />
         </Pair>
-        {text('nextStep', COPY.DEAL_FIELD_NEXT_STEP, true)}
+        {text('nextStep', COPY.DEAL_FIELD_NEXT_STEP)}
       </dl>
     </li>
   );

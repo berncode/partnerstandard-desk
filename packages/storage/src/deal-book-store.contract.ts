@@ -209,6 +209,22 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(after.issues).toEqual(read.issues);
       });
 
+      it('keeps a won deal whose Closed on it cannot read, with no date and an issue, and a save of its next step leaves the typed cell', async (ctx) => {
+        const { store, ref, raw, won } = await edited(ctx);
+        await raw.typeCell(ref.fileId, 'deal', won.id, 'closedOn', 'end of September');
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals.find((d) => d.id === won.id)).toEqual({ ...won, closedOn: null });
+        expect(read.issues).toHaveLength(1);
+        expect(read.issues[0]).toMatchObject({ tab: 'Deals', row: expect.any(Number) });
+
+        await apply(store, ref, { kind: 'update', id: won.id, patch: { nextStep: 'Ask for a reference' } });
+        const typed = (await raw.rowOf(ref.fileId, 'deal', won.id)) as unknown[];
+        expect(typed).toContain('end of September');
+        const after = snapshotOf(await store.read(ref));
+        expect(after.value.deals.find((d) => d.id === won.id)).toMatchObject({ status: 'won', closedOn: null, nextStep: 'Ask for a reference' });
+        expect(after.issues).toEqual(read.issues);
+      });
+
       it('keeps a tab of the person’s own through a save', async (ctx) => {
         const { store, ref, raw, open } = await edited(ctx);
         await raw.addTab(ref.fileId, 'My notes', [['Note', 'When'], ['Ask Omega about the second site', '2026-11-10'], ['=1+1', 42]]);
