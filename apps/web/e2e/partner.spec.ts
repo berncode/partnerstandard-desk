@@ -122,9 +122,12 @@ test('after signing a stage moves one back or forward, never back to Recruitment
   await stages(page).getByRole('button', { name: 'Growth' }).click();
   await expect(current(stages(page))).toContainText('Growth');
   await stages(page).getByRole('button', { name: 'Expansion' }).click();
+  const exited = actionAnswer(page, '"to":"exit"');
   await stages(page).getByRole('button', { name: 'Exit' }).click();
   await expect(current(stages(page))).toContainText('Exit');
   await expect(page.getByText("The exit is under way. Use Mark exited when it’s done.")).toBeVisible();
+  // The first Expansion's save has answered by now, so the wait below is the second Expansion's own.
+  await exited;
   const saved = actionAnswer(page, '"to":"expansion"');
   await stages(page).getByRole('button', { name: 'Expansion' }).click();
   await saved;
