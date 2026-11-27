@@ -1,6 +1,9 @@
-// Test data for the /p pages: what `readMyRegistrations`, `readPartnerView` and `readSharedDeals` answer, made up
-// (Litware, Northwind, Contoso).
-import type { MyRegistration, PartnerPage, PartnerView, SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
+// Test data for the /p pages: what `readMyRegistrations`, `readPartnerView`, `readSharedDeals`, `listSharedCases`,
+// `readSharedCase`, `listSentSummaries` and `readSentSummary` answer, made up (Litware, Northwind, Contoso).
+import type {
+  MyRegistration, PartnerPage, PartnerView, SentSummaryRow, SharedCaseRow, SharedDeal, SharedDeals, SharedRegistration, SummaryView,
+} from '@partner-desk/commands';
+import { EXAMPLES, partnerSide, type PartnerCaseView } from '@partner-desk/core';
 
 export const registration = (over: Partial<MyRegistration> = {}): MyRegistration => ({
   id: 'dr_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Support plan', value: 12000,
@@ -31,4 +34,22 @@ export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({
   partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',
   partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }, { partnerId: 'p_ref001', partnerType: 'referral' }],
   deals: [sharedDeal()], registrations: [sharedRegistration()], ...over,
+});
+
+export const caseRow = (over: Partial<SharedCaseRow> = {}): SharedCaseRow => ({
+  caseId: 'bc_lit0000001', partnerId: 'p_res001', partnerType: 'reseller', sharedAt: '2026-11-12T08:00:00.000Z', ...over,
+});
+
+/** The partner's side of a sample case, as `readSharedCase` answers it. */
+export const caseView = (): PartnerCaseView => partnerSide(structuredClone(EXAMPLES.saas.case), 'Contoso');
+
+export const summaryRow = (over: Partial<SentSummaryRow> = {}): SentSummaryRow => ({
+  mapId: 'map_lit0000001', reviewId: 'rv_lit0000001', partnerId: 'p_res001', partnerType: 'reseller', heldOn: '2026-11-20',
+  sentAt: '2026-11-21T09:00:00.000Z', ...over,
+});
+
+export const summaryView = (over: Partial<SummaryView> = {}): SummaryView => ({
+  heldOn: '2026-11-20', horizon: 2, partnerName: 'Litware Group', partnerType: 'reseller', ourName: 'Contoso',
+  done: [{ title: 'Sign the reseller terms', side: 'partner' }], notDone: [], commitments: [], blockers: [], nextReview: '2027-01-25',
+  scorecard: null, categoryNumber: null, currency: null, ...over,
 });

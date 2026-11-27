@@ -320,6 +320,21 @@ export const COPY = {
   PARTNER_PLAN_GONE: 'This plan is no longer shared with you.',
   /** ... the heading over the list of plans, for a person in two partner types' plans: one row per partner type. */
   PARTNER_PLANS_TITLE: 'Mutual Action Plans',
+  /** ... Business case: the heading over the cases shared with the person's company, and what it says when there is none. */
+  PARTNER_CASES_TITLE: 'Business cases shared with you',
+  PARTNER_CASES_EMPTY: 'No business case is shared with you yet.',
+  /** ... a row of that list: the partner type and the day its link was made, never the case's title. */
+  PARTNER_CASE_ROW: (type: string, date: string) => `${type}, shared ${date}`,
+  /** ... the way back from one case to the list. */
+  PARTNER_BACK_CASES: 'All business cases',
+  /** ... Reviews: the heading over the summaries sent to the person's company, and what it says when there is none. */
+  PARTNER_REVIEWS_TITLE: 'Review summaries',
+  PARTNER_REVIEWS_EMPTY: 'No review summary is shared with you yet.',
+  /** ... a row of that list: when the review was held, and below it when its summary was sent. */
+  PARTNER_REVIEW_ROW: (date: string) => `Review held on ${date}`,
+  PARTNER_REVIEW_SENT: (date: string) => `Summary sent ${date}`,
+  /** ... the way back from one summary to the list. */
+  PARTNER_BACK_REVIEWS: 'All review summaries',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */

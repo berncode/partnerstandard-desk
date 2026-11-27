@@ -2,15 +2,13 @@
 // of their company's partner types and every registration from their company, in any state. Read only: no field, no
 // button. Everything shown is a field of `readSharedDeals`' answer: the command decides what the person may read.
 // No directive: it renders on the server on the Deals page, and inside the register page's client part next to the form.
-import type { PartnerTypeRef, SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
+import type { SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
 import { dayLabel, formatMoney, type Currency } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
-import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import type { ReactNode } from 'react';
 import { todayIn } from '@/ui/dates';
+import { ByType } from './by-type';
 import { RegistrationRow } from './my-registrations';
-
-const LIST = 'mt-2 divide-y divide-line rounded-lg border border-line bg-surface';
 
 /** A value in the company's currency (the Deals page's format), else a plain number. */
 const valueOf = (value: number, currency: Currency | null): string => (currency ? formatMoney(value, currency) : value.toLocaleString('en-US'));
@@ -43,30 +41,6 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
   );
 }
 
-/** The heading levels a list's own headings take: one below the heading the caller puts above the list. */
-type HeadingLevel = 2 | 3 | 4;
-
-/**
- * Rows by partner type (decision 17): a heading per type only when the rows span two or more types, in Partners order.
- * A type with no rows has no heading. Each type's heading is at `level`, so the outline nests under the caller's.
- * `readSharedDeals` guarantees every deal and every registration is of one of `partnerTypes` (both come from the same
- * partner types of the person's company), so grouping by `types` leaves no row out.
- */
-function ByType<T extends { id: string; partnerId: string }>({ rows, types, group, empty, level, item }: {
-  rows: readonly T[]; types: readonly PartnerTypeRef[]; group: string; empty: string; level: HeadingLevel; item: (row: T) => ReactNode;
-}) {
-  if (rows.length === 0) return <p className="mt-2 text-sm text-ink-2">{empty}</p>;
-  const shown = types.filter((type) => rows.some((row) => row.partnerId === type.partnerId));
-  if (shown.length < 2) return <ul className={LIST}>{rows.map(item)}</ul>;
-  const Heading = `h${level}` as const;
-  return shown.map((type) => (
-    <div key={type.partnerId} role="group" aria-labelledby={`${group}-${type.partnerId}`} className="mt-3">
-      <Heading id={`${group}-${type.partnerId}`} className="text-xs font-medium text-ink-3">{PARTNER_TYPE_LABELS[type.partnerType]}</Heading>
-      <ul className={LIST}>{rows.filter((row) => row.partnerId === type.partnerId).map(item)}</ul>
-    </div>
-  ));
-}
-
 /** "Registered by Lena Ortiz on 27 Nov 2026", or without a name when the person isn't one of the reader's company. */
 const whoOf = (row: SharedRegistration): string =>
   (row.registeredByName === null ? COPY.SHARED_REGISTERED_ON(dayLabel(row.registeredOn)) : COPY.REGISTERED_BY(row.registeredByName, dayLabel(row.registeredOn)));
@@ -85,6 +59,8 @@ export function SharedDealsList({ shared, companyName, level }: { shared: Shared
   return (
     <>
       <section aria-label={COPY.DEALS_LIST}>
+        {/* `readSharedDeals` guarantees every deal and every registration is of one of `partnerTypes` (both come from the
+            same partner types of the person's company), so grouping by them leaves no row out. */}
         <ByType rows={shared.deals} types={shared.partnerTypes} group="shared-deals" empty={COPY.SHARED_DEALS_EMPTY} level={level}
           item={(deal) => <DealItem key={deal.id} deal={deal} shared={shared} companyName={companyName} />} />
       </section>

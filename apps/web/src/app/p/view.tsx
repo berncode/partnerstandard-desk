@@ -5,6 +5,7 @@ import { endPartnerSession, readPartnerView, type CommandResult, type PartnerVie
 import type { ViewKind } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, TokenUnavailable } from '@partner-desk/storage';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { PARTNER_PATH } from '@/server/partner-session';
@@ -32,6 +33,35 @@ export async function guarded<T>(run: () => Promise<CommandResult<T>>): Promise<
 /** Their access is gone: the session ends here (a server component can't change the cookie; the next request reads none). */
 export async function endSession(person: ActivePartnerPerson): Promise<void> {
   await endPartnerSession(partnerAccessDeps(), person.sessionToken);
+}
+
+/** `forbidden` means the person's access is gone: the session ends here and the page goes to the access-off note. */
+export async function endIfForbidden<T>(read: Extract<ViewRead, { kind: 'ready' }>, out: CommandResult<T>): Promise<void> {
+  if (!out.ok && out.error === 'forbidden') {
+    await endSession(read.person);
+    redirect(`${PARTNER_PATH}?access=off`);
+  }
+}
+
+/** A heading and the one sentence of why nothing else shows. */
+export function ViewNote({ title, text }: { title: string; text: string }) {
+  return (
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      <p role="alert" className="mt-2 text-ink-2">{text}</p>
+    </div>
+  );
+}
+
+/** The way back from one item to its list, above the item; not on paper. */
+export function BackLink({ href, children }: { href: string; children: string }) {
+  return (
+    <p className="mb-4 print:hidden">
+      <Link href={href} className="rounded text-sm text-ink-2 underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand">
+        {children}
+      </Link>
+    </p>
+  );
 }
 
 /**
@@ -94,12 +124,13 @@ export function ViewUnavailable() {
 export function ViewFrame({ view, current, children }: { view: PartnerView; current: ViewKind | null; children: ReactNode }) {
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      {/* Not on paper: a case or a summary printed from the view is the page its own link prints. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 print:hidden">
         <p className="min-w-0 text-sm break-words text-ink-2">{COPY.REGISTER_SIGNED_IN_AS(view.personName, view.partnerName)}</p>
         <SignOutButton />
       </div>
       {view.kinds.length >= 2 && current !== null && <ViewNav kinds={view.kinds} current={current} />}
-      <div className="mt-6">{children}</div>
+      <div className="mt-6 print:mt-0">{children}</div>
     </div>
   );
 }

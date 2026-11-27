@@ -3,20 +3,23 @@ import { COPY } from '@partner-desk/copy';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { pageOf, registration, viewOf } from './fixtures';
+import { caseRow, pageOf, registration, summaryRow, viewOf } from './fixtures';
 
 const state = vi.hoisted(() => ({
   person: { kind: 'none' } as { kind: string; [key: string]: unknown },
   read: vi.fn(),
   view: vi.fn(),
   shared: vi.fn(),
+  cases: vi.fn(),
+  summaries: vi.fn(),
   ended: vi.fn(),
   redirect: vi.fn((to: string) => { throw new Error(`redirect ${to}`); }),
 }));
-vi.mock('@/server/runtime', () => ({ currentPartnerPerson: async () => state.person, partnerAccessDeps: () => ({ marker: 'access' }) }));
+vi.mock('@/server/runtime', () => ({ currentPartnerPerson: async () => state.person, partnerAccessDeps: () => ({ marker: 'access' }), shareDeps: () => ({ marker: 'share' }) }));
 vi.mock('@partner-desk/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@partner-desk/commands')>()),
   readMyRegistrations: state.read, readPartnerView: state.view, readSharedDeals: state.shared, endPartnerSession: state.ended,
+  listSharedCases: state.cases, listSentSummaries: state.summaries,
 }));
 vi.mock('next/navigation', () => ({ redirect: state.redirect, notFound: vi.fn(), useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock('./actions', () => ({ requestPartnerLink: vi.fn(), leavePartnerPage: vi.fn(), registerDeal: vi.fn() }));
@@ -33,6 +36,8 @@ beforeEach(() => {
   state.read.mockReset();
   state.view.mockReset().mockResolvedValue({ ok: true, value: viewOf() });
   state.shared.mockReset();
+  state.cases.mockReset().mockResolvedValue({ ok: true, value: { cases: [caseRow()], timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z' } });
+  state.summaries.mockReset().mockResolvedValue({ ok: true, value: { summaries: [summaryRow()], timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z' } });
   state.ended.mockReset();
   state.redirect.mockClear();
 });
@@ -114,12 +119,25 @@ describe('the /p page', () => {
     expect(state.shared).not.toHaveBeenCalled();
   });
 
-  it('one kind whose page is not built yet: the menu', async () => {
-    state.person = active([]);
+  it('one kind, Business case: the list of cases in place at /p, with no menu', async () => {
+    state.person = active(['businessCase']);
     state.view.mockResolvedValue({ ok: true, value: viewOf({ kinds: ['cases'], access: ['businessCase'] }) });
     await show();
-    expect(screen.getByRole('heading', { level: 1, name: 'What Contoso shares with you' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Business case' })).toHaveAttribute('href', '/p/cases');
+    expect(state.cases).toHaveBeenCalledWith({ marker: 'deps' }, expect.objectContaining({ kind: 'partnerPerson' }), {});
+    expect(screen.getByRole('heading', { level: 1, name: COPY.PARTNER_CASES_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Reseller, shared 12 Nov 2026' })).toHaveAttribute('href', '/p/cases/bc_lit0000001');
+    expect(screen.queryByRole('heading', { name: 'What Contoso shares with you' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Your page' })).toBeNull();
+  });
+
+  it('one kind, Reviews: the list of summaries in place at /p, with no menu', async () => {
+    state.person = active(['reviewSummaries']);
+    state.view.mockResolvedValue({ ok: true, value: viewOf({ kinds: ['reviews'], access: ['reviewSummaries'] }) });
+    await show();
+    expect(state.summaries).toHaveBeenCalledWith({ marker: 'deps' }, expect.objectContaining({ kind: 'partnerPerson' }), {});
+    expect(screen.getByRole('heading', { level: 1, name: COPY.PARTNER_REVIEWS_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review held on 20 Nov 2026' })).toHaveAttribute('href', '/p/reviews/map_lit0000001/rv_lit0000001');
+    expect(screen.queryByRole('heading', { name: 'What Contoso shares with you' })).toBeNull();
   });
 
   it('a person with nothing ticked sees that nothing is shared and Sign out; nothing else is read and the session stays', async () => {

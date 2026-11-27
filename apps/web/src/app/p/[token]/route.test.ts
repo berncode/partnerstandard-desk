@@ -1,6 +1,10 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { emailHash, hashToken, newToken } from '@partner-desk/commands';
 import { makeTestDeps, TEST_NOW } from '@partner-desk/commands/testing';
+import { VIEW_KINDS } from '@partner-desk/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { VIEW_PATHS } from '@/server/partner-session';
 
 const state = vi.hoisted(() => ({ deps: null as unknown as ReturnType<typeof import('@partner-desk/commands/testing').makeTestDeps> }));
 vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), connection: async () => {} }));
@@ -87,5 +91,14 @@ describe('GET /p/[token]', () => {
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     }
     expect(state.deps.partnerSessions.rows).toEqual([]);
+  });
+});
+
+describe('the view’s own addresses', () => {
+  // A word after /p with no page of its own falls into this route, which would read it as a sign-in token and send the
+  // person to /p?link=invalid. Each kind's address is a static segment of its own, which Next.js matches first.
+  const app = fileURLToPath(new URL('../../', import.meta.url));
+  it.each(VIEW_KINDS.map((kind) => [kind, VIEW_PATHS[kind]]))('%s (%s) is a page of its own and never reaches the token route', (_kind, path) => {
+    expect(existsSync(`${app}${path.slice(1)}/page.tsx`), path).toBe(true);
   });
 });
