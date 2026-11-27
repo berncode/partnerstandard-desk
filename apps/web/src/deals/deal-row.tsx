@@ -13,7 +13,6 @@ import { formatDate } from '@/partners/partners-model';
 import { formatMoney, MoneyInput } from '@/programs/money-input';
 import { formatNumber, NumberInput } from '@/programs/number-input';
 import { Button } from '@/ui/button';
-import { cn } from '@/ui/cn';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
 
 /** A change to one deal's fields, as the row asks for it. */
