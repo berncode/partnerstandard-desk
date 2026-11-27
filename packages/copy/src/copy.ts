@@ -1756,7 +1756,7 @@ export const COPY = {
   /** Partner's owner when it names nobody, or someone no longer among the partner's people. */
   DEAL_NOBODY: 'Nobody',
   DEAL_REMOVE_TITLE: 'Remove this deal?',
-  DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it still counts.',
+  DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it stays on the list.',
   /** The Deals page, every deal of every partner (the deals list's spec). */
   NAV_DEALS: 'Deals',
   DEALS_SUBTITLE: 'The deals you work on together with your partners. Open ones come first.',

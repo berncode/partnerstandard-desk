@@ -382,7 +382,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     appDoes: [
       'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no sales stages and no forecast.',
       'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
-      `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it still counts.`,
+      `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
       `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. Your partner can’t see the list.`,
     ],
   },

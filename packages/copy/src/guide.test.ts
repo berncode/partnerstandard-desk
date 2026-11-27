@@ -156,6 +156,8 @@ describe('the How it works guide', () => {
     for (const name of [COPY.ADD_DEAL, COPY.DEALS_PASTE, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE, DEAL_STATUS_LABELS.won]) expect(text).toContain(ui(name));
     expect(text).toMatch(/no sales stages/);
     expect(text).toMatch(/without a CRM/);
+    expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
+    expect(text).not.toMatch(/still counts/);
   });
 
   it('tells where deals reach the scorecard, the agents and the removal of a partner type', () => {
