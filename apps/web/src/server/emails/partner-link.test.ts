@@ -15,6 +15,7 @@ describe('partnerLinkEmail', () => {
     expect(email.text).toContain('https://desk.example/p/tok');
     expect(email.text).toContain('Hi Lena Ortiz,');
     expect(email.text).toContain(COPY.PARTNER_LINK_MAIL_BODY('Ruth', 'Contoso'));
+    expect(email.text).toContain('Ruth at Contoso gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.');
     expect(email.text).toContain(COPY.PARTNER_LINK_MAIL_PRIVATE('desk.example/p'));
   });
 
@@ -29,6 +30,7 @@ describe('partnerLinkEmail', () => {
   it('uses the sender’s name without a company, escapes names, has no em dash and no unsubscribe', async () => {
     const email = await partnerLinkEmail({ ...input, ourName: null, personName: '<script>x</script> & Co' });
     expect(email.subject).toBe('Ruth shared a page with you');
+    expect(email.text).toContain('Ruth gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.');
     expect(email.html).not.toContain('<script>');
     expect(email.html).toContain('&lt;script&gt;x&lt;/script&gt; &amp; Co');
     expect(`${email.subject}${email.text}`).not.toContain('—');

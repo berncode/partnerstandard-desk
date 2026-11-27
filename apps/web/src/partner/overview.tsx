@@ -1,5 +1,6 @@
 'use client';
 
+import { AccessProvider } from './access-context';
 import { AccountDetails, SectionFacts } from './details';
 import { MarketLinks } from './market-links';
 import { People } from './people';
@@ -11,7 +12,7 @@ export function Overview() {
       <AccountDetails />
       <SectionFacts />
       <MarketLinks />
-      <People />
+      <AccessProvider><People /></AccessProvider>
     </div>
   );
 }

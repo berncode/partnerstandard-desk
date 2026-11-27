@@ -167,10 +167,22 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // The link swaps its token for a session: the address is /p, the cookie is the session's, never the token.
   const { context: lenaContext, guest } = await openAsGuest(browser, link);
   await expect(guest).toHaveURL(/\/p$/);
+  // She holds two kinds, Deals and the plan she is in: /p is the menu, listed once (no row of links above it), and every
+  // page of a kind shows its row of links.
+  await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`What ${OWNER} shares with you`);
+  await expect(main(guest).getByRole('list').getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
+  await expect(main(guest).getByRole('navigation', { name: 'Your page' })).toHaveCount(0);
   const cookie = await partnerCookie(lenaContext);
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/p' });
   expect(cookie!.value).not.toBe(link.split('/').at(-1));
+  // Deals is one of her two kinds: her page there is part 1's register page.
+  await guest.goto('/p/deals');
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`Register a deal with ${OWNER}`);
+  // The row of links of her two kinds, Deals marked as the page she is on.
+  const menuRow = main(guest).getByRole('navigation', { name: 'Your page' });
+  await expect(menuRow.getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
+  await expect(menuRow.getByRole('link', { name: 'Deals' })).toHaveAttribute('aria-current', 'page');
+  await expect(menuRow.getByRole('link', { name: 'Mutual Action Plan' })).not.toHaveAttribute('aria-current');
   await expect(main(guest)).toContainText('Signed in as Lena Ortiz, Litware Group.');
   await expect(main(guest)).toContainText('A deal you register is protected for 90 days from the day you register it.');
   await expect(main(guest)).toContainText('While you work on it, it can be extended once, by 30 days.');
@@ -180,7 +192,8 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   await guest.goto(planLink);
   await expect(guest).toHaveURL(new RegExp(`/m/${mapId}$`));
   await expect(main(guest).getByRole('heading', { level: 1, name: 'Litware Group as reseller' })).toBeVisible();
-  await guest.goto('/p');
+  await guest.goto('/p/deals');
+  await guest.waitForLoadState('networkidle');
 
   // 4. A value typed as "12.000" is refused as unclear, and nothing is sent.
   const fields = form(guest);
@@ -384,6 +397,7 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // 9. A second browser of Lena's is signed in too. The owner turns her access off, her plan link with it.
   const { context: phone, guest: lenaPhone } = await openAsGuest(browser, link);
   await expect(lenaPhone).toHaveURL(/\/p$/);
+  await lenaPhone.goto('/p/deals');
   await expect(myRows(lenaPhone)).toHaveCount(2);
   const panelAgain = await accessPanel(page, accountId, 'Lena Ortiz');
   await panelAgain.getByRole('button', { name: 'Turn off' }).click();
@@ -435,7 +449,7 @@ test('two people at one partner each see only their own; with no tick a person s
   const ben = `ben.kim+${tag}@example.com`;
   const { accountId } = await signedPartner(page, 'Access Pair', tag);
   await seed(page, { fixture: 'contact', accountId, name: 'Lena Ortiz', role: 'seller', emailTag: tag });
-  await seed(page, { fixture: 'contact', accountId, name: 'Ben Kim', role: 'contact', emailTag: tag });
+  await seed(page, { fixture: 'contact', accountId, name: 'Ben Kim', role: 'seller', emailTag: tag });
 
   // Lena's link by email; Ben's copied, where the browser refuses the clipboard: the address shows in a field to copy.
   const lenaPanel = await accessPanel(page, accountId, 'Lena Ortiz');

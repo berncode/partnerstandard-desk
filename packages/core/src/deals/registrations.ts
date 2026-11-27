@@ -152,7 +152,8 @@ export function applyRegistrationChange(book: DealBook, change: RegistrationChan
       const added = out.value.registrations[out.value.registrations.length - 1]!;
       const earlier = earlierRegistration(book, added);
       if (earlier !== null) {
-        const message = COPY.REGISTER_TWICE(dayLabel(earlier.registeredOn));
+        const day = dayLabel(earlier.registeredOn);
+        const message = earlier.state === 'waiting' ? COPY.REGISTER_TWICE(day) : COPY.REGISTER_TWICE_OPEN(day);
         return invalid(message, { customer: message });
       }
       return out;

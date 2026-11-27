@@ -5,6 +5,9 @@ function plainType(typeLabel: string): string {
 
 /** The label of the partner type Other, as PARTNER_TYPE_LABELS has it. It reads "partner" in a sentence. */
 const OTHER_LABEL = 'Other';
+/** The People section on a partner's page, and its Access button: named again where a line points at them. */
+const PEOPLE_TITLE = 'People';
+const ACCESS_BUTTON = 'Access';
 
 /** The type as a noun after "your": "reseller", "OEM partner"; "partner" for Other. */
 function typeNoun(typeLabel: string): string {
@@ -73,8 +76,10 @@ export const COPY = {
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
-  /** The same person registers the same customer again while the first waits or was accepted. `date` is the first one's day. */
+  /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
   REGISTER_TWICE: (date: string) => `You registered this customer on ${date} already.`,
+  /** The same again while the first was accepted and its deal is still open. `date` is the first one's day. */
+  REGISTER_TWICE_OPEN: (date: string) => `You registered this customer on ${date} already, and that deal is still open.`,
   /** Accepting or declining a registration that was answered already. */
   REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
   REGISTRATION_REASON: 'Pick a reason.',
@@ -236,10 +241,15 @@ export const COPY = {
   /** Changing the ticks of a person who has no link yet. */
   ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
   /** Access for a person, on the partner page (People). */
-  ACCESS_BUTTON: 'Access',
+  ACCESS_BUTTON,
   ACCESS_FOR: (name: string) => `Access for ${name}`,
   ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
   ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
+  ACCESS_SHARED_DEALS_HINT: 'See every deal you work on together with their company, and every registration from it.',
+  ACCESS_CASE_HINT: 'See their side of each business case you shared with a link.',
+  ACCESS_REVIEWS_HINT: 'See the summaries you sent of your reviews with them.',
+  /** Under the ticks, once: what unticking and Turn off do not end. */
+  ACCESS_LINKS_STAY: 'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
   ACCESS_NO_LINK_YET: 'No link yet',
   ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
   ACCESS_LAST_USED: (date: string) => `Last used ${date}`,
@@ -276,8 +286,60 @@ export const COPY = {
   PARTNER_SESSION_ENDED: 'You were signed out. Open the link in your email again, or ask for a new one below.',
   /** A session whose personal link was turned off. */
   PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
-  /** The signed-in /p page until Register a deal and Your registrations arrive. */
+  /** The signed-in /p page's heading where it has no other (nothing shared, can't be shown), and the name of the one view's menu row. */
   PARTNER_PAGE_TITLE: 'Your page',
+  /** The one view at /p: a file of the company's that can't be used right now (its Google access broken, or not readable). */
+  PARTNER_VIEW_UNAVAILABLE: 'This can’t be shown right now. Try again later, or tell your contact.',
+  /** The landing at /p for a person who may open two or more kinds: the heading over the menu's rows. */
+  PARTNER_VIEW_TITLE: (company: string) => `What ${company} shares with you`,
+  /** ... the line under each row of the menu. Deals reads by the ticks: Register deals, See all shared deals, or both. */
+  PARTNER_VIEW_LINES: {
+    register: 'Register a deal and see the answers.',
+    shared: 'Every deal you work on together.',
+    both: 'Register a deal, and see every deal you work on together.',
+    plan: 'The plan you work on together.',
+    cases: 'The business cases shared with you.',
+    reviews: 'The summaries of your reviews.',
+  },
+  /** An address under /p for a kind the person may not open: inside the frame, never another person's data. */
+  PARTNER_VIEW_NOT_SHARED: 'This isn’t shared with you. Ask your contact if you think it should be.',
+  /** All shared deals, as a person at the partner reads them (decision 11): the company's name, never "Us" or "The partner". */
+  SHARED_DEALS_EMPTY: 'No deals yet.',
+  SHARED_REGISTRATIONS_TITLE: (partner: string) => `Registrations from ${partner}`,
+  SHARED_BROUGHT_BY: (name: string) => `Brought by ${name}`,
+  /** ... a deal's owner on one side: "Owner at Contoso: Anna". */
+  SHARED_OWNER_LINE: (company: string, name: string) => `Owner at ${company}: ${name}`,
+  /** ... a deal's next step: "Next step: Demo on Friday". */
+  SHARED_NEXT_STEP: (step: string) => `Next step: ${step}`,
+  /** ... the day a won or lost deal closed: "Closed on 10 Nov 2026". */
+  SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
+  /** A registration whose registering person isn't one of the reader's company any more. */
+  SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
+  /** ... a business case whose link was stopped, or that isn't the person's company's. */
+  PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
+  /** ... a review summary whose link was turned off, or that isn't the person's company's. */
+  PARTNER_SUMMARY_GONE: 'This summary is no longer shared with you.',
+  /** ... the plan in the view, when its plan link was revoked, the person is out of its People, or it isn't their company's. */
+  PARTNER_PLAN_GONE: 'This plan is no longer shared with you.',
+  /** ... the heading over the list of plans, for a person in two partner types' plans: one row per partner type. */
+  PARTNER_PLANS_TITLE: 'Mutual Action Plans',
+  /** ... the way back from one plan to that list, for a person in two or more plans. */
+  PARTNER_BACK_PLANS: 'All Mutual Action Plans',
+  /** ... Business case: the heading over the cases shared with the person's company, and what it says when there is none. */
+  PARTNER_CASES_TITLE: 'Business cases shared with you',
+  PARTNER_CASES_EMPTY: 'No business case is shared with you yet.',
+  /** ... a row of that list: the partner type and the day its link was made, never the case's title. */
+  PARTNER_CASE_ROW: (type: string, date: string) => `${type}, shared ${date}`,
+  /** ... the way back from one case to the list. */
+  PARTNER_BACK_CASES: 'All business cases',
+  /** ... Reviews: the heading over the summaries sent to the person's company, and what it says when there is none. */
+  PARTNER_REVIEWS_TITLE: 'Review summaries',
+  PARTNER_REVIEWS_EMPTY: 'No review summary is shared with you yet.',
+  /** ... a row of that list: when the review was held, and below it when its summary was sent. */
+  PARTNER_REVIEW_ROW: (date: string) => `Review held on ${date}`,
+  PARTNER_REVIEW_SENT: (date: string) => `Summary sent ${date}`,
+  /** ... the way back from one summary to the list. */
+  PARTNER_BACK_REVIEWS: 'All review summaries',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
@@ -875,7 +937,7 @@ export const COPY = {
   CHANNEL: 'Channel',
   SERVICE: 'Service',
   NO_HYPOTHESIS_YET: 'No partner hypothesis picked yet.',
-  PEOPLE_TITLE: 'People',
+  PEOPLE_TITLE,
   PEOPLE_TEXT: 'Who you talk to: a contact, the sponsor who backs the partnership, and the sellers who will sell it.',
   PEOPLE_EMPTY: 'No people yet. Add the sponsor and the sellers you meet on the calls.',
   ACTIVE_SELLERS: (count: number) => `${count} active ${count === 1 ? 'seller' : 'sellers'}`,
@@ -1262,8 +1324,12 @@ export const COPY = {
   // The personal link's email (partner access): sent to a person at a partner, on behalf of who gave them their page.
   PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
   PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
+  /**
+   * [builder's call] (decision 16) The email no longer promises registering: it says only that the page shows what the
+   * sender shares, since the ticks differ per person. Costs if wrong: the email names the ticks.
+   */
   PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
-    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. There you register the deals you bring them and see their answers. No account needed.`,
+    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.`,
   PARTNER_LINK_MAIL_BUTTON: 'Open your page',
   PARTNER_LINK_MAIL_PRIVATE: (address: string) =>
     `This link is just for you, so please don’t forward it. It stops working after 90 days without use. Then open ${address} and ask for a new one.`,
@@ -1866,6 +1932,15 @@ export const COPY = {
   /** The deals a partner type works on with us, on its page (the deals list's spec). */
   DEALS_AREA_TITLE: 'Deals we work on together',
   DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
+  /** Under the section's title: the people of this company whose personal link opens See all shared deals now. */
+  DEALS_SEEN_BY: (names: string[]) => {
+    if (names.length === 0) return '';
+    if (names.length === 1) return `${names[0]} can see this list on their own page.`;
+    const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${listed} can see this list on their own pages.`;
+  },
+  /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
+  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${ACCESS_BUTTON}.`,
   /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
   DEALS_PROBLEM_GONE: 'Your deals file is missing',
   DEALS_PROBLEM_GONE_TEXT:

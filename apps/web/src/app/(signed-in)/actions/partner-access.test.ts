@@ -79,6 +79,26 @@ describe('partnerAccessCopy', () => {
   });
 });
 
+describe('Send link and Copy link: a link that exists keeps its ticks', () => {
+  it('take no link id: an input that names one is refused, and nothing is made or sent', async () => {
+    const w = await litware();
+    state.mail = true;
+    for (const action of [partnerAccessCopy, partnerAccessSend]) {
+      expect(await action({ accountId: w.accountId, personId: w.lena, access: ['registerDeals'], seenLinkId: 'pl_seen' })).toMatchObject({ ok: false, error: 'invalid' });
+    }
+    expect(state.deps.partnerLinks.rows).toEqual([]);
+    expect(state.sent).toEqual([]);
+  });
+
+  it('a Copy with other ticks than the stored ones answers the stored ticks', async () => {
+    const w = await litware();
+    await partnerAccessCopy({ accountId: w.accountId, personId: w.lena, access: ['registerDeals'] });
+    const again = await partnerAccessCopy({ accountId: w.accountId, personId: w.lena, access: ['registerDeals', 'sharedDeals'] });
+    expect(again).toMatchObject({ ok: true, link: { access: ['registerDeals'] } });
+    expect(await partnerAccessRead({ accountId: w.accountId })).toMatchObject({ ok: true, links: [{ personId: w.lena, access: ['registerDeals'] }] });
+  });
+});
+
 describe('partnerAccessSend', () => {
   it('without email set up answers ACCESS_NO_MAIL and makes no link', async () => {
     const w = await litware();

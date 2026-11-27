@@ -14,3 +14,7 @@ export const timeIn = (iso: string, timeZone: string): string =>
 /** A day and a time with the zone's short name, for someone who may not be in it: "1 Nov, 10:00 CET". */
 export const timeWithZoneIn = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone, timeZoneName: 'short' }).format(new Date(iso));
+
+/** The day `now` falls on in a timezone, as an IsoDate ("2026-11-27"): what "today" means for a protection that ends on a day. */
+export const todayIn = (timeZone: string, now: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));

@@ -2,7 +2,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { pageOf, registration } from './fixtures';
+import { pageOf, registration, sharedOf, sharedRegistration } from './fixtures';
 
 const actions = vi.hoisted(() => ({ registerDeal: vi.fn(), leavePartnerPage: vi.fn() }));
 vi.mock('./actions', () => actions);
@@ -17,11 +17,11 @@ beforeEach(() => {
 });
 
 describe('Register a deal', () => {
-  it('the heading names the company, then who is signed in, and Sign out', () => {
+  it('the heading names the company; who is signed in and Sign out are the frame’s, not the page’s', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Register a deal with Contoso' })).toBeInTheDocument();
-    expect(screen.getByText('Signed in as Lena Ortiz, Litware Group.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.queryByText('Signed in as Lena Ortiz, Litware Group.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('shows the company’s rules from the page, not from constants', () => {
@@ -79,5 +79,36 @@ describe('Register a deal', () => {
     expect(within(rows[0]!).getByText('Registered 27 Nov 2026')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Contoso Ltd')).toBeInTheDocument();
     expect(screen.getByLabelText('Customer')).toHaveValue('');
+  });
+});
+
+describe('Register a deal, with all shared deals', () => {
+  const showShared = (shared = sharedOf()) => render(<RegisterPage page={pageOf()} companyName="Contoso" today="2026-11-27" shared={shared} />);
+
+  it('the form, then the company’s list under “Deals we work on together”, in place of “Your registrations”', () => {
+    showShared();
+    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'Deals we work on together' });
+    expect(heading.compareDocumentPosition(screen.getByRole('button', { name: 'Register' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Registrations from Litware Group' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Your registrations' })).toBeNull();
+    expect(screen.getAllByRole('heading', { name: 'Deals we work on together' })).toHaveLength(1);
+  });
+
+  it('a registration made now goes on top of the company’s registrations, under the person’s own name', async () => {
+    const user = userEvent.setup();
+    actions.registerDeal.mockResolvedValue({ ok: true, registration: registration({ id: 'dr_new000', customer: 'Fabrikam Foods' }) });
+    showShared(sharedOf({ registrations: [sharedRegistration({ registeredByName: 'Ben Kim', customer: 'Wingtip' })] }));
+    await user.type(screen.getByLabelText('Customer'), 'Fabrikam Foods');
+    await user.type(screen.getByLabelText('Customer website'), 'fabrikamfoods.example');
+    await user.type(screen.getByLabelText('What you have done so far'), 'A call.');
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    const list = screen.getByRole('region', { name: 'Registrations from Litware Group' });
+    await within(list).findByText('Fabrikam Foods');
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[0]!).getByText('Fabrikam Foods')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Registered by Lena Ortiz on 27 Nov 2026')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Waiting for an answer')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Wingtip')).toBeInTheDocument();
   });
 });

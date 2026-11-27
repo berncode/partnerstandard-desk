@@ -58,7 +58,7 @@ Any proxy works (nginx, Traefik, a load balancer), with two rules:
 
 People at your partners have no account, so your proxy must not ask them for a login. Leave these addresses open, on your address:
 
-- `/p`: a person's own page, where they register deals, and `/p/` followed by a code: their personal link.
+- `/p` and every address under it: a person's own page (their deals, the MAP they are in, and the business cases and review summaries you shared), and `/p/` followed by a code: their personal link.
 - `/c` and `/m`: a Mutual Action Plan link, and the plan it opens.
 - `/r`: a review summary.
 - `/s`: a business case shared with a partner.

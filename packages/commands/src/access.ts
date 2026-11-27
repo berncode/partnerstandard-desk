@@ -22,6 +22,7 @@ export const COMMAND_NAMES = [
   'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -61,12 +62,24 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'registrations.accept', 'registrations.decline', 'registrations.extend',
 ];
 
-/** All a person at a partner may do: register a deal and read their own registrations. Nothing else, old or new. */
-export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = ['registrations.mine', 'registrations.submit'];
+/**
+ * All a person at a partner may do: register a deal, read their own registrations, read what the company shares with
+ * them in the one view, and work in the plan there as their plan link lets them (part 2, decisions 3 and 9). Nothing
+ * else, old or new; nobody else runs these, an agent at any level included.
+ */
+export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = [
+  'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+  'partnerView.plan',
+];
 
-/** The tick the company gave the person that each of their commands needs. */
-export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, PartnerAccess>>> = {
+/**
+ * The tick the company gave the person that each of their commands needs, on the session and on the link row both;
+ * null: a live link, without a particular tick (the menu, and the plan, which a plan link opens, not a tick).
+ */
+export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, PartnerAccess | null>>> = {
   'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+  'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
+  'partnerView.plan': null,
 };
 
 /**
@@ -182,12 +195,13 @@ export function can(
   if (actor.kind !== 'link' && actor.kind !== 'partnerPerson' && actor.member && !roleAllows(actor.member.role, command, actor.kind)) return false;
   // Members and invites are a company server's: without a member (hosted, a test user) there is nothing to manage.
   if (MEMBER_COMMANDS.includes(command) && (actor.kind === 'link' || actor.kind === 'partnerPerson' || !actor.member)) return false;
-  // The person at a partner: the two commands, for their own company's account and their own tick; a resource without an
-  // account is refused (fails closed). Everyone else is refused these two commands, here, before any owner shortcut.
+  // The person at a partner: their commands, for their own company's account and their own tick (none for the menu); a
+  // resource without an account is refused (fails closed). Everyone else is refused these commands, here, before any
+  // owner shortcut.
   if (actor.kind === 'partnerPerson') {
     const needed = ACCESS_NEEDED[command];
     return PARTNER_PERSON_COMMANDS.includes(command) && needed !== undefined && !!resource.accountId
-      && resource.accountId === actor.accountId && actor.access.includes(needed);
+      && resource.accountId === actor.accountId && (needed === null || actor.access.includes(needed));
   }
   if (PARTNER_PERSON_COMMANDS.includes(command)) return false;
   if (actor.kind === 'link') return LINK_COMMANDS.includes(command) && resource.mapId !== undefined && resource.mapId === actor.mapId;

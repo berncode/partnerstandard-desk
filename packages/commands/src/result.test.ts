@@ -58,3 +58,11 @@ describe('UNRECORDED_COMMANDS for partner access', () => {
     }
   });
 });
+
+describe('UNRECORDED_COMMANDS for the view (partner access, part 2)', () => {
+  it('holds the five commands of the view: a change in the plan records maps.change, as a plan link’s does', () => {
+    for (const command of ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan'] as const) {
+      expect(UNRECORDED_COMMANDS).toContain(command);
+    }
+  });
+});

@@ -17,6 +17,7 @@ import { type Deps, wordsOf } from './deps';
 import type { MapEntry } from './directory';
 import { caseOptionsOf, pickedCase } from './reviews';
 import { horizonOf, mapActorOf, ownMap, recordFor, recordIn, startedOn } from './map-shared';
+import { ownType, viewStanding, viewUnavailable } from './partner-standing';
 import { isStorageFailure, logQuietly, reasonOf, refused } from './shared';
 import { FORBIDDEN, fromStore, invalid, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, isToken, newToken } from './share-tokens';
@@ -192,19 +193,36 @@ export type SharedSummary = { kind: 'ok'; view: SummaryView } | { kind: 'gone' }
  */
 export async function openSharedSummary(deps: ShareDeps, token: unknown): Promise<SharedSummary> {
   if (!isToken(token)) return { kind: 'gone' };
-  const unavailable = (reason: string, ids: Record<string, string> = {}): SharedSummary => {
-    logQuietly(deps, 'shared_summary_unavailable', { reason, ...ids });
-    return { kind: 'unavailable' };
-  };
   let link: { ownerUserId: string; mapId: string; reviewId: string } | null;
-  let entry: MapEntry | null;
   try {
     link = await deps.reviewLinks.findActive(hashToken(token));
-    entry = link ? await deps.directory.map(link.mapId) : null;
+  } catch (error) {
+    return summaryUnavailable(deps, reasonOf(error));
+  }
+  if (!link) return { kind: 'gone' };
+  return summaryViewFor(deps, link);
+}
+
+/** A summary that can't be shown now, logged by an event name and ids only. */
+function summaryUnavailable(deps: ShareDeps, reason: string, ids: Record<string, string> = {}): SharedSummary {
+  logQuietly(deps, 'shared_summary_unavailable', { reason, ...ids });
+  return { kind: 'unavailable' };
+}
+
+/**
+ * What a working summary link of `link.reviewId` shows, as `openSharedSummary` says, once the link is known to work: the
+ * same function for the `/r` link and the person's view (`readSentSummary`), so both show exactly the same, the
+ * scorecard as chosen at the last send. Private: it never checks a link itself, and never reads or hands out a token.
+ */
+async function summaryViewFor(deps: ShareDeps, link: { ownerUserId: string; mapId: string; reviewId: string }): Promise<SharedSummary> {
+  const unavailable = (reason: string, ids: Record<string, string> = {}): SharedSummary => summaryUnavailable(deps, reason, ids);
+  let entry: MapEntry | null;
+  try {
+    entry = await deps.directory.map(link.mapId);
   } catch (error) {
     return unavailable(reasonOf(error));
   }
-  if (!link || !entry || entry.ownerUserId !== link.ownerUserId) return { kind: 'gone' };
+  if (!entry || entry.ownerUserId !== link.ownerUserId) return { kind: 'gone' };
   const ids = { ownerUserId: link.ownerUserId, mapId: link.mapId, reviewId: link.reviewId };
 
   let store: Pick<MapStore, 'read'> | null;
@@ -243,6 +261,31 @@ export async function openSharedSummary(deps: ShareDeps, token: unknown): Promis
   }
   const currency = review.includeScorecard ? await summaryCurrency(deps, { ownerUserId: link.ownerUserId, mapId: link.mapId, entry }, review) : null;
   return { kind: 'ok', view: summaryOf(plan, review, { record: facts, entry, ourName, currency }) };
+}
+
+/** A summary not (or no longer) sent to the person: its link turned off, or it isn't their company's. */
+const SUMMARY_GONE: Failure = { ok: false, error: 'not_found', message: COPY.PARTNER_SUMMARY_GONE };
+
+/**
+ * A review summary in the view of a person at a partner (part 2, decision 13), opened by its MAP and review ids, never by
+ * a token: their standing with the tick Review summaries, the MAP listed for a partner type of their own company and of
+ * the company's owner, and a working summary link for the review. Then exactly what the `/r` link shows
+ * (`summaryViewFor`): with or without the scorecard as chosen at the last send, its content as the MAP holds it now. A
+ * summary no longer shared answers `not_found`; one that can't be shown now answers unavailable, never `forbidden`.
+ * Records no event.
+ */
+export async function readSentSummary(deps: Deps, actor: Actor, input: unknown, share: ShareDeps): Promise<CommandResult<SummaryView>> {
+  const parsed = reviewInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const who = await viewStanding(deps, actor, 'partnerView.reviews');
+  if (!who.ok) return who;
+  const { mapId, reviewId } = parsed.data;
+  const entry = await deps.directory.map(mapId);
+  if (!entry || !ownType(who.standing, entry)) return SUMMARY_GONE;
+  if (!(await deps.reviewLinks.activeFor(entry.ownerUserId, mapId, reviewId))) return SUMMARY_GONE;
+  const shown = await summaryViewFor(share, { ownerUserId: entry.ownerUserId, mapId, reviewId });
+  if (shown.kind === 'ok') return ok(shown.view);
+  return shown.kind === 'gone' ? SUMMARY_GONE : viewUnavailable();
 }
 
 /**

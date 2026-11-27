@@ -4,7 +4,9 @@
 // (COPY, the stage, step and view labels, and the lists the app shows), marked with ui(), so a renamed button renames itself here.
 import { COPY, copyFor } from './copy';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS } from './option-labels';
+import {
+  CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
+} from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
@@ -87,6 +89,9 @@ function hub(url: string | undefined): string {
 }
 
 const P = GUIDE_PLACES;
+/** The ticks of a personal link, and the menu of the person's page, as the Access panel and the page name them. */
+const A = PARTNER_ACCESS_LABELS;
+const V = PARTNER_VIEW_LABELS;
 const S = STAGE_LABELS;
 const T = STEP_LABELS;
 /** The words on the deal row's extend button before its days, which come from Company facts (never a fixed number here). */
@@ -389,7 +394,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no sales stages and no forecast.',
       'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
-      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. A person who registers deals sees only their own registrations, never this list.`,
+      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, read only, and the section says who.`,
+      'A person can’t register the same customer twice while their first registration waits, or while the deal it became is still open. Once that deal is won, lost or removed, they can register it again.',
     ],
   },
   {
@@ -496,7 +502,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       `On a partner, under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.ACCESS_BUTTON)} beside a person with an email.`,
-      `Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. ${ui(COPY.MAP_SEND_LINK)} works when the app can send email. A new link replaces the one before; browsers that are already signed in stay signed in.`,
+      `There are four boxes: ${ui(A.registerDeals)}, ${ui(A.sharedDeals)}, ${ui(A.businessCase)} and ${ui(A.reviewSummaries)}. Tick the ones their page should open. The first time, the ticks start from the person’s role. Then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. ${ui(COPY.MAP_SEND_LINK)} works when the app can send email. A new link replaces the one before; browsers already signed in stay signed in.`,
+      'Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.',
       `Click ${ui(COPY.ACCESS_TURN_OFF)} to end the person’s page and their links to Mutual Action Plans. Links you sent for a business case or a review summary stay open: stop those where you shared them.`,
       `On the MAP, click ${ui(COPY.MAP_SHARE)}. Everyone in its People with an email, on either side, gets their own link. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
       `To turn one person’s link off, click ${ui(COPY.MAP_REVOKE)}, then ${ui(COPY.MAP_REMOVE_ACCESS)}.`,
@@ -509,7 +516,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Changing a person’s email or removing them turns their access off.',
       'A personal link stops working when it goes unused for 90 days.',
       'When you answer a registration, the person gets an email with your answer, if the app can send email.',
-      `On their page, a person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
+      `Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(V.deals)} and ${ui(V.plan)}.`,
+      `When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`,
+      `With ${ui(A.registerDeals)}, the person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
+      `With ${ui(A.sharedDeals)}, they see every deal you work on together with their company, as you see it, and every registration from their company, also the ones that wait or were declined. They can’t change any of it.`,
+      'A person in a MAP’s People who has a link to it sees the MAP on their page too, and edits only their own side. Their MAP link opens only the MAP, as before.',
+      `With ${ui(A.businessCase)}, they see their side of each case you shared with a link. With ${ui(A.reviewSummaries)}, each summary you sent, as its link shows it. Stop sharing a case, or turn off a summary’s link, and it leaves their page. Each opens from a list, also when there is only one.`,
       `A value typed as “12.000” is refused as unclear, on the registration form and in your own ${ui(COPY.DEAL_FIELD_VALUE)} field. Write it without the dot, like 12000.`,
       'The MAP link shows the whole MAP, and each person edits only their own side. It works until you revoke it, or until it goes unused for 90 days.',
       'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. Sending again turns the earlier link off.',
@@ -853,7 +865,7 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
   };
   [
     copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_BROUGHT_BY_LABELS,
-    GUIDE_PLACES, PARTNER_ACCESS_LABELS,
+    GUIDE_PLACES, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
   ].forEach(collect);
   return names;
 }

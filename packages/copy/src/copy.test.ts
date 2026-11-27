@@ -86,6 +86,14 @@ describe('Turn off says what ends and what stays', () => {
   });
 });
 
+describe('what unticking ends, under the ticks', () => {
+  it('says which part leaves the page, and that a link sent for a case or a summary stays open', () => {
+    expect(COPY.ACCESS_LINKS_STAY).toBe(
+      'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
+    );
+  });
+});
+
 describe('the person’s page counts days and hours', () => {
   it.each([
     [0, 'A deal you register is protected for 0 days from the day you register it.'],
@@ -112,5 +120,15 @@ describe('the deals paste help', () => {
   it('says only Customer is needed, and that a won or lost deal needs a date in Closed on', () => {
     expect(COPY.DEALS_IMPORT_HELP.endsWith('Only Customer is needed. A won or lost deal also needs a date in Closed on.')).toBe(true);
     expect(COPY.DEALS_IMPORT_HELP).toContain(`A won or lost deal also needs a date in ${COPY.DEAL_FIELD_CLOSED_ON}.`);
+  });
+});
+
+describe('who can see the shared deals', () => {
+  it('reads right for one, two and three names, and says where to change it', () => {
+    expect(COPY.DEALS_SEEN_BY(['Ben Kim'])).toBe('Ben Kim can see this list on their own page.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim'])).toBe('Lena Ortiz and Ben Kim can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim', 'Omar Haddad'])).toBe('Lena Ortiz, Ben Kim and Omar Haddad can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_WHERE).toBe(`You change this under ${COPY.PEOPLE_TITLE}, with ${COPY.ACCESS_BUTTON}.`);
+    expect(COPY.DEALS_SEEN_BY([])).toBe('');
   });
 });

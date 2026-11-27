@@ -443,6 +443,9 @@ export type CurrentPartnerPerson =
   | { kind: 'off' }
   | { kind: 'none' };
 
+/** A signed-in person at a partner: the one view's pages are read for them only. */
+export type ActivePartnerPerson = Extract<CurrentPartnerPerson, { kind: 'active' }>;
+
 /**
  * The person behind this request's `pd_p` cookie, checked on every request through the commands
  * (`resolvePartnerSession`): Turn off, a person removed or with another address, and 90 days idle end the session at

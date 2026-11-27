@@ -4,16 +4,19 @@ import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test
 import { COPY, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { PersonLinkView } from '@partner-desk/commands';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registration } from '@/deals/registration-fixtures';
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn(), accessRead: vi.fn() }));
+vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: mocks.accessRead }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
 import { toast } from 'sonner';
 
 const { DealsArea } = await import('./deals-area');
+const { AccessProvider } = await import('./access-context');
 const { renderPartner } = await import('./test-harness');
 const { StorageProvider } = await import('@/storage-context');
 const { PreviewProvider } = await import('@/ui/preview');
@@ -555,5 +558,85 @@ describe('DealsArea: a deal that came from a registration', () => {
     await user.click(within(await rowOf('Northwind')).getByRole('button', { name: 'Extend by 30 days' }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CONFLICT));
     await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('DealsArea: who can see the list', () => {
+  // People order: Lena, Ben, Omar, of this company; Sara is another company's.
+  const lena = person({ id: 'e_lena01', name: 'Lena Ortiz', email: 'lena.ortiz@example.com' });
+  const ben = person({ id: 'e_benk01', name: 'Ben Kim', role: 'contact', email: 'ben.kim@example.com' });
+  const omar = person({ id: 'e_omar01', name: 'Omar Haddad', role: 'contact', email: 'omar.haddad@example.com' });
+  const sara = person({ id: 'e_sara01', accountId: 'a_other1', name: 'Sara Diaz', email: 'sara.diaz@example.com' });
+  const team = { ...signed, accounts: [...signed.accounts, anAccount({ id: 'a_other1', company: 'Fabrikam' })], people: [lena, ben, omar, sara] };
+  const link = (personId: string, over: Partial<PersonLinkView> = {}): PersonLinkView => ({
+    personId, linkId: `pl_${personId}`, access: ['sharedDeals'], state: 'active', opens: true, issuedAt: '2026-11-27T09:30:00.000Z', lastUsedAt: null, ...over,
+  });
+  const showWith = (links: PersonLinkView[]) => {
+    mocks.accessRead.mockResolvedValue({ ok: true, links, mailConfigured: true });
+    renderPartner(<AccessProvider>{ui(server())}</AccessProvider>, team);
+  };
+  const region = async () => {
+    const found = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    await within(found).findByText(COPY.DEALS_AREA_EMPTY);
+    return found;
+  };
+
+  it('one person: their name, and where to change it', async () => {
+    showWith([link('e_benk01'), link('e_lena01', { access: ['registerDeals'] })]);
+    const found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).getByText(COPY.DEALS_SEEN_WHERE)).toBeInTheDocument();
+  });
+
+  it('two people, in People order', async () => {
+    showWith([link('e_benk01'), link('e_lena01', { access: ['registerDeals', 'sharedDeals'] })]);
+    expect(await within(await region()).findByText('Lena Ortiz and Ben Kim can see this list on their own pages.')).toBeInTheDocument();
+  });
+
+  it('three people', async () => {
+    showWith([link('e_omar01'), link('e_benk01'), link('e_lena01')]);
+    expect(await within(await region()).findByText('Lena Ortiz, Ben Kim and Omar Haddad can see this list on their own pages.')).toBeInTheDocument();
+  });
+
+  it('nobody: no such line, also not for another company’s person', async () => {
+    showWith([link('e_lena01', { access: ['registerDeals'] }), link('e_sara01')]);
+    const found = await region();
+    await waitFor(() => expect(mocks.accessRead).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(found).queryByText(/can see this list/)).toBeNull();
+    expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
+  });
+
+  it('a link that does not open their page (made for another address) names nobody; an idle one that opens is named', async () => {
+    showWith([link('e_benk01', { state: 'expired', opens: true }), link('e_lena01', { opens: false })]);
+    const found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(/Lena Ortiz/)).toBeNull();
+  });
+
+  it('a viewer, or a page that needs a new sign-in, sees the names but not where to change them', async () => {
+    mocks.accessRead.mockResolvedValue({ ok: true, links: [link('e_benk01')], mailConfigured: true });
+    const { unmount } = renderPartner(<StorageProvider storage="database" viewer><AccessProvider>{ui(server())}</AccessProvider></StorageProvider>, team);
+    let found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
+    unmount();
+    renderPartner(<AccessProvider>{ui(server())}</AccessProvider>, team, { readOnly: true });
+    found = await region();
+    expect(await within(found).findByText('Ben Kim can see this list on their own page.')).toBeInTheDocument();
+    expect(within(found).queryByText(COPY.DEALS_SEEN_WHERE)).toBeNull();
+  });
+
+  it('while the access read loads or when it fails: no line', async () => {
+    mocks.accessRead.mockReturnValue(new Promise(() => {}));
+    const { unmount } = renderPartner(<AccessProvider>{ui(server())}</AccessProvider>, team);
+    expect(within(await region()).queryByText(/can see this list/)).toBeNull();
+    unmount();
+    mocks.accessRead.mockResolvedValue({ ok: false, error: 'unavailable', message: 'x' });
+    renderPartner(<AccessProvider>{ui(server())}</AccessProvider>, team);
+    const found = await region();
+    await waitFor(() => expect(mocks.accessRead).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(found).queryByText(/can see this list/)).toBeNull();
   });
 });

@@ -15,9 +15,11 @@ import { CopyButton } from '@/ui/copy-button';
 import { dayIn, DEFAULT_TIME_ZONE } from '@/ui/dates';
 
 
-/** What each tick says under its name. Part 1 offers one kind. */
-const HINTS: Partial<Record<PartnerAccess, string>> = { registerDeals: COPY.ACCESS_REGISTER_HINT };
-const labelOf = (kind: PartnerAccess): string => PARTNER_ACCESS_LABELS[kind as keyof typeof PARTNER_ACCESS_LABELS] ?? kind;
+/** What each tick says under its name. */
+const HINTS: Record<PartnerAccess, string> = {
+  registerDeals: COPY.ACCESS_REGISTER_HINT, sharedDeals: COPY.ACCESS_SHARED_DEALS_HINT, businessCase: COPY.ACCESS_CASE_HINT,
+  reviewSummaries: COPY.ACCESS_REVIEWS_HINT,
+};
 
 type Note = { ok: boolean; message: string };
 
@@ -65,12 +67,19 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
     }
   };
 
-  /** What the server holds of this person's link now: after a failure that may have changed it. */
+  /**
+   * What the server holds of this person's link now: after a failure that may have changed it. A link found shows its
+   * stored ticks, not the ones changed on screen: a Send or Copy never changes the ticks of a link that exists, so after
+   * one the stored ticks are the truth. With none found, the ticks on screen stay for the next try.
+   */
   const readAgain = async () => {
     // Its own failure is not worth a message: the reason of the first failure stays on screen.
     try {
       const out = await partnerAccessRead({ accountId: person.accountId });
-      if (out.ok) onChanged(out.links.find((item) => item.personId === person.id) ?? null);
+      if (!out.ok) return;
+      const found = out.links.find((item) => item.personId === person.id) ?? null;
+      if (found) setTouched(null);
+      onChanged(found);
     } catch {
       // keep what is shown
     }
@@ -123,15 +132,24 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
     if (noTick()) return;
     setNote(null);
     void run(async () => {
-      const out = await partnerAccessCopy({ ...body, access: ticks });
-      if (!out.ok) return setNote({ ok: false, message: out.message });
-      setTouched(null);
-      onChanged(out.link);
+      let made = false;
+      let url = '';
       try {
-        await navigator.clipboard.writeText(out.url);
+        const out = await partnerAccessCopy({ ...body, access: ticks });
+        if (!out.ok) return setNote({ ok: false, message: out.message });
+        made = true;
+        url = out.url;
+        setTouched(null);
+        onChanged(out.link);
+      } finally {
+        // As after Send: any other outcome, a thrown action too, may have made the link: show what the server holds.
+        if (!made) await readAgain();
+      }
+      try {
+        await navigator.clipboard.writeText(url);
         setNote({ ok: true, message: COPY.ACCESS_COPIED });
       } catch {
-        setHandUrl(out.url);
+        setHandUrl(url);
       }
     });
   };
@@ -163,12 +181,13 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
             <label className="inline-flex items-center gap-2">
               <input type="checkbox" checked={ticks.includes(kind)} disabled={readOnly || busy} aria-describedby={`${id}-${kind}`}
                 className="h-4 w-4 accent-brand-strong" onChange={(e) => toggle(kind, e.target.checked)} />
-              {labelOf(kind)}
+              {PARTNER_ACCESS_LABELS[kind]}
             </label>
-            {HINTS[kind] && <p id={`${id}-${kind}`} className="ml-6 text-xs text-ink-3">{HINTS[kind]}</p>}
+            <p id={`${id}-${kind}`} className="ml-6 text-xs text-ink-3">{HINTS[kind]}</p>
           </li>
         ))}
       </ul>
+      <p className="text-xs text-ink-3">{COPY.ACCESS_LINKS_STAY}</p>
       <p className="flex flex-wrap gap-x-2 text-xs text-ink-3">
         {!link && <span>{COPY.ACCESS_NO_LINK_YET}</span>}
         {link?.state === 'expired' && <span>{COPY.ACCESS_EXPIRED}</span>}

@@ -32,7 +32,8 @@ vi.mock('@/app/(signed-in)/actions/deals', () => ({
   dealsRead: actions.dealsRead, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
 }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
-vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: async () => ({ ok: true, links: [], mailConfigured: false }) }));
+const accessRead = vi.hoisted(() => vi.fn());
+vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: accessRead }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 
@@ -49,6 +50,7 @@ beforeEach(() => {
   actions.dealsRead.mockResolvedValue({ ok: true, deals: [] });
   actions.mapArea.mockResolvedValue({ ok: true, state: { kind: 'none' } });
   actions.reviewArea.mockResolvedValue({ ok: true, state: { kind: 'none' } });
+  accessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: false });
 });
 
 describe('the partner page when Google needs reconnecting', () => {
@@ -526,5 +528,22 @@ describe('the deals on the partner page', () => {
     const reviews = screen.getByRole('region', { name: COPY.REVIEW_AREA_TITLE });
     expect(map.compareDocumentPosition(deals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(deals.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('who can see the shared deals, on the partner page', () => {
+  it('People and the Deals section share one access read: the Deals section names who sees the list', async () => {
+    const ben = person({ id: 'e_benk01', name: 'Ben Kim', role: 'contact', email: 'ben.kim@example.com' });
+    accessRead.mockResolvedValue({
+      ok: true, mailConfigured: false,
+      links: [{ personId: 'e_benk01', linkId: 'pl_ben1', access: ['sharedDeals'], state: 'active', opens: true, issuedAt: '2026-10-28T09:00:00.000Z', lastUsedAt: null }],
+    });
+    const signed = { value: { ...initial.value, people: [ben], partners: [aPartner({ desk: none, signedDate: '2026-09-15', stage: 'onboarding', step: null })] }, issues: [] };
+    render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
+    const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(deals).findByText(COPY.DEALS_SEEN_BY(['Ben Kim']))).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Access for Ben Kim' })).toBeInTheDocument();
+    expect(accessRead).toHaveBeenCalledTimes(1);
+    expect(accessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
   });
 });

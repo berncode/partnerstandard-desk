@@ -1,13 +1,13 @@
 import {
-  changeMap, changeMarket, changePartner, createCase, createMarket, createProgram, readCase, readCompanyFacts, readPartners, saveCase, saveCompanyFacts,
-  ownerToday, readMap, saveProgram, startMap,
+  addDeal, changeMap, changeMarket, changePartner, closeReview, createCase, createMarket, createProgram, openReview, readCase, readCompanyFacts, readPartners,
+  saveCase, saveCompanyFacts, ownerToday, readMap, saveProgram, shareCase, shareSummary, startMap,
 } from '@partner-desk/commands';
 import { addDays, type BusinessCase, EXAMPLES, type MapChange, type PartnerChange, PERSON_ROLES } from '@partner-desk/core';
 import { isTestUser, testSignInEnabled } from '@partner-desk/platform';
 import { showMemoryRowIssues } from '@partner-desk/storage';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { actorFor, apiKeys, companyFor, currentOwner, depsFor } from '@/server/runtime';
+import { actorFor, apiKeys, companyFor, currentOwner, depsFor, shareUrl, summaryLinkFor } from '@/server/runtime';
 import { markBookOld, programPublicText, trashedPartnerFiles, typeFactsYearly, typeProgramLead, type SeedStorage } from './edits';
 
 /** No company id: the company is always the signed-in test user's own. */
@@ -40,17 +40,30 @@ const bodySchema = z.object({
    * 100 days ago, as a link nobody opened for that long. `trashMap`: throws `mapId`'s file away as if trashed by hand in
    * Drive; the MAP stays listed and can't be read. `apiKey`: makes an API key for the test user, named `name`, at
    * `level` (default Read only; also propose), as Settings will; the key comes back once. `revokeApiKey`: turns the test user's key
-   * `keyId` off, as Settings' "Turn off" will.
+   * `keyId` off, as Settings' "Turn off" will. `deal`: adds a deal for `partnerId` with `customer` (and `value`,
+   * `nextStep`) through the commands, as Add deal does. `shareCase`: shares `caseId` by a new link, as Share does, and
+   * answers its /s/ address (the token only the owner's screen ever holds). `sentSummary`: opens and closes the first
+   * review of `mapId`, held today, then sends its summary (with the scorecard when `includeScorecard`) to the MAP's
+   * partner-side people with an email, as Send summary does; no email goes out (the mail reaches everyone and keeps
+   * the token), and it answers the review's id and its /r/ address.
    */
   fixture: z.enum([
     'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners', 'loseDeals',
     'caseFacts', 'caseProgram', 'exampleCase', 'contact', 'map', 'handEditMap', 'failMapDatesMove', 'ageMapLinks', 'trashMap',
-    'apiKey', 'revokeApiKey',
+    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary',
   ]),
   /** With `apiKey`: what the key may do. */
   level: z.enum(['read', 'change', 'propose']).optional(),
   /** The key `revokeApiKey` turns off: one of the test user's own. */
   keyId: z.string().max(64).optional(),
+  /** With `deal`: the deal's customer, and its value and next step when given. */
+  customer: z.string().max(200).optional(),
+  value: z.number().nonnegative().optional(),
+  nextStep: z.string().max(500).optional(),
+  /** The case `shareCase` shares: one of the test user's own. */
+  caseId: z.string().max(64).optional(),
+  /** With `sentSummary`: the summary includes the scorecard. */
+  includeScorecard: z.boolean().optional(),
   /** With `map`: people on both sides with an email, and an objective and an activity each. */
   people: z.boolean().optional(),
   /** With `people` or `contact`: their addresses carry this tag (lena.ortiz+{tag}@example.com), so a test finds its own emails. */
@@ -231,6 +244,26 @@ export async function POST(request: Request) {
       if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 500 });
     }
     return NextResponse.json({ caseId: made.value.caseId });
+  }
+  if (parsed.data.fixture === 'deal') {
+    const { partnerId, customer, value, nextStep } = parsed.data;
+    if (!partnerId || !customer) return new NextResponse('Name the partner type and the customer', { status: 400 });
+    const values = { partnerId, customer, ...(value !== undefined ? { value } : {}), ...(nextStep !== undefined ? { nextStep } : {}) };
+    const out = await addDeal(deps, actor, { companyId, values });
+    if (!out.ok) return NextResponse.json({ error: out.error }, { status: 500 });
+    return NextResponse.json({ dealId: out.value.entityId });
+  }
+  if (parsed.data.fixture === 'shareCase') {
+    const { caseId } = parsed.data;
+    if (!caseId) return new NextResponse('Name the case', { status: 400 });
+    const out = await shareCase(deps, actor, { caseId });
+    if (!out.ok) return NextResponse.json({ error: out.error }, { status: 500 });
+    return NextResponse.json({ url: shareUrl(out.value.token) });
+  }
+  if (parsed.data.fixture === 'sentSummary') {
+    const { mapId, includeScorecard = false } = parsed.data;
+    if (!mapId) return new NextResponse('Name the MAP', { status: 400 });
+    return seedSentSummary(deps, actor, mapId, includeScorecard);
   }
   if (parsed.data.fixture === 'caseFacts') return seedCaseFacts(deps, actor, companyId);
   if (parsed.data.fixture === 'contact') {
@@ -477,6 +510,31 @@ async function seedPrograms(deps: ReturnType<typeof depsFor>, actor: ReturnType<
 
 type SeedDeps = ReturnType<typeof depsFor>;
 type SeedActor = ReturnType<typeof actorFor>;
+
+/**
+ * The MAP's first review, opened and held today, and its summary sent to every partner-side person of the MAP with an
+ * email. The mail sends nothing: it reaches everyone and keeps the token, which comes back only as the /r/ address.
+ * [builder's call] Every partner-side person with an email, not a chosen few. Costs if wrong: one filter (test data
+ * only).
+ */
+async function seedSentSummary(deps: SeedDeps, actor: SeedActor, mapId: string, includeScorecard: boolean) {
+  const opened = await openReview(deps, actor, { mapId });
+  if (!opened.ok) return NextResponse.json({ error: opened.error }, { status: 500 });
+  const reviewId = opened.value.review?.id;
+  if (!reviewId) return NextResponse.json({ error: 'no_review' }, { status: 500 });
+  const closed = await closeReview(deps, actor, { mapId, reviewId, heldOn: await ownerToday(deps, actor.userId) });
+  if (!closed.ok) return NextResponse.json({ error: closed.error }, { status: 500 });
+  const read = await readMap(deps, actor, { mapId });
+  if (!read.ok) return NextResponse.json({ error: read.error }, { status: 500 });
+  const personIds = read.value.value.people.filter((p) => p.side === 'partner' && p.email).map((p) => p.id);
+  let token = '';
+  const sent = await shareSummary(deps, actor, { mapId, reviewId, personIds, includeScorecard }, async (send, t) => {
+    token = t;
+    return send.to.map((to) => to.personId);
+  });
+  if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: 500 });
+  return NextResponse.json({ reviewId, url: summaryLinkFor(token) });
+}
 
 /** Company facts with a typical customer, saved as the Company facts page saves them. */
 async function seedCaseFacts(deps: SeedDeps, actor: SeedActor, companyId: string) {

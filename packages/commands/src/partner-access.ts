@@ -14,6 +14,7 @@ import { DuplicateEntry, type PartnerLink } from './directory';
 import { ensureDealBook } from './deals';
 import { idleFor } from './link-times';
 import { emailHash, normalizeEmail } from './map-links';
+import { holderOf } from './link-holder';
 import { ownCompanyOnly } from './own-company';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, newToken } from './share-tokens';
@@ -45,23 +46,32 @@ export interface PersonLinkView {
   linkId: string;
   access: PartnerAccess[];
   state: 'active' | 'expired';
+  /**
+   * Whether the link opens the person's page: not turned off, and its person in People, of its account, with the address
+   * it went to (`holderOf`, as every command of the person checks it). Idle or not (decision 15): an idle person asks for
+   * a new link at /p and the same row, ticks unchanged, works again, with nobody at the company acting
+   * (`requestNewPartnerLink`); until then the view's commands refuse it. The Deals section names only these.
+   */
+  opens: boolean;
   issuedAt: IsoDateTime;
   lastUsedAt: IsoDateTime | null;
 }
 
-const viewOf = (link: PartnerLink, now: IsoDateTime): PersonLinkView | null => {
+/** `holds`: the link's person is still its holder (`holderOf`), so the link opens their page, idle or not. */
+const viewOf = (link: PartnerLink, now: IsoDateTime, holds: boolean): PersonLinkView | null => {
   const state = partnerLinkState(link, now);
   if (state === 'off') return null;
-  return { personId: link.personId, linkId: link.id, access: [...link.access], state, issuedAt: link.issuedAt, lastUsedAt: link.lastUsedAt };
+  return { personId: link.personId, linkId: link.id, access: [...link.access], state, opens: holds, issuedAt: link.issuedAt, lastUsedAt: link.lastUsedAt };
 };
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
 const id = z.string().min(1).max(64);
-/** Only the kinds the product offers are ever taken; the rest of PARTNER_ACCESS is for part 2. */
+/** Every kind the product offers, and nothing else, is taken. */
 const OFFERED = z.enum(OFFERED_ACCESS as unknown as [PartnerAccess, ...PartnerAccess[]]);
 const access = z.array(OFFERED).max(PARTNER_ACCESS.length);
 const readInput = z.object({ companyId, accountId: id }).strict();
 const ticksInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
+const issueInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
 const turnOffInput = z.object({ companyId, accountId: id, personId: id }).strict();
 
 const NO_LINK: Failure = { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
@@ -105,7 +115,13 @@ async function liveLinkOf(
 // ---------------------------------------------------------------------------------------------------------------------
 // The company's commands
 
-/** The links of one partner company's people, as the panel shows them. Reads only our table; records nothing. */
+/**
+ * The links of one partner company's people, as the panel shows them, each with whether it opens the person's page
+ * (`opens`: its person is still its holder, idle or not). Reads our table, and the Partners file only when there is a link (the page has just read it, so the read
+ * cache answers); records nothing. [builder's call] A Partners file that can't be read, or a store that throws, leaves
+ * the panel as it was and says no link opens: the Deals section then names nobody rather than someone who may not see
+ * it. Costs if wrong: the line is missing while Google fails.
+ */
 export const readPartnerAccess = ownCompanyOnly(async function readPartnerAccess(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ links: PersonLinkView[] }>> {
@@ -116,7 +132,17 @@ export const readPartnerAccess = ownCompanyOnly(async function readPartnerAccess
   if (!target.ok) return target;
   const now = deps.clock();
   const links = await deps.partnerLinks.liveForAccount(target.entry.ownerUserId, accountId);
-  return ok({ links: links.flatMap((link) => viewOf(link, now) ?? []) });
+  if (links.length === 0) return ok({ links: [] });
+  let book: PartnerBook | null = null;
+  try {
+    const read = await bookOf(deps, target.entry.fileId);
+    if (read.ok) book = read.book;
+  } catch {
+    // Also a `ReconnectRequired` or `TokenUnavailable`: this read only decides `opens`, and the page's own read of the
+    // same file is what tells the owner to reconnect. The panel keeps working on our table alone.
+    book = null;
+  }
+  return ok({ links: links.flatMap((link) => viewOf(link, now, book !== null && holderOf(book, link) !== null) ?? []) });
 });
 
 /** Sets a live link's ticks, none included: unticking is not Turn off, the person stays signed in (decision 5). */
@@ -143,70 +169,102 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
   // A Turn off that landed since the read leaves the row as it was: the adapter says so, and nothing is recorded.
   if (!(await deps.partnerLinks.setAccess(link.id, ticks))) return NO_LINK;
   await record(deps, actor, 'partnerAccess.set', target.entry.fileId, [link.id, personId]);
-  const view = viewOf({ ...link, access: ticks }, deps.clock());
+  // `mine`: the link is of the person's account and address, as `holderOf` checks.
+  const view = viewOf({ ...link, access: ticks }, deps.clock(), true);
   return view ? ok({ link: view }) : NO_LINK;
 });
 
 /**
  * Send link and Copy link: the person's one link gets a new token, which replaces the one before (the row stays, so the
- * browsers signed in stay signed in). The first time makes the row, and the company's Deals file when it has none. The
- * token goes back once, to the screen that asked, with the address and name to send it to; only its hash is kept.
+ * browsers signed in stay signed in), and keeps the ticks it holds. The ticks sent only ever start a new row: the first
+ * link, or the one that takes the place of a link made for another address or account. The company's Deals file is made
+ * when it has none and the stored ticks hold Register deals, before any token goes out. The token goes back once, to
+ * the screen that asked, with the address and name to send it to; only its hash is kept.
  */
 export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ token: string; email: string; personName: string; link: PersonLinkView }>> {
-  const parsed = ticksInput.safeParse(input);
+  const parsed = issueInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { companyId: company, accountId, personId } = parsed.data;
-  const ticks = inOrder(parsed.data.access);
+  const sent = inOrder(parsed.data.access);
   const target = await partnersFor(deps, actor, company, 'partnerAccess.link');
   if (!target.ok) return target;
-  if (ticks.length === 0) return refused('access', COPY.ACCESS_TICK_ONE);
+  if (sent.length === 0) return refused('access', COPY.ACCESS_TICK_ONE);
   const read = await bookOf(deps, target.entry.fileId);
   if (!read.ok) return read;
   const found = personFor(read.book, accountId, personId);
   if (!found.ok) return found;
   const { person } = found;
   const owner = target.entry.ownerUserId;
-  const deals = await ensureDealBook(deps, actor, company);
-  if (!deals.ok) return deals;
+  const existing = await liveLinkOf(deps, owner, person);
+  // A live link of the person keeps the ticks it holds, whoever sends: on a live link every tick saves at once
+  // (`setPartnerAccess`), so the ticks a panel sends are only what that tab last saw, maybe before a colleague or another
+  // tab unticked a box. Nobody ticked what a stale tab sends. The answer carries the stored ticks, so the panel then shows
+  // the truth. [builder's call] Costs if wrong: a person who ticks before the panel has read the link ticks again.
+  let ticks = existing?.mine ? inOrder(existing.link.access) : sent;
+  // [builder's call] (decision 2) The Deals file is made only for a person who gets Register deals, as setPartnerAccess does:
+  // a sponsor with a link never registers. It follows the ticks that end up stored. Where a row exists already, the file
+  // comes before its new token is written. A new row is made first and the file after, once a create race is known, and the
+  // row is turned off again when the file cannot be made: no token has gone out by then. Costs if wrong: one condition.
+  const dealsFor = async (stored: readonly PartnerAccess[]): Promise<Failure | null> => {
+    if (!stored.includes('registerDeals')) return null;
+    const deals = await ensureDealBook(deps, actor, company);
+    return deals.ok ? null : deals;
+  };
 
   const now = deps.clock();
   const token = newToken();
   const tokenHash = hashToken(token);
   const hash = emailHash(person.email);
-  // Each write names its row and skips a turned-off one; false means Turn off won the race, so no token goes out.
-  const reissue = async (row: PartnerLink): Promise<boolean> =>
-    (await deps.partnerLinks.setAccess(row.id, ticks)) && (await deps.partnerLinks.reissue(row.id, tokenHash, now));
+  // A reissue writes the token only, never the ticks. It names its row and skips a turned-off one; false means Turn off
+  // won the race, so no token goes out.
+  const reissue = (row: PartnerLink): Promise<boolean> => deps.partnerLinks.reissue(row.id, tokenHash, now);
 
   let linkId: string;
   let lastUsedAt: IsoDateTime | null = null;
-  const existing = await liveLinkOf(deps, owner, person);
   if (existing?.mine) {
+    const noFile = await dealsFor(ticks);
+    if (noFile) return noFile;
     if (!(await reissue(existing.link))) return NO_LINK;
     linkId = existing.link.id;
     lastUsedAt = existing.link.lastUsedAt;
   } else {
-    // A live link made for another address or account is not this person's: it ends, and a new row takes its place.
+    // A live link made for another address or account is not this person's: it ends, and a new row with the ticks sent
+    // takes its place.
     if (existing) await deps.partnerLinks.turnOffLink(existing.link.id, now);
     linkId = newPartnerLinkId();
+    let made = true;
     try {
       await deps.partnerLinks.create({
         id: linkId, ownerUserId: owner, companyId: company, accountId, personId, emailHash: hash, access: ticks, createdAt: now, issuedAt: now, tokenHash,
       });
     } catch (error) {
       if (!(error instanceof DuplicateEntry)) throw error;
-      // A second Send at the same moment won: reissue its row, and ours is not made.
+      // A second Send at the same moment won: reissue its row, and ours is not made. The winner keeps its ticks, as every
+      // link that exists does.
       const winner = await liveLinkOf(deps, owner, person);
       if (!winner?.mine) throw error;
+      made = false;
+      ticks = inOrder(winner.link.access);
+      const noFile = await dealsFor(ticks);
+      if (noFile) return noFile;
       if (!(await reissue(winner.link))) return NO_LINK;
       linkId = winner.link.id;
       lastUsedAt = winner.link.lastUsedAt;
     }
+    if (made) {
+      const noFile = await dealsFor(ticks);
+      if (noFile) {
+        await deps.partnerLinks.turnOffLink(linkId, now);
+        return noFile;
+      }
+    }
   }
   // Recorded only now that the write is known to have landed.
   await record(deps, actor, 'partnerAccess.link', target.entry.fileId, [linkId, personId]);
-  const link: PersonLinkView = { personId, linkId, access: ticks, state: 'active', issuedAt: now, lastUsedAt };
+  // Made or reissued for the person's account and address now (`personFor`, `mine`): it opens their page.
+  const link: PersonLinkView = { personId, linkId, access: ticks, state: 'active', opens: true, issuedAt: now, lastUsedAt };
   return ok({ token, email: normalizeEmail(person.email), personName: person.name, link });
 });
 

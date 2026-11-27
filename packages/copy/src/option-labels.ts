@@ -7,8 +7,10 @@ export const SOURCE_LABELS = {
   research: 'Research', ai_search: 'AI search', competitor_of: 'Competitor of', existing_partner: 'Existing partner',
 } as const;
 export const PERSON_ROLE_LABELS = { contact: 'Contact', sponsor: 'Sponsor', seller: 'Seller' } as const;
-/** The ticks of a person's personal link that part 1 offers. Part 2 adds a label for each kind it offers. */
-export const PARTNER_ACCESS_LABELS = { registerDeals: 'Register deals' } as const;
+/** The ticks of a person's personal link, one label for each kind. */
+export const PARTNER_ACCESS_LABELS = {
+  registerDeals: 'Register deals', sharedDeals: 'See all shared deals', businessCase: 'Business case', reviewSummaries: 'Review summaries',
+} as const;
 export const CALL_KIND_LABELS = { discovery: 'Discovery', follow_up: 'Follow-up' } as const;
 export const CASO_ANSWER_LABELS = { yes: 'Yes', partly: 'Partly', no: 'No' } as const;
 
@@ -54,3 +56,5 @@ export const DECLINE_REASON_LABELS = {
   known: 'The customer is already known', details: 'Required details are missing', further: 'Another partner is further along with this customer',
 } as const;
 export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us' } as const;
+/** The menu of the one view at /p (spec decision 6). Keys are core's VIEW_KINDS, in its order. */
+export const PARTNER_VIEW_LABELS = { deals: 'Deals', plan: 'Mutual Action Plan', cases: 'Business case', reviews: 'Reviews' } as const;

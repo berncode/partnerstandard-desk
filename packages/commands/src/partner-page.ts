@@ -4,18 +4,17 @@
 // sees only their own registrations of their own company: never a deal id, never who changed a row, never another
 // person's row. Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
 import {
-  registerBlock, type Currency, type DeclineReason, type IsoDate, type IsoDateTime, type PartnerBook, type Person, type RegisterBlock,
-  type Registration, type RegistrationChange, type RegistrationRules, type RegistrationState,
+  registerBlock, type Currency, type DeclineReason, type IsoDate, type IsoDateTime, type RegisterBlock, type Registration,
+  type RegistrationChange, type RegistrationRules, type RegistrationState,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
-import { can, type CommandName } from './access';
-import { actorLabel, type Actor, type PartnerPersonActor } from './actor';
+import { actorLabel, type Actor } from './actor';
 import type { Deps } from './deps';
 import { withinLimits } from './link-times';
-import { emailHash } from './map-links';
 import { ownerTimeZone, ownerToday } from './map-shared';
+import { liveLink, standing } from './partner-standing';
 import { FORBIDDEN, fromStore, invalid, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken } from './share-tokens';
 import { factsRules, refused } from './shared';
@@ -69,52 +68,17 @@ const submitInput = z.object({
   name: z.string().max(1000).optional(), value: z.number().nullable().optional(), workDone: z.string().max(5000),
 }).strict();
 
-/** The person the actor is, as the company's files have them right now. */
-interface Standing {
-  entry: { fileId: string; ownerUserId: string };
-  book: PartnerBook;
-  person: Person;
-  partnerName: string;
-  /** The actor as the write must stamp it: the person's name comes from People, never from the session. */
-  named: PartnerPersonActor;
-}
-
 /**
- * Checks the actor against the company's files, on every call: the Partners file is the actor's owner's, the person is
- * still in People, still of the account the actor was made for, their address still hashes as the link's, and the link
- * is still on with the tick Register deals. A person gone, moved or changed is `forbidden`: the screen ends the session.
- * `can` runs last, with the account the file says (never the actor's own claim) and the ticks both the session and the
- * link's row hold.
+ * A Deals file that can't be used: not there, or its Google access broken. Said the same way, whatever the cause. A store's
+ * `forbidden` reads as `unavailable`: `forbidden` always means the person's access is gone (part 2's rule).
  */
-async function standing(deps: Deps, actor: Actor, command: CommandName): Promise<{ ok: true; standing: Standing } | Failure> {
-  if (actor.kind !== 'partnerPerson') return FORBIDDEN;
-  const entry = await deps.directory.partnerBook(actor.companyId);
-  if (!entry || entry.ownerUserId !== actor.userId) return FORBIDDEN;
-  const read = await deps.partnerBooks.read({ fileId: entry.fileId });
-  if (!read.ok) return fromStore(read);
-  const book = read.snapshot.value;
-  const person = book.people.find((p) => p.id === actor.personId);
-  if (!person) return FORBIDDEN;
-  const account = book.accounts.find((a) => a.id === person.accountId);
-  const link = await liveRegisterLink(deps, actor);
-  if (!account || !link || emailHash(person.email ?? '') !== link.emailHash) return FORBIDDEN;
-  const named: PartnerPersonActor = { ...actor, name: person.name };
-  if (!can(named, command, { ownerUserId: entry.ownerUserId, accountId: person.accountId })) return FORBIDDEN;
-  return { ok: true, standing: { entry, book, person, partnerName: account.company, named } };
-}
+const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({
+  ok: false, error: error === 'forbidden' ? 'unavailable' : error, message: COPY.REGISTER_UNAVAILABLE,
+});
+const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found'].includes(error);
 
-/** The actor's link row as it is now, when it is on and ticks Register deals; else null. */
-async function liveRegisterLink(deps: Deps, actor: PartnerPersonActor) {
-  const link = await deps.partnerLinks.get(actor.linkId);
-  const live = link && link.turnedOffAt === null && link.personId === actor.personId && link.access.includes('registerDeals');
-  return live ? link : null;
-}
-
-/** A Deals file that can't be used: not there, or its Google access broken. Said the same way, whatever the cause. */
-const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({ ok: false, error, message: COPY.REGISTER_UNAVAILABLE });
-const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found', 'forbidden'].includes(error);
-
-const viewOf = (row: Registration): MyRegistration => ({
+/** A registration as the person at the partner sees it: never its deal id, its work notes or who changed it. */
+export const myRegistrationOf = (row: Registration): MyRegistration => ({
   id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
   registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: row.protectedUntil, extended: row.extendedOn !== null,
   reason: row.reason, note: row.note,
@@ -134,10 +98,11 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   const deals = await deps.directory.dealBook(who.standing.named.companyId);
   let rows: Registration[] = [];
   if (deals) {
-    // A file the person can't use is unavailable, as for a write: `forbidden` always means their access is gone.
+    // A file the person can't use is unavailable, as for a write, also when the store refuses it: `forbidden` always means
+    // their access is gone.
     if (deals.ownerUserId !== entry.ownerUserId) return unavailable();
     const read = await deps.dealBooks.read({ fileId: deals.fileId });
-    if (!read.ok) return fromStore(read);
+    if (!read.ok) return isUnavailable(read.error) ? unavailable(read.error) : fromStore(read);
     // Their own rows of their own company's partner types: a type removed from Partners takes its registrations out of view.
     rows = read.snapshot.value.registrations.filter((r) => r.registeredById === person.id && mine.some((p) => p.id === r.partnerId));
   }
@@ -145,14 +110,14 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   return ok({
     personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
-    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map(viewOf),
+    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map(myRegistrationOf),
   });
 }
 
 /**
  * Registers a deal for a signed, running partner type of the person's company. The registration is written into the
- * company's Deals file through the store (which refuses the same person's second registration of a customer that waits
- * or was accepted, with the date of the first), and the event holds its id only. The link's row is read again right
+ * company's Deals file through the store (which refuses the same person's second registration of a customer that waits,
+ * or was accepted while its deal is open, with the date of the first), and the event holds its id only. The link's row is read again right
  * before the write: a request already past the session check must not write after a Turn off (ruling 2).
  */
 export async function submitRegistration(
@@ -189,12 +154,12 @@ export async function submitRegistration(
     },
   };
 
-  if (!(await liveRegisterLink(deps, named))) return FORBIDDEN;
+  if (!(await liveLink(deps, named, 'registerDeals'))) return FORBIDDEN;
   const out = await deps.dealBooks.apply({ fileId: deals.fileId }, change, { now: deps.clock(), actor: actorLabel(named) });
   if (!out.ok) return isUnavailable(out.error) ? unavailable(out.error) : fromStore(out);
   const row = out.entityId === null ? undefined : out.snapshot.value.registrations.find((r) => r.id === out.entityId);
   // A register always names the row it made.
   if (!row) throw new Error('registration_without_id');
   await record(deps, named, 'registrations.submit', deals.fileId, [row.id]);
-  return ok({ registration: viewOf(row) });
+  return ok({ registration: myRegistrationOf(row) });
 }

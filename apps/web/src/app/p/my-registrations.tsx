@@ -4,8 +4,11 @@ import { COPY, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { timeWithZoneIn } from '@/ui/dates';
 
+/** What a row needs of its read besides itself: the currency, the owner's zone and the read's own clock. */
+export type RegistrationContext = Pick<PartnerPage, 'currency' | 'timeZone' | 'now'>;
+
 /** What a registration says of where it stands. Everything here is a field of the page's answer: no deal id, no one's name. */
-function Standing({ row, page, today }: { row: MyRegistration; page: PartnerPage; today: string }) {
+function Standing({ row, page, today }: { row: MyRegistration; page: RegistrationContext; today: string }) {
   if (row.state === 'waiting') {
     const when = timeWithZoneIn(row.answerBy, page.timeZone);
     // The page's own clock (the command's `now`), so what the server shows and the browser shows agree.
@@ -27,7 +30,11 @@ function Standing({ row, page, today }: { row: MyRegistration; page: PartnerPage
   return null;
 }
 
-function Row({ row, page, today }: { row: MyRegistration; page: PartnerPage; today: string }) {
+/**
+ * One registration as a row: the customer, the deal and the value, its state, when it was registered and where it stands.
+ * `who` takes the place of the "Registered" line where the row names who registered it (all shared deals).
+ */
+export function RegistrationRow({ row, page, today, who }: { row: MyRegistration; page: RegistrationContext; today: string; who?: string }) {
   return (
     <li className="grid gap-0.5 px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -39,7 +46,7 @@ function Row({ row, page, today }: { row: MyRegistration; page: PartnerPage; tod
         </p>
         <p className="text-sm font-medium">{REGISTRATION_STATE_LABELS[row.state]}</p>
       </div>
-      <p className="text-xs text-ink-3">{COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
+      <p className="text-xs text-ink-3">{who ?? COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
       <Standing row={row} page={page} today={today} />
     </li>
   );
@@ -49,7 +56,7 @@ function List({ rows, page, today }: { rows: MyRegistration[]; page: PartnerPage
   if (rows.length === 0) return <p className="mt-2 text-sm text-ink-2">{COPY.MY_REGISTRATIONS_EMPTY}</p>;
   return (
     <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
-      {rows.map((row) => <Row key={row.id} row={row} page={page} today={today} />)}
+      {rows.map((row) => <RegistrationRow key={row.id} row={row} page={page} today={today} />)}
     </ul>
   );
 }

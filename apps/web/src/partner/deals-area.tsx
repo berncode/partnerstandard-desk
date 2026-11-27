@@ -2,7 +2,7 @@
 
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
 // and removed. Shown for a signed partner type, and for one not signed yet that already has a deal.
-import { applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, sortDeals, type Currency, type Deal, type DealBook, type Registration, type RegistrationRules } from '@partner-desk/core';
+import { applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, sharedDealsViewers, sortDeals, type Currency, type Deal, type DealBook, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
@@ -23,6 +23,7 @@ import { controlClass } from '@/ui/control';
 import type { CommitOutcome } from '@/ui/inline-text';
 import { Section } from '@/ui/pieces';
 import { usePreviewPathname } from '@/ui/preview';
+import { useAccess } from './access-context';
 import { usePartner } from './partner-context';
 
 export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true }) => Promise<RemoteOutcome<{
@@ -63,10 +64,19 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
 }) {
   const { account, partner, book, readOnly, today } = usePartner();
   const partnerId = partner.id;
-  // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
-  const preview = usePreviewPathname() !== null;
+  const { access } = useAccess();
   const viewer = useViewer();
   const locked = viewer || readOnly;
+  // "Who can see it" (decision 15): the people whose link opens their page with See all shared deals ticked, from the
+  // page's one access read, so a tick in People changes it at once. Nothing while that read loads or failed.
+  const viewers = access.status === 'ready' ? sharedDealsViewers(book.people, account.id, Object.values(access.links)) : [];
+  // [builder's call] Under the title as the Section's own description, the two sentences each in their own span. Costs if
+  // wrong: a style. Where to change it only for someone who may: the Access panel's boxes are enabled by the same rule.
+  const seenBy = viewers.length > 0
+    ? <><span>{COPY.DEALS_SEEN_BY(viewers)}</span>{!locked && <> <span>{COPY.DEALS_SEEN_WHERE}</span></>}</>
+    : undefined;
+  // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
+  const preview = usePreviewPathname() !== null;
   // The list as last read, and for which partner type: another type's list counts as still loading.
   const [read, setRead] = useState<{ partnerId: string; list: List } | null>(null);
   const [reads, setReads] = useState(0);
@@ -193,7 +203,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     // so a partner with no deals never sees it come and go [builder's call].
     if (preview || !partner.signedDate) return null;
     return (
-      <Section title={COPY.DEALS_AREA_TITLE}>
+      <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
         <p aria-busy="true" className="text-sm text-ink-3">{COPY.DEALS_AREA_LOADING}</p>
       </Section>
     );
@@ -206,7 +216,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   // [builder's call] A page that needs a new sign-in (`readOnly`) shows the rows as text with Add disabled, not
   // disabled controls. Costs if wrong: the rows render their controls disabled instead.
   return (
-    <Section title={COPY.DEALS_AREA_TITLE}
+    <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}
       actions={list.status === 'ready' && !viewer && !adding ? (
         <div className="flex flex-wrap gap-2">
           {/* [builder's call] Paste is the secondary button, with a clipboard icon, beside the primary Add deal. Costs if wrong: a style. */}

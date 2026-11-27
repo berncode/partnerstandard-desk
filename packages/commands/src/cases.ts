@@ -18,6 +18,7 @@ import { factsEntry, isStorageFailure, logQuietly, reasonOf, refused, refusedIss
 import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, isToken, newShareLinkId, newToken } from './share-tokens';
 import { ownCompanyOnly } from './own-company';
+import { ownType, viewStanding, viewUnavailable } from './partner-standing';
 
 const id = z.string().min(1).max(64);
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
@@ -655,19 +656,36 @@ export interface ShareDeps {
  */
 export async function openSharedCase(deps: ShareDeps, token: unknown): Promise<SharedView> {
   if (!isToken(token)) return { kind: 'gone' };
-  const unavailable = (reason: string, ids: Record<string, string> = {}): SharedView => {
-    logQuietly(deps, 'shared_case_unavailable', { reason, ...ids });
-    return { kind: 'unavailable' };
-  };
   let link: { ownerUserId: string; caseId: string } | null;
-  let entry: CaseEntry | null;
   try {
     link = await deps.shareLinks.findActive(hashToken(token));
-    entry = link ? await deps.directory.businessCase(link.caseId) : null;
+  } catch (error) {
+    return caseUnavailable(deps, reasonOf(error));
+  }
+  if (!link) return { kind: 'gone' };
+  return caseViewFor(deps, link);
+}
+
+/** A case that can't be shown now, logged by an event name and ids only. */
+function caseUnavailable(deps: ShareDeps, reason: string, ids: Record<string, string> = {}): SharedView {
+  logQuietly(deps, 'shared_case_unavailable', { reason, ...ids });
+  return { kind: 'unavailable' };
+}
+
+/**
+ * What a working share link of `link.caseId` shows, as `openSharedCase` says, once the link is known to work: the same
+ * function for the `/s` link and the person's view (`readSharedCase`), so both show exactly the same. Private: it never
+ * checks a link itself, and never reads or hands out a token.
+ */
+async function caseViewFor(deps: ShareDeps, link: { ownerUserId: string; caseId: string }): Promise<SharedView> {
+  const unavailable = (reason: string, ids: Record<string, string> = {}): SharedView => caseUnavailable(deps, reason, ids);
+  let entry: CaseEntry | null;
+  try {
+    entry = await deps.directory.businessCase(link.caseId);
   } catch (error) {
     return unavailable(reasonOf(error));
   }
-  if (!link || !entry || entry.ownerUserId !== link.ownerUserId) return { kind: 'gone' };
+  if (!entry || entry.ownerUserId !== link.ownerUserId) return { kind: 'gone' };
   const ids = { ownerUserId: link.ownerUserId, caseId: link.caseId };
   let store: CaseStore | null;
   try {
@@ -699,6 +717,29 @@ export async function openSharedCase(deps: ShareDeps, token: unknown): Promise<S
     // The name stored with the case shows, and the link still works.
   }
   return { kind: 'ok', view: partnerSide({ ...c, partner: await sharedPartnerName(deps, link.ownerUserId, entry, c.partner) }, company) };
+}
+
+/** A case not (or no longer) shared with the person: its link stopped, or it isn't their company's. */
+const CASE_GONE: Failure = { ok: false, error: 'not_found', message: COPY.PARTNER_CASE_GONE };
+
+/**
+ * A business case in the view of a person at a partner (part 2, decision 12), opened by its id, never by a token: their
+ * standing with the tick Business case, the case listed for a partner type of their own company and of the company's
+ * owner, and a working share link for it. Then exactly what the `/s` link shows (`caseViewFor`). A case no longer shared
+ * answers `not_found`; one that can't be shown now answers unavailable, never `forbidden`. Records no event.
+ */
+export async function readSharedCase(deps: Deps, actor: Actor, input: unknown, share: ShareDeps): Promise<CommandResult<PartnerCaseView>> {
+  const parsed = caseInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const who = await viewStanding(deps, actor, 'partnerView.cases');
+  if (!who.ok) return who;
+  const { caseId } = parsed.data;
+  const entry = await deps.directory.businessCase(caseId);
+  if (!entry || !ownType(who.standing, entry)) return CASE_GONE;
+  if (!(await deps.shareLinks.activeFor(entry.ownerUserId, caseId))) return CASE_GONE;
+  const shown = await caseViewFor(share, { ownerUserId: entry.ownerUserId, caseId });
+  if (shown.kind === 'ok') return ok(shown.view);
+  return shown.kind === 'gone' ? CASE_GONE : viewUnavailable();
 }
 
 /** The partner's name in the owner's own Partners now, for the partner's page; `stored` when it can't be read or has none. */

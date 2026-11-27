@@ -16,6 +16,7 @@ import { asOwner, done, refused } from './context';
 
 const accountInput = z.object({ accountId: z.unknown() }).strict();
 const ticksInput = z.object({ accountId: z.unknown(), personId: z.unknown(), access: z.unknown() }).strict();
+const issueInput = z.object({ accountId: z.unknown(), personId: z.unknown(), access: z.unknown() }).strict();
 const personInput = z.object({ accountId: z.unknown(), personId: z.unknown() }).strict();
 
 /** The first field error, else the message: the person's own words for what is missing (no tick, no email). */
@@ -48,7 +49,7 @@ export async function partnerAccessSet(input: unknown): Promise<RemoteOutcome<{ 
  */
 export async function partnerAccessSend(input: unknown): Promise<RemoteOutcome<{ link: PersonLinkView; message: string }>> {
   return asOwner(async ({ deps, actor, companyId, sender }) => {
-    const parsed = ticksInput.safeParse(input);
+    const parsed = issueInput.safeParse(input);
     if (!parsed.success) return refused(invalid());
     if (!mailConfigured()) return { ok: false, error: 'invalid', message: COPY.ACCESS_NO_MAIL } satisfies RemoteFailure;
     const company = await companyId();
@@ -73,7 +74,7 @@ export async function partnerAccessSend(input: unknown): Promise<RemoteOutcome<{
 /** A new link for one person, to copy: its address, once. Sends nothing. */
 export async function partnerAccessCopy(input: unknown): Promise<RemoteOutcome<{ link: PersonLinkView; url: string }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
-    const parsed = ticksInput.safeParse(input);
+    const parsed = issueInput.safeParse(input);
     if (!parsed.success) return refused(invalid());
     const out = await issuePartnerLink(deps, actor, { companyId: await companyId(), ...parsed.data });
     if (!out.ok) return { ...refused(out), message: why(out) };
