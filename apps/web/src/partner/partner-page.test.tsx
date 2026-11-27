@@ -32,6 +32,7 @@ vi.mock('@/app/(signed-in)/actions/deals', () => ({
   dealsRead: actions.dealsRead, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
 }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
+vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: async () => ({ ok: true, links: [], mailConfigured: false }) }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 

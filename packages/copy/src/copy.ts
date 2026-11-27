@@ -206,6 +206,23 @@ export const COPY = {
   ACCESS_NO_EMAIL: 'Add an email address first.',
   /** Changing the ticks of a person who has no link yet. */
   ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
+  /** Access for a person, on the partner page (People). */
+  ACCESS_BUTTON: 'Access',
+  ACCESS_FOR: (name: string) => `Access for ${name}`,
+  ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
+  ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
+  ACCESS_NO_LINK_YET: 'No link yet',
+  ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
+  ACCESS_LAST_USED: (date: string) => `Last used ${date}`,
+  ACCESS_EXPIRED: 'Not used for 90 days. Send a new link.',
+  ACCESS_REPLACES: 'A new link replaces the one sent before. Browsers already signed in stay signed in.',
+  ACCESS_NO_MAIL: 'Email isn’t set up, so links can’t be emailed. Copy the link and send it yourself.',
+  ACCESS_COPIED: 'Link copied.',
+  ACCESS_TURN_OFF: 'Turn off',
+  ACCESS_TURN_OFF_TITLE: (name: string) => `Turn off access for ${name}?`,
+  ACCESS_TURN_OFF_TEXT: (name: string) => `${name} can no longer open anything you shared, on any device. Their links to Mutual Action Plans stop working too.`,
+  ACCESS_TURNED_OFF: (plans: number) => (plans === 0 ? 'Access turned off.' : `Access turned off, and ${plans === 1 ? '1 plan link' : `${plans} plan links`} too.`),
+  ACCESS_LOAD_FAILED: 'Access couldn’t be loaded. Reload the page to try again.',
   /** Asking for a new personal link at /p: the same words whether or not the address has a link. */
   PARTNER_RELINK_SENT: 'If that address can use this page, a new link is on its way. Check your inbox.',
   /** Asking for a new personal link where the app cannot send email. */

@@ -7,6 +7,8 @@ export const SOURCE_LABELS = {
   research: 'Research', ai_search: 'AI search', competitor_of: 'Competitor of', existing_partner: 'Existing partner',
 } as const;
 export const PERSON_ROLE_LABELS = { contact: 'Contact', sponsor: 'Sponsor', seller: 'Seller' } as const;
+/** The ticks of a person's personal link that part 1 offers. Part 2 adds a label for each kind it offers. */
+export const PARTNER_ACCESS_LABELS = { registerDeals: 'Register deals' } as const;
 export const CALL_KIND_LABELS = { discovery: 'Discovery', follow_up: 'Follow-up' } as const;
 export const CASO_ANSWER_LABELS = { yes: 'Yes', partly: 'Partly', no: 'No' } as const;
 
