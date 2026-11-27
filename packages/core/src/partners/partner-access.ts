@@ -30,7 +30,8 @@ export type RegisterBlock = 'notSigned' | 'ended';
  * Costs if wrong: one condition.
  */
 export function registerBlock(partner: Pick<Partner, 'signedDate' | 'stage' | 'closed'>): RegisterBlock | null {
-  if (partner.signedDate === null) return 'notSigned';
+  // Ended first: a closed partner type is never signed, and "once it is signed" would promise what will not happen.
   if (partner.closed !== null || partner.stage === 'exit') return 'ended';
+  if (partner.signedDate === null) return 'notSigned';
   return null;
 }

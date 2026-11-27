@@ -40,7 +40,13 @@ describe('registerBlock', () => {
   });
   it('blocks a closed partner and one in exit', () => {
     expect(registerBlock({ ...live, closed: 'no' })).toBe('ended');
+    expect(registerBlock({ ...live, closed: 'not_now' })).toBe('ended');
     expect(registerBlock({ ...live, stage: 'exit' })).toBe('ended');
+  });
+  it('says ended, not "not signed", for a closed or exited partner that was never signed', () => {
+    expect(registerBlock({ ...live, signedDate: null, closed: 'no' })).toBe('ended');
+    expect(registerBlock({ ...live, signedDate: null, closed: 'not_now' })).toBe('ended');
+    expect(registerBlock({ ...live, signedDate: null, stage: 'exit' })).toBe('ended');
   });
 });
 
