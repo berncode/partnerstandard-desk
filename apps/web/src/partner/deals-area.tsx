@@ -72,7 +72,7 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
   const [busy, setBusy] = useState(false);
   // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
   const confirmed = useRef(new Map<string, string | null>());
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const list = read?.partnerId === partnerId ? read.list : null;
 
   useEffect(() => {
@@ -125,6 +125,8 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
     const fields = Object.keys(patch);
     replace(id, (d) => ({ ...d, ...patch }));
     setFieldErrors(id, null, fields);
+    // A step that fails here never stops the saves after it: it says something went wrong, and the list is read again
+    // so the screen shows what was saved [builder's call: costs if wrong, one read].
     queue.current = queue.current.then(async () => {
       // The deal's Updated as the server last answered it: the saves before this one have answered by now.
       if (!confirmed.current.has(id)) return;
@@ -142,6 +144,9 @@ export function DealsArea({ load, add, change, remove, importDeals }: {
       const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([field]) => field in before));
       if (Object.keys(own).length > 0 && !STALE.has(answer.error)) setFieldErrors(id, own);
       else sayRefused(answer);
+    }).catch(() => {
+      toast.error(COPY.SOMETHING_WRONG);
+      reload();
     });
     return { ok: true };
   };

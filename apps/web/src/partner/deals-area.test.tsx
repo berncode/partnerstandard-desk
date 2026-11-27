@@ -312,6 +312,21 @@ describe('DealsArea: the deals', () => {
     await waitFor(() => expect(s.change).toHaveBeenLastCalledWith(expect.objectContaining({ patch: { partnerOwnerId: null } })));
   });
 
+  it('a save that fails on the page says something went wrong, and the saves after it still go', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    // An answer the page can't use: the step throws.
+    s.change.mockResolvedValueOnce({ ok: true } as never);
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }), 'us');
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.SOMETHING_WRONG));
+    await user.click(within(await rowOf('Northwind')).getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: ${COPY.EMPTY_VALUE}` }));
+    await user.type(within(await rowOf('Northwind')).getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }), 'Demo on Friday{Enter}');
+    await waitFor(() => expect(s.change).toHaveBeenCalledTimes(2));
+    expect(s.change).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'd_aaaaaa', patch: { nextStep: 'Demo on Friday' } }));
+  });
+
   it('on a conflict says so with the shared message and reads the list again', async () => {
     const s = server([deal()]);
     const user = userEvent.setup();
