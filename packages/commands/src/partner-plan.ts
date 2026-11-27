@@ -67,6 +67,8 @@ async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: t
   const who = await viewStanding(deps, actor, 'partnerView.plan');
   // Nothing is known of the plan yet: the person's access gone is `forbidden`, anything else is plain unavailable, never
   // `auth` (`viewUnavailable` keeps a store's code), so no page pauses a plan for a failure that isn't the plan's own.
+  // [builder's call] A Partners file that answers `auth` here pauses no MAP from the view; the plan link's page, the
+  // owner's own pages and the jobs still find the broken access. Costs if wrong: the owner's Reconnect email comes later.
   if (!who.ok) return who.error === 'forbidden' ? who : viewUnavailable();
   const s = who.standing;
   const entry = await deps.directory.map(id);

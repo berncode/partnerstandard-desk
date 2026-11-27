@@ -40,6 +40,8 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
     const { snapshot, entityId, record, startedOn, lastProgressAt } = out.value;
     return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId };
   }
+  // [builder's call] The access off answers `forbidden`, as part 1's register does, so the page can tell it from a plan
+  // no longer shared (`auth`) without reading a message. Costs if wrong: one code.
   if (out.error === 'forbidden') {
     await endPartnerSession(partnerAccessDeps(), person.sessionToken);
     (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
