@@ -1,7 +1,7 @@
 // The one view of a person at a partner (partner access, part 2): who is signed in, and their menu, read for the person
 // of this request only. Server only. The actor comes from `currentPartnerPerson` and nowhere else, and nothing of the
 // person is read except through the commands. Nothing here is cached across people: each request reads its own.
-import { endPartnerSession, readPartnerView, type CommandResult, type PartnerView } from '@partner-desk/commands';
+import { endPartnerSession, readPartnerView, type CommandResult, type Failure, type PartnerView } from '@partner-desk/commands';
 import type { ViewKind } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, TokenUnavailable } from '@partner-desk/storage';
@@ -17,9 +17,10 @@ export type ViewRead = { kind: 'ready'; person: ActivePartnerPerson; view: Partn
 
 /**
  * A command whose store throws (the owner's Google access to reconnect, Google not answering) answers as a file that
- * can't be used: the page says it can't be shown, and the session stays. Anything else thrown is a bug and goes on.
+ * can't be used: the page says it can't be shown, and the session stays. Anything else thrown is a bug and goes on. The
+ * command's own answer keeps its type (the plan's `pauseMapId` included).
  */
-export async function guarded<T>(run: () => Promise<CommandResult<T>>): Promise<CommandResult<T>> {
+export async function guarded<R extends CommandResult<unknown>>(run: () => Promise<R>): Promise<R | Failure> {
   try {
     return await run();
   } catch (error) {

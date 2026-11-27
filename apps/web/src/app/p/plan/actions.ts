@@ -3,7 +3,7 @@
 // A save from the plan inside the one view (partner access, part 2): as the plan link's save (`mapLinkChange`), with the
 // person from the personal link's session alone, checked again on every call. The MAP, the person and the side come from
 // the command's own checks, never from input.
-import { changePlanInView, endPartnerSession, invalid, readPlanInView } from '@partner-desk/commands';
+import { changePlanInView, endPartnerSession, invalid, readPlanInView, type MapChanged, type PlanInViewResult } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
@@ -34,7 +34,7 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
     }
     return { ok: false, error: 'auth', message: COPY.PARTNER_SESSION_ENDED };
   }
-  const out = await guarded(() => changePlanInView(person.deps, person.actor, parsed.data));
+  const out: PlanInViewResult<MapChanged> = await guarded(() => changePlanInView(person.deps, person.actor, parsed.data));
   if (out.ok) {
     const { snapshot, entityId, record, startedOn, lastProgressAt } = out.value;
     return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId };
@@ -52,7 +52,9 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
       ...(fresh.ok ? { snapshot: snapshotOf(fresh.value.read) } : {}),
     };
   }
-  // The owner's Google access is broken: the MAP's emails pause and its owner is told, once (as the plan link's save).
-  if (out.error === 'auth') pauseMapForAuth(parsed.data.mapId);
+  // The owner's Google access is broken on the plan's own file: that MAP's emails pause and its owner is told, once (as
+  // the plan link's save). Only for the MAP the command names (`pauseMapId`), which it gives for a plan it has shown to be
+  // the person's: the id in the input can be any company's, and an `auth` from the person's own check never names one.
+  if (out.pauseMapId) pauseMapForAuth(out.pauseMapId);
   return { ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE };
 }

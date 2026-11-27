@@ -2,7 +2,7 @@
 // (`LinkMapPage`), with the view's save and Present, read for the session's person through `readPlanInView`. One plan
 // shows in place; two or more are listed by partner type. `forbidden` ends the session; a plan no longer shared says so
 // in the frame; a file that can't be used says the plan can't be reached, and the session stays.
-import { ownerToday, readPlanInView, type PlanInView } from '@partner-desk/commands';
+import { ownerToday, readPlanInView, type PlanInView, type PlanInViewResult } from '@partner-desk/commands';
 import type { IsoDate } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
@@ -32,15 +32,17 @@ type Ready = Extract<ViewRead, { kind: 'ready' }>;
  */
 export async function readPlanFor(read: Ready, mapId: string): Promise<{ kind: 'ready'; plan: PlanInView; today: IsoDate } | { kind: 'note'; note: ReactNode }> {
   const { person } = read;
-  const out = await guarded(() => readPlanInView(person.deps, person.actor, { mapId }));
+  const out: PlanInViewResult<PlanInView> = await guarded(() => readPlanInView(person.deps, person.actor, { mapId }));
   if (out.ok) return { kind: 'ready', plan: out.value, today: await ownerToday(person.deps, person.actor.userId) };
   await endIfForbidden(read, out);
   if (out.error === 'not_found' || out.error === 'invalid') {
     if ((await currentLinkHolder(mapId)).kind === 'active') redirect(linkMapPath(mapId));
     return { kind: 'note', note: <ViewNote title={PARTNER_VIEW_LABELS.plan} text={COPY.PARTNER_PLAN_GONE} /> };
   }
-  // The owner's Google access is broken: the MAP's emails pause and its owner is told, once (as the plan link's page).
-  if (out.error === 'auth') pauseMapForAuth(mapId);
+  // The owner's Google access is broken on the plan's own file: that MAP's emails pause and its owner is told, once (as
+  // the plan link's page). Only for the MAP the command names (`pauseMapId`), which it gives for a plan it has shown to
+  // be the person's: the address can name any company's plan, and an `auth` from the person's own check names none.
+  if (out.pauseMapId) pauseMapForAuth(out.pauseMapId);
   return { kind: 'note', note: <ViewNote title={PARTNER_VIEW_LABELS.plan} text={COPY.LINK_MAP_UNAVAILABLE} /> };
 }
 

@@ -92,13 +92,26 @@ describe('planInViewChange', () => {
     expect(state.read).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP });
   });
 
-  it('anything else: the plan can’t be reached, never why; a broken Google access pauses the MAP’s emails', async () => {
-    state.change.mockResolvedValue({ ok: false, error: 'auth', message: 'Reconnect Google for anna@owner.example' });
-    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE });
-    expect(state.paused).toHaveBeenCalledWith(MAP);
+  it('anything else: the plan can’t be reached, never why, and nothing is paused', async () => {
     state.change.mockResolvedValue({ ok: false, error: 'quota', message: 'Drive full' });
     expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE });
+    expect(state.paused).not.toHaveBeenCalled();
     expect(state.ended).not.toHaveBeenCalled();
+  });
+
+  it('the plan’s own file broke on the owner’s Google access: the MAP the command names pauses its emails', async () => {
+    state.change.mockResolvedValue({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE, pauseMapId: MAP });
+    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE });
+    expect(state.paused).toHaveBeenCalledTimes(1);
+    expect(state.paused).toHaveBeenCalledWith(MAP);
+    expect(state.ended).not.toHaveBeenCalled();
+  });
+
+  it('a foreign plan id never reaches the pause: an `auth` the command did not tie to the person’s plan pauses nothing', async () => {
+    const FOREIGN = 'map_fab0000001';
+    state.change.mockResolvedValue({ ok: false, error: 'auth', message: 'Reconnect Google for anna@owner.example' });
+    expect(await planInViewChange({ mapId: FOREIGN, change })).toEqual({ ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE });
+    expect(state.paused).not.toHaveBeenCalled();
   });
 
   it('a store that throws reads as unavailable, and the session stays', async () => {

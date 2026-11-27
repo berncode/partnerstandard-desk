@@ -13,7 +13,7 @@ import type { MapEntry } from './directory';
 import { emailHash } from './map-links';
 import { changeMap, readMap, type MapChanged, type MapRead } from './maps';
 import { liveLink, ownType, planLinksOf, viewStanding, viewUnavailable, type Standing } from './partner-standing';
-import { FORBIDDEN, invalid, ok, type CommandResult, type Failure } from './result';
+import { FORBIDDEN, invalid, ok, type Failure } from './result';
 
 const mapId = z.string().regex(/^map_[0-9a-z]{10}$/);
 const readInput = z.object({ mapId }).strict();
@@ -34,6 +34,16 @@ export interface PlanInView {
 /** Not the person's plan (any more): its link revoked, they are out of its People, it is another company's, or gone. */
 const PLAN_GONE: Failure = { ok: false, error: 'not_found', message: COPY.PARTNER_PLAN_GONE };
 
+/**
+ * A failure of the plan in the view. `pauseMapId` is there only when the plan's own files answered `auth` (the owner's
+ * Google access is broken) for a plan already shown to be the person's (`planHolder`: of their owner, company and
+ * partner type, with their plan link): only then may a page or an action pause that MAP's emails and tell its owner.
+ * The plan id in the input or the address can be any company's, so the code alone never says which plan broke. A failure
+ * of the person's own standing never carries it, and never keeps `auth`.
+ */
+export type PlanInViewFailure = Failure & { pauseMapId?: string };
+export type PlanInViewResult<T> = { ok: true; value: T } | PlanInViewFailure;
+
 type LinkActor = Extract<Actor, { kind: 'link' }>;
 
 interface Holder {
@@ -53,17 +63,20 @@ interface Holder {
  * menu, which never reads the MAP (decision 7). Anything else is "no longer shared", never telling whether the MAP
  * exists. The MAP file is read here (the read cache makes the reads after it cheap).
  */
-async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: true; holder: Holder } | Failure> {
+async function planHolder(deps: Deps, actor: Actor, id: string): Promise<{ ok: true; holder: Holder } | PlanInViewFailure> {
   const who = await viewStanding(deps, actor, 'partnerView.plan');
-  if (!who.ok) return who;
+  // Nothing is known of the plan yet: the person's access gone is `forbidden`, anything else is plain unavailable, never
+  // `auth` (`viewUnavailable` keeps a store's code), so no page pauses a plan for a failure that isn't the plan's own.
+  if (!who.ok) return who.error === 'forbidden' ? who : viewUnavailable();
   const s = who.standing;
   const entry = await deps.directory.map(id);
   if (!entry || !ownType(s, entry)) return PLAN_GONE;
   const owner = s.entry.ownerUserId;
   const links = planLinksOf(await deps.mapLinks.listForMap(id), { mapId: id, ownerUserId: owner, emailHash: s.link.emailHash });
   if (links.length === 0) return PLAN_GONE;
+  // From here the plan is of the person's owner, company and partner type, and they hold its plan link.
   const file = await deps.maps.read({ fileId: entry.fileId });
-  if (!file.ok) return fromMapStore(file.error);
+  if (!file.ok) return fromMapStore(file.error, id);
   const link = links.find((l) => personOf(file.snapshot.value, l.personId, s.link.emailHash));
   if (!link) return PLAN_GONE;
   return {
@@ -102,22 +115,30 @@ function withoutStoreForbidden(deps: Deps): Deps {
   return { ...deps, maps: unforbiddenStore(deps.maps), partnerBooks: unforbiddenStore(deps.partnerBooks) };
 }
 
-/** A MAP the store answers as gone is no longer shared; any other failure can't be shown now, never `forbidden`. */
-const fromMapStore = (error: Failure['error']): Failure => (error === 'file_not_found' ? PLAN_GONE : viewUnavailable(error));
+/**
+ * The plan's own files failed, for a plan shown to be the person's (`planHolder`): a MAP the store answers as gone is no
+ * longer shared; any other failure can't be shown now, never `forbidden`; `auth` names the MAP to pause (`pauseMapId`).
+ */
+const fromMapStore = (error: Failure['error'], mapId: string): PlanInViewFailure => {
+  if (error === 'file_not_found') return PLAN_GONE;
+  const failure = viewUnavailable(error);
+  return failure.error === 'auth' ? { ...failure, pauseMapId: mapId } : failure;
+};
 
 /**
  * The plan as the person's plan link reads it, with who they are in its People. `forbidden` only ever means the
  * person's access is gone; a plan that isn't theirs (any more) answers `not_found` with `PARTNER_PLAN_GONE`; a file that
- * can't be used answers unavailable (its code kept, so `auth` still tells the page to pause the MAP's emails).
+ * can't be used answers unavailable (its code kept; `auth` of the plan's own files with `pauseMapId`, which alone tells
+ * the page to pause the MAP's emails).
  */
-export async function readPlanInView(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<PlanInView>> {
+export async function readPlanInView(deps: Deps, actor: Actor, input: unknown): Promise<PlanInViewResult<PlanInView>> {
   const parsed = readInput.safeParse(input);
   if (!parsed.success) return invalid();
   const held = await planHolder(deps, actor, parsed.data.mapId);
   if (!held.ok) return held;
   const { holder } = held;
   const read = await readMap(deps, holder.actor, { mapId: parsed.data.mapId });
-  if (!read.ok) return fromMapStore(read.error);
+  if (!read.ok) return fromMapStore(read.error, parsed.data.mapId);
   const person = personIn(read.value.value, holder);
   if (!person) return PLAN_GONE;
   return ok({ read: read.value, personId: person.id, name: person.name, readAt: deps.clock() });
@@ -138,7 +159,7 @@ export async function readPlanInView(deps: Deps, actor: Actor, input: unknown): 
  * (`withoutStoreForbidden`): like any other failure it is a file that can't be used, unavailable in the view's words,
  * never the store's.
  */
-export async function changePlanInView(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<MapChanged>> {
+export async function changePlanInView(deps: Deps, actor: Actor, input: unknown): Promise<PlanInViewResult<MapChanged>> {
   const parsed = changeInput.safeParse(input);
   if (!parsed.success) return invalid();
   const held = await planHolder(deps, actor, parsed.data.mapId);
@@ -155,5 +176,5 @@ export async function changePlanInView(deps: Deps, actor: Actor, input: unknown)
   if (out.ok) return out;
   if (out.error === 'forbidden' || out.error === 'not_found') return { ...out, error: 'invalid' };
   if (out.error === 'invalid' || out.error === 'conflict') return out;
-  return fromMapStore(out.error);
+  return fromMapStore(out.error, parsed.data.mapId);
 }

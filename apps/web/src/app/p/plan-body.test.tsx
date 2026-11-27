@@ -118,12 +118,20 @@ describe('PlanOfMap: what is not the plan', () => {
     expect(state.ended).not.toHaveBeenCalled();
   });
 
-  it('the owner’s Google access broken: unavailable, and the MAP’s emails pause', async () => {
-    state.plan.mockResolvedValue({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+  it('the owner’s Google access broken on the plan’s own file: unavailable, and the MAP the command names pauses its emails', async () => {
+    state.plan.mockResolvedValue({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE, pauseMapId: MAP });
     render(await PlanOfMap({ read: ONE, mapId: MAP }));
     expect(screen.getByText(COPY.LINK_MAP_UNAVAILABLE)).toBeInTheDocument();
+    expect(state.paused).toHaveBeenCalledTimes(1);
     expect(state.paused).toHaveBeenCalledWith(MAP);
     expect(state.ended).not.toHaveBeenCalled();
+  });
+
+  it('an `auth` the command did not tie to the person’s plan pauses nothing, whatever plan the address names', async () => {
+    state.plan.mockResolvedValue({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+    render(await PlanOfMap({ read: ONE, mapId: 'map_fab0000001' }));
+    expect(screen.getByText(COPY.LINK_MAP_UNAVAILABLE)).toBeInTheDocument();
+    expect(state.paused).not.toHaveBeenCalled();
   });
 
   it('a store that throws reads as unavailable, and the session stays', async () => {

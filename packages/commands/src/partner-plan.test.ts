@@ -422,6 +422,43 @@ describe('a store that refuses the save', () => {
   });
 });
 
+describe('the owner’s Google access broken (`auth`)', () => {
+  const AUTH = { ok: false as const, error: 'auth' as const, message: 'Reconnect Google for anna@owner.example' };
+
+  it('a broken Partners read answers unavailable, never `auth`, and names no plan to pause, whatever plan id is sent', async () => {
+    const w = await setup();
+    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue(AUTH);
+    const UNAVAILABLE = { ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE };
+    // Sara's plan, another company's, and Lena's own: the person's standing fails before any plan is shown to be hers.
+    for (const mapId of [w.ids.fabMap, w.ids.litMap]) {
+      expect(await readPlanInView(w.deps, w.lena, { mapId })).toEqual(UNAVAILABLE);
+      expect(await changePlanInView(w.deps, w.lena, { ...statusOf(w, w.ids.theirs, 'done'), mapId })).toEqual(UNAVAILABLE);
+    }
+    expect(w.deps.events.events).toEqual([]);
+    expect(w.deps.mapEvents.rows).toEqual([]);
+  });
+
+  it('her own plan’s file answering `auth` keeps the code and names that plan to pause', async () => {
+    const w = await setup();
+    const read = w.deps.maps.read.bind(w.deps.maps);
+    vi.spyOn(w.deps.maps, 'read').mockResolvedValueOnce(AUTH);
+    expect(await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap }))
+      .toEqual({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE, pauseMapId: w.ids.litMap });
+    vi.spyOn(w.deps.maps, 'read').mockImplementation(read);
+    vi.spyOn(w.deps.maps, 'apply').mockResolvedValue(AUTH);
+    expect(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'done')))
+      .toEqual({ ok: false, error: 'auth', message: COPY.PARTNER_VIEW_UNAVAILABLE, pauseMapId: w.ids.litMap });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('another company’s plan whose file would answer `auth` is no longer shared: it is never read', async () => {
+    const w = await setup();
+    const read = vi.spyOn(w.deps.maps, 'read').mockResolvedValue(AUTH);
+    expect(await readPlanInView(w.deps, w.lena, { mapId: w.ids.fabMap })).toEqual(PLAN_GONE);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('nobody else', () => {
   it('an owner, an agent or a plan link holder runs neither', async () => {
     const w = await setup();
