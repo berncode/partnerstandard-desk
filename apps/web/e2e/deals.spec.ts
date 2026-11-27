@@ -80,6 +80,7 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   const list = main(page).getByRole('list', { name: 'Deals' });
   await expect(list).toContainText('Northwind');
   await expect(list).toContainText('Litware Group');
+  await expect(list).toContainText(/5,?000/);
   await main(page).getByRole('radio', { name: 'Open' }).click();
   await expect(main(page)).toContainText('No open deals.');
   expect(await noSidewaysScroll(page)).toBe(true);
@@ -101,6 +102,13 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   await expect(area.getByRole('listitem').filter({ hasText: 'Fabrikam' })).toHaveCount(1);
   await expect(area.getByRole('listitem')).toHaveCount(3);
 
+  // Saved, not only shown: after a reload the three deals are there, each with its value.
+  await page.reload();
+  await expect(area.getByRole('listitem')).toHaveCount(3);
+  await expect(area.getByRole('listitem').filter({ hasText: 'Northwind' }).getByRole('textbox', { name: 'Value' })).toHaveValue(/5,?000/);
+  await expect(area.getByRole('listitem').filter({ hasText: 'Contoso' }).getByRole('textbox', { name: 'Value' })).toHaveValue(/3,?000/);
+  await expect(area.getByRole('listitem').filter({ hasText: 'Fabrikam' }).getByRole('textbox', { name: 'Value' })).toHaveValue(/1,?200/);
+
   // The review: the deals won row offers 1 (Northwind only; deals are brought by the partner unless set otherwise), and Use puts it in the row.
   await page.goto(`/plans/${mapId}/review`);
   await main(page).getByRole('button', { name: 'Start the prep' }).click();
@@ -115,6 +123,9 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   await saved;
   await expect(actual).toHaveValue('1');
   await expect(row.getByRole('button', { name: 'Use 1', exact: true })).toHaveCount(0);
+  // The pasted, saved Contoso deal feeds the open rows.
+  await expect(main(page).getByRole('row', { name: /^Open deals(?! value)/ }).getByRole('button', { name: 'Use 1', exact: true })).toBeVisible();
+  await expect(main(page).getByRole('row', { name: /^Open deals value/ }).getByRole('button', { name: 'Use 3,000', exact: true })).toBeVisible();
   await page.reload();
   await expect(main(page).getByRole('textbox', { name: 'Deals won: actual' })).toHaveValue('1');
 });
