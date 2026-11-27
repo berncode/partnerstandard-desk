@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { registerDeal } from './actions';
 import { MyRegistrations } from './my-registrations';
 import { RegisterForm } from './register-form';
-import { SharedDealsList } from './shared-deals';
+import { SharedDealsList, SharedDealsSection } from './shared-deals';
 
 /** Which of the two texts replaces the form when no partner type can take a registration. */
 function noForm(page: PartnerPage): string | null {
@@ -49,10 +49,9 @@ export function RegisterPage({ page, companyName, today, shared }: { page: Partn
         <RegisterForm page={page} onRegister={registerDeal} onRegistered={registered} />
       )}
       {shared ? (
-        <section aria-labelledby="shared-deals-title" className="mt-8">
-          <h2 id="shared-deals-title" className="text-base font-semibold">{COPY.DEALS_AREA_TITLE}</h2>
-          <SharedDealsList shared={{ ...shared, registrations: sharedRegistrations }} companyName={companyName} />
-        </section>
+        <SharedDealsSection>
+          <SharedDealsList shared={{ ...shared, registrations: sharedRegistrations }} companyName={companyName} level={3} />
+        </SharedDealsSection>
       ) : (
         <MyRegistrations page={page} registrations={registrations} today={today} />
       )}

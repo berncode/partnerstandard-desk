@@ -22,7 +22,7 @@ export async function KindPage({ kind, body }: { kind: ViewKind; body?: KindBody
   if (read.kind === 'unavailable') return <ViewUnavailable />;
   if (!read.view.kinds.includes(kind)) {
     return (
-      <ViewFrame view={read.view} companyName={read.companyName} current={kind}>
+      <ViewFrame view={read.view} current={kind}>
         <h1 className="text-xl font-semibold tracking-tight">{PARTNER_VIEW_LABELS[kind]}</h1>
         <p className="mt-2 text-ink-2">{COPY.PARTNER_VIEW_NOT_SHARED}</p>
       </ViewFrame>
@@ -31,5 +31,5 @@ export async function KindPage({ kind, body }: { kind: ViewKind; body?: KindBody
   const Body = body ?? KIND_BODIES[kind];
   // A kind with no page yet has no address either: Next.js answers not found.
   if (!Body) notFound();
-  return <ViewFrame view={read.view} companyName={read.companyName} current={kind}>{await Body({ read })}</ViewFrame>;
+  return <ViewFrame view={read.view} current={kind}>{await Body({ read })}</ViewFrame>;
 }

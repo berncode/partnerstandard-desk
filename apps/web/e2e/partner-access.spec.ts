@@ -167,9 +167,11 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // The link swaps its token for a session: the address is /p, the cookie is the session's, never the token.
   const { context: lenaContext, guest } = await openAsGuest(browser, link);
   await expect(guest).toHaveURL(/\/p$/);
-  // She holds two kinds, Deals and the plan she is in: /p is the menu, and every page of hers shows its row of links.
+  // She holds two kinds, Deals and the plan she is in: /p is the menu, listed once (no row of links above it), and every
+  // page of a kind shows its row of links.
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`What ${OWNER} shares with you`);
-  await expect(main(guest).getByRole('navigation', { name: 'Your page' }).getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
+  await expect(main(guest).getByRole('list').getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
+  await expect(main(guest).getByRole('navigation', { name: 'Your page' })).toHaveCount(0);
   const cookie = await partnerCookie(lenaContext);
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/p' });
   expect(cookie!.value).not.toBe(link.split('/').at(-1));

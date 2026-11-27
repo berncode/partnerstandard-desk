@@ -102,12 +102,13 @@ describe('the /p page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Register a deal with Anna Berg' })).toBeInTheDocument();
   });
 
-  it('two kinds: the menu, with the menu row, and no register form; nothing of a kind is read', async () => {
+  it('two kinds: the menu once, with no menu row above it, and no register form; nothing of a kind is read', async () => {
     state.person = active();
     state.view.mockResolvedValue({ ok: true, value: viewOf({ kinds: ['deals', 'plan'] }) });
     await show();
     expect(screen.getByRole('heading', { level: 1, name: 'What Contoso shares with you' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Your page' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Your page' })).toBeNull();
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Deals', 'Mutual Action Plan']);
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
     expect(state.read).not.toHaveBeenCalled();
     expect(state.shared).not.toHaveBeenCalled();

@@ -38,7 +38,7 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
     const { view, companyName } = read;
     if (view.kinds.length === 0) {
       return (
-        <ViewFrame view={view} companyName={companyName} current={null}>
+        <ViewFrame view={view} current={null}>
           <h1 className="text-xl font-semibold tracking-tight">{COPY.PARTNER_PAGE_TITLE}</h1>
           <p className="mt-2 text-ink-2">{COPY.PARTNER_NOTHING_SHARED}</p>
         </ViewFrame>
@@ -46,8 +46,8 @@ export async function PartnerPageBody({ searchParams }: { searchParams: Promise<
     }
     const only = view.kinds.length === 1 ? view.kinds[0]! : null;
     const Body = only ? KIND_BODIES[only] : undefined;
-    if (only && Body) return <ViewFrame view={view} companyName={companyName} current={only}>{await Body({ read })}</ViewFrame>;
-    return <ViewFrame view={view} companyName={companyName} current={null}><ViewMenu view={view} companyName={companyName} /></ViewFrame>;
+    if (only && Body) return <ViewFrame view={view} current={only}>{await Body({ read })}</ViewFrame>;
+    return <ViewFrame view={view} current={null}><ViewMenu view={view} companyName={companyName} /></ViewFrame>;
   }
   const params = await searchParams;
   const link = first(params.link);

@@ -8,7 +8,7 @@ import { redirect } from 'next/navigation';
 import { PARTNER_PATH } from '@/server/partner-session';
 import { todayIn } from '@/ui/dates';
 import { RegisterPage } from './register-page';
-import { SharedDealsList } from './shared-deals';
+import { SharedDealsList, SharedDealsSection } from './shared-deals';
 import { endSession, guarded, type ViewRead } from './view';
 
 function Note({ title, text }: { title: string; text: string }) {
@@ -26,12 +26,11 @@ function Note({ title, text }: { title: string; text: string }) {
  */
 function SharedSection({ all, companyName }: { all: CommandResult<SharedDeals>; companyName: string }) {
   return (
-    <section aria-labelledby="shared-deals-title" className="mt-8">
-      <h2 id="shared-deals-title" className="text-base font-semibold">{COPY.DEALS_AREA_TITLE}</h2>
+    <SharedDealsSection>
       {all.ok
-        ? <SharedDealsList key={all.value.now} shared={all.value} companyName={companyName} />
+        ? <SharedDealsList key={all.value.now} shared={all.value} companyName={companyName} level={3} />
         : <p role="alert" className="mt-2 text-sm text-ink-2">{COPY.PARTNER_VIEW_UNAVAILABLE}</p>}
-    </section>
+    </SharedDealsSection>
   );
 }
 
@@ -79,7 +78,7 @@ export async function DealsBody({ read }: { read: Extract<ViewRead, { kind: 'rea
   return (
     <div key={all.value.now}>
       <h1 className="text-xl font-semibold tracking-tight">{COPY.DEALS_AREA_TITLE}</h1>
-      <div className="mt-4"><SharedDealsList shared={all.value} companyName={companyName} /></div>
+      <div className="mt-4"><SharedDealsList shared={all.value} companyName={companyName} level={2} /></div>
     </div>
   );
 }

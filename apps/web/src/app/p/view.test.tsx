@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe('ViewFrame', () => {
   it('with one kind: who is signed in and Sign out, and no menu row', () => {
-    render(<ViewFrame view={viewOf()} companyName="Contoso" current="deals"><h1>Inside</h1></ViewFrame>);
+    render(<ViewFrame view={viewOf()} current="deals"><h1>Inside</h1></ViewFrame>);
     expect(screen.getByText('Signed in as Lena Ortiz, Litware Group.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Your page' })).toBeNull();
@@ -44,7 +44,7 @@ describe('ViewFrame', () => {
   });
 
   it('with two kinds: a navigation "Your page" with a link per kind in the menu’s order, the current one marked', () => {
-    render(<ViewFrame view={viewOf({ kinds: ['deals', 'plan'] })} companyName="Contoso" current="plan"><p>Inside</p></ViewFrame>);
+    render(<ViewFrame view={viewOf({ kinds: ['deals', 'plan'] })} current="plan"><p>Inside</p></ViewFrame>);
     const nav = screen.getByRole('navigation', { name: 'Your page' });
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual(['Deals', 'Mutual Action Plan']);
@@ -53,15 +53,16 @@ describe('ViewFrame', () => {
     expect(links[0]).not.toHaveAttribute('aria-current');
   });
 
-  it('no entry is current on the landing', () => {
-    render(<ViewFrame view={viewOf({ kinds: ['deals', 'cases'] })} companyName="Contoso" current={null}><p>Inside</p></ViewFrame>);
-    for (const link of within(screen.getByRole('navigation', { name: 'Your page' })).getAllByRole('link')) expect(link).not.toHaveAttribute('aria-current');
+  it('on the landing (no current entry) the frame draws no menu row: the landing lists the kinds itself', () => {
+    render(<ViewFrame view={viewOf({ kinds: ['deals', 'cases'] })} current={null}><p>Inside</p></ViewFrame>);
+    expect(screen.queryByRole('navigation', { name: 'Your page' })).toBeNull();
+    expect(screen.queryAllByRole('link')).toEqual([]);
   });
 
   it('follows fresh props: a kind no longer held leaves the menu', () => {
-    const { rerender } = render(<ViewFrame view={viewOf({ kinds: ['deals', 'cases'] })} companyName="Contoso" current="deals"><p>Inside</p></ViewFrame>);
+    const { rerender } = render(<ViewFrame view={viewOf({ kinds: ['deals', 'cases'] })} current="deals"><p>Inside</p></ViewFrame>);
     expect(screen.getByRole('link', { name: 'Business case' })).toHaveAttribute('href', '/p/cases');
-    rerender(<ViewFrame view={viewOf({ kinds: ['deals'] })} companyName="Contoso" current="deals"><p>Inside</p></ViewFrame>);
+    rerender(<ViewFrame view={viewOf({ kinds: ['deals'] })} current="deals"><p>Inside</p></ViewFrame>);
     expect(screen.queryByRole('link', { name: 'Business case' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Your page' })).toBeNull();
   });
@@ -87,6 +88,13 @@ describe('ViewMenu', () => {
     expect(screen.getByText('The plan you work on together.')).toBeInTheDocument();
     rerender(<ViewMenu view={viewOf({ kinds: ['deals', 'plan'], access: ['registerDeals', 'sharedDeals'] })} companyName="Contoso" />);
     expect(screen.getByText('Register a deal, and see every deal you work on together.')).toBeInTheDocument();
+  });
+
+  it('each row’s line describes its link, so a screen reader hears it with the link', () => {
+    render(<ViewMenu view={viewOf({ kinds: ['deals', 'plan', 'cases'], access: ['registerDeals', 'businessCase'] })} companyName="Contoso" />);
+    expect(screen.getByRole('link', { name: 'Deals' })).toHaveAccessibleDescription('Register a deal and see the answers.');
+    expect(screen.getByRole('link', { name: 'Mutual Action Plan' })).toHaveAccessibleDescription('The plan you work on together.');
+    expect(screen.getByRole('link', { name: 'Business case' })).toHaveAccessibleDescription('The business cases shared with you.');
   });
 });
 

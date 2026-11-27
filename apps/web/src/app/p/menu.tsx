@@ -1,5 +1,6 @@
 // The one view's menu (decision 7): only the kinds the person may open, in VIEW_KINDS order, each at its own address.
-// The row of links sits in the frame of every page; the landing at /p lists the same kinds with a line each.
+// The row of links sits in the frame of every kind's page; the landing at /p lists the same kinds with a line each,
+// in place of the row.
 import type { PartnerView } from '@partner-desk/commands';
 import type { ViewKind } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
@@ -42,13 +43,14 @@ export function ViewMenu({ view, companyName }: { view: PartnerView; companyName
       <h1 className="text-xl font-semibold tracking-tight">{COPY.PARTNER_VIEW_TITLE(companyName)}</h1>
       <ul className="mt-4 divide-y divide-line rounded-lg border border-line bg-surface">
         {view.kinds.map((kind) => (
-          // The link stretches over its row, so the whole row opens it; its name stays the kind's label alone.
+          // The link stretches over its row, so the whole row opens it; its name stays the kind's label alone, and the
+          // line under it is its description, heard with it.
           <li key={kind} className="relative grid gap-0.5 px-3 py-2 hover:bg-surface-2">
-            <Link href={VIEW_PATHS[kind]}
+            <Link href={VIEW_PATHS[kind]} aria-describedby={`view-line-${kind}`}
               className="w-fit rounded text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand">
               {PARTNER_VIEW_LABELS[kind]}
             </Link>
-            <p className="text-xs text-ink-3">{kind === 'deals' ? dealsLine(view) : LINES[kind]}</p>
+            <p id={`view-line-${kind}`} className="text-xs text-ink-3">{kind === 'deals' ? dealsLine(view) : LINES[kind]}</p>
           </li>
         ))}
       </ul>

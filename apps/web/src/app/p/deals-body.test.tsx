@@ -5,7 +5,7 @@ import type { ViewRead } from './view';
 import { COPY } from '@partner-desk/copy';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { pageOf, registration, sharedOf, viewOf } from './fixtures';
+import { pageOf, registration, sharedDeal, sharedOf, viewOf } from './fixtures';
 
 const state = vi.hoisted(() => ({
   mine: vi.fn(),
@@ -115,5 +115,36 @@ describe('DealsBody', () => {
     expect(screen.getAllByRole('heading', { name: 'Deals we work on together' })).toHaveLength(1);
     expect(screen.getByText(COPY.PARTNER_VIEW_UNAVAILABLE)).toBeInTheDocument();
     expect(state.ended).not.toHaveBeenCalled();
+  });
+
+  describe('the headings nest, without a jump', () => {
+    const levels = () => screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`);
+    const twoTypes = () => sharedOf({ deals: [sharedDeal(), sharedDeal({ id: 'd_bbbbbb', partnerId: 'p_ref001', customer: 'Contoso Retail' })] });
+
+    it('with both ticks: the page’s h1, the section’s h2, and the company’s registrations an h3 inside it', async () => {
+      await show(['registerDeals', 'sharedDeals']);
+      expect(screen.getByRole('heading', { level: 2, name: 'Deals we work on together' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: 'Registrations from Litware Group' })).toBeInTheDocument();
+    });
+
+    it('with both ticks and two partner types: the types are h3 under the section’s h2', async () => {
+      state.shared.mockResolvedValue({ ok: true, value: twoTypes() });
+      await show(['registerDeals', 'sharedDeals']);
+      expect(levels()).toEqual([
+        'H1 Register a deal with Contoso', 'H2 Deals we work on together', 'H3 Reseller', 'H3 Referral Partner', 'H3 Registrations from Litware Group',
+      ]);
+    });
+
+    it('with See all shared deals alone and two partner types: h1, then the types and the registrations as h2', async () => {
+      state.shared.mockResolvedValue({ ok: true, value: twoTypes() });
+      await show(['sharedDeals']);
+      expect(levels()).toEqual(['H1 Deals we work on together', 'H2 Reseller', 'H2 Referral Partner', 'H2 Registrations from Litware Group']);
+    });
+
+    it('with both ticks and the registrations unreadable: the section’s h2, then the company’s registrations as h3', async () => {
+      state.mine.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.REGISTER_UNAVAILABLE });
+      await show(['registerDeals', 'sharedDeals']);
+      expect(levels()).toEqual(['H1 Register a deal with Contoso', 'H2 Deals we work on together', 'H3 Registrations from Litware Group']);
+    });
   });
 });

@@ -87,17 +87,18 @@ export function ViewUnavailable() {
 
 /**
  * The frame of every page of the view (decision 8), inside `LinkFrame wide`: one header row, "Signed in as Lena Ortiz,
- * Litware Group." and Sign out, then the menu row when the person may open two or more kinds. The page below keeps its
- * own heading. It holds no state: a page kept alive shows what the latest read says.
+ * Litware Group." and Sign out, then, on a kind's page, the menu row when the person may open two or more kinds. The
+ * landing (`current` null) draws no row: its own list holds the same entries, and they show and are heard once. The page
+ * below keeps its own heading. It holds no state: a page kept alive shows what the latest read says.
  */
-export function ViewFrame({ view, current, children }: { view: PartnerView; companyName: string; current: ViewKind | null; children: ReactNode }) {
+export function ViewFrame({ view, current, children }: { view: PartnerView; current: ViewKind | null; children: ReactNode }) {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="min-w-0 text-sm break-words text-ink-2">{COPY.REGISTER_SIGNED_IN_AS(view.personName, view.partnerName)}</p>
         <SignOutButton />
       </div>
-      {view.kinds.length >= 2 && <ViewNav kinds={view.kinds} current={current} />}
+      {view.kinds.length >= 2 && current !== null && <ViewNav kinds={view.kinds} current={current} />}
       <div className="mt-6">{children}</div>
     </div>
   );

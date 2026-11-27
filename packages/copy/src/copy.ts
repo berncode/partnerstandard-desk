@@ -304,7 +304,12 @@ export const COPY = {
   SHARED_DEALS_EMPTY: 'No deals yet.',
   SHARED_REGISTRATIONS_TITLE: (partner: string) => `Registrations from ${partner}`,
   SHARED_BROUGHT_BY: (name: string) => `Brought by ${name}`,
-  SHARED_OWNER_AT: (company: string) => `Owner at ${company}`,
+  /** ... a deal's owner on one side: "Owner at Contoso: Anna". */
+  SHARED_OWNER_LINE: (company: string, name: string) => `Owner at ${company}: ${name}`,
+  /** ... a deal's next step: "Next step: Demo on Friday". */
+  SHARED_NEXT_STEP: (step: string) => `Next step: ${step}`,
+  /** ... the day a won or lost deal closed: "Closed on 10 Nov 2026". */
+  SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
   /** A registration whose registering person isn't one of the reader's company any more. */
   SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
   /** ... a business case whose link was stopped, or that isn't the person's company's. */

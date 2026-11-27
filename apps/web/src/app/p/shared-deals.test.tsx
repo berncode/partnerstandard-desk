@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { sharedDeal, sharedOf, sharedRegistration } from './fixtures';
 import { SharedDealsList } from './shared-deals';
 
-const show = (over: Parameters<typeof sharedOf>[0] = {}) => render(<SharedDealsList shared={sharedOf(over)} companyName="Contoso" />);
+const show = (over: Parameters<typeof sharedOf>[0] = {}, level: 2 | 3 = 2) => render(<SharedDealsList shared={sharedOf(over)} companyName="Contoso" level={level} />);
 const dealRows = () => within(screen.getByRole('region', { name: 'Deals' })).getAllByRole('listitem');
 const registrationRows = () => within(screen.getByRole('region', { name: 'Registrations from Litware Group' })).getAllByRole('listitem');
 
@@ -99,5 +99,28 @@ describe('SharedDealsList', () => {
     expect(screen.queryByRole('heading', { name: 'Reseller' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Referral Partner' })).toBeNull();
     expect(dealRows()).toHaveLength(2);
+  });
+
+  it.each([2, 3] as const)('the headings nest under the caller’s: at level %i the types and the registrations’ title, one level down the registrations’ types', (level) => {
+    show({
+      deals: [sharedDeal(), sharedDeal({ id: 'd_bbbbbb', partnerId: 'p_ref001', customer: 'Contoso Retail' })],
+      registrations: [sharedRegistration(), sharedRegistration({ id: 'dr_shared2', partnerId: 'p_ref001', customer: 'Wingtip' })],
+    }, level);
+    const deals = screen.getByRole('region', { name: 'Deals' });
+    expect(within(deals).getByRole('heading', { level, name: 'Reseller' })).toBeInTheDocument();
+    expect(within(deals).getByRole('heading', { level, name: 'Referral Partner' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level, name: 'Registrations from Litware Group' })).toBeInTheDocument();
+    const registrations = screen.getByRole('region', { name: 'Registrations from Litware Group' });
+    expect(within(registrations).getByRole('heading', { level: level + 1, name: 'Reseller' })).toBeInTheDocument();
+    expect(within(registrations).getByRole('heading', { level: level + 1, name: 'Referral Partner' })).toBeInTheDocument();
+  });
+
+  it('reads whole sentences from the app’s words: the owners, the next step, the day it closed', () => {
+    show({ deals: [sharedDeal({ status: 'lost', closedOn: '2026-11-10' })] });
+    const row = dealRows()[0]!;
+    expect(within(row).getByText(COPY.SHARED_OWNER_LINE('Contoso', 'Anna'))).toBeInTheDocument();
+    expect(within(row).getByText(COPY.SHARED_OWNER_LINE('Litware Group', 'Lena Ortiz'))).toBeInTheDocument();
+    expect(within(row).getByText(COPY.SHARED_NEXT_STEP('Demo on Friday'))).toBeInTheDocument();
+    expect(within(row).getByText(COPY.SHARED_CLOSED_ON('10 Nov 2026'))).toBeInTheDocument();
   });
 });
