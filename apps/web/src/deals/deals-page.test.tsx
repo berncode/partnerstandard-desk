@@ -47,7 +47,7 @@ const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict
 
 function setup(over: {
   deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: DealPartner[]; dealIssues?: Issues; partnerIssues?: Issues;
-  registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules;
+  registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string;
 } = {}) {
   const remove = over.remove ?? vi.fn(removeOk);
   const answers: Answers = {
@@ -58,7 +58,7 @@ function setup(over: {
     <StorageProvider storage="memory" viewer={over.viewer ?? false}>
       <DealsPage deals={over.deals ?? DEALS} currency={over.currency === undefined ? 'EUR' : over.currency} partners={over.known ?? partners} remove={remove}
         dealIssues={over.dealIssues ?? []} partnerIssues={over.partnerIssues ?? []}
-        registrations={over.registrations ?? []} rules={over.rules ?? RULES} people={PEOPLE} answers={answers} mail={over.mail ?? true} />
+        registrations={over.registrations ?? []} rules={over.rules ?? RULES} people={PEOPLE} answers={answers} mail={over.mail ?? true} today={over.today ?? '2026-12-01'} />
     </StorageProvider>,
   );
   return { user, remove, answers };
@@ -360,6 +360,55 @@ describe('registrations', () => {
     await waitFor(() => expect(within(group()).getAllByRole('listitem')).toHaveLength(1));
     expect(rows()).toHaveLength(5);
     expect(answered).not.toHaveBeenCalled();
+  });
+
+  describe('the deal row of an accepted registration', () => {
+    const LINE = 'Registered by Lena Ortiz on 27 Nov 2026. Protected until 25 Feb 2027.';
+    const GIVEN = registration({ state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-02-25', dealId: 'd_open01', partnerId: NORTH });
+    const withDeal = () => ({ ...book(), registrations: [GIVEN] });
+    const row = () => rows().find((item) => item.textContent?.includes('Contoso'))!;
+
+    it('says who registered it and until when, and Extend adds the days once', async () => {
+      const extended = { ...GIVEN, protectedUntil: '2027-03-27', extendedOn: '2026-12-01', updatedAt: '2026-12-01T09:00:00.000Z' };
+      const extend = vi.fn(async () => ({ ok: true as const, snapshot: snap({ deals: DEALS, registrations: [extended] }) }));
+      const { user } = setup({ ...withDeal(), answers: { extend } });
+      expect(within(row()).getByText(LINE)).toBeInTheDocument();
+      await user.click(within(row()).getByRole('button', { name: 'Extend by 30 days' }));
+      expect(extend).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: GIVEN.updatedAt });
+      expect(await within(row()).findByText('Registered by Lena Ortiz on 27 Nov 2026. Protected until 27 Mar 2027, extended once.')).toBeInTheDocument();
+      expect(within(row()).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
+      expect(toast.success).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
+    });
+
+    it('says the protection ended, with Extend while the deal is open and none once it is won', () => {
+      const wonGiven = registration({ id: 'dr_a00009', state: 'accepted', protectedUntil: '2027-02-25', dealId: 'd_won001', partnerId: SOUTH });
+      setup({ ...book(), registrations: [GIVEN, wonGiven], today: '2027-03-01' });
+      expect(within(row()).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+      expect(within(row()).getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
+      const won = rows().find((item) => item.textContent?.includes('Fabrikam'))!;
+      expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+      expect(within(won).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
+    });
+
+    it('has no such line on a deal that did not come from a registration', () => {
+      setup(withDeal());
+      expect(within(rows().find((item) => item.textContent?.includes('Tailspin'))!).queryByText(/Registered/)).not.toBeInTheDocument();
+    });
+
+    it('shows a viewer the line and no button', () => {
+      setup({ ...withDeal(), viewer: true });
+      expect(within(row()).getByText(LINE)).toBeInTheDocument();
+      expect(within(row()).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
+    });
+
+    it('on a stale screen says so and reads the page again', async () => {
+      const extend = vi.fn(async () => ({ ok: false as const, error: 'conflict' as const, message: COPY.CONFLICT }));
+      const read = vi.fn(async () => ({ ok: true as const, deals: DEALS, registrations: [GIVEN] }));
+      const { user } = setup({ ...withDeal(), answers: { extend, read } });
+      await user.click(within(row()).getByRole('button', { name: 'Extend by 30 days' }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.CONFLICT));
+      await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true }));
+    });
   });
 
   it('a viewer sees the waiting group without Accept and Decline', () => {

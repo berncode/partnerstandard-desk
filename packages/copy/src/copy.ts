@@ -115,6 +115,10 @@ export const COPY = {
   REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
   REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
   REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
+  /** The deal row's button: protection grows once by the days of Company facts. */
+  REGISTRATION_EXTEND: (days: number) => `Extend by ${days} days`,
+  /** The toast after Extend: the new last day of protection. */
+  REGISTRATION_EXTENDED: (date: string) => `Protection extended to ${date}.`,
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',

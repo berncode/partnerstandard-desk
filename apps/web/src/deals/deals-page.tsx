@@ -6,7 +6,7 @@
 // only while the Partners file had no row it couldn't read: that row may be the deal's partner.
 // Registrations of the people at the partners are not deals: the ones that wait sit on top with Accept and Decline, the
 // declined ones are under the filter Declined, and `?registration={id}` opens the answer to one. They never join the rows.
-import { sortDeals, type Currency, type Deal, type DealBook, type DealStatus, type Registration, type RegistrationRules } from '@partner-desk/core';
+import { dayLabel, sortDeals, type Currency, type Deal, type DealBook, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -14,8 +14,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { dealValue } from '@/deals/deal-row';
+import { dealValue, RegistrationLine } from '@/deals/deal-row';
 import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
+import { registrationOfRow } from '@/deals/registration-of-deal';
 import { DeclinedRegistrations, WaitingRegistrations, type DealPerson } from '@/deals/registration-rows';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteOutcome } from '@/editor/remote';
@@ -44,7 +45,7 @@ const filterOf = (value: string | null): Filter => FILTERS.find((f) => f !== 'al
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
 export function DealsPage({
-  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail,
+  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail, today,
 }: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
   /** Rows of the Deals file and of the Partners file the store couldn't read. */
@@ -55,6 +56,8 @@ export function DealsPage({
   answers: RegistrationAnswers;
   /** Whether email is set up: without it a person sees an answer only on their page. */
   mail: boolean;
+  /** The owner's today (Settings time zone): whether a protection has ended. */
+  today: IsoDate;
 }) {
   const viewer = useViewer();
   const [deals, setDeals] = useState(initial);
@@ -98,6 +101,24 @@ export function DealsPage({
     setDeals(fresh.deals);
     if (fresh.registrations) setRegistrations(fresh.registrations);
     if (fresh.rules) setRules(fresh.rules);
+  };
+  // The registrations whose Extend is on its way: a second press waits for the first answer.
+  const [extending, setExtending] = useState<ReadonlySet<string>>(new Set());
+  const extend = async (row: Registration) => {
+    if (extending.has(row.id)) return;
+    setExtending((before) => new Set(before).add(row.id));
+    const answer = await answers.extend({ id: row.id, expectedUpdatedAt: row.updatedAt })
+      .catch((): RemoteOutcome<never> => ({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED }));
+    setExtending((before) => new Set([...before].filter((id) => id !== row.id)));
+    if (!answer.ok) {
+      toast.error(answer.message);
+      // A stale screen: read again, so the row shows what the file holds now.
+      if (answer.error === 'conflict' || answer.error === 'not_found') void readAgain();
+      return;
+    }
+    setRegistrations(answer.snapshot.value.registrations);
+    const until = answer.snapshot.value.registrations.find((r) => r.id === row.id)?.protectedUntil;
+    if (until) toast.success(COPY.REGISTRATION_EXTENDED(dayLabel(until)));
   };
   const confirmRemove = async () => {
     if (!removing || busy) return;
@@ -162,6 +183,7 @@ export function DealsPage({
         <ul aria-label={COPY.DEALS_LIST} className="divide-y divide-line rounded-xl border border-line bg-surface">
           {shown.map((deal) => {
             const partner = partnerOf(deal);
+            const registration = registrationOfRow(deal, registrations, people, today, rules.extend, viewer ? undefined : (row) => void extend(row), extending);
             // [builder's call] The row is this page's own compact layout, not DealRow read-only (a tall multi-field card).
             // Costs if wrong: a row changes look, and the two layouts must be kept in step.
             return (
@@ -186,6 +208,7 @@ export function DealsPage({
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
                   {!partner && partnersComplete && !viewer && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
+                {registration && <div className="sm:col-span-full"><RegistrationLine registration={registration} /></div>}
               </li>
             );
           })}

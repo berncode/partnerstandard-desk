@@ -1,4 +1,5 @@
-import { readDeals, readPartners } from '@partner-desk/commands';
+import { ownerToday, readDeals, readPartners } from '@partner-desk/commands';
+import { connection } from 'next/server';
 import { dealRemove, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
 import { registrationAccept, registrationDecline, registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { DealsFileGone } from '@/deals/deals-file-gone';
@@ -23,6 +24,9 @@ export async function DealsLoader() {
     readDeals(deps, actor, { companyId, withCurrency: true, withRules: true }), readPartners(deps, actor, { companyId }),
   ]);
   const data = dealsPageData(deals, book);
+  // Before the clock: a request-time API, so "today" is the request's.
+  await connection();
+  const today = await ownerToday(deps, actor.userId);
   // [builder's call] The gone state is DealsFileGone on its own, not inside LoadProblem's warning box: it has a button
   // and two lines of its own. Costs if wrong: wrap it in that box (one element) so it looks like the other load problems.
   // The Deals file's own gone state offers a new list here; every other failure reads as before.
@@ -31,6 +35,6 @@ export async function DealsLoader() {
   return (
     <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
       dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} rules={data.rules} people={data.people}
-      answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} />
+      answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} />
   );
 }
