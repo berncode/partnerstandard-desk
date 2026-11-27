@@ -198,6 +198,12 @@ export const COPY = {
   ACCESS_NO_EMAIL: 'Add an email address first.',
   /** Changing the ticks of a person who has no link yet. */
   ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
+  /** Asking for a new personal link at /p: the same words whether or not the address has a link. */
+  PARTNER_RELINK_SENT: 'If that address can use this page, a new link is on its way. Check your inbox.',
+  /** Asking for a new personal link where the app cannot send email. */
+  PARTNER_RELINK_NO_MAIL: 'Email isn’t set up here. Ask your contact for a new link.',
+  /** Asking for a new personal link with something that is not an email address. */
+  PARTNER_RELINK_BAD_EMAIL: 'Enter your work email address.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */

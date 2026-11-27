@@ -19,6 +19,7 @@ export * from './maps';
 export * from './map-links';
 export * from './link-times';
 export * from './partner-access';
+export * from './partner-links';
 export * from './reviews';
 export * from './review-links';
 export * from './notify-store';
