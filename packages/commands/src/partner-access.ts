@@ -62,6 +62,7 @@ const OFFERED = z.enum(OFFERED_ACCESS as unknown as [PartnerAccess, ...PartnerAc
 const access = z.array(OFFERED).max(PARTNER_ACCESS.length);
 const readInput = z.object({ companyId, accountId: id }).strict();
 const ticksInput = z.object({ companyId, accountId: id, personId: id, access }).strict();
+const issueInput = z.object({ companyId, accountId: id, personId: id, access, seenLinkId: id.optional() }).strict();
 const turnOffInput = z.object({ companyId, accountId: id, personId: id }).strict();
 
 const NO_LINK: Failure = { ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK };
@@ -155,19 +156,26 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
 export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ token: string; email: string; personName: string; link: PersonLinkView }>> {
-  const parsed = ticksInput.safeParse(input);
+  const parsed = issueInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, accountId, personId } = parsed.data;
-  const ticks = inOrder(parsed.data.access);
+  const { companyId: company, accountId, personId, seenLinkId } = parsed.data;
+  const sent = inOrder(parsed.data.access);
   const target = await partnersFor(deps, actor, company, 'partnerAccess.link');
   if (!target.ok) return target;
-  if (ticks.length === 0) return refused('access', COPY.ACCESS_TICK_ONE);
+  if (sent.length === 0) return refused('access', COPY.ACCESS_TICK_ONE);
   const read = await bookOf(deps, target.entry.fileId);
   if (!read.ok) return read;
   const found = personFor(read.book, accountId, personId);
   if (!found.ok) return found;
   const { person } = found;
   const owner = target.entry.ownerUserId;
+  const existing = await liveLinkOf(deps, owner, person);
+  // [builder's call] A live link the caller did not name keeps its stored ticks: a panel opened before the link existed
+  // (a second tab) shows the role's start ticks and must not widen the row without anyone ticking a box. The answer
+  // carries the stored ticks, so the panel then shows the truth. Costs if wrong: a Send from such a stale panel does
+  // not store the ticks it showed, and the person ticks again.
+  const keeps = existing?.mine === true && existing.link.id !== seenLinkId;
+  let ticks = existing?.mine && keeps ? inOrder(existing.link.access) : sent;
   // [builder's call] (decision 2) The Deals file is made only for a person who gets Register deals, as setPartnerAccess does:
   // a sponsor with a link never registers. Costs if wrong: one condition.
   if (ticks.includes('registerDeals')) {
@@ -180,14 +188,13 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   const tokenHash = hashToken(token);
   const hash = emailHash(person.email);
   // Each write names its row and skips a turned-off one; false means Turn off won the race, so no token goes out.
-  const reissue = async (row: PartnerLink): Promise<boolean> =>
-    (await deps.partnerLinks.setAccess(row.id, ticks)) && (await deps.partnerLinks.reissue(row.id, tokenHash, now));
+  const reissue = async (row: PartnerLink, stored: boolean): Promise<boolean> =>
+    (stored || (await deps.partnerLinks.setAccess(row.id, ticks))) && (await deps.partnerLinks.reissue(row.id, tokenHash, now));
 
   let linkId: string;
   let lastUsedAt: IsoDateTime | null = null;
-  const existing = await liveLinkOf(deps, owner, person);
   if (existing?.mine) {
-    if (!(await reissue(existing.link))) return NO_LINK;
+    if (!(await reissue(existing.link, keeps))) return NO_LINK;
     linkId = existing.link.id;
     lastUsedAt = existing.link.lastUsedAt;
   } else {
@@ -203,7 +210,9 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
       // A second Send at the same moment won: reissue its row, and ours is not made.
       const winner = await liveLinkOf(deps, owner, person);
       if (!winner?.mine) throw error;
-      if (!(await reissue(winner.link))) return NO_LINK;
+      // The winner is a row the caller never saw: it keeps its ticks.
+      if (!(await reissue(winner.link, true))) return NO_LINK;
+      ticks = inOrder(winner.link.access);
       linkId = winner.link.id;
       lastUsedAt = winner.link.lastUsedAt;
     }

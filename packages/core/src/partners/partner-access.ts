@@ -8,8 +8,10 @@ export const OFFERED_ACCESS: readonly PartnerAccess[] = PARTNER_ACCESS;
 
 /**
  * The ticks a person starts with, the spec's table: seller Register deals; contact all four; sponsor Business case and
- * Review summaries. [builder's call] (decision 1) Shown, never stored, until Send link or Copy link: a person who
- * already has a link keeps exactly the ticks their row holds, and nothing is ticked by itself. Costs if wrong: one line.
+ * Review summaries. Shown, never stored, until Send link or Copy link: a person who already has a link keeps exactly the
+ * ticks their row holds, and nothing is ticked by itself.
+ * [builder's call] (decision 1) No notice tells the company about the three new ticks: each tick's hint says what it
+ * opens. Costs if wrong: one line in the panel.
  */
 export function startingAccess(role: PersonRole): PartnerAccess[] {
   if (role === 'seller') return ['registerDeals'];

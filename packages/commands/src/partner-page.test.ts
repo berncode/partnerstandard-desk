@@ -248,6 +248,7 @@ describe('submitRegistration', () => {
     };
     const { w, dealId } = await answered();
     w.deps.clock = () => '2027-06-01T09:30:00.000Z';
+    expect((await w.book()).registrations.find((x: Registration) => x.state === 'accepted' && x.customer === 'Northwind')!.protectedUntil! < '2027-06-01').toBe(true);
     const twice = await submitRegistration(w.deps, w.lena, NORTHWIND, ip);
     expect(twice).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { customer: COPY.REGISTER_TWICE_OPEN('27 Nov 2026') } });
     value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { status: 'won' } }));

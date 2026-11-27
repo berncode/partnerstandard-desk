@@ -229,9 +229,11 @@ describe('issuePartnerLink', () => {
 
   it('answers not_found and records no event when the row was turned off before the ticks landed', async () => {
     const w = await setup();
-    value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    const { link } = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     w.deps.events.events.length = 0;
     vi.spyOn(w.deps.partnerLinks, 'setAccess').mockResolvedValue(false);
+    expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), seenLinkId: link.linkId })).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    vi.spyOn(w.deps.partnerLinks, 'reissue').mockResolvedValue(false);
     expect(await issuePartnerLink(w.deps, owner, lenaInput(w))).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
     expect(await setPartnerAccess(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
     expect(w.deps.events.events).toEqual([]);
@@ -306,13 +308,49 @@ describe('setPartnerAccess', () => {
 
   it('makes the Deals file only for Register deals', async () => {
     const w = await setup();
-    value(await issuePartnerLink(w.deps, owner, lenaInput(w, ['businessCase', 'reviewSummaries'])));
+    const sponsor = value(await changePartner(w.deps, w.boss, {
+      companyId, change: { kind: 'add', entity: 'person', values: { accountId: w.litware, name: 'Tom Weiss', role: 'sponsor', email: 'tom.weiss@example.com' } } as never,
+    })).entityId!;
+    value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['businessCase', 'reviewSummaries']), personId: sponsor }));
     expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+    const { link } = value(await issuePartnerLink(w.deps, owner, lenaInput(w, ['businessCase'])));
     value(await setPartnerAccess(w.deps, owner, lenaInput(w, ['businessCase', 'registerDeals'])));
+    expect(link.access).toEqual(['businessCase']);
     expect(await w.deps.directory.dealBook(companyId)).not.toBeNull();
     const fresh = await setup('u2');
     value(await issuePartnerLink(fresh.deps, { ...owner, userId: 'u2' }, lenaInput(fresh, ['registerDeals'])));
     expect(await fresh.deps.directory.dealBook(companyId)).not.toBeNull();
+  });
+
+  describe('a link that exists keeps its ticks unless the sender saw it', () => {
+    const ALL = ['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries'];
+    it('a Send that did not name the link reissues it with the stored ticks and answers them', async () => {
+      const w = await setup();
+      const first = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['registerDeals']), personId: w.ben }));
+      w.deps.events.events.length = 0;
+      const stale = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben }));
+      expect(stale.link).toMatchObject({ linkId: first.link.linkId, access: ['registerDeals'] });
+      expect((await live(w, w.ben))?.access).toEqual(['registerDeals']);
+      expect(isToken(stale.token)).toBe(true);
+      expect(w.deps.events.events).toEqual([expect.objectContaining({ command: 'partnerAccess.link', entityIds: [first.link.linkId, w.ben] })]);
+    });
+    it('a Send that names another link is a stale one too', async () => {
+      const w = await setup();
+      value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['registerDeals']), personId: w.ben }));
+      const out = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben, seenLinkId: 'pl_other' }));
+      expect(out.link.access).toEqual(['registerDeals']);
+    });
+    it('a Send that names the live link stores the ticks it carries', async () => {
+      const w = await setup();
+      const first = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['registerDeals']), personId: w.ben }));
+      const out = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben, seenLinkId: first.link.linkId }));
+      expect(out.link.access).toEqual(ALL);
+      expect((await live(w, w.ben))?.access).toEqual(ALL);
+    });
+    it('with no live link the ticks sent start the new row', async () => {
+      const w = await setup();
+      expect(value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ALL), personId: w.ben })).link.access).toEqual(ALL);
+    });
   });
 
   it('makes the Deals file again when it is gone from the directory', async () => {

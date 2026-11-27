@@ -54,6 +54,8 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
   // [builder's call] Nothing is stored before Send link or Copy link: until then the ticks come from the role.
   const ticks = touched ?? link?.access ?? startingAccess(person.role);
   const body = { accountId: person.accountId, personId: person.id };
+  /** The link this panel shows, named on Send link and Copy link: the command keeps a link's ticks unless the sender saw it. */
+  const seen = link ? { seenLinkId: link.linkId } : {};
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -108,7 +110,7 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
     void run(async () => {
       let sent = false;
       try {
-        const out = await partnerAccessSend({ ...body, access: ticks });
+        const out = await partnerAccessSend({ ...body, ...seen, access: ticks });
         if (!out.ok) return setNote({ ok: false, message: out.message });
         sent = true;
         setTouched(null);
@@ -125,7 +127,7 @@ export function PersonAccess({ person, link, mail, readOnly, timeZone = DEFAULT_
     if (noTick()) return;
     setNote(null);
     void run(async () => {
-      const out = await partnerAccessCopy({ ...body, access: ticks });
+      const out = await partnerAccessCopy({ ...body, ...seen, access: ticks });
       if (!out.ok) return setNote({ ok: false, message: out.message });
       setTouched(null);
       onChanged(out.link);

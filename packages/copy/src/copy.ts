@@ -1269,6 +1269,10 @@ export const COPY = {
   // The personal link's email (partner access): sent to a person at a partner, on behalf of who gave them their page.
   PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
   PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
+  /**
+   * [builder's call] (decision 16) The email no longer promises registering: it says only that the page shows what the
+   * sender shares, since the ticks differ per person. Costs if wrong: the email names the ticks.
+   */
   PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
     `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.`,
   PARTNER_LINK_MAIL_BUTTON: 'Open your page',

@@ -237,6 +237,28 @@ describe('PersonAccess: Send link and Copy link', () => {
     await waitFor(() => expect(changed).toHaveBeenCalledWith(link()));
   });
 
+  it('names no link when it shows none, and the link it shows when it has one', async () => {
+    actions.partnerAccessCopy.mockResolvedValue({ ok: true, link: link(), url: 'https://desk.example/p/t' });
+    const user = userEvent.setup();
+    const { unmount } = render(<Panel />);
+    await user.click(screen.getByRole('button', { name: COPY.MAP_COPY_LINK }));
+    expect(actions.partnerAccessCopy).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: ['registerDeals'] });
+    unmount();
+    actions.partnerAccessSend.mockResolvedValue({ ok: true, link: link(), message: 'ok' });
+    render(<Panel initial={link({ linkId: 'pl_seen' })} />);
+    await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
+    expect(actions.partnerAccessSend).toHaveBeenLastCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', seenLinkId: 'pl_seen', access: ['registerDeals'] });
+  });
+
+  it('shows the stored ticks when the server kept the link it had (a panel opened before the link existed)', async () => {
+    actions.partnerAccessSend.mockResolvedValue({ ok: true, link: link({ personId: 'e_benk01', access: ['registerDeals'] }), message: 'ok' });
+    const user = userEvent.setup();
+    render(<Panel who={ben} />);
+    expect(checked()).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
+    await waitFor(() => expect(checked()).toEqual([PARTNER_ACCESS_LABELS.registerDeals]));
+  });
+
   it('copies the address to the clipboard and keeps it nowhere on the page', async () => {
     actions.partnerAccessCopy.mockResolvedValue({ ok: true, link: link(), url: 'https://desk.example/p/secret-token' });
     const user = userEvent.setup();
