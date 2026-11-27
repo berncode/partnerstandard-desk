@@ -55,6 +55,17 @@ describe('DealsImportDialog', () => {
     expect(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(1) })).toBeEnabled();
   });
 
+  it('disables a row that repeats an earlier row of the paste, and says so', async () => {
+    const { user } = setup();
+    await paste(user, 'Customer,Deal\nContoso,Rollout\nContoso,Rollout\nFabrikam,Pilot');
+    const boxes = screen.getAllByRole('checkbox', { name: COPY.IMPORT_ROW('Contoso') });
+    expect(boxes[0]).toBeChecked();
+    expect(boxes[1]).toBeDisabled();
+    expect(boxes[1]).not.toBeChecked();
+    expect(within(boxes[1]!.closest('tr')!).getByText(COPY.DEAL_IMPORT_TWICE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) })).toBeEnabled();
+  });
+
   it('disables a row with a value it cannot read, and says why', async () => {
     const { user } = setup();
     await paste(user, 'Customer,Value\nContoso,12k\nFabrikam,500');

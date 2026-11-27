@@ -1779,6 +1779,8 @@ export const COPY = {
   DEALS_IMPORT_PLACEHOLDER: 'Customer, Deal, Value, Status',
   DEALS_IMPORT_NEW: 'New',
   DEALS_IMPORT_SAME: 'Already on the list',
+  /** [builder's call] The partner import's "already in this table" is a fragment after a name: a deal row gets a sentence. */
+  DEAL_IMPORT_TWICE: 'The same deal is in this table twice.',
   DEALS_IMPORT_ADD: (count: number) => `Add ${count} ${count === 1 ? 'deal' : 'deals'}`,
   DEALS_IMPORT_TOO_MANY_ROWS: (max: number) => `More than ${max} rows. Paste fewer at a time.`,
   DEALS_IMPORTED: (count: number) => `${count} ${count === 1 ? 'deal' : 'deals'} added.`,

@@ -145,6 +145,27 @@ describe('previewDealImport', () => {
     expect(only({ Customer: 'A', 'Next step': 'x'.repeat(301) }).state).toBe('invalid');
   });
 
+  it('marks a row that repeats an earlier row of the same paste as twice, which adds nothing', () => {
+    const { rows } = previewDealImport(tableOf(
+      { Customer: 'Contoso', 'Customer website': 'contoso.example', Deal: 'Pilot' },
+      { Customer: 'Contoso Ltd', 'Customer website': 'www.contoso.example', Deal: 'pilot ' },
+      { Customer: 'Contoso', 'Customer website': 'contoso.example', Deal: 'Rollout' },
+      { Customer: 'Contoso', Deal: 'Pilot', Value: '12k' },
+      { Customer: 'contoso', 'Customer website': 'contoso.example', Deal: 'Pilot' },
+    ), book(), 'p_1');
+    expect(rows.map((r) => r.state)).toEqual(['new', 'twice', 'new', 'invalid', 'twice']);
+    expect(rows[1]!.problem).toBeNull();
+    expect(dealImportChanges(rows, new Set([0, 1, 2, 3, 4]), 'p_1').map((c) => c.kind === 'add' && c.values.name)).toEqual(['Pilot', 'Rollout']);
+  });
+
+  it('a row twice in the paste that the list already has is same, not twice', () => {
+    const { rows } = previewDealImport(tableOf(
+      { Customer: 'Northwind', 'Customer website': 'northwind.example', Deal: 'Rollout' },
+      { Customer: 'Northwind', 'Customer website': 'northwind.example', Deal: 'Rollout' },
+    ), book(deal()), 'p_1');
+    expect(rows.map((r) => r.state)).toEqual(['same', 'same']);
+  });
+
   it('skips blank rows but keeps the index of the others', () => {
     const { rows } = previewDealImport(tableOf({ Customer: 'A' }, {}, { Customer: 'B' }), book(), 'p_1');
     expect(rows.map((r) => r.index)).toEqual([0, 2]);

@@ -25,7 +25,7 @@ export type ImportDeals = (input: { partnerId: string; changes: DealChange[] }) 
 /** The table the person gave, and the rows they ticked or unticked themselves (by row of the table). */
 interface Pasted { table: ParsedTable; ticks: Record<number, boolean> }
 
-/** A row that is new is ticked until the person unticks it; one that is the same or invalid never is. */
+/** A row that is new is ticked until the person unticks it; one that is the same, twice or invalid never is. */
 const isTicked = (row: DealPreviewRow, ticks: Readonly<Record<number, boolean>>): boolean => row.state === 'new' && (ticks[row.index] ?? true);
 
 /**
@@ -182,7 +182,7 @@ function TextCell({ value, className }: { value: string; className?: string }) {
   return <td className={cn('px-2 py-2 align-top', className)}><span className="line-clamp-3 break-words">{value}</span></td>;
 }
 
-/** The preview: a row for each deal with a tick box, and under the customer what is known of it: new, the same, or the problem. */
+/** The preview: a row for each deal with a tick box, and under the customer what is known of it: new, the same, twice, or the problem. */
 function PreviewTable({ rows, ticked, onToggle, disabled }: {
   rows: readonly DealPreviewRow[]; ticked: ReadonlySet<number>; onToggle: (index: number, selected: boolean) => void; disabled: boolean;
 }) {
@@ -216,6 +216,7 @@ function PreviewTable({ rows, ticked, onToggle, disabled }: {
                   <span className="block font-medium break-words text-ink">{customer}</span>
                   {row.state === 'invalid' && <span className="block text-xs text-danger">{row.problem}</span>}
                   {row.state === 'same' && <span className="block text-xs text-warn">{COPY.DEALS_IMPORT_SAME}</span>}
+                  {row.state === 'twice' && <span className="block text-xs text-warn">{COPY.DEAL_IMPORT_TWICE}</span>}
                   {row.state === 'new' && <span className="block text-xs text-ink-3">{COPY.DEALS_IMPORT_NEW}</span>}
                 </td>
                 <TextCell value={String(row.values.name ?? '')} />

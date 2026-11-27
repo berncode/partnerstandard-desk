@@ -35,8 +35,11 @@ function lookup<T>(labels: ReadonlyArray<readonly [string, T]>, typed: string): 
   return labels.find(([label]) => label.toLowerCase() === wanted)?.[1];
 }
 
-/** `new` can be added; `same` is a deal the partner's open list already has; `invalid` has a problem. */
-export type DealRowState = 'new' | 'same' | 'invalid';
+/**
+ * `new` can be added; `same` is a deal the partner's open list already has; `twice` repeats an earlier new row of the
+ * same paste; `invalid` has a problem.
+ */
+export type DealRowState = 'new' | 'same' | 'twice' | 'invalid';
 export interface DealPreviewRow {
   /** The row's place in the pasted table, from 0. */
   index: number;
@@ -107,9 +110,15 @@ function schemaProblem(values: Record<string, unknown>, partnerId: string): stri
   return result.success ? null : (result.error.issues[0]?.message ?? COPY.FIX_FIELDS);
 }
 
+/** The same deal: the same customer (same website domain, else same name) and the same deal name, in any case. */
+const sameDeal = (a: { customer: string; customerWebsite: string; name: string }, b: { customer: string; customerWebsite: string; name: string }) =>
+  a.name.trim().toLowerCase() === b.name.trim().toLowerCase()
+  && sameCompany({ website: a.customerWebsite, company: a.customer }, { website: b.customerWebsite, company: b.customer });
+
 /**
  * What pasting `table` would do for one partner. A row is `same` when the partner already has an open deal for the
- * same customer (same website domain, else same name) with the same deal name; a won or lost deal does not count.
+ * same customer (same website domain, else same name) with the same deal name; a won or lost deal does not count. A
+ * later row that is the same deal as an earlier new row of the paste is `twice`, as the partner import does.
  * Past `MAX_DEAL_ROWS` rows nothing is added: every row says why and `tooMany` is true. Blank rows are skipped.
  */
 export function previewDealImport(
@@ -122,6 +131,9 @@ export function previewDealImport(
   const tooMany = table.rows.length > MAX_DEAL_ROWS;
   const open = book.deals.filter((deal) => deal.partnerId === partnerId && deal.status === 'open');
   const rows: DealPreviewRow[] = [];
+  const pasted = (values: Record<string, unknown>) => ({
+    customer: String(values.customer), customerWebsite: String(values.customerWebsite), name: String(values.name),
+  });
   for (const [index, row] of table.rows.entries()) {
     if (row.every((cell) => cell.trim() === '')) continue;
     const cells: Record<string, string> = {};
@@ -139,16 +151,15 @@ export function previewDealImport(
       rows.push({ index, values, state: 'invalid', problem });
       continue;
     }
-    const mine = { website: String(values.customerWebsite), company: String(values.customer) };
-    const name = String(values.name).trim().toLowerCase();
-    const same = open.some((deal) =>
-      deal.name.trim().toLowerCase() === name && sameCompany({ website: deal.customerWebsite, company: deal.customer }, mine));
-    rows.push({ index, values, state: same ? 'same' : 'new', problem: null });
+    const mine = pasted(values);
+    const same = open.some((deal) => sameDeal(deal, mine));
+    const twice = !same && rows.some((earlier) => earlier.state === 'new' && sameDeal(pasted(earlier.values), mine));
+    rows.push({ index, values, state: same ? 'same' : twice ? 'twice' : 'new', problem: null });
   }
   return { rows, tooMany };
 }
 
-/** One add for each ticked row that is new. Rows that are the same or invalid add nothing, ticked or not. */
+/** One add for each ticked row that is new. Rows that are the same, twice or invalid add nothing, ticked or not. */
 export function dealImportChanges(rows: DealPreviewRow[], ticked: ReadonlySet<number>, partnerId: string): DealChange[] {
   return rows
     .filter((row) => row.state === 'new' && ticked.has(row.index))
