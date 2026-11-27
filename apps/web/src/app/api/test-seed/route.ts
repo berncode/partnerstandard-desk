@@ -514,6 +514,8 @@ type SeedActor = ReturnType<typeof actorFor>;
 /**
  * The MAP's first review, opened and held today, and its summary sent to every partner-side person of the MAP with an
  * email. The mail sends nothing: it reaches everyone and keeps the token, which comes back only as the /r/ address.
+ * [builder's call] Every partner-side person with an email, not a chosen few. Costs if wrong: one filter (test data
+ * only).
  */
 async function seedSentSummary(deps: SeedDeps, actor: SeedActor, mapId: string, includeScorecard: boolean) {
   const opened = await openReview(deps, actor, { mapId });

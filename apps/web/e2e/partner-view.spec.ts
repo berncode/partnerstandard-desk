@@ -180,6 +180,17 @@ async function expectMenuRow(guest: Page, kinds: string[], current: string) {
   }
 }
 
+/**
+ * The HTML of the page at the address the browser is on, from a full load: a page reached by a click holds the server
+ * data of the first page loaded, not of this one. Read once the page has settled and its heading shows.
+ */
+async function fullLoadHtml(guest: Page): Promise<string> {
+  await guest.goto(guest.url());
+  await guest.waitForLoadState('networkidle');
+  await expect(main(guest).getByRole('heading', { level: 1 })).toBeVisible();
+  return guest.content();
+}
+
 /** A kind the person may not open: its name, the note, and the person still signed in. */
 async function expectNotShared(guest: Page, label: string, signedInAs: string) {
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(label);
@@ -275,7 +286,7 @@ test('a contact sees every shared deal, the case and the summary; untick and Tur
   await expect(benGuest).toHaveURL(new RegExp(`/p/cases/${caseId}$`));
   await expect(main(benGuest).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^What partnering with .+ is worth to ${LITWARE}$`));
   await expect(main(benGuest).getByRole('link', { name: COPY.PARTNER_BACK_CASES })).toBeVisible();
-  const caseHtml = await benGuest.content();
+  const caseHtml = await fullLoadHtml(benGuest);
   expect(caseHtml).not.toMatch(/\/s\/[A-Za-z0-9_-]{43}/);
   expect(caseHtml).not.toContain(firstCaseUrl.split('/').at(-1)!);
   // An id typed into the address: the same note as a case no longer shared.
@@ -290,7 +301,7 @@ test('a contact sees every shared deal, the case and the summary; untick and Tur
   await expect(benGuest).toHaveURL(new RegExp(`/p/reviews/${mapId}/rv_[0-9a-z]+$`));
   await expect(main(benGuest).getByRole('heading', { level: 1 })).toContainText(LITWARE);
   await expect(main(benGuest).getByRole('link', { name: COPY.PARTNER_BACK_REVIEWS })).toBeVisible();
-  const summaryHtml = await benGuest.content();
+  const summaryHtml = await fullLoadHtml(benGuest);
   expect(summaryHtml).not.toMatch(/\/r\/[A-Za-z0-9_-]{43}/);
   expect(summaryHtml).not.toContain(summaryUrl.split('/').at(-1)!);
   await benGuest.goto(`/p/reviews/${mapId}/rv_zzzzzzzzzz`);
@@ -486,7 +497,7 @@ test('the plan is in the view after signing in by personal link; the plan link o
   const share = page.getByRole('dialog', { name: 'Share this MAP' });
   await share.getByRole('button', { name: COPY.MAP_REVOKE_FOR('Lena Ortiz') }).click();
   await share.getByRole('button', { name: COPY.MAP_REMOVE_ACCESS_FOR('Lena Ortiz') }).click();
-  await expect(share).toContainText('Access removed.');
+  await expect(share).toContainText(COPY.MAP_ACCESS_REMOVED);
   await page.keyboard.press('Escape');
   // Her next change is refused with the plan's note, and nothing is written.
   await guestRow(phone.guest, 'Train our sellers').getByRole('button', { name: /^Status: In progress\. Change to/ }).click();

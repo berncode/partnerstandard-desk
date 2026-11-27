@@ -9,7 +9,10 @@ import { useEffect, useRef } from 'react';
 import { VIEW_PATHS } from '@/server/partner-session';
 import { cn } from '@/ui/cn';
 
-/** Scrolls the row just enough that `entry` shows whole; an entry in view leaves the row where it is. */
+/**
+ * Scrolls the row just enough that `entry` shows whole; an entry in view leaves the row where it is. [builder's call]
+ * Just the hidden part, at once: no centering, no smooth scrolling. Costs if wrong: this one function.
+ */
 function bringIntoRow(row: HTMLElement, entry: Element) {
   const outer = row.getBoundingClientRect();
   const inner = entry.getBoundingClientRect();

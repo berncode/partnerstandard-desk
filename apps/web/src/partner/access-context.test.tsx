@@ -94,10 +94,12 @@ describe('AccessProvider', () => {
 
   it('an address changed before the first read answered starts no read while the page still saves; once saved, the link shows as it is then', async () => {
     // The page opened, and the address was changed before its first read came back (seen in the partner access e2e).
+    // Until the save lands the server still holds the old address's link; once it has, the sweep has turned it off.
     let first!: (out: unknown) => void;
+    let swept = false;
     actions.partnerAccessRead
       .mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }))
-      .mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+      .mockImplementation(async () => ({ ok: true, links: swept ? [] : [link()], mailConfigured: true }));
     const page: { settled: (value: boolean) => void; editor: PartnerContextValue | null } = { settled: () => {}, editor: null };
     function Saving() {
       const [settled, setSettled] = useState(true);
@@ -120,6 +122,10 @@ describe('AccessProvider', () => {
     expect(actions.partnerAccessRead).toHaveBeenCalledTimes(1);
     // The first read answers late, with the link as it was: it is the old address's, and is not shown.
     await act(async () => first({ ok: true, links: [link()], mailConfigured: true }));
+    // Nothing is shown yet: the panel is still loading, so no Access button and no live link.
+    expect(screen.queryByRole('button', { name: 'Access for Ben Kim' })).toBeNull();
+    expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
+    swept = true;
     act(() => page.settled(true));
     await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
     await user.click(await screen.findByRole('button', { name: 'Access for Ben Kim' }));
