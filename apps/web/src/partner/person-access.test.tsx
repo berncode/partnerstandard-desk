@@ -197,6 +197,27 @@ describe('PersonAccess: Turn off', () => {
     expect(screen.getByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
   });
 
+  it('puts focus on Send link once access is off, never on the page itself (its button is gone)', async () => {
+    actions.partnerAccessTurnOff.mockResolvedValue({ ok: true, message: COPY.ACCESS_TURNED_OFF(0) });
+    const user = userEvent.setup();
+    render(<Panel initial={link()} />);
+    await user.click(screen.getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn off access for Lena Ortiz?' });
+    await user.click(within(dialog).getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    expect(await screen.findByText('Access turned off.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.MAP_SEND_LINK })).toHaveFocus());
+  });
+
+  it('without email set up, puts focus on Copy link once access is off', async () => {
+    actions.partnerAccessTurnOff.mockResolvedValue({ ok: true, message: COPY.ACCESS_TURNED_OFF(0) });
+    const user = userEvent.setup();
+    render(<Panel initial={link()} mail={false} />);
+    await user.click(screen.getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    expect(await screen.findByText('Access turned off.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.MAP_COPY_LINK })).toHaveFocus());
+  });
+
   it('reads the access again after a failed Turn off, so a dead link is never shown as active', async () => {
     actions.partnerAccessTurnOff.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Read failed.' });
     actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });

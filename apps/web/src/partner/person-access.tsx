@@ -7,7 +7,7 @@ import { OFFERED_ACCESS, startingAccess, type PartnerAccess, type Person } from 
 import { COPY, PARTNER_ACCESS_LABELS } from '@partner-desk/copy';
 import type { PersonLinkView } from '@partner-desk/commands';
 import { Link2, Mail, UserX } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { partnerAccessCopy, partnerAccessRead, partnerAccessSend, partnerAccessSet, partnerAccessTurnOff } from '@/app/(signed-in)/actions/partner-access';
 import { Button } from '@/ui/button';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
@@ -36,6 +36,16 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
   const [handUrl, setHandUrl] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The first way to give access again: where focus goes once Turn off took its own button away. */
+  const firstAction = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  // [builder's call] After Turn off, focus lands on Send link (Copy link without email), not on the page: the button that
+  // opened the confirmation is gone. Costs if wrong: one ref to point at another control.
+  useEffect(() => {
+    if (!refocus.current || confirming || busy) return;
+    refocus.current = false;
+    firstAction.current?.focus();
+  }, [confirming, busy]);
   // [builder's call] Nothing is stored before Send link or Copy link: until then the ticks come from the role.
   const ticks = touched ?? link?.access ?? startingAccess(person.role);
   const body = { accountId: person.accountId, personId: person.id };
@@ -130,6 +140,7 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
         off = true;
         setTouched(null);
         onChanged(null);
+        refocus.current = true;
       }
     } finally {
       setConfirming(false);
@@ -163,12 +174,12 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
         <>
           <div className="flex flex-wrap gap-1">
             {mail && (
-              <Button size="sm" disabled={busy} onClick={send}>
+              <Button ref={firstAction} size="sm" disabled={busy} onClick={send}>
                 <Mail className="h-3.5 w-3.5" aria-hidden />
                 {COPY.MAP_SEND_LINK}
               </Button>
             )}
-            <Button size="sm" disabled={busy} onClick={copy}>
+            <Button ref={mail ? undefined : firstAction} size="sm" disabled={busy} onClick={copy}>
               <Link2 className="h-3.5 w-3.5" aria-hidden />
               {COPY.MAP_COPY_LINK}
             </Button>
