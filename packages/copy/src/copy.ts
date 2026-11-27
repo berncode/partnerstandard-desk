@@ -283,10 +283,30 @@ export const COPY = {
   PARTNER_SESSION_ENDED: 'You were signed out. Open the link in your email again, or ask for a new one below.',
   /** A session whose personal link was turned off. */
   PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
-  /** The signed-in /p page until Register a deal and Your registrations arrive. */
+  /** The signed-in /p page's heading where it has no other (nothing shared, can't be shown), and the name of the one view's menu row. */
   PARTNER_PAGE_TITLE: 'Your page',
   /** The one view at /p: a file of the company's that can't be used right now (its Google access broken, or not readable). */
   PARTNER_VIEW_UNAVAILABLE: 'This can’t be shown right now. Try again later, or tell your contact.',
+  /** The landing at /p for a person who may open two or more kinds: the heading over the menu's rows. */
+  PARTNER_VIEW_TITLE: (company: string) => `What ${company} shares with you`,
+  /** ... the line under each row of the menu. Deals reads by the ticks: Register deals, See all shared deals, or both. */
+  PARTNER_VIEW_LINES: {
+    register: 'Register a deal and see the answers.',
+    shared: 'Every deal you work on together.',
+    both: 'Register a deal, and see every deal you work on together.',
+    plan: 'The plan you work on together.',
+    cases: 'The business cases shared with you.',
+    reviews: 'The summaries of your reviews.',
+  },
+  /** An address under /p for a kind the person may not open: inside the frame, never another person's data. */
+  PARTNER_VIEW_NOT_SHARED: 'This isn’t shared with you. Ask your contact if you think it should be.',
+  /** All shared deals, as a person at the partner reads them (decision 11): the company's name, never "Us" or "The partner". */
+  SHARED_DEALS_EMPTY: 'No deals yet.',
+  SHARED_REGISTRATIONS_TITLE: (partner: string) => `Registrations from ${partner}`,
+  SHARED_BROUGHT_BY: (name: string) => `Brought by ${name}`,
+  SHARED_OWNER_AT: (company: string) => `Owner at ${company}`,
+  /** A registration whose registering person isn't one of the reader's company any more. */
+  SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
   /** ... a business case whose link was stopped, or that isn't the person's company's. */
   PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
   /** ... a review summary whose link was turned off, or that isn't the person's company's. */

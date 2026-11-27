@@ -56,3 +56,5 @@ export const DECLINE_REASON_LABELS = {
   known: 'The customer is already known', details: 'Required details are missing', further: 'Another partner is further along with this customer',
 } as const;
 export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us' } as const;
+/** The menu of the one view at /p (spec decision 6). Keys are core's VIEW_KINDS, in its order. */
+export const PARTNER_VIEW_LABELS = { deals: 'Deals', plan: 'Mutual Action Plan', cases: 'Business case', reviews: 'Reviews' } as const;

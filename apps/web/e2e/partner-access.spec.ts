@@ -167,9 +167,14 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // The link swaps its token for a session: the address is /p, the cookie is the session's, never the token.
   const { context: lenaContext, guest } = await openAsGuest(browser, link);
   await expect(guest).toHaveURL(/\/p$/);
+  // She holds two kinds, Deals and the plan she is in: /p is the menu, and every page of hers shows its row of links.
+  await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`What ${OWNER} shares with you`);
+  await expect(main(guest).getByRole('navigation', { name: 'Your page' }).getByRole('link')).toHaveText(['Deals', 'Mutual Action Plan']);
   const cookie = await partnerCookie(lenaContext);
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/p' });
   expect(cookie!.value).not.toBe(link.split('/').at(-1));
+  // Deals is one of her two kinds: her page there is part 1's register page.
+  await guest.goto('/p/deals');
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(`Register a deal with ${OWNER}`);
   await expect(main(guest)).toContainText('Signed in as Lena Ortiz, Litware Group.');
   await expect(main(guest)).toContainText('A deal you register is protected for 90 days from the day you register it.');
@@ -180,7 +185,8 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   await guest.goto(planLink);
   await expect(guest).toHaveURL(new RegExp(`/m/${mapId}$`));
   await expect(main(guest).getByRole('heading', { level: 1, name: 'Litware Group as reseller' })).toBeVisible();
-  await guest.goto('/p');
+  await guest.goto('/p/deals');
+  await guest.waitForLoadState('networkidle');
 
   // 4. A value typed as "12.000" is refused as unclear, and nothing is sent.
   const fields = form(guest);
@@ -384,6 +390,7 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
   // 9. A second browser of Lena's is signed in too. The owner turns her access off, her plan link with it.
   const { context: phone, guest: lenaPhone } = await openAsGuest(browser, link);
   await expect(lenaPhone).toHaveURL(/\/p$/);
+  await lenaPhone.goto('/p/deals');
   await expect(myRows(lenaPhone)).toHaveCount(2);
   const panelAgain = await accessPanel(page, accountId, 'Lena Ortiz');
   await panelAgain.getByRole('button', { name: 'Turn off' }).click();

@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+// All shared deals as a person at the partner reads them (decision 11): read only, every field the command answers and
+// nothing more, the partner's company named from its own side, and part 1's words for where a registration stands.
+import { COPY } from '@partner-desk/copy';
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { sharedDeal, sharedOf, sharedRegistration } from './fixtures';
+import { SharedDealsList } from './shared-deals';
+
+const show = (over: Parameters<typeof sharedOf>[0] = {}) => render(<SharedDealsList shared={sharedOf(over)} companyName="Contoso" />);
+const dealRows = () => within(screen.getByRole('region', { name: 'Deals' })).getAllByRole('listitem');
+const registrationRows = () => within(screen.getByRole('region', { name: 'Registrations from Litware Group' })).getAllByRole('listitem');
+
+describe('SharedDealsList', () => {
+  it('a deal reads its customer, deal, value, status, who brought it, both owners by name and the next step', () => {
+    show();
+    const row = dealRows()[0]!;
+    expect(within(row).getByText('Northwind')).toBeInTheDocument();
+    expect(within(row).getByText(/Support plan/)).toBeInTheDocument();
+    expect(within(row).getByText(/€12,000/)).toBeInTheDocument();
+    expect(within(row).getByText('Open')).toBeInTheDocument();
+    expect(within(row).getByText('Brought by Litware Group')).toBeInTheDocument();
+    expect(within(row).getByText('Owner at Contoso: Anna')).toBeInTheDocument();
+    expect(within(row).getByText('Owner at Litware Group: Lena Ortiz')).toBeInTheDocument();
+    expect(within(row).getByText('Next step: Demo on Friday')).toBeInTheDocument();
+    expect(within(row).queryByText(/Closed on/)).toBeNull();
+  });
+
+  it('a deal we brought names our company; a won one says when it closed; no partner owner, no line for it', () => {
+    show({ deals: [sharedDeal({ broughtBy: 'us', status: 'won', closedOn: '2026-11-10', partnerOwnerName: null, nextStep: '' })] });
+    const row = dealRows()[0]!;
+    expect(within(row).getByText('Brought by Contoso')).toBeInTheDocument();
+    expect(within(row).getByText('Won')).toBeInTheDocument();
+    expect(within(row).getByText('Closed on 10 Nov 2026')).toBeInTheDocument();
+    expect(within(row).queryByText(/Owner at Litware Group/)).toBeNull();
+    expect(within(row).queryByText(/Next step/)).toBeNull();
+  });
+
+  it('a value without a known currency reads as a plain number, and no value shows none', () => {
+    show({ currency: null, deals: [sharedDeal(), sharedDeal({ id: 'd_bbbbbb', customer: 'Contoso Retail', value: null })] });
+    expect(within(dealRows()[0]!).getByText(/12,000/)).toBeInTheDocument();
+    expect(within(dealRows()[0]!).queryByText(/€/)).toBeNull();
+    expect(within(dealRows()[1]!).queryByText(/\d/)).toBeNull();
+  });
+
+  it('is read only: no field, no button, no link', () => {
+    show();
+    expect(screen.queryAllByRole('textbox')).toEqual([]);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    expect(screen.queryAllByRole('combobox')).toEqual([]);
+  });
+
+  it('the registrations of the company, under its name: who registered it and when, and the state in part 1’s words', () => {
+    show({
+      registrations: [
+        sharedRegistration(),
+        sharedRegistration({ id: 'dr_shared2', customer: 'Wingtip', registeredByName: 'Ben Kim', state: 'declined', reason: 'known', note: 'We sell to them already.' }),
+        sharedRegistration({ id: 'dr_shared3', customer: 'Tailspin', registeredByName: null, state: 'accepted', protectedUntil: '2027-02-25' }),
+      ],
+    });
+    expect(screen.getByRole('heading', { name: 'Registrations from Litware Group' })).toBeInTheDocument();
+    const [first, second, third] = registrationRows();
+    expect(within(first!).getByText('Fourth Coffee')).toBeInTheDocument();
+    expect(within(first!).getByText('Registered by Lena Ortiz on 27 Nov 2026')).toBeInTheDocument();
+    expect(within(first!).getByText('Waiting for an answer')).toBeInTheDocument();
+    expect(within(first!).getByText('You get an answer by 29 Nov, 10:30 CET.')).toBeInTheDocument();
+    expect(within(second!).getByText('Registered by Ben Kim on 27 Nov 2026')).toBeInTheDocument();
+    expect(within(second!).getByText('Declined')).toBeInTheDocument();
+    expect(within(second!).getByText('The customer is already known')).toBeInTheDocument();
+    expect(within(second!).getByText('We sell to them already.')).toBeInTheDocument();
+    expect(within(third!).getByText('Registered on 27 Nov 2026')).toBeInTheDocument();
+    expect(within(third!).getByText('Accepted')).toBeInTheDocument();
+    expect(within(third!).getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
+    expect(screen.queryByText(/Registered 27 Nov 2026/)).toBeNull();
+  });
+
+  it('empty lists say so', () => {
+    show({ deals: [], registrations: [] });
+    expect(screen.getByText(COPY.SHARED_DEALS_EMPTY)).toBeInTheDocument();
+    expect(screen.getByText(COPY.MY_REGISTRATIONS_EMPTY)).toBeInTheDocument();
+  });
+
+  it('rows of two partner types: a heading per type in each list; rows of one type: none', () => {
+    show({
+      deals: [sharedDeal(), sharedDeal({ id: 'd_bbbbbb', partnerId: 'p_ref001', customer: 'Contoso Retail' })],
+      registrations: [sharedRegistration()],
+    });
+    const deals = screen.getByRole('region', { name: 'Deals' });
+    expect(within(deals).getByRole('heading', { name: 'Reseller' })).toBeInTheDocument();
+    expect(within(deals).getByRole('heading', { name: 'Referral Partner' })).toBeInTheDocument();
+    expect(within(within(deals).getByRole('group', { name: 'Referral Partner' })).getByText('Contoso Retail')).toBeInTheDocument();
+    const registrations = screen.getByRole('region', { name: 'Registrations from Litware Group' });
+    expect(within(registrations).queryByRole('heading', { name: 'Reseller' })).toBeNull();
+  });
+
+  it('one partner type only: no type heading', () => {
+    show({ deals: [sharedDeal(), sharedDeal({ id: 'd_bbbbbb', customer: 'Contoso Retail' })] });
+    expect(screen.queryByRole('heading', { name: 'Reseller' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Referral Partner' })).toBeNull();
+    expect(dealRows()).toHaveLength(2);
+  });
+});
