@@ -103,8 +103,6 @@ export const COPY = {
   MY_REGISTRATIONS: 'Your registrations',
   MY_REGISTRATIONS_EMPTY: 'No registrations yet.',
   REGISTERED_ON: (date: string) => `Registered ${date}`,
-  /** A registration still waiting: the time the company promised to answer by, in the owner's time zone. */
-  REGISTRATION_ANSWER_BY: (when: string) => `Answer by ${when}`,
   /** On the person's page, a registration still waiting: when they get an answer, with the zone it is told in. */
   MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
   /** ... once that time has passed. */
