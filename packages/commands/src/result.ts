@@ -8,7 +8,7 @@ import type { Deps } from './deps';
  * The commands that record no event: every read, and a database file's download, which is a read too though no agent
  * may run it (the owner, 2026-11-14).
  */
-export const UNRECORDED_COMMANDS: readonly CommandName[] = [...READ_COMMANDS, 'files.export'];
+export const UNRECORDED_COMMANDS: readonly CommandName[] = [...READ_COMMANDS, 'files.export', 'registrations.mine'];
 
 export type CommandResult<T> =
   | { ok: true; value: T }

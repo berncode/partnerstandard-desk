@@ -1,4 +1,4 @@
-import type { MarketChange, PartnerChange, WorkspaceRole } from '@partner-desk/core';
+import type { MarketChange, PartnerAccess, PartnerChange, WorkspaceRole } from '@partner-desk/core';
 import { levelAtLeast, type Actor } from './actor';
 
 export const COMMAND_NAMES = [
@@ -20,6 +20,8 @@ export const COMMAND_NAMES = [
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel',
   'trash.list', 'trash.restore',
   'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
+  'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
+  'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -27,7 +29,7 @@ export type CommandName = (typeof COMMAND_NAMES)[number];
 export const READ_COMMANDS: readonly CommandName[] = [
   'partners.read', 'markets.read', 'markets.list', 'companyFacts.read', 'programs.list', 'programs.read', 'cases.list', 'cases.read',
   'maps.list', 'maps.read', 'reviews.list', 'reviews.read', 'week.read', 'webhooks.list', 'webhooks.deliveries', 'proposals.list',
-  'members.list', 'company.read', 'maps.notifyRead', 'deals.read',
+  'members.list', 'company.read', 'maps.notifyRead', 'deals.read', 'partnerAccess.read', 'registrations.read',
 ];
 
 /**
@@ -52,7 +54,20 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'deals.add', 'deals.import', 'deals.remove',
   // Starting a new Deals file for a gone one, as for the Partners file (`partners.recreate`, above).
   'deals.recreate',
+  // Partner access (decision 11): who at a partner has a link and what they may do, and the company's answers to a
+  // registration, are people's decisions. `partnerAccess.read` names people, so no agent reads it (as `members.list`);
+  // `registrations.read` is the one command of the feature an agent runs. Extending is the owner's too [builder's call].
+  'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
+  'registrations.accept', 'registrations.decline', 'registrations.extend',
 ];
+
+/** All a person at a partner may do: register a deal and read their own registrations. Nothing else, old or new. */
+export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = ['registrations.mine', 'registrations.submit'];
+
+/** The tick the company gave the person that each of their commands needs. */
+export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, PartnerAccess>>> = {
+  'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+};
 
 /**
  * A company server's admin only (spec 2026-11-07 §7.1, plan 15): the members, the invites, and the company's name and
@@ -154,18 +169,27 @@ export const isMarketDecision = (change: MarketChange): boolean => {
 /**
  * The resource's owner only; on a company server, within the member's role first (`roleAllows`). An agent acts with that person's access: reads always, changes at level `change` or
  * `propose`, proposals at `propose`, never a decision. A person with a link reads and changes the one MAP it is for
- * (`resource.mapId`), and nothing else; which side they may change is the MAP's own rule (`canChangeMap`).
+ * (`resource.mapId`), and nothing else; which side they may change is the MAP's own rule (`canChangeMap`). A person at a
+ * partner runs only `PARTNER_PERSON_COMMANDS`, for `resource.accountId` being their own company's account.
  *
  * `change` is a `MarketChange` for `markets.change` and `markets.create` (the new market's info as an `updateInfo`),
  * and a `PartnerChange` for the partner commands.
  */
 export function can(
-  actor: Actor, command: CommandName, resource: { ownerUserId: string; mapId?: string }, change?: PartnerChange | MarketChange,
+  actor: Actor, command: CommandName, resource: { ownerUserId: string; mapId?: string; accountId?: string }, change?: PartnerChange | MarketChange,
 ): boolean {
   if (actor.userId !== resource.ownerUserId) return false;
-  if (actor.kind !== 'link' && actor.member && !roleAllows(actor.member.role, command, actor.kind)) return false;
+  if (actor.kind !== 'link' && actor.kind !== 'partnerPerson' && actor.member && !roleAllows(actor.member.role, command, actor.kind)) return false;
   // Members and invites are a company server's: without a member (hosted, a test user) there is nothing to manage.
-  if (MEMBER_COMMANDS.includes(command) && (actor.kind === 'link' || !actor.member)) return false;
+  if (MEMBER_COMMANDS.includes(command) && (actor.kind === 'link' || actor.kind === 'partnerPerson' || !actor.member)) return false;
+  // The person at a partner: the two commands, for their own company's account and their own tick; a resource without an
+  // account is refused (fails closed). Everyone else is refused these two commands, here, before any owner shortcut.
+  if (actor.kind === 'partnerPerson') {
+    const needed = ACCESS_NEEDED[command];
+    return PARTNER_PERSON_COMMANDS.includes(command) && needed !== undefined && !!resource.accountId
+      && resource.accountId === actor.accountId && actor.access.includes(needed);
+  }
+  if (PARTNER_PERSON_COMMANDS.includes(command)) return false;
   if (actor.kind === 'link') return LINK_COMMANDS.includes(command) && resource.mapId !== undefined && resource.mapId === actor.mapId;
   if (PROPOSE_COMMANDS.includes(command)) return actor.kind === 'agent' && actor.level === 'propose';
   // Fails closed: a partner change, import or removal, and a market change, are judged change by change, so they need
