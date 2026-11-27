@@ -508,12 +508,20 @@ test('two people at one partner each see only their own; with no tick a person s
   const lenaBefore = (await mails(page, lena)).length;
   const relinkSent = 'If that address can use this page, a new link is on its way. Check your inbox.';
   for (const address of [`nobody+${tag}@example.com`, lena, ben]) {
+    // A page read again for each address: the form keeps its last answer on screen, so only an empty form shows that
+    // what appears next is this address's own answer. (The answer's body is not read from the network: once the page
+    // has taken it in, the browser may no longer hold it.)
+    await fresh.guest.goto('/p');
+    // Until the page's scripts have run, the browser would send the form its own way and no answer would come.
+    await fresh.guest.waitForLoadState('networkidle');
+    await expect(main(fresh.guest).getByRole('status')).toHaveCount(0);
+    await expect(main(fresh.guest).getByRole('alert')).toHaveCount(0);
     await main(fresh.guest).getByLabel('Work email').fill(address);
-    // This address's own answer, not the one before it still on screen.
     const answered = actionAnswer(fresh.guest, JSON.stringify(address));
     await main(fresh.guest).getByRole('button', { name: 'Send me a link' }).click();
-    expect(await (await answered).text(), address).toContain(relinkSent);
-    await expect(main(fresh.guest).getByRole('status')).toHaveText(relinkSent);
+    await answered;
+    await expect(main(fresh.guest).getByRole('status'), address).toHaveText(relinkSent);
+    await expect(main(fresh.guest).getByRole('alert'), address).toHaveCount(0);
   }
   await expect.poll(async () => (await mails(page, ben)).length).toBe(1);
   expect(personalLinkIn((await mails(page, ben))[0]!)).not.toBe(benLink);
