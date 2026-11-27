@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  earlierRegistration, protectionOf, registrationConflicts, registrationOfDeal, sameCustomer, waitingForAnswer, waitingRegistrations,
+} from './registration-views';
+import type { Registration } from './registrations';
+import type { Deal, DealBook } from './types';
+
+describe('sameCustomer', () => {
+  it('matches the same domain, whatever the name', () => {
+    expect(sameCustomer(
+      { customer: 'Northwind', customerWebsite: 'https://www.northwind.example/en' },
+      { customer: 'Northwind GmbH', customerWebsite: 'northwind.example' },
+    )).toBe(true);
+  });
+  it('lets the website win over the name', () => {
+    expect(sameCustomer(
+      { customer: 'Northwind', customerWebsite: 'northwind.example' },
+      { customer: 'Northwind', customerWebsite: 'northwind-traders.example' },
+    )).toBe(false);
+  });
+  it('falls back to the name without legal forms when a website is missing', () => {
+    expect(sameCustomer({ customer: 'Northwind GmbH', customerWebsite: '' }, { customer: 'northwind', customerWebsite: '' })).toBe(true);
+    expect(sameCustomer({ customer: 'Contoso', customerWebsite: '' }, { customer: 'Northwind', customerWebsite: 'northwind.example' })).toBe(false);
+  });
+});
+
+function reg(over: Partial<Registration>): Registration {
+  return {
+    id: 'dr_aaaaaa', partnerId: 'p_res001', registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example',
+    name: '', value: null, workDone: 'Two calls.', registeredAt: '2026-11-27T09:30:00.000Z', registeredOn: '2026-11-27',
+    answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', answeredOn: null, reason: null, note: '', protectedUntil: null,
+    extendedOn: null, dealId: null, updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
+  };
+}
+const book = (...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals: [], registrations });
+const LENA = { registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example' };
+
+describe('earlierRegistration', () => {
+  it('finds the same person’s waiting registration of the customer', () => {
+    const first = reg({});
+    expect(earlierRegistration(book(first), LENA)).toBe(first);
+  });
+  it('finds an accepted one, the earliest', () => {
+    const later = reg({ id: 'dr_bbbbbb', state: 'accepted', registeredAt: '2026-11-28T09:30:00.000Z' });
+    const early = reg({ id: 'dr_cccccc', state: 'accepted', registeredAt: '2026-11-26T09:30:00.000Z' });
+    expect(earlierRegistration(book(later, early), LENA)).toBe(early);
+  });
+  it('ignores a declined one and another person’s', () => {
+    expect(earlierRegistration(book(reg({ state: 'declined' })), LENA)).toBeNull();
+    expect(earlierRegistration(book(reg({ registeredById: 'e_benk01' })), LENA)).toBeNull();
+  });
+});
+
+function deal(over: Partial<Deal>): Deal {
+  return {
+    id: 'd_own001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null,
+    status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
+  };
+}
+
+describe('registrationConflicts', () => {
+  const a = reg({ id: 'dr_a00001', state: 'accepted', dealId: 'd_own001' });
+  const b = reg({ id: 'dr_b00001', partnerId: 'p_fab001', customer: 'Northwind GmbH', customerWebsite: '', state: 'declined', registeredAt: '2026-11-26T09:30:00.000Z' });
+  const c = reg({ id: 'dr_c00001', customer: 'Contoso', customerWebsite: 'contoso.example' });
+  const own = deal({ id: 'd_own001' });
+  const tal = deal({ id: 'd_tal001', partnerId: 'p_tal001', customerWebsite: 'www.northwind.example', status: 'won', closedOn: '2026-10-01' });
+  const con = deal({ id: 'd_con001', customer: 'Contoso', customerWebsite: 'contoso.example' });
+  const full: DealBook = { companyId: 'co_test000001', deals: [own, tal, con], registrations: [a, b, c] };
+
+  it('lists the other deals and registrations of the same customer, not the deal it became', () => {
+    expect(registrationConflicts(full, 'dr_a00001')).toEqual({ deals: [tal], registrations: [b] });
+  });
+  it('counts another partner’s accepted registration and the deal it became as one claim: the registration’s line', () => {
+    const subject = reg({ id: 'dr_new001', partnerId: 'p_fab001', registeredById: 'e_sara01', registeredAt: '2026-11-27T10:00:00.000Z' });
+    const theirs = reg({ id: 'dr_old001', state: 'accepted', dealId: 'd_tal001', registeredAt: '2026-11-20T09:30:00.000Z' });
+    const out = registrationConflicts({ companyId: 'co_test000001', deals: [tal, con], registrations: [subject, theirs] }, 'dr_new001');
+    expect(out).toEqual({ deals: [], registrations: [theirs] });
+  });
+  it('is null for an unknown id', () => {
+    expect(registrationConflicts(full, 'dr_zzzzzz')).toBeNull();
+  });
+  it('lists registrations earliest first', () => {
+    const x = reg({ id: 'dr_x00001', registeredAt: '2026-11-25T09:30:00.000Z' });
+    const y = reg({ id: 'dr_y00001', registeredAt: '2026-11-24T09:30:00.000Z' });
+    const z = reg({ id: 'dr_z00001', registeredAt: '2026-11-27T09:30:00.000Z' });
+    const out = registrationConflicts({ ...full, registrations: [z, x, y] }, 'dr_z00001');
+    expect(out?.registrations.map((r) => r.id)).toEqual(['dr_y00001', 'dr_x00001']);
+  });
+});
+
+describe('registrationOfDeal', () => {
+  const a = reg({ id: 'dr_a00001', state: 'accepted', dealId: 'd_own001' });
+  const full: DealBook = { companyId: 'co_test000001', deals: [deal({ id: 'd_own001' }), deal({ id: 'd_tal001' })], registrations: [a] };
+  it('finds the registration a deal came from', () => {
+    expect(registrationOfDeal(full, 'd_own001')).toBe(a);
+    expect(registrationOfDeal(full, 'd_tal001')).toBeNull();
+  });
+});
+
+describe('waitingRegistrations', () => {
+  it('keeps the waiting ones, earliest answerBy first', () => {
+    const late = reg({ id: 'dr_late01', answerBy: '2026-11-29T09:30:00.000Z' });
+    const soon = reg({ id: 'dr_soon01', answerBy: '2026-11-28T09:30:00.000Z' });
+    const done = reg({ id: 'dr_done01', state: 'declined', answerBy: '2026-11-27T09:30:00.000Z' });
+    expect(waitingRegistrations(book(late, done, soon)).map((r) => r.id)).toEqual(['dr_soon01', 'dr_late01']);
+  });
+});
+
+describe('waitingForAnswer', () => {
+  const partners = { partners: [{ id: 'p_res001', accountId: 'a_lit001' }, { id: 'p_orph01', accountId: 'a_gone01' }], accounts: [{ id: 'a_lit001' }] };
+  it('keeps the waiting ones of partner types still in Partners (with their company), earliest answerBy first', () => {
+    const late = reg({ id: 'dr_late01', answerBy: '2026-11-29T09:30:00.000Z' });
+    const soon = reg({ id: 'dr_soon01', answerBy: '2026-11-28T09:30:00.000Z' });
+    const gone = reg({ id: 'dr_gone01', partnerId: 'p_gone01', answerBy: '2026-11-27T09:30:00.000Z' });
+    const orphan = reg({ id: 'dr_orph01', partnerId: 'p_orph01' });
+    const done = reg({ id: 'dr_done01', state: 'declined' });
+    expect(waitingForAnswer(book(late, gone, orphan, done, soon), partners).map((r) => r.id)).toEqual(['dr_soon01', 'dr_late01']);
+  });
+});
+
+describe('protectionOf', () => {
+  const accepted = reg({ state: 'accepted', dealId: 'd_own001', protectedUntil: '2027-02-25' });
+  const open = deal({});
+  it('runs to the day it says and ends the day after', () => {
+    expect(protectionOf(accepted, open, '2027-02-25')).toEqual({ until: '2027-02-25', ended: false, extended: false, canExtend: true });
+    expect(protectionOf(accepted, open, '2027-02-26')).toEqual({ until: '2027-02-25', ended: true, extended: false, canExtend: true });
+  });
+  it('can be extended once', () => {
+    const out = protectionOf({ ...accepted, extendedOn: '2027-01-10' }, open, '2027-02-01');
+    expect(out).toMatchObject({ extended: true, canExtend: false });
+  });
+  it('cannot be extended when the deal is closed or missing', () => {
+    expect(protectionOf(accepted, deal({ status: 'won', closedOn: '2027-01-05' }), '2027-02-01')?.canExtend).toBe(false);
+    expect(protectionOf(accepted, null, '2027-02-01')?.canExtend).toBe(false);
+  });
+  it('is null for a registration that is not accepted', () => {
+    expect(protectionOf(reg({}), null, '2027-02-01')).toBeNull();
+  });
+});

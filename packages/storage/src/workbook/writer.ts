@@ -4,7 +4,7 @@
 import {
   applyDealChanges, applyMarketChanges, applyPartnerChanges, COLLECTION, currentLaterHorizon, DEAL_COLLECTION, MAP_COLLECTION, MARKET_COLLECTION,
   MARKET_REF_KEYS, newId, newMapEntityId, REF_KEYS, remapDealChange, remapMarketChange, remapPartnerChange, type ChangeStamp, type DealBook,
-  type DealChange, type DealEntity, type EntityKind, type MapInfo, type MapPlan, type Market, type MarketChange, type MarketEntity,
+  type DealBookChange, type DealEntity, type EntityKind, type MapInfo, type MapPlan, type Market, type MarketChange, type MarketEntity,
   type MarketInfo, type PartnerBook, type PartnerChange, type PartnerEntity,
 } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
@@ -127,9 +127,12 @@ export const MARKET_SPEC: WorkbookSpec<Market, MarketChange, MarketEntity> = {
   ), remap: remapMarketChange,
 };
 
-/** Partner and Partner's owner hold ids of the Partners file's rows (DEALS_LAYOUT): no field holds an id of this file. */
-export const DEALS_SPEC: WorkbookSpec<DealBook, DealChange, DealEntity> = {
-  layout: DEALS_LAYOUT, decode: decodeDeals, collection: DEAL_COLLECTION, refKeys: [],
+/**
+ * Partner, Partner's owner and Registered by hold ids of the Partners file's rows (DEALS_LAYOUT); a registration's Deal
+ * ID is the one field that holds an id of this file.
+ */
+export const DEALS_SPEC: WorkbookSpec<DealBook, DealBookChange, DealEntity> = {
+  layout: DEALS_LAYOUT, decode: decodeDeals, collection: DEAL_COLLECTION, refKeys: ['dealId'],
   applyChanges: (book, changes, stamp, idFor) => applyDealChanges(
     book, changes, stamp, idFor === undefined ? undefined : (kind, provisional) => idFor(kind, provisional),
   ), remap: remapDealChange,

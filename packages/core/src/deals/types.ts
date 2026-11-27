@@ -1,10 +1,13 @@
+import type { RegistrationIdKind } from '../ids';
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import type { Registration } from './registrations';
 
 export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 export const DEAL_BROUGHT_BY = ['partner', 'us'] as const;
 export type DealBroughtBy = (typeof DEAL_BROUGHT_BY)[number];
-export type DealEntity = 'deal';
+/** The Deals file's rows: a deal on the Deals tab, a registration on the Registrations tab. */
+export type DealEntity = 'deal' | RegistrationIdKind;
 
 export interface Deal {
   /** 'd_' + 6 characters. */
@@ -36,4 +39,5 @@ export interface Deal {
 export interface DealBook {
   companyId: string;
   deals: Deal[];
+  registrations: Registration[];
 }

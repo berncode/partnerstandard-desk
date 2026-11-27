@@ -5,7 +5,7 @@
 // sign-in. Every field has its own place, the same in every row at every width: on a wide screen three columns, Deal,
 // Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. On a phone they
 // stack in that order.
-import { DEAL_BROUGHT_BY, DEAL_STATUSES, parseNumber, type Currency, type Deal, type DealBroughtBy, type DealStatus, type Person } from '@partner-desk/core';
+import { dayLabel, DEAL_BROUGHT_BY, DEAL_STATUSES, isUnclearNumber, parseNumber, type Currency, type Deal, type DealBroughtBy, type DealStatus, type IsoDate, type Person, type Protection } from '@partner-desk/core';
 import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { DateField, PillSelect } from '@/maps/pieces';
@@ -17,6 +17,21 @@ import { InlineText, type CommitOutcome } from '@/ui/inline-text';
 
 /** A change to one deal's fields, as the row asks for it. */
 export type DealPatch = Partial<Omit<Deal, 'id' | 'partnerId' | 'updatedAt' | 'updatedBy'>>;
+
+/** What a deal that came from a registration says about it: who registered it and when, and its protection. */
+export interface DealRegistration {
+  /** Who registered it; null when that person is gone from People. */
+  by: string | null;
+  on: IsoDate;
+  /** Null when the registration is not accepted (never for a deal's own registration, kept for a hand edit). */
+  protection: Protection | null;
+  /** The days Extend adds (Company facts). */
+  extendDays: number;
+  /** Extends once. Left out for a person who may not (a viewer): the line shows, the button does not. */
+  onExtend?: () => void;
+  /** Extend is on its way: the button waits. */
+  extending?: boolean;
+}
 
 export interface DealRowProps {
   deal: Deal;
@@ -31,6 +46,8 @@ export interface DealRowProps {
   /** Saves a field: what can't be saved says why at once. */
   onChange?: (patch: DealPatch) => CommitOutcome;
   onRemove?: () => void;
+  /** Set when the deal came from a registration: the row then says who registered it and until when it is protected. */
+  registration?: DealRegistration;
 }
 
 const STATUS_OPTIONS = DEAL_STATUSES.map((status) => [status, DEAL_STATUS_LABELS[status]] as const);
@@ -45,6 +62,23 @@ export const dealValue = (value: number, currency: Currency | null): string =>
  * set. While the deal is open its place stays empty.
  */
 const showsClosedOn = (deal: Deal): boolean => deal.status !== 'open';
+
+/**
+ * "Registered by Lena Ortiz on 27 Nov 2026. Protected until 25 Feb 2027." with Extend beside it while the deal is open
+ * and not extended yet. The Deals page's rows use it too.
+ */
+export function RegistrationLine({ registration: { by, on, protection, extendDays, onExtend, extending } }: { registration: DealRegistration }) {
+  const day = dayLabel(on);
+  const who = by === null ? COPY.REGISTERED_BY_GONE(day) : COPY.REGISTERED_BY(by, day);
+  const until = protection === null ? null
+    : protection.ended ? COPY.PROTECTION_ENDED(dayLabel(protection.until), protection.extended) : COPY.PROTECTED_UNTIL(dayLabel(protection.until), protection.extended);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="min-w-0 text-xs text-ink-3 break-words">{until === null ? `${who}.` : `${who}. ${until}.`}</p>
+      {protection?.canExtend && onExtend && extendDays > 0 && <Button size="sm" className="h-7" disabled={extending} onClick={onExtend}>{COPY.REGISTRATION_EXTEND(extendDays)}</Button>}
+    </div>
+  );
+}
 
 /** A field's place kept empty, so every other field stays where it is in every row; a phone's stack needs none. */
 const EmptyPlace = () => <div aria-hidden className="hidden sm:block" />;
@@ -62,7 +96,7 @@ function Pair({ label, error, children }: { label: string; error?: string; child
   );
 }
 
-export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove }: DealRowProps) {
+export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration }: DealRowProps) {
   const save = (patch: DealPatch): CommitOutcome => onChange?.(patch) ?? { ok: true };
   const owner = people.find((p) => p.id === deal.partnerOwnerId) ?? null;
 
@@ -83,6 +117,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
     return (
       <li className="grid gap-2 px-3 py-2">
         <p className="text-sm font-medium break-words">{deal.customer}</p>
+        {registration && <RegistrationLine registration={registration} />}
         <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
           {facts.map(([label, value]) => (value === ''
             ? <EmptyPlace key={label} />
@@ -110,6 +145,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         </div>
         <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
       </div>
+      {registration && <RegistrationLine registration={registration} />}
       <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
         {text('name', COPY.DEAL_FIELD_NAME)}
         <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />
@@ -152,10 +188,15 @@ function ValueField({ deal, currency, error, onSave }: {
   const id = useId();
   const typed = useRef<string | null>(null);
   const [local, setLocal] = useState<string | null>(null);
+  // Whether what is typed is unclear ("12.000"). Known as it is typed: the blur that leaves the box comes before the
+  // message about it, so the box keeps the text and the two agree.
+  const [unclear, setUnclear] = useState(false);
   const commit = () => {
     const text = typed.current;
     typed.current = null;
     if (text === null) return;
+    // "12.000" may be 12 or 12000: ask instead of guessing, as a pasted deal does. Nothing is saved.
+    if (isUnclearNumber(text)) return setLocal(COPY.DEAL_IMPORT_UNCLEAR_VALUE(text.trim()));
     const value = text.trim() === '' ? null : parseNumber(text);
     // [builder's call] Text that isn't a number says what the paste import says. Costs if wrong: one copy key.
     if (value !== null && !Number.isFinite(value)) return setLocal(COPY.DEAL_IMPORT_BAD_VALUE(text.trim()));
@@ -165,8 +206,8 @@ function ValueField({ deal, currency, error, onSave }: {
   };
   const shown = local ?? error;
   const props = {
-    id, label: COPY.DEAL_FIELD_VALUE, labelHidden: true, value: deal.value ?? NaN, placeholder: COPY.NOT_KNOWN, invalid: Boolean(shown),
-    className: 'h-7 max-w-44', onChange: (_n: number, text: string) => { typed.current = text; setLocal(null); },
+    id, label: COPY.DEAL_FIELD_VALUE, labelHidden: true, value: deal.value ?? NaN, placeholder: COPY.NOT_KNOWN, invalid: Boolean(shown), keepTyped: unclear,
+    className: 'h-7 max-w-44', onChange: (_n: number, text: string) => { typed.current = text; setUnclear(isUnclearNumber(text)); setLocal(null); },
   };
   return (
     <Pair label={COPY.DEAL_FIELD_VALUE} error={shown}>

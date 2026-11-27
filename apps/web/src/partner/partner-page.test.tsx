@@ -32,6 +32,7 @@ vi.mock('@/app/(signed-in)/actions/deals', () => ({
   dealsRead: actions.dealsRead, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
 }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
+vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: async () => ({ ok: true, links: [], mailConfigured: false }) }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 
@@ -520,7 +521,7 @@ describe('the deals on the partner page', () => {
     render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
     const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(deals).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
-    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true });
+    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true });
     const map = screen.getByRole('region', { name: COPY.MAP_TITLE });
     const reviews = screen.getByRole('region', { name: COPY.REVIEW_AREA_TITLE });
     expect(map.compareDocumentPosition(deals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

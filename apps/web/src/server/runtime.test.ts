@@ -1,3 +1,4 @@
+import { emailHash, hashToken, newToken, openPartnerLink } from '@partner-desk/commands';
 import { parseEnv, schema, type Db, type ServerEnv } from '@partner-desk/platform';
 import { createTestDb } from '@partner-desk/platform/testing';
 import { inspect } from 'node:util';
@@ -10,9 +11,11 @@ const state = vi.hoisted(() => ({
   connection: Promise.resolve(),
   accountRow: null as null | (() => Promise<unknown>),
   log: [] as string[],
+  deferred: [] as Array<() => unknown>,
+  cookies: {} as Record<string, string>,
 }));
-vi.mock('next/headers', () => ({ headers: async () => state.headers, cookies: async () => ({ set: () => {}, get: () => undefined }) }));
-vi.mock('next/server', () => ({ connection: () => state.connection }));
+vi.mock('next/headers', () => ({ headers: async () => state.headers, cookies: async () => ({ set: () => {}, get: (name: string) => (state.cookies[name] ? { name, value: state.cookies[name] } : undefined) }) }));
+vi.mock('next/server', () => ({ connection: () => state.connection, after: (work: () => unknown) => { state.deferred.push(work); } }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`redirect:${url}`); },
   unstable_rethrow: (error: unknown) => { if ((error as { digest?: unknown })?.digest === 'NEXT_TEST') throw error; },
@@ -26,7 +29,7 @@ vi.mock('@partner-desk/platform', async (orig) => {
   };
 });
 
-const { actorFor, authPlugins, companyFor, currentOwner, depsFor, getAuth, requireOwner } = await import('./runtime');
+const { actorFor, authPlugins, companyFor, currentOwner, currentPartnerPerson, depsFor, getAuth, partnerAccessDeps, partnerLinkFor, partnerRelinkDeps, registrationMailDeps, requireOwner } = await import('./runtime');
 
 /** The parts of Better Auth's testUtils plugin these tests use. */
 interface TestHelpers {
@@ -58,6 +61,8 @@ beforeEach(async () => {
   state.connection = Promise.resolve();
   state.accountRow = null;
   state.log = [];
+  state.deferred = [];
+  state.cookies = {};
 });
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -228,5 +233,79 @@ describe('companyFor', () => {
     expect(first.companyId).toMatch(/^co_[0-9a-z]{10}$/);
     expect(await companyFor(anna)).toEqual(first);
     expect((await companyFor(ben)).companyId).not.toBe(first.companyId);
+  });
+});
+
+describe('the partner emails’ wiring', () => {
+  it('puts a personal link on APP_URL', () => {
+    expect(partnerLinkFor('tok')).toBe('http://desk.test/p/tok');
+  });
+
+  it('asking for a new link has no mail without email set up, and defers its work to after the answer', () => {
+    state.env = envOf({ PD_TEST_AUTH: '0', GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' });
+    const deps = partnerRelinkDeps();
+    expect(deps.mail).toBeNull();
+    deps.defer(async () => {});
+    expect(state.deferred).toHaveLength(1);
+    expect(registrationMailDeps().mailer).toBeNull();
+  });
+
+  it('reads a link owner’s People with that owner’s own Partners store, and nothing for an owner who is gone', async () => {
+    const ruth = await signIn('Ruth', 'ruth@example.com');
+    const deps = partnerRelinkDeps();
+    expect(await deps.partnerBooksOf(ruth)).toEqual(expect.objectContaining({ read: expect.any(Function) }));
+    expect(await deps.partnerBooksOf('u_gone')).toBeNull();
+  });
+
+  it('with email, hands the mail to the new link’s sender and keeps its owner’s person, link and log stores', () => {
+    const deps = partnerRelinkDeps();
+    expect(deps.mail).not.toBeNull();
+    expect(partnerAccessDeps().partnerLinks).toBeDefined();
+    expect(registrationMailDeps().appUrl).toBe('http://desk.test');
+    expect(registrationMailDeps().mailer).not.toBeNull();
+  });
+});
+
+describe('currentPartnerPerson', () => {
+  const COMPANY = 'co_aaaaaaaaaa';
+  /** A live link at `ownerUserId`, one session of it, and its cookie set. */
+  async function signedInAt(ownerUserId: string) {
+    const access = partnerAccessDeps();
+    await access.directory.addPartnerBook({ companyId: COMPANY, ownerUserId, fileId: 'f_partners' });
+    const token = newToken();
+    const now = new Date().toISOString();
+    await access.partnerLinks.create({
+      id: 'pl_lena000000000001', ownerUserId, companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', emailHash: emailHash('lena@example.com'),
+      access: ['registerDeals'], createdAt: now, issuedAt: now, tokenHash: hashToken(token),
+    });
+    const opened = await openPartnerLink(access, token);
+    if (opened.kind !== 'session') throw new Error('session');
+    state.cookies = { pd_p: opened.sessionToken };
+    return { access, linkId: 'pl_lena000000000001', sessionToken: opened.sessionToken };
+  }
+
+  it('is none without a cookie', async () => {
+    expect(await currentPartnerPerson()).toEqual({ kind: 'none' });
+  });
+
+  it('gives an active session the actor, the owner’s dependencies and the session token', async () => {
+    const ownerId = await signIn('Ruth', 'ruth@example.com');
+    const { sessionToken } = await signedInAt(ownerId);
+    const person = await currentPartnerPerson();
+    expect(person).toMatchObject({ kind: 'active', sessionToken, ourName: '', actor: { kind: 'partnerPerson', userId: ownerId, personId: 'e_lena01' } });
+  });
+
+  it('is none, and the session ended, when the owner’s account is gone', async () => {
+    const { access } = await signedInAt('u_gone');
+    expect(await currentPartnerPerson()).toEqual({ kind: 'none' });
+    expect(await access.partnerSessions.findByTokenHash(hashToken(state.cookies.pd_p!))).toBeNull();
+  });
+
+  it('is off, and the session ended, once the link was turned off', async () => {
+    const ownerId = await signIn('Ruth', 'ruth@example.com');
+    const { access, linkId, sessionToken } = await signedInAt(ownerId);
+    await access.partnerLinks.turnOffLink(linkId, new Date().toISOString());
+    expect(await currentPartnerPerson()).toEqual({ kind: 'off' });
+    expect(await access.partnerSessions.findByTokenHash(hashToken(sessionToken))).toBeNull();
   });
 });

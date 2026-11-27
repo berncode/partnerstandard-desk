@@ -11,7 +11,7 @@ function deal(over: Partial<Deal> = {}): Deal {
     updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
 
 const HEADERS = ['Customer', 'Customer website', 'Deal', 'Value', 'Status', 'Closed on', 'Brought by', 'Our owner', 'Next step'];
 function tableOf(...rows: Partial<Record<(typeof HEADERS)[number], string>>[]): ParsedTable {
@@ -79,7 +79,7 @@ describe('previewDealImport', () => {
   });
 
   it('makes a value of one to three digits, a dot and three digits unclear: 12 or 12000', () => {
-    for (const typed of ['12.000', '1.500', '250.000']) {
+    for (const typed of ['12.000', '1.500', '250.000', '€12.000', 'CHF 12.000']) {
       const row = only({ Customer: 'A', Value: typed });
       expect(row.state, typed).toBe('invalid');
       expect(row.problem, typed).toBe(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed));

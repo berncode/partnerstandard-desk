@@ -3,23 +3,38 @@
 // People belong to the partner.
 import { activeSellerCount, PERSON_ROLES, type Person, type PersonRole } from '@partner-desk/core';
 import { COPY, PERSON_ROLE_LABELS } from '@partner-desk/copy';
-import { Plus, Trash2 } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import type { PersonLinkView } from '@partner-desk/commands';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { partnerAccessRead } from '@/app/(signed-in)/actions/partner-access';
+import { useViewer } from '@/storage-context';
 import { Button } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { controlClass } from '@/ui/control';
 import { InlineText } from '@/ui/inline-text';
 import { Section } from '@/ui/pieces';
 import { sayIfRefused, useAct, usePartner } from './partner-context';
+import { PersonAccess } from './person-access';
 
 const control = cn(controlClass, 'disabled:opacity-70');
 
 /** An empty email is no email. */
 const emailOf = (value: string) => value.trim() || null;
 
-function PersonItem({ person }: { person: Person }) {
+/**
+ * What the page knows of the account's personal links: read when People opens, and again once a save that may have
+ * turned a link off has landed (see `People`).
+ */
+type AccessState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; links: Record<string, PersonLinkView>; mail: boolean };
+
+function PersonItem({ person, access, timeZone, onLink }: {
+  person: Person; access: AccessState; timeZone?: string; onLink: (personId: string, link: PersonLinkView | null) => void;
+}) {
   const { dispatch, readOnly } = usePartner();
+  const viewer = useViewer();
   const act = useAct();
+  const [showAccess, setShowAccess] = useState(false);
+  const hasEmail = Boolean(person.email?.trim());
   const update = (patch: Partial<Person>) =>
     dispatch({ kind: 'update', entity: 'person', id: person.id, patch }, { label: COPY.PERSON_UPDATED });
   // Only sellers can be active sellers.
@@ -49,6 +64,14 @@ function PersonItem({ person }: { person: Person }) {
             )}
           </div>
         </div>
+        {hasEmail && access.status === 'ready' && (
+          <Button variant="ghost" size="sm" className="h-7 text-ink-2" aria-label={COPY.ACCESS_FOR(person.name)} aria-expanded={showAccess}
+            onClick={() => setShowAccess(!showAccess)}>
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            {COPY.ACCESS_BUTTON}
+          </Button>
+        )}
+        {!hasEmail && !readOnly && <span className="self-center text-xs text-ink-3">{COPY.ACCESS_NO_EMAIL}</span>}
         {!readOnly && (
           <Button variant="ghost" size="icon" className="h-7 w-7 text-ink-3" aria-label={COPY.DELETE_NAMED(person.name)}
             onClick={() => act({ kind: 'delete', entity: 'person', id: person.id }, { label: COPY.PERSON_DELETED })}>
@@ -56,6 +79,10 @@ function PersonItem({ person }: { person: Person }) {
           </Button>
         )}
       </div>
+      {showAccess && hasEmail && access.status === 'ready' && (
+        <PersonAccess person={person} link={access.links[person.id] ?? null} mail={access.mail} readOnly={readOnly || viewer} timeZone={timeZone}
+          onChanged={(link) => onLink(person.id, link)} />
+      )}
     </li>
   );
 }
@@ -108,8 +135,12 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The people on the partner's side: contacts, sponsors and sellers. Active sellers answer recruitment question 3. */
-export function People() {
+/**
+ * The people on the partner's side: contacts, sponsors and sellers. Active sellers answer recruitment question 3.
+ * `settled` is false while the page's changes are still saving (the partner page's editor); `timeZone` is the owner's
+ * (Settings), for the days in the Access panel.
+ */
+export function People({ settled = true, timeZone }: { settled?: boolean; timeZone?: string }) {
   const { account, book, readOnly } = usePartner();
   const [adding, setAdding] = useState(false);
   /** Set when the form closes, so *Add person* takes focus once it is back. */
@@ -119,12 +150,40 @@ export function People() {
     setAdding(false);
   };
   const people = book.people.filter((p) => p.accountId === account.id);
+  // What the links depend on: who is here, and with which address. Saving a new address, a removal, or the row back by
+  // Undo turns a link off on the server (the sweep after a Partners write), so the access is read again once that save
+  // has landed; until then the panel shows what it read last. The case of an address changes nothing.
+  const key = [account.id, ...people.map((p) => `${p.id}:${(p.email ?? '').trim().toLowerCase()}`).sort()].join('|');
+  const [read, setRead] = useState<{ key: string; access: AccessState } | null>(null);
+  const access: AccessState = read?.access ?? { status: 'loading' };
+  const wanted = settled ? key : (read?.key ?? key);
+  useEffect(() => {
+    if (wanted !== key) return;
+    let current = true;
+    const show = (next: AccessState) => { if (current) setRead({ key, access: next }); };
+    partnerAccessRead({ accountId: account.id }).then(
+      (out) => show(out.ok
+        ? { status: 'ready', links: Object.fromEntries(out.links.map((link) => [link.personId, link])), mail: out.mailConfigured }
+        : { status: 'failed' }),
+      () => show({ status: 'failed' }),
+    );
+    return () => { current = false; };
+  }, [account.id, key, wanted]);
+  const setLink = (personId: string, link: PersonLinkView | null) =>
+    setRead((now) => {
+      if (!now || now.access.status !== 'ready') return now;
+      const links = { ...now.access.links };
+      if (link) links[personId] = link;
+      else delete links[personId];
+      return { ...now, access: { ...now.access, links } };
+    });
   return (
     <Section title={COPY.PEOPLE_TITLE} description={COPY.PEOPLE_TEXT}
       actions={<span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-2">{COPY.ACTIVE_SELLERS(activeSellerCount(book, account.id))}</span>}>
       {people.length > 0
-        ? <ul className="divide-y divide-line rounded-lg border border-line">{people.map((person) => <PersonItem key={person.id} person={person} />)}</ul>
+        ? <ul className="divide-y divide-line rounded-lg border border-line">{people.map((person) => <PersonItem key={person.id} person={person} access={access} timeZone={timeZone} onLink={setLink} />)}</ul>
         : <p className="text-sm text-ink-3">{COPY.PEOPLE_EMPTY}</p>}
+      {access.status === 'failed' && people.length > 0 && <p role="status" className="mt-2 text-xs text-ink-3">{COPY.ACCESS_LOAD_FAILED}</p>}
       {!readOnly && (adding
         ? <AddPerson onClose={close} />
         : (

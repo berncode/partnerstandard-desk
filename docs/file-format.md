@@ -10,7 +10,7 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 ## Reading them
 
 - **Every workbook has a `_meta` tab**, with the columns `key` and `value`: its format version (`schemaVersion`), its ids and `createdWith`. A file without it, or without a whole-number version or its ids, is not one of ours, and the app leaves it alone.
-- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Partner’s owner` a People id, `Market` a market's id, `Review ID` a review's id. In a Deals file, `Partner` and `Partner’s owner` name rows of the Partners file. Two exceptions in a MAP: `Owner` holds a person's name and `Milestone` a milestone's name.
+- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Partner’s owner` a People id, `Market` a market's id, `Review ID` a review's id. In a Deals file, `Partner`, `Partner’s owner` and `Registered by` name rows of the Partners file, and `Deal ID` a row of its `Deals` tab. Two exceptions in a MAP: `Owner` holds a person's name and `Milestone` a milestone's name.
 - **Values:** dates as `2026-11-09`, times as `2026-11-09T14:30:00.000Z` (UTC), amounts as plain numbers, 4C scores from 0 to 3. A choice from a list is the label the app shows (for example `Confirmed`); the labels are in `packages/copy/src/option-labels.ts` and `packages/method`.
 - **Yes or no:** Partners, market and MAP files write `yes` or leave the cell empty. Program, Company facts and business case files write `Yes` or `No`, and a few case settings `On` or `Off`.
 - **Several values in one cell:** `Value points` holds ids separated by commas; `Must-haves` one item per line.
@@ -129,6 +129,7 @@ Format version 1.
 | --- | --- |
 | `Start here` | For people to read: the app writes it and never reads it back. |
 | `Deals` | One row each, found by its id, under the columns `ID`, `Partner`, `Customer`, `Customer website`, `Deal`, `Value`, `Status`, `Closed on`, `Brought by`, `Our owner`, `Partner’s owner`, `Next step`, `Updated`, `Updated by`. |
+| `Registrations` | One row each, found by its id, under the columns `ID`, `Partner`, `Registered by`, `Customer`, `Customer website`, `Deal`, `Value`, `Work so far`, `Registered at`, `Registered on`, `Answer by`, `State`, `Answered on`, `Reason`, `Note`, `Protected until`, `Extended on`, `Deal ID`, `Updated`, `Updated by`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
 | `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
 
 <!-- end of generated -->

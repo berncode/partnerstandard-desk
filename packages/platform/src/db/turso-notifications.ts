@@ -2,7 +2,7 @@
 // address in the log only; never plan content.
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, notLike, or, sql } from 'drizzle-orm';
 import {
-  addressHash, CLAIM_KEEP_MS, DAILY_KEY_PREFIX, SENT_KEEP_MS, staleBefore, type ClaimMeta, type EmailPrefs, type MapEvent, type MapEventLog,
+  addressHash, CLAIM_KEEP_MS, DAILY_KEY_PREFIX, registrationKeyPrefixes, SENT_KEEP_MS, staleBefore, type ClaimMeta, type EmailPrefs, type MapEvent, type MapEventLog,
   type NotificationLog,
 } from '@partner-desk/commands';
 import { notifyKeys, NOTIFICATION_TYPES, type IsoDateTime, type NotificationType } from '@partner-desk/core';
@@ -78,6 +78,7 @@ export class TursoNotificationLog implements NotificationLog {
         or(
           sql`substr(${notificationLog.dedupeKey}, 1, ${digest.length}) = ${digest}`,
           sql`substr(${notificationLog.dedupeKey}, 1, ${reconnect.length}) = ${reconnect}`,
+          ...registrationKeyPrefixes(ownerUserId).map((prefix) => sql`substr(${notificationLog.dedupeKey}, 1, ${prefix.length}) = ${prefix}`),
         ),
       )).returning({ key: notificationLog.dedupeKey });
       return count + own.length;

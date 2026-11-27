@@ -1,5 +1,5 @@
 // Helpers the commands share. Not exported from the package: every command checks access itself.
-import { newCompanyFacts, type Currency, type Issue } from '@partner-desk/core';
+import { DEFAULT_REGISTRATION_RULES, newCompanyFacts, type Currency, type Issue, type RegistrationRules } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, TokenUnavailable, type CreatedFile } from '@partner-desk/storage';
 import { ownerOf, type Actor } from './actor';
@@ -36,6 +36,27 @@ export async function factsCurrency(
     return read.ok ? read.snapshot.value.currency : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The Company facts rules a registration follows, read through the directory and the store: no file made, no event.
+ * DEFAULT_REGISTRATION_RULES when the company has no Company facts file, `owns` refuses it, or it can't be read, even by a
+ * throw. `currency` as `factsCurrency` answers it (null in the same cases).
+ */
+export async function factsRules(
+  deps: Pick<Deps, 'directory' | 'companyFacts'>, company: string, owns: (entry: { ownerUserId: string }) => boolean,
+): Promise<{ rules: RegistrationRules; currency: Currency | null }> {
+  const fallback = { rules: DEFAULT_REGISTRATION_RULES, currency: null };
+  try {
+    const facts = await deps.directory.companyFacts(company);
+    if (!facts || !owns(facts)) return fallback;
+    const read = await deps.companyFacts.read({ fileId: facts.fileId });
+    if (!read.ok) return fallback;
+    const { protect, extend, answer, conflict } = read.snapshot.value.rules;
+    return { rules: { protect, extend, answer, conflict }, currency: read.snapshot.value.currency };
+  } catch {
+    return fallback;
   }
 }
 

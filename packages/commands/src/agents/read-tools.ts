@@ -1,6 +1,6 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, PROPOSAL_STATUSES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
+  DEAL_STATUSES, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
   sortDeals, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
@@ -13,9 +13,10 @@ import { listMarkets, readMarket } from '../markets';
 import { readPartners } from '../partners';
 import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
+import { readRegistrations } from '../registrations';
 import { ok, type CommandResult } from '../result';
 import { listReviews, readReview, type ReviewLine } from '../reviews';
-import { readThisWeek } from '../this-week';
+import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
 import type { AgentTool } from './tools';
@@ -100,7 +101,7 @@ export interface ProposalRow {
 const ANSWERED: readonly ProposalStatus[] = ['accepted', 'partly_accepted', 'rejected'];
 
 /** This week, and how many proposals wait for the person (all agents together), for a "Weekly review" prompt. */
-export type ThisWeekRead = ThisWeek & { proposalsWaiting: number };
+export type ThisWeekRead = ThisWeek & { proposalsWaiting: number; registrations: WeekRegistration[] };
 
 /** A command's list, paged; a refusal passes through as it is. */
 function paged<T>(result: CommandResult<T[]>, input: { cursor?: string | undefined; limit?: number | undefined }): CommandResult<Page<T>> {
@@ -179,7 +180,9 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'this_week', title: 'This week', level: 'read', rest: { method: 'GET', path: '/this-week' },
     description: 'What needs the partner manager this week: business reviews coming up, partnerships that need attention, '
       + 'MAP activities due, and partners waiting in recruitment. Each item has its mapId or partnerId for get_map or list_partners. '
-      + 'proposalsWaiting counts the proposals, from all agents, that wait for the person.',
+      + 'proposalsWaiting counts the proposals, from all agents, that wait for the person. '
+      + 'registrations lists the deal registrations that wait for the company\'s answer (registrationId, partnerId, customer, '
+      + 'answerBy, late), the earliest answer first; a person answers them in PartnerStandard Desk.',
     input: z.object({}).strict(),
     run: async (ctx): Promise<CommandResult<ThisWeekRead>> => {
       const week = await readThisWeek(ctx.deps, ctx.actor, companyOnly(ctx));
@@ -187,8 +190,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const waiting = await countProposals(ctx.deps, ctx.actor);
       if (!waiting.ok) return waiting;
       // The person's proposal cards are the screen's; an agent reads its own through list_proposals.
-      const { reviews, needYou, due, waiting: inRecruitment } = week.value;
-      return ok({ reviews, needYou, due, waiting: inRecruitment, proposalsWaiting: waiting.value.total });
+      const { reviews, needYou, due, waiting: inRecruitment, registrations } = week.value;
+      return ok({ reviews, needYou, due, waiting: inRecruitment, registrations, proposalsWaiting: waiting.value.total });
     },
   }),
   tool({
@@ -256,6 +259,18 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const wanted = read.value.value.deals.filter((d) =>
         (input.partnerId === undefined || d.partnerId === input.partnerId) && (input.status === undefined || d.status === input.status));
       return paged(ok(sortDeals(wanted)), input);
+    },
+  }),
+  tool({
+    name: 'list_registrations', title: 'List deal registrations', level: 'read', rest: { method: 'GET', path: '/registrations' },
+    description: 'Deal registrations that people at your partners sent: waiting, accepted or declined, each with its registrationId, '
+      + 'partnerId, the dealId of the deal it became and updatedAt. Give a partnerId or a state to narrow the list. '
+      + 'Paged: pass nextCursor as cursor. A person answers registrations in PartnerStandard Desk; no tool accepts or declines one.',
+    input: z.object({ partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), ...paging }).strict(),
+    run: async (ctx, input) => {
+      // The command filters and orders (earliest registered first); an unknown partnerId is an empty list, as in list_deals.
+      const read = await readRegistrations(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }) });
+      return paged(read.ok ? ok(read.value.registrations) : read, input);
     },
   }),
   tool({

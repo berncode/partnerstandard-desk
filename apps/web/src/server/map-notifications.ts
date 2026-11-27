@@ -3,7 +3,7 @@
 // and counts in logs; MAP content only in the emails, to the MAP's people.
 import {
   accessRemoved, readMapForJob, type Actor, type Deps, type Directory, type EmailPrefs, type JobMap, type LogType, type MapEvent, type MapEventLog,
-  type MapLinks, type MapSessions, type NotificationLog, type ProposalIndex, type RateLimiter, type WebhookStore, notifySettingsOf,
+  type MapLinks, type MapSessions, type NotificationLog, type PartnerSessions, type ProposalIndex, type RateLimiter, type WebhookStore, notifySettingsOf,
 } from '@partner-desk/commands';
 import {
   afterExit, alertLines, bundleByRecipient, daysWithoutProgress, digestSection, endedWithoutSigning, isAddress, isDailyHour, isDigestTime, isQuiet,
@@ -632,6 +632,7 @@ export async function pauseForAuth(deps: NotifyDeps, mapId: string, now: Date): 
 
 export interface CleanupDeps {
   sessions: Pick<MapSessions, 'deleteExpired'>;
+  partnerSessions: Pick<PartnerSessions, 'deleteExpired'>;
   rateLimits: Pick<RateLimiter, 'prune'>;
   dedupe: Pick<NotificationLog, 'prune'>;
   mapEvents: Pick<MapEventLog, 'prune'>;
@@ -647,7 +648,7 @@ export interface CleanupDeps {
 }
 
 export type CleanupResult = {
-  sessions: number; rateLimits: number; notifications: number; mapEvents: number; webhookDeliveries: number; webhookMarks: number;
+  sessions: number; partnerSessions: number; rateLimits: number; notifications: number; mapEvents: number; webhookDeliveries: number; webhookMarks: number;
   proposalsExpired: number; proposalsPruned: number; verifications: number; invites: number;
 };
 
@@ -678,6 +679,7 @@ export async function runCleanup(deps: CleanupDeps, now: Date): Promise<CleanupR
   };
   const result = {
     sessions: await step('sessions', () => deps.sessions.deleteExpired(now.toISOString()), 0),
+    partnerSessions: await step('partner_sessions', () => deps.partnerSessions.deleteExpired(now.toISOString()), 0),
     rateLimits: await step('rate_limits', () => deps.rateLimits.prune(now.getTime() - RATE_LIMIT_KEEP_MS), 0),
     notifications: await step('notifications', () => deps.dedupe.prune(now), 0),
     mapEvents: await step('map_events', () => deps.mapEvents.prune(new Date(now.getTime() - MAP_EVENTS_KEEP_MS).toISOString()), 0),

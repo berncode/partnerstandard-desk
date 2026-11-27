@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { DECLINE_REASON_LABELS } from '@partner-desk/copy';
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { pageOf, registration } from './fixtures';
+import { MyRegistrations } from './my-registrations';
+
+const show = (registrations = [registration()], over: Partial<ReturnType<typeof pageOf>> = {}, today = '2026-11-27') => {
+  const page = pageOf({ registrations, ...over });
+  return render(<MyRegistrations page={page} registrations={page.registrations} today={today} />);
+};
+
+describe('Your registrations', () => {
+  it('says so when there are none', () => {
+    show([]);
+    expect(screen.getByRole('heading', { name: 'Your registrations' })).toBeInTheDocument();
+    expect(screen.getByText('No registrations yet.')).toBeInTheDocument();
+  });
+
+  it('a waiting row: the customer, the deal, the value, the day, the state and the time the company promised to answer by', () => {
+    show();
+    const row = screen.getByRole('listitem');
+    expect(within(row).getByText('Northwind')).toBeInTheDocument();
+    expect(within(row).getByText(/Support plan/)).toBeInTheDocument();
+    expect(within(row).getByText(/12,000/)).toBeInTheDocument();
+    expect(within(row).getByText('Registered 27 Nov 2026')).toBeInTheDocument();
+    expect(within(row).getByText('Waiting for an answer')).toBeInTheDocument();
+    // 2026-11-29T09:30Z is 10:30 in Berlin, and the line names the zone.
+    expect(within(row).getByText('You get an answer by 29 Nov, 10:30 CET.')).toBeInTheDocument();
+  });
+
+  it('a waiting row past its time says the answer was due, by the page’s own clock', () => {
+    show([registration()], { now: '2026-11-29T09:31:00.000Z' });
+    expect(screen.getByText('An answer was due 29 Nov, 10:30 CET.')).toBeInTheDocument();
+    expect(screen.queryByText(/You get an answer by/)).toBeNull();
+  });
+
+  it('an accepted row says when the protection ends, and that it was extended', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' }), registration({ id: 'dr_bbbbbb', customer: 'Contoso', state: 'accepted', protectedUntil: '2027-03-27', extended: true })]);
+    expect(screen.getAllByText('Accepted')).toHaveLength(2);
+    expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
+    expect(screen.getByText('Protected until 27 Mar 2027, extended once')).toBeInTheDocument();
+    expect(screen.queryByText(/answer by|answer was due/i)).toBeNull();
+  });
+
+  it('an accepted, extended row whose protection is over says both', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2000-03-27', extended: true })]);
+    expect(screen.getByText('Protection ended on 27 Mar 2000, extended once')).toBeInTheDocument();
+  });
+
+  it('an accepted row whose protection is over says it ended', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })], {}, '2027-02-26');
+    expect(screen.getByText('Protection ended on 25 Feb 2027')).toBeInTheDocument();
+    expect(screen.queryByText(/Protected until/)).toBeNull();
+  });
+
+  it('the last day is still protected', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })], {}, '2027-02-25');
+    expect(screen.getByText('Protected until 25 Feb 2027')).toBeInTheDocument();
+  });
+
+  it('a declined row gives the reason in a sentence and the company’s line', () => {
+    show([registration({ state: 'declined', reason: 'details', note: 'Add the customer’s website.' })]);
+    expect(screen.getByText('Declined')).toBeInTheDocument();
+    expect(screen.getByText('Required details are missing')).toBeInTheDocument();
+    expect(screen.getByText('Add the customer’s website.')).toBeInTheDocument();
+  });
+
+  it('a declined row without a line shows the reason only', () => {
+    show([registration({ state: 'declined', reason: 'known', note: '' })]);
+    expect(screen.getByText('The customer is already known')).toBeInTheDocument();
+  });
+
+  it.each(['known', 'details', 'further'] as const)('shows the reason %s in the words of DECLINE_REASON_LABELS', (reason) => {
+    show([registration({ state: 'declined', reason })]);
+    expect(screen.getByText(DECLINE_REASON_LABELS[reason])).toBeInTheDocument();
+  });
+
+  it('never shows an id of a deal or a registration', () => {
+    const { container } = show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })]);
+    expect(container.innerHTML).not.toMatch(/dr_aaaaaa|dealId|updatedBy/);
+  });
+
+  it('with one signed type there is no heading per type', () => {
+    show();
+    expect(screen.queryByRole('heading', { name: 'Reseller' })).toBeNull();
+  });
+
+  it('with two signed types: a heading per type, each with its own rows', () => {
+    show(
+      [registration(), registration({ id: 'dr_bbbbbb', customer: 'Contoso', partnerId: 'p_ref001' })],
+      { partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: null }] },
+    );
+    const groups = screen.getAllByRole('group');
+    expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual(['Reseller', 'Referral Partner']);
+    expect(within(groups[0]!).getByText('Northwind')).toBeInTheDocument();
+    expect(within(groups[1]!).getByText('Contoso')).toBeInTheDocument();
+  });
+
+  it('with two signed types, a row of a type that is not signed (or ended) is still shown, under its own heading', () => {
+    show(
+      [registration(), registration({ id: 'dr_bbbbbb', customer: 'Contoso', partnerId: 'p_ref001' }), registration({ id: 'dr_cccccc', customer: 'Tailspin', partnerId: 'p_ref002' })],
+      { partnerTypes: [
+        { partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'ended' },
+        { partnerId: 'p_ref002', partnerType: 'integration', block: 'notSigned' },
+      ] },
+    );
+    for (const customer of ['Northwind', 'Contoso', 'Tailspin']) expect(screen.getByText(customer)).toBeInTheDocument();
+    expect(screen.getAllByRole('group')).toHaveLength(3);
+  });
+
+  it('an ended type with no row of the person is not a heading (a closed type was never signed)', () => {
+    show(
+      [registration()],
+      { partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'ended' }] },
+    );
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+
+  it('an unsigned type is not a heading', () => {
+    show(
+      [registration()],
+      { partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'notSigned' }] },
+    );
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+});

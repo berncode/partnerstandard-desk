@@ -141,6 +141,13 @@
       "when": 1795733551501,
       "tag": "0019_deal_books",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795778888962,
+      "tag": "0020_partner_links",
+      "breakpoints": true
     }
   ]
 }

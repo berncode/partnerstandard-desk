@@ -12,7 +12,7 @@ function deal(over: Partial<Deal> = {}): Deal {
     ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
 
 function ok(b: DealBook, change: DealChange) {
   const out = applyDealChange(b, change, stamp());

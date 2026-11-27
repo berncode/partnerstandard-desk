@@ -48,7 +48,7 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
 
   // The preview only reads this partner's open deals, so the company's id is not needed: '' is safe [builder's call].
   const preview = useMemo(
-    () => (pasted ? previewDealImport(pasted.table, { companyId: '', deals: [...deals] }, partnerId) : null),
+    () => (pasted ? previewDealImport(pasted.table, { companyId: '', deals: [...deals], registrations: [] }, partnerId) : null),
     [pasted, deals, partnerId],
   );
   const rows = preview?.rows ?? [];

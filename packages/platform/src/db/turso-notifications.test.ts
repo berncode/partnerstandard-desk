@@ -46,6 +46,21 @@ describe('TursoNotificationLog (the email log)', () => {
     expect(await log.existing(['b', 'c', 'digest:u1:2026-11-04', 'reconnect:u1:2026-11-04'], NOW)).toEqual(new Set(['c']));
   });
 
+  it('drops the owner’s registration emails too, and keeps another owner’s', async () => {
+    const db = await createTestDb();
+    const log = new TursoNotificationLog(db);
+    const none = { type: 'registration_in', mapId: null, recipientEmail: 'x@example.com' } as const;
+    await log.claim('registration_in:u_anna:dr_abc123:hash-1', none, NOW);
+    await log.claim('registration_answer:u_anna:dr_abc123:accepted', { ...none, type: 'registration_answer' }, NOW);
+    await log.claim('registration_in:u_bert:dr_abc123:hash-1', none, NOW);
+    await log.claim('registration_answer:u_annabel:dr_abc123:declined', { ...none, type: 'registration_answer' }, NOW);
+    expect(await log.deleteForOwner('u_anna', [])).toBe(2);
+    expect(await log.existing([
+      'registration_in:u_anna:dr_abc123:hash-1', 'registration_answer:u_anna:dr_abc123:accepted',
+      'registration_in:u_bert:dr_abc123:hash-1', 'registration_answer:u_annabel:dr_abc123:declined',
+    ], NOW)).toEqual(new Set(['registration_in:u_bert:dr_abc123:hash-1', 'registration_answer:u_annabel:dr_abc123:declined']));
+  });
+
   it('names the operation only when the database fails', async () => {
     const db = await createTestDb();
     const log = new TursoNotificationLog(db);

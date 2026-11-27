@@ -8,6 +8,7 @@ import type { TursoEventSink } from '../db/turso-events';
 import type { TursoFolderStore } from '../db/turso-folders';
 import type { TursoFileLock } from '../db/turso-lock';
 import type { TursoMapLinks } from '../db/turso-map-links';
+import type { TursoPartnerLinks } from '../db/turso-partner-links';
 import type { TursoMapEvents, TursoNotificationLog } from '../db/turso-notifications';
 import type { TursoProposals } from '../db/turso-proposals';
 import type { TursoReviewLinks } from '../db/turso-review-links';
@@ -32,6 +33,8 @@ export interface AccountDeps {
   reviewLinks: Pick<TursoReviewLinks, 'deleteForOwner'>;
   /** The magic links of the owner's MAPs, with their sessions. */
   mapLinks: Pick<TursoMapLinks, 'deleteForOwner'>;
+  /** The personal links of people at the owner's partner companies, with their sessions. */
+  partnerLinks: Pick<TursoPartnerLinks, 'deleteForOwner'>;
   /** The email log's rows of the owner's MAPs, and the owner's own digests and reconnect emails. */
   notifications: Pick<TursoNotificationLog, 'deleteForOwner'>;
   /** What link holders changed on the owner's MAPs (ids only). */
@@ -60,7 +63,7 @@ export const DELETE_FAILED = COPY.DELETE_ACCOUNT_FAILED;
  * The directory is read first, to name the files; the owner's API keys and agent grants go next, so no agent acts for
  * the account while it is deleted (the OAuth provider's rows also have to go before the user row: their links to it
  * don't cascade), and its webhooks with their queue, so no event goes out for it, and the index of its agents'
- * proposals (the Proposals tab stays in the owner's Drive); then the owner's share links, review summary links and MAP links (with
+ * proposals (the Proposals tab stays in the owner's Drive); then the owner's share links, review summary links MAP links and the personal links of people at partners (with
  * their sessions) go next, so no link to a case, a review or a MAP outlives the account; the email log's rows and the link holders' changes of the owner's
  * MAPs, and the rows tied to those files, follow; the directory rows go
  * after them, so a failure part-way still leaves the file ids to find on a retry. The user goes last, so the person
@@ -86,6 +89,8 @@ export async function deleteAccount(deps: AccountDeps, userId: string, { member 
     await deps.reviewLinks.deleteForOwner(userId);
     step = 'map_links';
     await deps.mapLinks.deleteForOwner(userId);
+    step = 'partner_links';
+    await deps.partnerLinks.deleteForOwner(userId);
     step = 'notifications';
     await deps.notifications.deleteForOwner(userId, mapIds);
     step = 'map_events';

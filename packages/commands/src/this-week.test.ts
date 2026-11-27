@@ -5,7 +5,9 @@ import { changeMap, startMap } from './maps';
 import { changeMarket, createMarket, readMarket } from './markets';
 import { changePartner, readPartners } from './partners';
 import { acceptProposal, createProposal, withdrawProposal } from './proposals';
+import { ensureDealBook } from './deals';
 import { readCompanyFacts } from './programs';
+import { countWaitingRegistrations } from './registrations';
 import { readThisWeek } from './this-week';
 import { makeTestDeps } from './testing';
 
@@ -95,7 +97,7 @@ describe('readThisWeek', () => {
 
   it('gives an empty week to a company whose Partners file isn’t made yet (the first visit after sign-in)', async () => {
     const deps = makeTestDeps({ companies: { u1: 'co_aaaaaaaaaa', u2: 'co_bbbbbbbbbb' } });
-    expect(await readThisWeek(deps, owner, { companyId })).toEqual({ ok: true, value: { reviews: [], needYou: [], due: [], waiting: [], proposals: [] } });
+    expect(await readThisWeek(deps, owner, { companyId })).toEqual({ ok: true, value: { reviews: [], needYou: [], due: [], waiting: [], proposals: [], registrations: [] } });
     expect(await deps.directory.partnerBook(companyId)).toBeNull();
   });
 
@@ -176,5 +178,87 @@ describe('readThisWeek', () => {
     expect(value(await readThisWeek(deps, reader, { companyId })).proposals).toEqual([]);
     vi.spyOn(deps.proposals, 'list').mockRejectedValue(new Error('down'));
     expect(value(await readThisWeek(deps, owner, { companyId })).proposals).toEqual([]);
+  });
+});
+
+describe('readThisWeek: the registrations that wait', () => {
+  const NOW = '2026-11-28T10:00:00.000Z';
+
+  /** Litware (reseller, signed) with a Deals file of three registrations: answer by 28 Nov 09:00, 29 Nov 09:30, and one accepted. */
+  async function withRegistrations() {
+    const deps = await setup();
+    deps.clock = () => NOW;
+    const accountId = (await partnerChange(deps, { kind: 'add', entity: 'account', values: { company: 'Litware Group' } })).entityId!;
+    const partnerId = (await partnerChange(deps, { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } })).entityId!;
+    await partnerChange(deps, { kind: 'markSigned', partnerId, signedDate: '2026-10-01' });
+    const made = await ensureDealBook(deps, owner, companyId);
+    if (!made.ok) throw new Error('setup');
+    const fileId = made.fileId;
+    const register = async (pid: string, customer: string, at: string, hours: number) => {
+      const out = await deps.dealBooks.apply({ fileId }, {
+        kind: 'register', registeredOn: at.slice(0, 10), answerHours: hours,
+        values: { partnerId: pid, registeredById: 'e_lena01', customer, customerWebsite: `${customer.toLowerCase()}.example`, workDone: 'Calls.' },
+      }, { now: at, actor: 'Test' });
+      if (!out.ok) throw new Error(`setup ${JSON.stringify(out)}`);
+      return out.entityId!;
+    };
+    return { deps, fileId, partnerId, register };
+  }
+
+  it('lists the waiting ones, the earlier answer-by first, the overdue one late, and not the accepted one', async () => {
+    const { deps, fileId, partnerId, register } = await withRegistrations();
+    const second = await register(partnerId, 'Northwind', '2026-11-27T09:30:00.000Z', 48);
+    const first = await register(partnerId, 'Contoso', '2026-11-26T09:00:00.000Z', 48);
+    const done = await register(partnerId, 'Tailspin', '2026-11-25T09:00:00.000Z', 48);
+    const book = await deps.dealBooks.read({ fileId });
+    if (!book.ok) throw new Error('book');
+    const accepted = await deps.dealBooks.apply({ fileId }, {
+      kind: 'accept', id: done, expectedUpdatedAt: book.snapshot.value.registrations.find((r) => r.id === done)!.updatedAt,
+      today: '2026-11-28', protectDays: 90, partnerOwnerId: null,
+    }, { now: NOW, actor: 'Test' });
+    if (!accepted.ok) throw new Error('accept');
+    deps.events.events.length = 0;
+    const week = value(await readThisWeek(deps, owner, { companyId }));
+    expect(week.registrations).toEqual([
+      { registrationId: first, partnerId, accountId: expect.any(String), partnerName: 'Litware Group', partnerType: 'reseller',
+        customer: 'Contoso', answerBy: '2026-11-28T09:00:00.000Z', late: true },
+      { registrationId: second, partnerId, accountId: expect.any(String), partnerName: 'Litware Group', partnerType: 'reseller',
+        customer: 'Northwind', answerBy: '2026-11-29T09:30:00.000Z', late: false },
+    ]);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('leaves out a registration whose partner type is gone from Partners', async () => {
+    const { deps, partnerId, register } = await withRegistrations();
+    await register('p_gone001', 'Fabrikam', '2026-11-27T09:00:00.000Z', 48);
+    const kept = await register(partnerId, 'Northwind', '2026-11-27T09:30:00.000Z', 48);
+    expect(value(await readThisWeek(deps, owner, { companyId })).registrations.map((r) => r.registrationId)).toEqual([kept]);
+    // The count beside This week says the same: one.
+    expect(value(await countWaitingRegistrations(deps, owner)).total).toBe(1);
+  });
+
+  it('reads no Deals file and makes none when the company has none', async () => {
+    const deps = await setup();
+    const read = vi.spyOn(deps.dealBooks, 'read');
+    const create = vi.spyOn(deps.dealBooks, 'create');
+    expect(value(await readThisWeek(deps, owner, { companyId })).registrations).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('reads the Deals file once, and an unreadable one gives none, logs it with the company and does not fail the week', async () => {
+    const { deps, partnerId, register } = await withRegistrations();
+    await register(partnerId, 'Northwind', '2026-11-27T09:30:00.000Z', 48);
+    const read = vi.spyOn(deps.dealBooks, 'read');
+    expect(value(await readThisWeek(deps, owner, { companyId })).registrations).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockResolvedValue({ ok: false, error: 'unavailable' } as never);
+    const log = vi.fn(); deps.log = log;
+    const week = value(await readThisWeek(deps, owner, { companyId }));
+    expect(week.registrations).toEqual([]);
+    expect(week).toMatchObject({ reviews: [], proposals: [] });
+    expect(log).toHaveBeenCalledWith('week_registrations_failed', expect.objectContaining({ companyId }));
+    read.mockRejectedValue(new Error('down'));
+    expect(value(await readThisWeek(deps, owner, { companyId })).registrations).toEqual([]);
   });
 });

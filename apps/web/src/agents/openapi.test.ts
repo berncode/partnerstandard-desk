@@ -150,6 +150,7 @@ describe('buildOpenApi', () => {
         "list_partners GET /partners",
         "list_programs GET /programs",
         "list_proposals GET /proposals",
+        "list_registrations GET /registrations",
         "list_reviews GET /reviews",
         "list_webhooks GET /webhooks",
         "log_call POST /partners/{accountId}/calls",

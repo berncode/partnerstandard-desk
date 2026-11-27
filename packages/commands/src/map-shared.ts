@@ -34,6 +34,9 @@ export function mapActorOf(actor: Actor): MapActor {
       return { kind: 'agent', level: levelAtLeast(actor.level, 'change') ? 'change' : 'read' };
     case 'link':
       return { kind: 'link', personId: actor.personId, side: actor.side, name: actor.name };
+    case 'partnerPerson':
+      // `can` refuses a person at a partner every MAP command before this is reached; it fails closed if one ever gets here.
+      throw new Error('A person at a partner has no access to a MAP.');
   }
 }
 

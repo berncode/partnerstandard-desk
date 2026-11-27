@@ -24,25 +24,13 @@ const status = (page: Page) => main(page).getByRole('status');
 const programCard = (page: Page) => page.getByRole('tabpanel').getByRole('region', { name: 'Program' });
 const members = (page: Page) => region(page, 'Partners and markets');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-/**
- * A server action that only reads, by its arguments: the partner page's areas (the MAP, Reviews and business cases)
- * load with `{ partnerId }` and load again when a save changes the stage, the signing or the MAP; the program card reads
- * its levels with `{ programIds }`; a market page reads its market by its id alone. Any of them can answer first.
- */
-const READ_ONLY = /^\[(\{"partnerId":"[^"]*"\}|\{"programIds":\[[^\]]*\]\}|"[^"]*")\]$/;
-/** Resolves once the next save (a server action that isn't a read) has answered. Start it before the change that saves. */
-const nextSave = (page: Page) => page.waitForResponse((r) => {
-  const request = r.request();
-  return request.method() === 'POST' && request.headers()['next-action'] !== undefined && !READ_ONLY.test(request.postData() ?? '');
-});
-
 /** Marks the open partner type signed, past the MAP advice; answers the dialog for what comes before. */
 async function markSigned(page: Page, before?: (dialog: ReturnType<Page['getByRole']>) => Promise<void>) {
   await page.getByRole('button', { name: 'Mark signed' }).click();
   const dialog = page.getByRole('dialog', { name: /^Mark .* signed$/ });
   if (before) await before(dialog);
   await dialog.getByRole('button', { name: 'Mark signed' }).click();
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"markSigned"');
   await dialog.getByRole('button', { name: 'Go ahead anyway' }).click();
   await saved;
   await expect(dialog).toBeHidden();
@@ -107,7 +95,7 @@ test('Mark signed proposes the program the partner’s market feeds; Program and
   await page.reload();
   await expect(programCard(page).getByLabel('Level')).toHaveValue('pref');
   await programCard(page).getByLabel('Level').selectOption({ label: 'Registered' });
-  saved = nextSave(page);
+  saved = actionAnswer(page, '"level":"reg"');
   await page.getByRole('dialog').getByRole('button', { name: 'Move to Registered' }).click();
   await saved;
   await page.reload();
@@ -127,7 +115,7 @@ test('the proposal can be cleared, and a market set to feed a program proposes i
   const { accountIds, marketIds, programId } = await signInWithSample(page, 'Program Clearer', { feedingProgram: true });
   // Germany feeds the program too, set on its page.
   await page.goto(`/markets/${marketIds[1]}?tab=hypothesis`);
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"feedsProgramId"');
   await main(page).getByRole('combobox', { name: 'Feeds program' }).selectOption({ label: 'Reseller' });
   await saved;
 
@@ -165,9 +153,9 @@ test('the Partners list has a Program column and filters by program', async ({ p
 
 test('Review Focus 1 and 2: a used program can’t be deleted, and Preferred can’t go while a partner sits at it', async ({ page }) => {
   const { accountIds, programId } = await signInWithSample(page, 'Program Keeper', { feedingProgram: true, joinProgram: true });
-  // Tailspin moves up to Preferred.
+  // Tailspin moves up to Preferred: the wait is for the level's own save, since the page's reads may answer first.
   await page.goto(`/partners/${accountIds[SAMPLE.tailspin]}`);
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"level":"pref"');
   await programCard(page).getByLabel('Level').selectOption({ label: 'Preferred' });
   await saved;
 
@@ -195,7 +183,7 @@ test('a program whose file was trashed by hand shows as gone on the partner and 
   await expect(programCard(page).getByLabel('Program').locator('option:checked')).toHaveText('A deleted program');
   await expect(programCard(page)).toContainText('That program is gone. Pick another one, or No program.');
   await expect(programCard(page).getByLabel('Level')).toHaveCount(0);
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"programId":null');
   await programCard(page).getByLabel('Program').selectOption({ label: 'No program' });
   await saved;
   await page.reload();

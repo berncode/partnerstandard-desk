@@ -1,0 +1,80 @@
+'use server';
+
+import { endPartnerSession, requestNewPartnerLink, submitRegistration, type MyRegistration } from '@partner-desk/commands';
+import { COPY } from '@partner-desk/copy';
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { after } from 'next/server';
+import { PARTNER_COOKIE, PARTNER_PATH } from '@/server/partner-session';
+import { currentPartnerPerson, partnerAccessDeps, partnerRelinkDeps, sendRegistrationIn } from '@/server/runtime';
+
+/**
+ * "Send me a link" (decision 10). Rate limited per address and per IP; the answer never says whether the address matched.
+ * Without email set up it says so and sends nothing. The IP is the first x-forwarded-for address, as the plan link's
+ * renew page takes it.
+ */
+export async function requestPartnerLink(email: unknown): Promise<{ ok: boolean; message: string }> {
+  const forwarded = (await headers()).get('x-forwarded-for');
+  const ip = forwarded?.split(',')[0]?.trim() || null;
+  return requestNewPartnerLink(partnerRelinkDeps(), { email, ip });
+}
+
+/** Sign out: ends this browser's session here and on our side, and goes back to /p. The link still works. */
+export async function leavePartnerPage(): Promise<void> {
+  const store = await cookies();
+  const sessionToken = store.get(PARTNER_COOKIE)?.value;
+  if (sessionToken) await endPartnerSession(partnerAccessDeps(), sessionToken);
+  store.delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
+  redirect(`${PARTNER_PATH}?signed=out`);
+}
+
+export type RegisterDealResult =
+  | { ok: true; registration: MyRegistration }
+  | { ok: false; error: string; message: string; fieldErrors?: Record<string, string> };
+
+/**
+ * Registers a deal. The company, the account and the person are the session's: `input` is the form's fields and nothing
+ * else (the command refuses a body with anything more). After it went through, the owner is told by email, inside `after`:
+ * a failed or throwing send never fails the registration, and only ids are logged. A refusal other than invalid, forbidden
+ * or conflict says registering does not work right now, never the owner's storage words; forbidden means the person's
+ * access is gone, so the session ends here and in the cookie, and the form takes the person to /p?access=off, which says so.
+ */
+export async function registerDeal(input: unknown): Promise<RegisterDealResult> {
+  const person = await currentPartnerPerson();
+  if (person.kind !== 'active') {
+    // An off link goes to /p?access=off (the form does); an ended session only needs the page read again.
+    if (person.kind === 'off') {
+      (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
+      return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
+    }
+    return { ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED };
+  }
+  // Unticking Register deals is not Turn off (decision 5): the person stays signed in, and the form says why it can't go on.
+  // The next read of the page shows the nothing-shared state.
+  if (!person.actor.access.includes('registerDeals')) return { ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED };
+  const forwarded = (await headers()).get('x-forwarded-for');
+  const ip = forwarded?.split(',')[0]?.trim() || null;
+  const out = await submitRegistration(person.deps, person.actor, input, { ip });
+  if (out.ok) {
+    const { registration } = out.value;
+    const mail = { ownerUserId: person.actor.userId, companyId: person.actor.companyId, registrationId: registration.id };
+    after(async () => {
+      try {
+        await sendRegistrationIn(mail);
+      } catch {
+        partnerAccessDeps().log('registration_mail_failed', { registrationId: registration.id });
+      }
+    });
+    return { ok: true, registration };
+  }
+  if (out.error === 'forbidden') {
+    const store = await cookies();
+    await endPartnerSession(partnerAccessDeps(), person.sessionToken);
+    store.delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
+    return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
+  }
+  if (out.error === 'invalid' || out.error === 'conflict') {
+    return { ok: false, error: out.error, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+  }
+  return { ok: false, error: 'unavailable', message: COPY.REGISTER_UNAVAILABLE };
+}

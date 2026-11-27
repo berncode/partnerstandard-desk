@@ -56,6 +56,18 @@ Any proxy works (nginx, Traefik, a load balancer), with two rules:
 
   Without it, pages open but every save fails.
 
+People at your partners have no account, so your proxy must not ask them for a login. Leave these addresses open, on your address:
+
+- `/p`: a person's own page, where they register deals, and `/p/` followed by a code: their personal link.
+- `/c` and `/m`: a Mutual Action Plan link, and the plan it opens.
+- `/r`: a review summary.
+- `/s`: a business case shared with a partner.
+- `/n`: the pages that email buttons open, such as a reminder's answer and Unsubscribe.
+- `/api/unsubscribe`: the one-click Unsubscribe of an email.
+- `/_next/static`, `/brand` and `/community`: the app's own styles, scripts and logos. Without them these pages open unstyled.
+
+These addresses, with the app's own files, are the only ones a person at a partner opens without an account. Everything else is for your own team and needs the sign-in the app asks for.
+
 If the proxy runs on another machine, set `APP_PORT` to the server's private address and port, like `APP_PORT=10.0.0.5:3000`, and let only the proxy reach it. Don't use plain `3000`: Docker opens such a port to the whole internet, past firewalls like ufw, and the app would answer plain http to anyone.
 
 Run one app container only: the database is one file, and two containers on it would get in each other's way.

@@ -17,6 +17,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { caseCreate, caseList, caseRows } from '@/app/(signed-in)/actions/cases';
 import { dealAdd, dealChange, dealRemove, dealsImport, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { mapArea, mapDelete, mapList, mapStart } from '@/app/(signed-in)/actions/maps';
 import { reviewArea } from '@/app/(signed-in)/actions/reviews';
 import { marketRead } from '@/app/(signed-in)/actions/markets';
@@ -41,7 +42,7 @@ import { AccountHeader } from './account-header';
 import { AddTypeDialog } from './add-type-dialog';
 import { Calls } from './calls';
 import { CaseArea, type LoadCaseRows } from './case-area';
-import { DealsArea, type AddDeal, type ChangeDeal, type ImportDeals, type LoadDeals, type RecreateDeals, type RemoveDeal } from './deals-area';
+import { DealsArea, type AddDeal, type ChangeDeal, type ExtendRegistration, type ImportDeals, type LoadDeals, type RecreateDeals, type RemoveDeal } from './deals-area';
 import { DeskCheck } from './desk-check';
 import { AccountDetails, SectionFacts } from './details';
 import { Header } from './header';
@@ -72,6 +73,7 @@ const CHANGE_DEAL: ChangeDeal = (input) => dealChange(input);
 const REMOVE_DEAL: RemoveDeal = (input) => dealRemove(input);
 const IMPORT_DEALS: ImportDeals = (input) => dealsImport(input);
 const RECREATE_DEALS: RecreateDeals = () => dealsRecreate();
+const EXTEND_REGISTRATION: ExtendRegistration = (input) => registrationExtend(input);
 const START_MAP: StartMap = (input) => mapStart(input);
 const DELETE_MAP: DeleteMapAction = (input) => mapDelete(input);
 const NO_PROPOSALS: ProposalHead[] = [];
@@ -282,7 +284,7 @@ export function PartnerPage({
           readOnly={editor.readOnly} onReject={(view, note) => sayIfRefused(answers.reject(view, note))} />
         <AccountHeader />
         <AccountDetails />
-        <People />
+        <People settled={editor.saving !== 'saving'} timeZone={timeZone} />
         <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
           <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
             <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>
@@ -300,7 +302,7 @@ export function PartnerPage({
               <ProgramCard />
               <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />
               <MapArea />
-              <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} />
+              <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION} />
               <ReviewArea />
               <div id="market-links"><MarketLinks /></div>
               <SectionFacts />

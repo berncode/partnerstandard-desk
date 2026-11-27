@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { applyDealChange, type Deal, type DealBook, type DealChange } from '@partner-desk/core';
+import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealChange, type Registration } from '@partner-desk/core';
 import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
 import { COPY, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { registration } from '@/deals/registration-fixtures';
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError }) }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
 import { toast } from 'sonner';
 
 const { DealsArea } = await import('./deals-area');
@@ -31,8 +32,8 @@ function deal(over: Partial<Deal> = {}): Deal {
 }
 
 /** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
-function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
-  let book: DealBook = { companyId: 'co_abcdefghij', deals: start };
+function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registrations: Registration[] = []) {
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations };
   let second = 0;
   let ids = 0;
   const write = (change: DealChange) => {
@@ -43,9 +44,17 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
     return { ok: true as const, snapshot: { value: book, issues: [] }, entityId: out.entityId };
   };
   return {
-    load: vi.fn(async ({ partnerId }: { partnerId: string }) => ({
+    load: vi.fn(async ({ partnerId }: { partnerId: string }): Promise<Awaited<ReturnType<ComponentProps<typeof DealsArea>['load']>>> => ({
       ok: true as const, deals: book.deals.filter((d) => d.partnerId === partnerId), currency,
+      registrations: book.registrations.filter((r) => r.partnerId === partnerId), rules: { protect: 90, extend: 30, answer: 48, conflict: 'first' as const },
     })),
+    extend: vi.fn(async (input: { id: string; expectedUpdatedAt: string | null }) => {
+      const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna' };
+      const out = applyRegistrationChange(book, { kind: 'extend', ...input, today: SERVER_TODAY, extendDays: 30 }, stamp);
+      if (!out.ok) return { ok: false as const, error: out.error, message: out.message };
+      book = out.value;
+      return { ok: true as const, snapshot: { value: book, issues: [] } };
+    }),
     add: vi.fn(async ({ values }: { values: Record<string, unknown> }) => {
       const out = write({ kind: 'add', values });
       return out.ok ? { ...out, entityId: out.entityId! } : out;
@@ -61,7 +70,7 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
 
 type Server = ReturnType<typeof server>;
 const ui = (s: Server, recreate: ComponentProps<typeof DealsArea>['recreate'] = vi.fn()) => (
-  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} />
+  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} extend={s.extend} />
 );
 const rowOf = async (customer: string) => {
   const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
@@ -78,7 +87,7 @@ describe('DealsArea: when it shows', () => {
     const s = server();
     renderPartner(ui(s), signed);
     expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
-    expect(s.load).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true });
+    expect(s.load).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true });
   });
 
   it('shows for an unsigned partner type that already has a deal', async () => {
@@ -466,5 +475,85 @@ describe('DealsArea: Paste a table', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(vi.mocked(toast)).toHaveBeenCalledWith(COPY.DEALS_IMPORTED(2));
     expect(s.load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('DealsArea: a deal that came from a registration', () => {
+  const lena = person({ id: 'e_lena01', name: 'Lena Ortiz' });
+  const withLena = sampleBook({ partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })], people: [lena] });
+  const accepted = (over: Partial<Registration> = {}) => registration({
+    partnerId: 'p_abc123', state: 'accepted', dealId: 'd_aaaaaa', answeredOn: '2026-11-28', protectedUntil: '2027-02-25', ...over,
+  });
+  const LINE = 'Registered by Lena Ortiz on 27 Nov 2026. Protected until 25 Feb 2027.';
+
+  it('says who registered it and until when, and Extend by 30 days adds the days once', async () => {
+    const s = server([deal()], 'EUR', [accepted()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), withLena, { today: '2026-12-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText(LINE)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Extend by 30 days' }));
+    expect(s.extend).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' });
+    expect(await within(row).findByText('Registered by Lena Ortiz on 27 Nov 2026. Protected until 27 Mar 2027, extended once.')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
+  });
+
+  it('sends one extension for two quick presses', async () => {
+    const s = server([deal()], 'EUR', [accepted()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), withLena, { today: '2026-12-01' });
+    const button = within(await rowOf('Northwind')).getByRole('button', { name: 'Extend by 30 days' });
+    await user.dblClick(button);
+    await waitFor(() => expect(s.extend).toHaveBeenCalledTimes(1));
+  });
+
+  it('says the protection ended, and keeps Extend while the deal is open but not once it is won', async () => {
+    const s = server([deal(), deal({ id: 'd_bbbbbb', customer: 'Moss Cafe', status: 'won', closedOn: '2026-12-01' })], 'EUR',
+      [accepted(), accepted({ id: 'dr_a00002', dealId: 'd_bbbbbb', customer: 'Moss Cafe' })]);
+    renderPartner(ui(s), withLena, { today: '2027-03-01' });
+    const open = await rowOf('Northwind');
+    expect(within(open).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+    expect(within(open).getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
+    const won = await rowOf('Moss Cafe');
+    expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+    expect(within(won).queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('says an ended, extended protection was extended, with no button', async () => {
+    renderPartner(ui(server([deal()], 'EUR', [accepted({ protectedUntil: '2027-03-27', extendedOn: '2027-02-20' })])), withLena, { today: '2027-04-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText('Registered by Lena Ortiz on 27 Nov 2026. Protection ended on 27 Mar 2027, extended once.')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('shows no such line on a deal added by hand', async () => {
+    renderPartner(ui(server([deal()], 'EUR', [accepted({ dealId: 'd_other1' })])), withLena, { today: '2026-12-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).queryByText(/Registered/)).toBeNull();
+    expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('shows a viewer the line and no button', async () => {
+    renderPartner(<StorageProvider storage="database" viewer>{ui(server([deal()], 'EUR', [accepted()]))}</StorageProvider>, withLena, { readOnly: true, today: '2026-12-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText(LINE)).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('reads sensibly when the person who registered is gone from People', async () => {
+    renderPartner(ui(server([deal()], 'EUR', [accepted()])), signed, { today: '2026-12-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText(`${COPY.REGISTERED_BY_GONE('27 Nov 2026')}. Protected until 25 Feb 2027.`)).toBeInTheDocument();
+  });
+
+  it('on a stale screen says so and reads again', async () => {
+    const s = server([deal()], 'EUR', [accepted()]);
+    s.extend.mockResolvedValueOnce({ ok: false, error: 'conflict', message: COPY.CONFLICT } as never);
+    const user = userEvent.setup();
+    renderPartner(ui(s), withLena, { today: '2026-12-01' });
+    await user.click(within(await rowOf('Northwind')).getByRole('button', { name: 'Extend by 30 days' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CONFLICT));
+    await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
   });
 });

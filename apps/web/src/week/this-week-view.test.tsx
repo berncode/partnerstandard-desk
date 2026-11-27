@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { WeekProposal } from '@partner-desk/commands';
+import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { ThisWeek } from '@partner-desk/core';
 import { makeActivity } from '@partner-desk/core/test-builders';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -149,6 +149,60 @@ describe('ThisWeekView', () => {
     expect(line).toHaveTextContent('No progress for 20 days');
     expect(line).toHaveTextContent('Exit trigger on watch: No first deal by day 90');
     expect(line).toHaveTextContent('Health went from On track to At risk since last Monday');
+  });
+
+  describe('the Registrations block', () => {
+    const NOW = '2026-11-28T09:30:00.000Z';
+    const waitingRow = (over: Partial<WeekRegistration> = {}): WeekRegistration => ({
+      registrationId: 'dr_a00001', partnerId: 'p_lit001', accountId: 'a_lit001', partnerName: 'Litware Group', partnerType: 'reseller',
+      customer: 'Northwind', answerBy: '2026-11-29T09:30:00.000Z', late: false, ...over,
+    });
+    const late = waitingRow({ registrationId: 'dr_a00002', partnerName: 'Fabrikam', customer: 'Contoso', answerBy: '2026-11-28T09:00:00.000Z', late: true });
+    const show = (registrations?: WeekRegistration[], proposals: WeekProposal[] = []) => render(
+      <ThisWeekView week={{ ...empty, proposals, ...(registrations ? { registrations } : {}) }} today={TODAY} timeZone="Europe/Berlin" now={NOW} />,
+    );
+
+    it('lists each waiting registration above the other lists: partner, customer, answer time in the owner’s zone, a link to the Deals page', () => {
+      show([waitingRow(), late]);
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+      expect(headings[0]).toBe('Registrations waiting for your answer');
+      expect(headings).toHaveLength(5);
+      const region = screen.getByRole('region', { name: 'Registrations waiting for your answer' });
+      const lines = within(region).getAllByRole('listitem');
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toHaveTextContent('Litware Group · Northwind');
+      expect(lines[0]).toHaveTextContent('Answer by 29 Nov, 10:30');
+      expect(within(lines[0]!).getByRole('link')).toHaveAttribute('href', '/deals?registration=dr_a00001');
+      expect(lines[1]).toHaveTextContent('Fabrikam · Contoso');
+      expect(lines[1]).toHaveTextContent('Answer was due 28 Nov, 10:00');
+      expect(within(lines[1]!).getByRole('link')).toHaveAttribute('href', '/deals?registration=dr_a00002');
+    });
+
+    it('comes before Proposals when both wait', () => {
+      const proposal = { head: { id: 'prp_x', kind: 'hypothesisStatus', status: 'waiting', createdAt: '2026-11-27T10:00:00.000Z', answeredAt: null, expiresAt: '2026-12-20T10:00:00.000Z', agentName: 'Claude', makerOn: true },
+        target: { accountId: null, partnerId: null, marketId: 'm_abcdefghij', hypothesisId: 'h_1' }, about: 'Mid-size IT resellers', reason: 'r',
+        rows: [{ itemId: 'r_h', what: 'Hypothesis status', now: '', proposed: 'Holds', evidence: '', status: 'waiting' }],
+        state: 'waiting', cannot: null, answeredLine: null, targetUpdatedAt: null, partnerType: null, oneClick: true } as WeekProposal;
+      show([waitingRow()], [proposal]);
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent).slice(0, 2)).toEqual(['Registrations waiting for your answer', 'Proposals']);
+    });
+
+    it('shows no list when none waits, or when the week has no registrations at all (the landing sample)', () => {
+      show([]);
+      expect(screen.queryByRole('heading', { name: 'Registrations waiting for your answer' })).toBeNull();
+      cleanup();
+      show(undefined);
+      expect(screen.queryByRole('heading', { name: 'Registrations waiting for your answer' })).toBeNull();
+    });
+
+    it('shows ten lines and Show all', async () => {
+      const user = userEvent.setup();
+      show(Array.from({ length: 11 }, (_, i) => waitingRow({ registrationId: `dr_b0000${i}` })));
+      const region = screen.getByRole('region', { name: 'Registrations waiting for your answer' });
+      expect(within(region).getAllByRole('listitem')).toHaveLength(10);
+      await user.click(within(region).getByRole('button', { name: 'Show all' }));
+      expect(within(region).getAllByRole('listitem')).toHaveLength(11);
+    });
   });
 
   describe('the Proposals block', () => {

@@ -71,6 +71,53 @@ export const COPY = {
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
+  /** A partner registers a deal: the customer's website is needed to tell customers apart. */
+  REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
+  /** The same person registers the same customer again while the first waits or was accepted. `date` is the first one's day. */
+  REGISTER_TWICE: (date: string) => `You registered this customer on ${date} already.`,
+  /** Accepting or declining a registration that was answered already. */
+  REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
+  REGISTRATION_REASON: 'Pick a reason.',
+  /** A person at a partner registers a deal for a partner type that isn't signed yet. */
+  REGISTER_NOT_SIGNED: 'This partnership isn’t signed yet. You can register deals once it is.',
+  /** ... for a partner type that was closed or has exited. */
+  REGISTER_ENDED: 'This partnership has ended. No new deals can be registered.',
+  /** Too many registrations from one link or one place in an hour. */
+  REGISTER_LIMITED: 'Too many registrations at once. Try again in an hour.',
+  /** The company's Deals file can't be used right now (none, or its Google access is broken). */
+  REGISTER_UNAVAILABLE: 'Registering doesn’t work right now. Try again later, or tell your contact.',
+  /** The page of a person at a partner: "Register a deal" (the company's name, else the owner's) and the company's rules. */
+  REGISTER_TITLE: (company: string) => `Register a deal with ${company}`,
+  REGISTER_SIGNED_IN_AS: (name: string, partner: string) => `Signed in as ${name}, ${partner}.`,
+  REGISTER_RULE_PROTECT: (days: number) => `A deal you register is protected for ${days === 1 ? '1 day' : `${days} days`} from the day you register it.`,
+  /** Not shown when Company facts gives 0 days to extend. */
+  REGISTER_RULE_EXTEND: (days: number) => `While you work on it, it can be extended once, by ${days === 1 ? '1 day' : `${days} days`}.`,
+  REGISTER_RULE_ANSWER: (hours: number) => `You get an answer within ${hours === 1 ? '1 hour' : `${hours} hours`}.`,
+  REGISTER_RULE_REASONS: 'A registration is turned down only when the customer is already known, required details are missing, or another partner is further along with this customer.',
+  REGISTER_FIELD_PARTNERSHIP: 'Partnership',
+  REGISTER_FIELD_WORK: 'What you have done so far',
+  REGISTER_DEAL_HINT: 'A short name, like the product or the project.',
+  REGISTER_WORK_HINT: 'One or two lines: who you spoke to and what happens next.',
+  REGISTER_SUBMIT: 'Register',
+  REGISTER_DONE: (hours: number) => `Registered. You get an answer within ${hours === 1 ? '1 hour' : `${hours} hours`}.`,
+  MY_REGISTRATIONS: 'Your registrations',
+  MY_REGISTRATIONS_EMPTY: 'No registrations yet.',
+  REGISTERED_ON: (date: string) => `Registered ${date}`,
+  /** On the person's page, a registration still waiting: when they get an answer, with the zone it is told in. */
+  MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
+  /** ... once that time has passed. */
+  MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
+  PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
+  PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
+  /** A person at a partner whose link has no tick left. */
+  PARTNER_NOTHING_SHARED: 'Nothing is shared with you right now.',
+  REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
+  REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
+  REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
+  /** The deal row's button: protection grows once by the days of Company facts. */
+  REGISTRATION_EXTEND: (days: number) => `Extend by ${days === 1 ? '1 day' : `${days} days`}`,
+  /** The toast after Extend: the new last day of protection. */
+  REGISTRATION_EXTENDED: (date: string) => `Protection extended to ${date}.`,
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',
@@ -182,6 +229,55 @@ export const COPY = {
   MAP_PERSON_GONE: 'This person is no longer in the plan.',
   /** Sharing a MAP with a person without an email address. */
   MAP_PERSON_NO_EMAIL: 'Add an email address for this person first.',
+  /** Giving a person a link with nothing ticked (partner access). */
+  ACCESS_TICK_ONE: 'Tick at least one.',
+  /** Giving a person at a partner a link when they have no email address. */
+  ACCESS_NO_EMAIL: 'Add an email address first.',
+  /** Changing the ticks of a person who has no link yet. */
+  ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
+  /** Access for a person, on the partner page (People). */
+  ACCESS_BUTTON: 'Access',
+  ACCESS_FOR: (name: string) => `Access for ${name}`,
+  ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
+  ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
+  ACCESS_NO_LINK_YET: 'No link yet',
+  ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
+  ACCESS_LAST_USED: (date: string) => `Last used ${date}`,
+  ACCESS_EXPIRED: 'Not used for 90 days. Send a new link.',
+  ACCESS_REPLACES: 'A new link replaces the one sent before. Browsers already signed in stay signed in.',
+  ACCESS_NO_MAIL: 'Email isn’t set up, so links can’t be emailed. Copy the link and send it yourself.',
+  ACCESS_COPIED: 'Link copied.',
+  ACCESS_TURN_OFF: 'Turn off',
+  ACCESS_TURN_OFF_TITLE: (name: string) => `Turn off access for ${name}?`,
+  /** What Turn off ends (the person's page, their partner-side plan links) and what it leaves open (links not tied to a person). */
+  ACCESS_TURN_OFF_TEXT: (name: string) =>
+    `${name} can no longer open their page or their links to Mutual Action Plans, on any device. `
+    + 'Links you sent for a business case or a review summary stay open. Stop those where you shared them.',
+  ACCESS_TURNED_OFF: (plans: number) => (plans === 0 ? 'Access turned off.' : `Access turned off, and ${plans === 1 ? '1 plan link' : `${plans} plan links`} too.`),
+  ACCESS_LOAD_FAILED: 'Access couldn’t be loaded. Reload the page to try again.',
+  /** Asking for a new personal link at /p: the same words whether or not the address has a link. */
+  PARTNER_RELINK_SENT: 'If that address can use this page, a new link is on its way. Check your inbox.',
+  /** Asking for a new personal link where the app cannot send email. */
+  PARTNER_RELINK_NO_MAIL: 'Email isn’t set up here. Ask your contact for a new link.',
+  /** Asking for a new personal link with something that is not an email address. */
+  PARTNER_RELINK_BAD_EMAIL: 'Enter your work email address.',
+  /** /p, signed out: the heading, the line under it, the field and the button that asks for a new link. */
+  PARTNER_SIGN_IN_TITLE: 'Sign in with your link',
+  PARTNER_SIGN_IN_TEXT: 'Enter your work email. If it can use this page, we send you a new link.',
+  PARTNER_SIGN_IN_EMAIL: 'Work email',
+  PARTNER_SIGN_IN_SEND: 'Send me a link',
+  /** /p?link=invalid: a link that is unknown, turned off or not a link. Never says which. */
+  PARTNER_LINK_INVALID: 'That link doesn’t work any more. Ask for a new one below.',
+  /** /p?link=expired only: the route saw the link itself idle for 90 days. */
+  PARTNER_LINK_EXPIRED: 'Your link wasn’t used for 90 days, so it stopped working. Ask for a new one below.',
+  /** /p?signed=out, after Sign out. */
+  PARTNER_SIGNED_OUT: 'You’re signed out.',
+  /** A browser session that ended (its 30 days, or its link idle): says nothing of whether the link still works. */
+  PARTNER_SESSION_ENDED: 'You were signed out. Open the link in your email again, or ask for a new one below.',
+  /** A session whose personal link was turned off. */
+  PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
+  /** The signed-in /p page until Register a deal and Your registrations arrive. */
+  PARTNER_PAGE_TITLE: 'Your page',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
@@ -255,7 +351,7 @@ export const COPY = {
   AGENT_ALLOW_RETURN_APP: (scheme: string) => `After you allow it, you go back to an app on this device (${scheme}).`,
   AGENT_ALLOW_LEVEL: 'What it can do',
   AGENT_LEVEL_READ: 'Read only',
-  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews and deals.',
+  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.',
   AGENT_LEVEL_CHANGE: 'Read and change',
   AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
@@ -1163,6 +1259,35 @@ export const COPY = {
   REVIEW_SUMMARY_MAIL_BUTTON: 'Open the summary',
   REVIEW_SUMMARY_MAIL_PRIVATE: 'Anyone with this link can read the summary, so please don’t forward it. You can print it or save it as a PDF from the page.',
   REVIEW_SUMMARY_MAIL_NOTE: (owner: string) => `Sent by PartnerStandard Desk for ${owner}. Reply to this email to reach them.`,
+  // The personal link's email (partner access): sent to a person at a partner, on behalf of who gave them their page.
+  PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
+  PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
+  PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
+    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. There you register the deals you bring them and see their answers. No account needed.`,
+  PARTNER_LINK_MAIL_BUTTON: 'Open your page',
+  PARTNER_LINK_MAIL_PRIVATE: (address: string) =>
+    `This link is just for you, so please don’t forward it. It stops working after 90 days without use. Then open ${address} and ask for a new one.`,
+  /** With a reply-to: replies reach the sender. */
+  PARTNER_LINK_MAIL_NOTE_REPLY: (sender: string) => `Sent by PartnerStandard Desk for ${sender}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  PARTNER_LINK_MAIL_NOTE: (sender: string) => `Sent by PartnerStandard Desk for ${sender}.`,
+  // "A registration came in", to the company's people. It only opens the Deals page.
+  REGISTRATION_IN_MAIL_SUBJECT: (person: string, partner: string, customer: string) => `${person} at ${partner} registered a deal: ${customer}`,
+  REGISTRATION_IN_MAIL_BODY: (person: string, partner: string, customer: string, answerBy: string) =>
+    `${person} at ${partner} registered a deal with ${customer}. You promised to answer by ${answerBy}.`,
+  REGISTRATION_IN_MAIL_BUTTON: 'Open Deals',
+  REGISTRATION_IN_MAIL_NOTE: 'Sent by PartnerStandard Desk. You accept or decline in PartnerStandard Desk, not by email.',
+  // The answer, to the person who registered. It only opens their page.
+  REGISTRATION_ACCEPTED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was accepted`,
+  REGISTRATION_DECLINED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was declined`,
+  REGISTRATION_ACCEPTED_MAIL_BODY: (by: string, customer: string, until: string) => `${by} accepted your registration of ${customer}. It is protected until ${until}.`,
+  REGISTRATION_DECLINED_MAIL_BODY: (by: string, customer: string, reason: string) => `${by} declined your registration of ${customer}. The reason: ${reason}.`,
+  REGISTRATION_DECLINED_MAIL_NOTE: (note: string) => `They added: ${note}`,
+  REGISTRATION_ANSWER_MAIL_BUTTON: 'Open your page',
+  /** With a reply-to: replies reach who answered. */
+  REGISTRATION_ANSWER_MAIL_NOTE_REPLY: (by: string) => `Sent by PartnerStandard Desk for ${by}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  REGISTRATION_ANSWER_MAIL_NOTE: (by: string) => `Sent by PartnerStandard Desk for ${by}.`,
   SUMMARY_TITLE: 'Review summary',
   SUMMARY_HEADING: (partner: string, ours: string) => (ours ? `${partner} and ${ours}` : partner),
   SUMMARY_DONE: 'Done last horizon',
@@ -1773,6 +1898,34 @@ export const COPY = {
   /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
   DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
   DEALS_REMOVED_PARTNER: 'Removed partner',
+  /** Answering a registration on the Deals page (Accept, Decline), the list of the declined ones and the answer view. */
+  REGISTRATIONS_WAITING: 'Waiting for your answer',
+  DEALS_FILTER_DECLINED: 'Declined',
+  /** [builder's call] The line for the Declined filter with nothing in it. Costs if wrong: one copy line to reword. */
+  REGISTRATIONS_DECLINED_EMPTY: 'No declined registrations.',
+  REGISTERED_BY: (name: string, date: string) => `Registered by ${name} on ${date}`,
+  REGISTERED_BY_GONE: (date: string) => `Registered on ${date} by someone no longer in People`,
+  REGISTRATION_WORK: (text: string) => `What they have done so far: ${text}`,
+  REGISTRATION_ACCEPT: 'Accept',
+  REGISTRATION_DECLINE: 'Decline',
+  REGISTRATION_ANSWER_TITLE: (customer: string) => `Registration of ${customer}`,
+  REGISTRATION_SAME_CUSTOMER: 'Other deals and registrations with this customer',
+  REGISTRATION_NO_SAME_CUSTOMER: 'No other deal or registration with this customer.',
+  /** One line of that list: what the claim is, before its state. */
+  REGISTRATION_KIND_DEAL: 'Deal',
+  REGISTRATION_KIND_REGISTRATION: 'Registration',
+  REGISTRATION_RULE: (rule: string) => `Your rule: ${rule}`,
+  REGISTRATION_PIPELINE: 'PartnerStandard Desk can’t see your own sales pipeline. Check it for this customer before you accept, until a CRM is connected.',
+  REGISTRATION_REASON_LABEL: 'Reason',
+  REGISTRATION_NOTE_LABEL: 'Add a line (optional)',
+  REGISTRATION_ACCEPTED: (customer: string, until: string) => `Accepted. ${customer} is on the list, protected until ${until}.`,
+  /** The accepted registration came back without its protection date (never expected). */
+  REGISTRATION_ACCEPTED_PLAIN: 'Accepted.',
+  REGISTRATION_DECLINED: (name: string) => `Declined. ${name} sees the reason.`,
+  /** The person who registered is no longer in People: nobody is told. */
+  REGISTRATION_DECLINED_GONE: 'Declined.',
+  DECLINED_ON: (date: string) => `Declined on ${date}`,
+  REGISTRATION_NO_MAIL: (name: string) => `Email isn’t set up, so ${name} sees your answer only on their page.`,
   /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
   DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
   PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',
@@ -2303,8 +2456,14 @@ export const COPY = {
   /** This week's block of waiting proposals (spec 10.2), and the link to the page where one sits. */
   WEEK_PROPOSALS: 'Proposals',
   PROPOSAL_SHOW: 'Show',
-  /** The waiting count beside This week in the sidebar, as a screen reader says it. */
-  NAV_PROPOSALS_WAITING: (n: number) => `${n === 1 ? '1 proposal' : `${n} proposals`} waiting`,
+  /** This week's list of registrations that wait for the company's answer: shown only when one waits. */
+  WEEK_REGISTRATIONS: 'Registrations waiting for your answer',
+  /** A line of that list: the time the company promised to answer by, in the owner's time zone ... */
+  WEEK_ANSWER_BY: (when: string) => `Answer by ${when}`,
+  /** ... and once that time has passed. */
+  WEEK_ANSWER_LATE: (when: string) => `Answer was due ${when}`,
+  /** The waiting count beside This week in the sidebar (proposals and registrations together), as a screen reader says it. */
+  NAV_ANSWERS_WAITING: (n: number) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`,
 } as const;
 
 /** Text as a store or a screen reads it: the type of a COPY text, a fixed string (or a function's) widened to any string. */
@@ -2383,6 +2542,8 @@ export const SHEET_COPY = {
     proposals: 'Proposals',
     /** The Deals file: one row per deal, of every partner. */
     deals: 'Deals',
+    /** The Deals file: what people at the partners registered, and the answers. */
+    registrations: 'Registrations',
   },
   HEADERS: {
     id: 'ID',
@@ -2511,6 +2672,8 @@ export const SHEET_COPY = {
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
     dealLists: '• Use the dropdowns for Status and Brought by.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
+    // [builder's call] A bullet, as the lines above it have, before the line about dates.
+    registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -2545,6 +2708,31 @@ export const SHEET_COPY = {
         waiting: 'Waiting', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', replaced: 'Replaced', expired: 'Expired',
         not_sent: 'Not sent',
       },
+    },
+  },
+  /**
+   * The Deals file's Registrations tab: one row per deal a person at a partner registered. Its other columns use HEADERS
+   * (ID, Partner, Customer, Customer website, Deal, Value, State, Reason, Updated, Updated by) and the Proposals tab's
+   * Answered on.
+   */
+  REGISTRATIONS: {
+    HEADERS: {
+      /** A person on the People tab of the Partners file, by their ID. */
+      registeredBy: 'Registered by',
+      workDone: 'Work so far',
+      registeredAt: 'Registered at',
+      registeredOn: 'Registered on',
+      answerBy: 'Answer by',
+      note: 'Note',
+      protectedUntil: 'Protected until',
+      extendedOn: 'Extended on',
+      /** The row on the Deals tab an accepted registration became. */
+      dealId: 'Deal ID',
+    },
+    /** The tab's two lists, as their cells show them. Keys are core's values, in core's order. */
+    LABELS: {
+      state: { waiting: 'Waiting', accepted: 'Accepted', declined: 'Declined' },
+      reason: { known: 'Already known', details: 'Details missing', further: 'Another partner further along' },
     },
   },
   /** Names in the person's Google Drive. The dash in a file name is an en dash (–). */

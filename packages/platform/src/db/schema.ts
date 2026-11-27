@@ -179,6 +179,43 @@ export const mapSessions = sqliteTable('map_sessions', {
 }, (t) => [index('map_sessions_link_id_idx').on(t.linkId), index('map_sessions_map_id_idx').on(t.mapId)]);
 
 /**
+ * A person's personal link at a partner company (partner access): ids, the address's hash and the access codes, never a
+ * name, an address or anything of a deal. The token is never here, only its SHA-256 hash. One live link per person; a
+ * link turned off stays as a row and giving access again makes a new one.
+ */
+export const partnerLinks = sqliteTable('partner_links', {
+  id: text('id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull(),
+  companyId: text('company_id').notNull(),
+  /** Row id of the partner company in the Partners file. */
+  accountId: text('account_id').notNull(),
+  /** Row id of the person in the Partners file's People tab. */
+  personId: text('person_id').notNull(),
+  /** SHA-256 of the trimmed, lower-case address. */
+  emailHash: text('email_hash').notNull(),
+  /** Access codes joined by commas, in PARTNER_ACCESS order. */
+  access: text('access').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+  /** When the current token was made. */
+  issuedAt: text('issued_at').notNull(),
+  lastUsedAt: text('last_used_at'),
+  turnedOffAt: text('turned_off_at'),
+}, (t) => [
+  uniqueIndex('partner_links_live_person_unique').on(t.ownerUserId, t.personId).where(sql`${t.turnedOffAt} IS NULL`),
+  index('partner_links_owner_account_idx').on(t.ownerUserId, t.accountId),
+  index('partner_links_email_hash_idx').on(t.emailHash),
+]);
+
+/** A person's browser session at a partner company: the cookie's token is never here, only its SHA-256 hash. */
+export const partnerSessions = sqliteTable('partner_sessions', {
+  id: text('id').primaryKey(),
+  linkId: text('link_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: text('expires_at').notNull(),
+}, (t) => [index('partner_sessions_link_id_idx').on(t.linkId)]);
+
+/**
  * A change made by a person with a link (or an email button), for the owner's partner alerts (the MAP app's
  * plan_events). Ids and codes only: which row, what kind of change, and which link or person. The id orders the
  * changes and moves the alert's cursor.

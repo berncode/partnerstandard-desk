@@ -81,32 +81,32 @@ describe('NavLinks', () => {
     const { unmount } = render(<NavLinks proposalsWaiting={<ProposalsWaiting count={3} />} />);
     const week = screen.getByRole('link', { name: 'This week' });
     expect(within(week).getByText('3')).toBeVisible();
-    expect(week).toHaveAccessibleDescription('3 proposals waiting');
+    expect(week).toHaveAccessibleDescription('3 wait for your answer');
     // Only beside This week.
     expect(screen.getByRole('link', { name: 'Partners' })).toHaveTextContent(/^Partners$/);
     unmount();
 
     render(<NavLinks proposalsWaiting={<ProposalsWaiting count={0} />} />);
     expect(screen.getByRole('link', { name: 'This week' })).toHaveTextContent(/^This week$/);
-    expect(screen.getByRole('link', { name: 'This week' })).not.toHaveAccessibleDescription(/waiting/);
+    expect(screen.getByRole('link', { name: 'This week' })).not.toHaveAccessibleDescription(/wait/);
   });
 
-  it('says 1 proposal waiting for one', () => {
+  it('says 1 waits for your answer for one', () => {
     render(<NavLinks proposalsWaiting={<ProposalsWaiting count={1} />} />);
-    expect(screen.getByRole('link', { name: 'This week' })).toHaveAccessibleDescription('1 proposal waiting');
+    expect(screen.getByRole('link', { name: 'This week' })).toHaveAccessibleDescription('1 waits for your answer');
   });
 
   it('an answer keeps the count down when the phone menu mounts the count again, until a new count is read', () => {
     const first = render(<ProposalsWaiting count={3} readAt="2026-11-04T09:00:00.000Z" />);
     act(() => noteAnswered('prp_one'));
-    expect(first.container).toHaveTextContent(/^22 proposals waiting$/);
+    expect(first.container).toHaveTextContent(/^22 wait for your answer$/);
     // The phone menu's panel mounts its own count each time it opens: the answer still counts.
     const again = render(<ProposalsWaiting count={3} readAt="2026-11-04T09:00:00.000Z" />);
-    expect(again.container).toHaveTextContent(/^22 proposals waiting$/);
+    expect(again.container).toHaveTextContent(/^22 wait for your answer$/);
     first.unmount();
     again.unmount();
     // A new read from the server holds the answer already.
     const fresh = render(<ProposalsWaiting count={2} readAt="2026-11-04T09:05:00.000Z" />);
-    expect(fresh.container).toHaveTextContent(/^22 proposals waiting$/);
+    expect(fresh.container).toHaveTextContent(/^22 wait for your answer$/);
   });
 });

@@ -2,7 +2,7 @@
 
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
 // and removed. Shown for a signed partner type, and for one not signed yet that already has a deal.
-import { applyDealChange, sortDeals, type Currency, type Deal, type DealBook } from '@partner-desk/core';
+import { applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, sortDeals, type Currency, type Deal, type DealBook, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
@@ -10,7 +10,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
 import { DealsFileGone, type RecreateDeals } from '@/deals/deals-file-gone';
+import type { ExtendRegistration } from '@/deals/deals-page';
 import { DealsImportDialog, type ImportDeals } from '@/deals/deals-import-dialog';
+import { registrationOfRow } from '@/deals/registration-of-deal';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
 import { useViewer } from '@/storage-context';
@@ -23,15 +25,17 @@ import { Section } from '@/ui/pieces';
 import { usePreviewPathname } from '@/ui/preview';
 import { usePartner } from './partner-context';
 
-export type LoadDeals = (input: { partnerId: string; withCurrency: true }) => Promise<RemoteOutcome<{ deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null }>>;
+export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true }) => Promise<RemoteOutcome<{
+  deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
+}>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
-export type { ImportDeals, RecreateDeals };
+export type { ExtendRegistration, ImportDeals, RecreateDeals };
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 
 type List =
   | { status: 'failed'; error: string; message: string }
-  | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[] };
+  | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[]; registrations: Registration[]; extendDays: number };
 
 /** The rows of the Deals tab the store couldn't read: one may be this partner's deal, so the section says so. */
 const dealsTabIssues = (issues: readonly RowIssue[] = []) => issues.filter((issue) => issue.tab === SHEET_COPY.TABS.deals);
@@ -42,7 +46,7 @@ const STALE = new Set(['conflict', 'not_found']);
 
 /** What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. */
 function check(deal: Deal, patch: DealPatch): CommitOutcome {
-  const out = applyDealChange({ companyId: '', deals: [deal] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
   return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
 }
 
@@ -54,10 +58,10 @@ const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Prom
  * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
  * server last answered it; a refused save puts the field back and says why at it.
  */
-export function DealsArea({ load, add, change, remove, importDeals, recreate }: {
-  load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals; recreate: RecreateDeals;
+export function DealsArea({ load, add, change, remove, importDeals, recreate, extend }: {
+  load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals; recreate: RecreateDeals; extend: ExtendRegistration;
 }) {
-  const { account, partner, book, readOnly } = usePartner();
+  const { account, partner, book, readOnly, today } = usePartner();
   const partnerId = partner.id;
   // A preview is a picture of the page: it reads nothing and shows no section [builder's call].
   const preview = usePreviewPathname() !== null;
@@ -74,6 +78,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate }: 
   // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
   const confirmed = useRef(new Map<string, string | null>());
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // The registrations whose Extend is on its way: a second press waits for the first answer.
+  const [extending, setExtending] = useState<ReadonlySet<string>>(new Set());
   const list = read?.partnerId === partnerId ? read.list : null;
 
   useEffect(() => {
@@ -81,9 +87,10 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate }: 
     let live = true;
     // [builder's call] The list is sorted once, when read, and a new deal goes on top: rows don't jump while being
     // edited. Costs if wrong: sort on every render instead.
-    load({ partnerId, withCurrency: true })
+    load({ partnerId, withCurrency: true, withRules: true })
       .then((answer): List => (answer.ok
-        ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues) }
+        ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues),
+          registrations: answer.registrations ?? [], extendDays: (answer.rules ?? DEFAULT_REGISTRATION_RULES).extend }
         : { status: 'failed', error: answer.error, message: answer.message }))
       .catch((): List => ({ status: 'failed', error: 'unavailable', message: COPY.ACTION_FAILED }))
       .then((next) => {
@@ -152,6 +159,23 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate }: 
     return { ok: true };
   };
 
+  /**
+   * Extends one registration's protection once. Sent with the registration's Updated as read; a stale screen is told and
+   * reads again, and the line shows the new date once it is saved.
+   */
+  const extendProtection = async (registration: Registration) => {
+    if (extending.has(registration.id)) return;
+    setExtending((before) => new Set(before).add(registration.id));
+    const answer = await attempt(() => extend({ id: registration.id, expectedUpdatedAt: registration.updatedAt }));
+    setExtending((before) => new Set([...before].filter((id) => id !== registration.id)));
+    if (!answer.ok) return sayRefused(answer);
+    const saved = answer.snapshot.value.registrations.find((r) => r.id === registration.id);
+    setRead((before) => (before && before.partnerId === partnerId && before.list.status === 'ready'
+      ? { partnerId, list: { ...before.list, registrations: answer.snapshot.value.registrations.filter((r) => r.partnerId === partnerId) } }
+      : before));
+    if (saved?.protectedUntil) toast.success(COPY.REGISTRATION_EXTENDED(dayLabel(saved.protectedUntil)));
+  };
+
   const confirmRemove = async () => {
     if (!removing || busy) return;
     setBusy(true);
@@ -215,7 +239,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate }: 
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {list.deals.map((deal) => (
                   <DealRow key={deal.id} deal={deal} currency={list.currency} people={people} readOnly={locked} errors={errors[deal.id]}
-                    onChange={(patch) => update(deal.id, patch)} onRemove={() => setRemoving(deal)} />
+                    onChange={(patch) => update(deal.id, patch)} onRemove={() => setRemoving(deal)}
+                    registration={registrationOfRow(deal, list.registrations, book.people, today, list.extendDays, locked ? undefined : (row) => void extendProtection(row), extending)} />
                 ))}
               </ul>
             )}
@@ -247,7 +272,7 @@ function AddDealForm({ partnerId, add, onAdded, onClose }: {
   const submit = async () => {
     if (pending) return;
     const values = { partnerId, customer: customer.trim() };
-    const checked = applyDealChange({ companyId: '', deals: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    const checked = applyDealChange({ companyId: '', deals: [], registrations: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
     if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
     setPending(true);
     const answer = await attempt(() => add({ values }));

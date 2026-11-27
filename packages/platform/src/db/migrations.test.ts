@@ -27,6 +27,33 @@ function folderBefore(tag: string): string {
 }
 
 describe('migrations', () => {
+  it('0020 only creates the personal link tables with their indexes, right after 0019, and keeps every row', async () => {
+    const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
+    await migrate(db, { migrationsFolder: folderBefore('0020_partner_links') });
+    const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags[tags.indexOf('0020_partner_links') - 1]).toBe('0019_deal_books');
+    await db.run(sql`INSERT INTO companies (id, owner_user_id, name, created_at) VALUES ('co_1', 'u1', 'Halden', 'x')`);
+    await db.insert(mapLinks).values({
+      id: 'ml_1', mapId: 'map_1', ownerUserId: 'u1', personId: 'p_1', side: 'partner', emailHash: 'h', tokenHash: 't', createdAt: 'x', lastUsedAt: null, revokedAt: null,
+    });
+    const before = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+
+    await migrate(db, { migrationsFolder: MIGRATIONS });
+
+    const after = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+    expect(after.filter((name) => !before.includes(name)).sort()).toEqual(['partner_links', 'partner_sessions']);
+    expect(await db.all(sql`SELECT id, owner_user_id FROM companies`)).toEqual([{ id: 'co_1', owner_user_id: 'u1' }]);
+    expect(await db.select({ id: mapLinks.id }).from(mapLinks)).toEqual([{ id: 'ml_1' }]);
+    const indexes = (await db.all<{ name: string }>(
+      sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('partner_links', 'partner_sessions') AND name NOT LIKE 'sqlite_%'`,
+    )).map((i) => i.name).sort();
+    expect(indexes).toEqual([
+      'partner_links_email_hash_idx', 'partner_links_live_person_unique', 'partner_links_owner_account_idx', 'partner_links_token_hash_unique',
+      'partner_sessions_link_id_idx', 'partner_sessions_token_hash_unique',
+    ]);
+  });
+
   it('0017 adds the maker’s person to proposals, empty for those made before, right after 0016, and keeps every proposal', async () => {
     const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
     await migrate(db, { migrationsFolder: folderBefore('0017_proposal_maker_person') });

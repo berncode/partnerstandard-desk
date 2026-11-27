@@ -90,7 +90,7 @@ export function NavLink({ item: { href, label, Icon }, onNavigate, badge }: { it
 }
 
 /**
- * How many proposals wait for the person (the layout reads it from our index): a number beside This week, nothing at
+ * How many answers wait for the person, proposals and registrations together (the layout reads them): a number beside This week, nothing at
  * 0. Answers given on this visit come off at once; a new count from the server starts again (`readAt`, the time of
  * the read), while the same read mounted again (the phone menu's panel) keeps them off.
  */
@@ -103,7 +103,7 @@ export function ProposalsWaiting({ count, readAt }: { count: number; readAt?: st
   return (
     <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-white tabular-nums">
       <span aria-hidden>{shown}</span>
-      <span className="sr-only">{COPY.NAV_PROPOSALS_WAITING(shown)}</span>
+      <span className="sr-only">{COPY.NAV_ANSWERS_WAITING(shown)}</span>
     </span>
   );
 }

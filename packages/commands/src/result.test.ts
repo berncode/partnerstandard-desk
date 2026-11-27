@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { personOf, type Actor } from './actor';
-import { record } from './result';
+import { record, UNRECORDED_COMMANDS } from './result';
 import { makeTestDeps } from './testing';
 
 const owner: Actor = { kind: 'owner', userId: 'u1', displayName: 'Ruth' };
@@ -46,5 +46,15 @@ describe('record', () => {
       ['owner', 'u_ben'], ['agent', 'u_ben'], ['owner', 'u1'], ['link', 'ws_aaaaaaaaaa'],
     ]);
     expect([ben, bensAgent, owner, link].map(personOf)).toEqual(['u_ben', 'u_ben', 'u1', 'ws_aaaaaaaaaa']);
+  });
+});
+
+describe('UNRECORDED_COMMANDS for partner access', () => {
+  it('holds the reads and the person’s own list, and not registering', () => {
+    for (const command of ['registrations.mine', 'registrations.read', 'partnerAccess.read'] as const) expect(UNRECORDED_COMMANDS).toContain(command);
+    expect(UNRECORDED_COMMANDS).not.toContain('registrations.submit');
+    for (const command of ['partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff', 'registrations.accept', 'registrations.decline', 'registrations.extend'] as const) {
+      expect(UNRECORDED_COMMANDS).not.toContain(command);
+    }
   });
 });

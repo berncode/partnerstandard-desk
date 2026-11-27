@@ -2,7 +2,7 @@ import type { Deps, WebhookStore } from '@partner-desk/commands';
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
-  SqliteTrash, TursoCompanies, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions,
+  SqliteTrash, TursoCompanies, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions,
   TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
 import {
@@ -197,6 +197,8 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     reviewLinks: new TursoReviewLinks(wiring.db),
     mapLinks: new TursoMapLinks(wiring.db),
     mapSessions: new TursoMapSessions(wiring.db),
+    partnerLinks: new TursoPartnerLinks(wiring.db),
+    partnerSessions: new TursoPartnerSessions(wiring.db),
     mapEvents: new TursoMapEvents(wiring.db),
     rateLimits: new TursoRateLimiter(wiring.db),
     companies: new TursoCompanies(wiring.db),

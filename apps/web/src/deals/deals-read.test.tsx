@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { PartnerBook } from '@partner-desk/core';
+import { DEFAULT_REGISTRATION_RULES, type PartnerBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,8 +9,11 @@ const { LoadProblem } = await import('@/markets/load-problem');
 const { dealsPageData } = await import('./deals-read');
 
 const refused = { ok: false as const, error: 'unavailable', message: 'Google could not be reached.' };
-const book = { companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }] } as unknown as PartnerBook;
-const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [], currency: undefined } };
+const book = {
+  companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }],
+  people: [{ id: 'e_1', accountId: 'a_1', name: 'Lena Ortiz', email: 'lena.ortiz@example.com', role: 'seller' }],
+} as unknown as PartnerBook;
+const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [], currency: undefined } };
 const dealIssue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
 const partnerIssue = { tab: 'People', row: 2, message: 'Email isn’t an email' };
 
@@ -37,8 +40,17 @@ describe('dealsPageData', () => {
   it('with both reads answered gives the deals, no currency as null, and the partners', () => {
     expect(dealsPageData(dealsOk, { ok: true, value: { value: book, issues: [] } })).toEqual({
       ok: true, deals: [], currency: null, partners: [{ id: 'p_1', accountId: 'a_1', company: 'Northwind', partnerType: 'reseller' }],
-      dealIssues: [], partnerIssues: [],
+      dealIssues: [], partnerIssues: [], registrations: [], rules: DEFAULT_REGISTRATION_RULES, people: [{ id: 'e_1', name: 'Lena Ortiz' }],
     });
+  });
+
+  it('gives the registrations and the rules the read answered, and only the people’s names and ids, never their addresses', () => {
+    const rules = { protect: 60, extend: 15, answer: 24, conflict: 'case' as const };
+    const row = { id: 'dr_a00001' };
+    const deals = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [row] }, issues: [], rules } };
+    const data = dealsPageData(deals as never, { ok: true, value: { value: book, issues: [] } });
+    expect(data).toMatchObject({ ok: true, registrations: [row], rules });
+    expect(JSON.stringify(data)).not.toContain('example.com');
   });
 
   it('passes on the rows each file could not read', () => {

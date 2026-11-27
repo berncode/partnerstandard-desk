@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNumber } from './parse-number';
+import { isUnclearNumber, parseNumber } from './parse-number';
 
 describe('parseNumber', () => {
   it.each([
@@ -25,5 +25,21 @@ describe('parseNumber', () => {
 
   it.each(['1,2,3', 'abc', '12x', '', '-', '1.2.3', '1.234,5,6', '1,23.4'])('reads %j as not a number', (typed) => {
     expect(parseNumber(typed)).toBeNaN();
+  });
+});
+
+describe('isUnclearNumber', () => {
+  it.each(['12.000', '1.000', '999.999', ' 12.000 '])('%s may be 12 or 12000', (typed) => {
+    expect(isUnclearNumber(typed)).toBe(true);
+  });
+  it.each(['12,000', '12.5', '12.50', '12000', '1.234.567', '1234.567', '12.0000', '', 'abc', '€12.000,50'])('%s is clear (or not a number at all)', (typed) => {
+    expect(isUnclearNumber(typed)).toBe(false);
+  });
+  it.each(['€12.000', '12.000 €', 'CHF 12.000', '$1.500', '£ 999.999'])('%s with a currency sign may still be 12 or 12000', (typed) => {
+    expect(isUnclearNumber(typed)).toBe(true);
+  });
+  it.each([['€12,000', 12000], ['€12.5', 12.5], ['12,000 CHF', 12000]])('%s with a currency sign is clear and reads as %s', (typed, n) => {
+    expect(isUnclearNumber(typed)).toBe(false);
+    expect(parseNumber(typed)).toBe(n);
   });
 });

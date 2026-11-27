@@ -7,6 +7,8 @@ export const SOURCE_LABELS = {
   research: 'Research', ai_search: 'AI search', competitor_of: 'Competitor of', existing_partner: 'Existing partner',
 } as const;
 export const PERSON_ROLE_LABELS = { contact: 'Contact', sponsor: 'Sponsor', seller: 'Seller' } as const;
+/** The ticks of a person's personal link that part 1 offers. Part 2 adds a label for each kind it offers. */
+export const PARTNER_ACCESS_LABELS = { registerDeals: 'Register deals' } as const;
 export const CALL_KIND_LABELS = { discovery: 'Discovery', follow_up: 'Follow-up' } as const;
 export const CASO_ANSWER_LABELS = { yes: 'Yes', partly: 'Partly', no: 'No' } as const;
 
@@ -45,4 +47,10 @@ export const MAP_EXIT_STATUS_LABELS = { ok: 'OK', watch: 'Watch', triggered: 'Tr
 // A deal's lists, as the Deals file writes them and a pasted table reads them. Keys are core's values, in core's order
 // (packages/core/src/deals/types.ts).
 export const DEAL_STATUS_LABELS = { open: 'Open', won: 'Won', lost: 'Lost' } as const;
+/** What a registration's state reads on the person's page (the Deals tab's own cells use SHEET_COPY). */
+export const REGISTRATION_STATE_LABELS = { waiting: 'Waiting for an answer', accepted: 'Accepted', declined: 'Declined' } as const;
+/** The reason of a declined registration, as a sentence: on the person's page and in the answer email, one wording. */
+export const DECLINE_REASON_LABELS = {
+  known: 'The customer is already known', details: 'Required details are missing', further: 'Another partner is further along with this customer',
+} as const;
 export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us' } as const;

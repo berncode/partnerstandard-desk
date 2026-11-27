@@ -11,7 +11,7 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 
 const { DealsFileGone } = await import('./deals-file-gone');
 const START = { name: COPY.START_NEW_DEALS_FILE };
-const started = { ok: true as const, value: { companyId: 'co_abcdefghij', deals: [] }, issues: [] };
+const started = { ok: true as const, value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [] };
 
 beforeEach(() => vi.clearAllMocks());
 

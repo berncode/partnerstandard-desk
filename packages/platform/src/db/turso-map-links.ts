@@ -51,6 +51,14 @@ export class TursoMapLinks implements MapLinks {
       .where(and(inArray(mapLinks.mapId, mapIds), isNull(mapLinks.revokedAt))));
   }
 
+  async revokeByEmail(mapIds: string[], emailHash: string, at: string): Promise<number> {
+    if (mapIds.length === 0) return 0;
+    const revoked = await guarded('map_links_revoke_failed', () => this.db.update(mapLinks).set({ revokedAt: at })
+      .where(and(inArray(mapLinks.mapId, mapIds), eq(mapLinks.emailHash, emailHash), eq(mapLinks.side, 'partner'), isNull(mapLinks.revokedAt)))
+      .returning({ id: mapLinks.id }));
+    return revoked.length;
+  }
+
   /** Account deletion: the user's links and, first, their sessions (a session whose link is gone could never be found). */
   async deleteForOwner(userId: string): Promise<void> {
     await guarded('map_links_delete_failed', async () => {

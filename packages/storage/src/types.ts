@@ -1,5 +1,5 @@
 import type {
-  BusinessCase, ChangeStamp, CompanyFacts, DealBook, DealChange, MapChange, MapPlan, MapRecord, Market, MarketChange, PartnerBook, PartnerChange,
+  BusinessCase, ChangeStamp, CompanyFacts, DealBook, DealBookChange, MapChange, MapPlan, MapRecord, Market, MarketChange, PartnerBook, PartnerChange,
   Program, SheetContent,
 } from '@partner-desk/core';
 import type { ExclusiveScope } from './serialize';
@@ -91,7 +91,7 @@ export interface MarketStore extends FileStore<Market, MarketChange> {
 }
 
 /** One Deals file per company: the deals of all its partners. */
-export interface DealBookStore extends FileStore<DealBook, DealChange> {
+export interface DealBookStore extends FileStore<DealBook, DealBookChange> {
   /** Makes the company's Deals file, with no deals, in the person's PartnerStandard Desk folder. */
   create(owner: OwnerContext, companyId: string): Promise<CreatedFile>;
 }

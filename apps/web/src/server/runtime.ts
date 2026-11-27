@@ -1,11 +1,11 @@
 // The server's runtime: globalThis singletons, lazy auth and database, a React-cached session. Google and test sign-in only.
 import {
-  endMapSession, ownerTimeZone, resolveMapSession, type Actor, type Deps, type EmailPrefs, type MapAccessDeps, type MapLinkMail,
-  type RelinkDeps, type ShareDeps,
+  endMapSession, endPartnerSession, ownerTimeZone, resolveMapSession, resolvePartnerSession, type Actor, type Deps, type EmailPrefs, type MapAccessDeps, type MapLinkMail,
+  type PartnerAccessDeps, type PartnerLinkMail, type PartnerPersonActor, type PartnerRelinkDeps, type RelinkDeps, type ShareDeps,
 } from '@partner-desk/commands';
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
-  TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoNotificationLog,
+  TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoNotificationLog,
   TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
 } from '@partner-desk/platform';
@@ -30,6 +30,9 @@ import { signInConfirmUrl, signInEmail } from './emails/sign-in';
 import { mailMapLink, type LinkMailDeps, type MailSender } from './map-link-mail';
 import { pauseForAuth, TICK_DEADLINE_MS, type CleanupDeps, type NotifyDeps, type OwnerOf } from './map-notifications';
 import { isMapId, mapCookieName, mapLinkUrl } from './map-session';
+import { mailPartnerLink, type PartnerLinkMailDeps } from './partner-link-mail';
+import { PARTNER_COOKIE, partnerLinkUrl } from './partner-session';
+import { mailRegistrationAnswer, mailRegistrationIn, type RegistrationMailDeps } from './registration-mail';
 import type { UnsubscribeDeps } from './unsubscribe';
 import { mailReviewSummary, type SummaryMailDeps, type SummarySend } from './review-summary-mail';
 import { buildShareDeps, shareLinkUrl, summaryLinkUrl } from './share-deps';
@@ -237,6 +240,7 @@ export function accountDeps(): AccountDeps {
     shareLinks: new TursoShareLinks(db),
     reviewLinks: new TursoReviewLinks(db),
     mapLinks: new TursoMapLinks(db),
+    partnerLinks: new TursoPartnerLinks(db),
     notifications: new TursoNotificationLog(db),
     mapEvents: new TursoMapEvents(db),
     events: new TursoEventSink(db, record),
@@ -390,6 +394,110 @@ export function sendMapLink(to: Parameters<typeof mailMapLink>[1], token: string
   return mailMapLink(linkMailDeps(), to, token, sender);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The personal link's emails (partner access): the link, a registration coming in, and its answer.
+
+/** What opening a personal link and finding a person's session need: our tables only, never the owner's files. */
+export function partnerAccessDeps(): PartnerAccessDeps {
+  const { db, log: record } = shared();
+  return {
+    directory: new TursoDirectory(db), partnerLinks: new TursoPartnerLinks(db), partnerSessions: new TursoPartnerSessions(db),
+    clock: () => new Date().toISOString(), log: record,
+  };
+}
+
+/** The address of a personal link with `token`, on APP_URL. */
+export function partnerLinkFor(token: string): string {
+  return partnerLinkUrl(serverEnv().APP_URL, token);
+}
+
+function partnerMailDeps(): PartnerLinkMailDeps {
+  const { db, log: record } = shared();
+  return { mailer: mailer(), owner: ownerFor, ourName: (id) => new TursoCompanies(db).nameOf(id), appUrl: serverEnv().APP_URL, log: record };
+}
+
+/** "Send me a new link" at /p: rate limited; null mail without email set up, so it sends nothing and says so. */
+export function partnerRelinkDeps(): PartnerRelinkDeps {
+  const mail: PartnerLinkMail | null = mailer() ? { sendLink: async (to, token) => { await mailPartnerLink(partnerMailDeps(), to, token); } } : null;
+  return {
+    ...partnerAccessDeps(), rateLimits: new TursoRateLimiter(shared().db), mail, defer: (work) => after(work),
+    // The link owner's own Partners store (their Google access, hosted): the person's address is checked before a new token.
+    partnerBooksOf: async (ownerUserId) => (await ownerFor(ownerUserId))?.deps.partnerBooks ?? null,
+  };
+}
+
+export type CurrentPartnerPerson =
+  | {
+    kind: 'active';
+    actor: PartnerPersonActor;
+    /** The commands' dependencies for the owner whose files the link reaches. */
+    deps: Deps;
+    /** The owner's company name, empty until Settings names it: whose page this is. */
+    ourName: string;
+    /** The owner's own name, for a page that has no company name to show yet. */
+    ownerName: string;
+    /** The cookie's session token, to end the session with. */
+    sessionToken: string;
+  }
+  | { kind: 'expired' }
+  | { kind: 'off' }
+  | { kind: 'none' };
+
+/**
+ * The person behind this request's `pd_p` cookie, checked on every request through the commands
+ * (`resolvePartnerSession`): Turn off, a person removed or with another address, and 90 days idle end the session at
+ * once. Read once per request with React cache. An owner whose account is gone has no files to reach: the session ends.
+ */
+export const currentPartnerPerson = cache(async (): Promise<CurrentPartnerPerson> => {
+  await connection();
+  const sessionToken = (await cookies()).get(PARTNER_COOKIE)?.value;
+  if (!sessionToken) return { kind: 'none' };
+  const access = partnerAccessDeps();
+  const resolved = await resolvePartnerSession(access, sessionToken);
+  if (resolved.kind !== 'active') return resolved;
+  const { db } = shared();
+  const ownerUserId = resolved.actor.userId;
+  const ownerName = await ownerDisplayName(db, ownerUserId);
+  if (ownerName === null) {
+    await endPartnerSession(access, sessionToken);
+    return { kind: 'none' };
+  }
+  const storage = storageFor({ hasGoogleAccount: (await accountRow(db, ownerUserId)) !== null, testMode: serverEnv().PD_TEST_AUTH, edition: editionFlags(serverEnv()).edition });
+  return {
+    kind: 'active',
+    actor: resolved.actor,
+    deps: buildDeps(shared(), { userId: ownerUserId, storage }),
+    ourName: (await new TursoCompanies(db).nameOf(ownerUserId)) ?? '',
+    ownerName,
+    sessionToken,
+  };
+});
+
+/** Emails one person their personal link (Send link). True once sent. */
+export function sendPartnerLink(to: Parameters<typeof mailPartnerLink>[1], token: string, sender?: MailSender): Promise<boolean> {
+  return mailPartnerLink(partnerMailDeps(), to, token, sender);
+}
+
+/** The registration emails' dependencies: the mailer, the owner's files, the email log and the person's link. */
+export function registrationMailDeps(): RegistrationMailDeps {
+  const { db, log: record } = shared();
+  const companies = new TursoCompanies(db);
+  return {
+    ...partnerMailDeps(), dedupe: new TursoNotificationLog(db), links: new TursoPartnerLinks(db),
+    timeZoneOf: (id) => ownerTimeZone({ companies, log: record }, id), clock: () => new Date().toISOString(),
+  };
+}
+
+/** "A registration came in", to the owner or the company's admins and partner managers. How many went out. */
+export function sendRegistrationIn(input: Parameters<typeof mailRegistrationIn>[1]): Promise<number> {
+  return mailRegistrationIn(registrationMailDeps(), input);
+}
+
+/** The answer to the person who registered, in the name of who answered. True once sent. */
+export function sendRegistrationAnswer(input: Parameters<typeof mailRegistrationAnswer>[1], sender?: MailSender): Promise<boolean> {
+  return mailRegistrationAnswer(registrationMailDeps(), input, sender);
+}
+
 /** The address of a review's summary link with `token`, on APP_URL (reviews spec 5.6). */
 export function summaryLinkFor(token: string): string {
   return summaryLinkUrl(serverEnv().APP_URL, token);
@@ -427,7 +535,7 @@ export function notifyDeps(): NotifyDeps {
 export function cleanupDeps(): CleanupDeps {
   const { db, log: record } = shared();
   return {
-    sessions: new TursoMapSessions(db), rateLimits: new TursoRateLimiter(db), dedupe: new TursoNotificationLog(db), mapEvents: new TursoMapEvents(db),
+    sessions: new TursoMapSessions(db), partnerSessions: new TursoPartnerSessions(db), rateLimits: new TursoRateLimiter(db), dedupe: new TursoNotificationLog(db), mapEvents: new TursoMapEvents(db),
     webhooks: new TursoWebhooks(db, { key: serverEnv().BETTER_AUTH_SECRET, allowPrivate: serverEnv().WEBHOOKS_ALLOW_PRIVATE }),
     proposals: new TursoProposals(db),
     // Only a company server has sign-in links; hosted's verification rows stay as they are (plan 14, task 4's review).

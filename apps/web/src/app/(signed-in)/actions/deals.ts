@@ -1,7 +1,7 @@
 'use server';
 
 import { addDeal, changeDeal, importDeals, invalid, readDeals, recreateDealBook, removeDeal } from '@partner-desk/commands';
-import type { Currency, Deal, DealBook } from '@partner-desk/core';
+import type { Currency, Deal, DealBook, Registration, RegistrationRules } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { RemoteOutcome } from '@/editor/remote';
@@ -10,7 +10,7 @@ import { asOwner, done, refused } from './context';
 // Every action works on the signed-in person's own company: the company id comes from the session, never the input.
 // Each one calls its command (spec 8, one way in). The command checks each field; an action only knows its keys.
 
-const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.literal(true).optional() }).strict();
+const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.literal(true).optional(), withRules: z.literal(true).optional() }).strict();
 const addInput = z.object({ values: z.unknown() }).strict();
 const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpdatedAt: z.unknown().optional() }).strict();
 const removeInput = z.object({ id: z.unknown() }).strict();
@@ -23,17 +23,25 @@ const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).s
  * With `withCurrency`, also the Company facts currency the deals' values are in, as the command reads it: null when it
  * isn't known, and no Company facts file is ever made for it [builder's call: only the screens that show a value ask
  * for it, so removing a partner type, which only counts the deals, costs no second read].
+ * With `withRules`, also the registrations (of the same partner type when `partnerId` is given) and the rules of
+ * Company facts they are answered by: the Deals page reads again with it after an answer that came too late.
  */
-export async function dealsRead(input: unknown): Promise<RemoteOutcome<{ deals: Deal[]; issues: RowIssue[]; currency?: Currency | null }>> {
+export async function dealsRead(input: unknown): Promise<RemoteOutcome<{
+  deals: Deal[]; issues: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
+}>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = readInput.safeParse(input ?? {});
     if (!parsed.success) return refused(invalid());
-    const { partnerId, withCurrency } = parsed.data;
-    const read = await readDeals(deps, actor, { companyId: await companyId(), ...(withCurrency ? { withCurrency } : {}) });
+    const { partnerId, withCurrency, withRules } = parsed.data;
+    const read = await readDeals(deps, actor, { companyId: await companyId(), ...(withCurrency ? { withCurrency } : {}), ...(withRules ? { withRules } : {}) });
     if (!read.ok) return refused(read);
-    const { value, issues, currency } = read.value;
+    const { value, issues, currency, rules } = read.value;
     const deals = partnerId === undefined ? value.deals : value.deals.filter((d) => d.partnerId === partnerId);
-    return { ok: true, deals, issues, ...(currency !== undefined ? { currency } : {}) };
+    const registrations = withRules ? value.registrations.filter((r) => partnerId === undefined || r.partnerId === partnerId) : undefined;
+    return {
+      ok: true, deals, issues, ...(currency !== undefined ? { currency } : {}),
+      ...(registrations ? { registrations } : {}), ...(rules ? { rules } : {}),
+    };
   });
 }
 

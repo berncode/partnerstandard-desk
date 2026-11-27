@@ -412,12 +412,12 @@ describe('runCleanup', () => {
     const log = vi.fn();
     const prune = vi.fn(async () => ({ deliveries: 5, marks: 6 }));
     const result = await runCleanup({
-      sessions: { deleteExpired: async () => 2 }, rateLimits: { prune: async () => { throw new Error('x'); } },
+      sessions: { deleteExpired: async () => 2 }, partnerSessions: { deleteExpired: async () => 11 }, rateLimits: { prune: async () => { throw new Error('x'); } },
       dedupe: { prune: async () => 3 }, mapEvents: { prune: async () => 4 }, webhooks: { prune },
       proposals: { expire: async () => 7, prune: async () => 8 }, verifications: { pruneExpired: async () => 9 }, invites: { pruneExpired: async () => 10 }, log,
     }, TUE_0830);
     expect(result).toEqual({
-      sessions: 2, rateLimits: 0, notifications: 3, mapEvents: 4, webhookDeliveries: 5, webhookMarks: 6, proposalsExpired: 7, proposalsPruned: 8,
+      sessions: 2, partnerSessions: 11, rateLimits: 0, notifications: 3, mapEvents: 4, webhookDeliveries: 5, webhookMarks: 6, proposalsExpired: 7, proposalsPruned: 8,
       verifications: 9, invites: 10,
     });
     expect(log).toHaveBeenCalledWith('cleanup_step_failed', { step: 'rate_limits' });
@@ -428,13 +428,13 @@ describe('runCleanup', () => {
   it('counts the webhook queue as 0 when its pruning fails, and still runs the rest', async () => {
     const log = vi.fn();
     const result = await runCleanup({
-      sessions: { deleteExpired: async () => 2 }, rateLimits: { prune: async () => 1 }, dedupe: { prune: async () => 3 },
+      sessions: { deleteExpired: async () => 2 }, partnerSessions: { deleteExpired: async () => 5 }, rateLimits: { prune: async () => 1 }, dedupe: { prune: async () => 3 },
       mapEvents: { prune: async () => 4 }, webhooks: { prune: async () => { throw new Error('webhooks_prune_failed'); } },
       proposals: { expire: async () => 0, prune: async () => 0 }, verifications: { pruneExpired: async () => { throw new Error('verification_prune_failed'); } },
       invites: { pruneExpired: async () => { throw new Error('invite_prune_failed'); } }, log,
     }, TUE_0830);
     expect(result).toEqual({
-      sessions: 2, rateLimits: 1, notifications: 3, mapEvents: 4, webhookDeliveries: 0, webhookMarks: 0, proposalsExpired: 0, proposalsPruned: 0,
+      sessions: 2, partnerSessions: 5, rateLimits: 1, notifications: 3, mapEvents: 4, webhookDeliveries: 0, webhookMarks: 0, proposalsExpired: 0, proposalsPruned: 0,
       verifications: 0, invites: 0,
     });
     expect(log).toHaveBeenCalledWith('cleanup_step_failed', { step: 'webhooks' });
@@ -442,7 +442,7 @@ describe('runCleanup', () => {
 
   it('runCleanup expires and prunes proposals, and a failing step counts 0', async () => {
     const base = {
-      sessions: { deleteExpired: async () => 0 }, rateLimits: { prune: async () => 0 }, dedupe: { prune: async () => 0 },
+      sessions: { deleteExpired: async () => 0 }, partnerSessions: { deleteExpired: async () => 0 }, rateLimits: { prune: async () => 0 }, dedupe: { prune: async () => 0 },
       mapEvents: { prune: async () => 0 }, webhooks: { prune: async () => ({ deliveries: 0, marks: 0 }) },
       verifications: { pruneExpired: async () => 0 }, invites: { pruneExpired: async () => 0 },
     };

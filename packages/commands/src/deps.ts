@@ -6,7 +6,7 @@ import type {
   CaseStore, CompanyFactsStore, DealBookStore, MapStore, MarketStore, PartnerBookStore, ProgramStore, ExportedFile,
 } from '@partner-desk/storage';
 import type { CompanyNames } from './companies';
-import type { Directory, MapEventLog, MapLinks, MapSessions, RateLimiter, ReviewLinks, ShareLinks } from './directory';
+import type { Directory, MapEventLog, MapLinks, MapSessions, PartnerLinks, PartnerSessions, RateLimiter, ReviewLinks, ShareLinks } from './directory';
 import type { EventSink } from './events';
 import type { ProposalIndex } from './proposal-index';
 import type { WebhookStore } from './webhooks';
@@ -26,6 +26,8 @@ export interface Deps {
   reviewLinks: ReviewLinks;
   mapLinks: MapLinks;
   mapSessions: MapSessions;
+  partnerLinks: PartnerLinks;
+  partnerSessions: PartnerSessions;
   /** What people with a link changed, for the owner's partner alerts (ids and codes only). */
   mapEvents: MapEventLog;
   rateLimits: RateLimiter;

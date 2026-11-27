@@ -3,9 +3,9 @@
 // Recruitment app did this for "Updated" only).
 import {
   COLLECTION, DEFAULT_HORIZON_DAYS, MAP_COLLECTION, MAP_ENTITY_SCHEMAS, MARKET_COLLECTION, MARKET_ENTITY_SCHEMAS, MARKET_FIELD_NAMES,
-  PARTNER_ENTITY_SCHEMAS, dealSchema, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, toFieldErrors, type DealBook,
-  type DealEntity, type EntityKind, type IsoDate, type IsoDateTime, type MapInfo, type MapPlan, type Market, type MarketEntity, type MarketInfo,
-  type PartnerBook, type PartnerEntity,
+  PARTNER_ENTITY_SCHEMAS, dealSchema, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, registrationSchema, toFieldErrors,
+  type DealBook, type DealEntity, type EntityKind, type IsoDate, type IsoDateTime, type MapInfo, type MapPlan, type Market, type MarketEntity,
+  type MarketInfo, type PartnerBook, type PartnerEntity,
 } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue } from '../types';
@@ -15,7 +15,7 @@ import { headerKey, type Cell, type Grid, type Workbook } from './grid';
 import { labelsOf, valueFor, type EnumName } from './labels';
 import { accountRef, DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './layouts';
 import { MAP_LAYOUT, parseLaterHorizons, readDays } from './map-layout';
-import { CURRENT_SCHEMA_VERSIONS, OLDEST_READABLE_VERSIONS, upgrade, type UpgradeCell, type WorkbookKind } from './version';
+import { addTab, CURRENT_SCHEMA_VERSIONS, OLDEST_READABLE_VERSIONS, upgrade, withCells, type UpgradeCell, type WorkbookKind } from './version';
 
 export interface RowLocation<E extends string> {
   entity: E;
@@ -241,7 +241,8 @@ interface Frame<E extends string> {
 /**
  * Checks `_meta` (the version and the ids in `idKeys`), upgrades an older file (version.ts), and finds every entity tab's
  * columns. A file without our `_meta` is not ours; a file older than this app reads is old, whatever its tabs; a missing
- * tab or column is named.
+ * tab or column is named. A tab of the layout's `addedTabs` that is missing or empty gets its header row as upgrade
+ * cells, with no version change: it reads as having no rows, and the next save writes the header.
  */
 function readFrame<E extends string>(
   kind: WorkbookKind, layout: WorkbookLayout<E>, input: Workbook, idKeys: string[], otherTabs: string[],
@@ -256,7 +257,12 @@ function readFrame<E extends string>(
   if (schemaVersion > CURRENT_SCHEMA_VERSIONS[kind]) return error('newer_version', layout.tabs.meta, I.NEWER_VERSION);
   if (schemaVersion < OLDEST_READABLE_VERSIONS[kind]) return error('old_version', layout.tabs.meta, I.OLD_VERSION);
 
-  const { wb, cells } = upgrade(kind, input, schemaVersion);
+  const upgraded = upgrade(kind, input, schemaVersion);
+  const added = (layout.addedTabs ?? []).flatMap((entity) =>
+    addTab(upgraded.wb, layout.tabs[entity], layout.columns[entity].map((col) => col.header)));
+  const wb = added.length > 0 ? withCells(upgraded.wb, added) : upgraded.wb;
+  // `_meta`'s version, when an upgrade sets it, stays the last cell (decodeAllRows keeps it last).
+  const cells = [...upgraded.cells, ...added];
   for (const tab of [...otherTabs, ...layout.entityOrder.map((entity) => layout.tabs[entity])]) {
     if (!wb[tab]) return error('missing_tab', tab, I.MISSING_TAB(tab));
   }
@@ -621,15 +627,18 @@ export function decodeMap(input: Workbook): MapDecodeResult {
 }
 
 /**
- * A company's Deals file: one tab of deals. A row whose Status or Value can't be read, or that breaks a rule, is left out
- * with an issue and never written. Partner and Partner's owner name rows of the Partners file: they are read as ids,
- * whatever that file holds.
+ * A company's Deals file: a tab of deals and a tab of registrations. A row whose Status or Value can't be read (on
+ * Registrations also its State, Reason or times), or that breaks a rule, is left out with an issue and never written.
+ * Partner, Partner's owner and Registered by name rows of the Partners file: they are read as ids, whatever that file
+ * holds. A file without the Registrations tab reads as having none (DEALS_LAYOUT.addedTabs).
  */
 export function decodeDeals(input: Workbook): DealsDecodeResult {
   const layout = DEALS_LAYOUT;
   const read = readFrame('deals', layout, input, ['companyId'], []);
   if (!read.ok) return read;
-  const { items, rows } = decodeAllRows(layout, read.frame, { deal: dealSchema }, [], () => ({}));
-  const book: DealBook = { companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'] };
+  const { items, rows } = decodeAllRows(layout, read.frame, { deal: dealSchema, registration: registrationSchema }, [], () => ({}));
+  const book: DealBook = {
+    companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'], registrations: items.registration as DealBook['registrations'],
+  };
   return { ok: true, value: { value: book, ...rows } };
 }

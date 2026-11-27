@@ -22,18 +22,6 @@ async function openPartner(page: Page, which: keyof typeof SAMPLE) {
   return ids;
 }
 
-/**
- * A server action that only reads, by its arguments: the partner page's areas (the MAP, Reviews and business cases)
- * load with `{ partnerId }` and load again when a save changes the stage, the signing or the MAP; the program card reads
- * its levels with `{ programIds }`; a market page reads its market by its id alone. Any of them can answer first.
- */
-const READ_ONLY = /^\[(\{"partnerId":"[^"]*"\}|\{"programIds":\[[^\]]*\]\}|"[^"]*")\]$/;
-/** Resolves once the next save (a server action that isn't a read) has answered. Start it before the change that saves. */
-const nextSave = (page: Page) => page.waitForResponse((r) => {
-  const request = r.request();
-  return request.method() === 'POST' && request.headers()['next-action'] !== undefined && !READ_ONLY.test(request.postData() ?? '');
-});
-
 const stages = (page: Page) => page.getByRole('list', { name: 'Stage' });
 const steps = (page: Page) => page.getByRole('group', { name: 'Recruitment step' });
 const current = (scope: Locator) => scope.locator('[aria-current="step"]');
@@ -106,7 +94,7 @@ test('Mark signed works from any step, with the MAP advice, and moves the partne
   const dialog = page.getByRole('dialog', { name: 'Mark Fabrikam Systems signed' });
   await dialog.getByRole('button', { name: 'Mark signed' }).click();
   await expect(dialog.getByRole('alert')).toContainText("Don't sign the agreement before the MAP is agreed.");
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"markSigned"');
   await dialog.getByRole('button', { name: 'Go ahead anyway' }).click();
   await saved;
   await expect(dialog).toBeHidden();
@@ -134,10 +122,13 @@ test('after signing a stage moves one back or forward, never back to Recruitment
   await stages(page).getByRole('button', { name: 'Growth' }).click();
   await expect(current(stages(page))).toContainText('Growth');
   await stages(page).getByRole('button', { name: 'Expansion' }).click();
+  const exited = actionAnswer(page, '"to":"exit"');
   await stages(page).getByRole('button', { name: 'Exit' }).click();
   await expect(current(stages(page))).toContainText('Exit');
   await expect(page.getByText("The exit is under way. Use Mark exited when it’s done.")).toBeVisible();
-  const saved = nextSave(page);
+  // The first Expansion's save has answered by now, so the wait below is the second Expansion's own.
+  await exited;
+  const saved = actionAnswer(page, '"to":"expansion"');
   await stages(page).getByRole('button', { name: 'Expansion' }).click();
   await saved;
   await expect(current(stages(page))).toContainText('Expansion');
@@ -152,7 +143,7 @@ test('Mark exited needs a date not before signing and a reason, and moves the pa
   await dialog.getByRole('button', { name: 'Mark exited' }).click();
   await expect(dialog.getByText("The exit date can't be before the signing date.")).toBeVisible();
   await dialog.getByLabel('Exit date').fill('2026-10-25');
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"markExited"');
   await dialog.getByRole('button', { name: 'Mark exited' }).click();
   await saved;
   await expect(dialog).toBeHidden();
@@ -256,13 +247,13 @@ test('a save that loses: the second tab is told, and nothing is overwritten', as
   await other.goto(`/partners/${accountIds[SAMPLE.contoso]}`);
   await expect(other.getByRole('heading', { level: 1, name: 'Contoso Partners' })).toBeVisible();
 
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"country":"Austria"');
   await page.getByRole('button', { name: 'Country: empty' }).click();
   await page.keyboard.type('Austria');
   await page.keyboard.press('Enter');
   await saved;
 
-  const refused = nextSave(other);
+  const refused = actionAnswer(other, '"country":"Germany"');
   await other.getByRole('button', { name: 'Country: empty' }).click();
   await other.keyboard.type('Germany');
   await other.keyboard.press('Enter');
@@ -318,7 +309,7 @@ test('one company shows one header, one contacts list and a tab per partner type
   const dialog = page.getByRole('dialog', { name: 'Add partner type' });
   await dialog.getByLabel('Partner type').selectOption({ label: 'Referral Partner' });
   await dialog.getByLabel('Where are they now?').selectOption({ label: 'Discovery call' });
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"partnerType":"referral"');
   await dialog.getByRole('button', { name: 'Add' }).click();
   await saved;
   await expect(tab(page, 'Referral Partner')).toHaveAttribute('aria-selected', 'true');
@@ -331,7 +322,7 @@ test('Undo signing on a Growth partner goes back to Recruitment, step MAP', asyn
   await page.getByRole('button', { name: 'Undo signing' }).click();
   const confirm = page.getByRole('dialog', { name: 'Undo the signing of Wingtip Digital?' });
   await expect(confirm).toContainText('The partner goes back to Recruitment, step MAP');
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"undoSigned"');
   await confirm.getByRole('button', { name: 'Undo signing' }).click();
   await saved;
   await expect(stages(page).locator(':scope > li[aria-current="step"]')).toContainText('Recruitment');
@@ -344,7 +335,7 @@ test('Correct exit changes the exit date', async ({ page }) => {
   await page.getByRole('button', { name: 'Correct exit' }).click();
   const dialog = page.getByRole('dialog', { name: 'Correct the exit of Lucerne Publishing' });
   await dialog.getByLabel('Exit date').fill('2026-11-02');
-  const saved = nextSave(page);
+  const saved = actionAnswer(page, '"correctExit"');
   await dialog.getByRole('button', { name: 'Correct exit' }).click();
   await saved;
   await expect(page.getByText('Exited on 2 Nov 2026').first()).toBeVisible();
@@ -357,7 +348,7 @@ test('removing one partner type keeps the company, and removing the last removes
   await page.getByRole('button', { name: 'Remove Reseller' }).click();
   const keep = page.getByRole('dialog', { name: 'Remove Acme as a reseller?' });
   await expect(keep).toContainText('Acme stays in Partners, with its other partner types and its contacts.');
-  const removed = nextSave(page);
+  const removed = actionAnswer(page, '"expected":[');
   await keep.getByRole('button', { name: 'Remove' }).click();
   await removed;
   await expect(keep).toBeHidden();
@@ -373,7 +364,7 @@ test('removing one partner type keeps the company, and removing the last removes
   const last = page.getByRole('dialog', { name: 'Remove Northwind Consulting as a reseller?' });
   await expect(last).toContainText('Northwind Consulting and its contacts are removed from Partners too.');
   // One save takes the partner type and the company.
-  const oneSave = nextSave(page);
+  const oneSave = actionAnswer(page, '"expected":[');
   await last.getByRole('button', { name: 'Remove' }).click();
   await oneSave;
   await expect(last).toBeHidden();
@@ -393,7 +384,7 @@ test('removing one partner type keeps the company, and removing the last removes
   // Removed for good: gone from Partners, and adding it again finds no company left behind.
   await page.getByRole('link', { name: 'Northwind Consulting' }).click();
   await page.getByRole('button', { name: 'Remove Reseller' }).click();
-  const again = nextSave(page);
+  const again = actionAnswer(page, '"expected":[');
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await again;
   await expect(page.getByRole('dialog')).toBeHidden();
