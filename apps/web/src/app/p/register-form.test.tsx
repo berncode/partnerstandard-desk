@@ -159,7 +159,7 @@ describe('the form', () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/p?access=off'));
   });
 
-  it.each([['12.000'], ['1.000']])('an unclear Value %s is refused at its field with the import’s words, and nothing is sent', async (typed) => {
+  it.each([['12.000'], ['1.000'], ['€12.000'], ['12.000 €']])('an unclear Value %s is refused at its field with the import’s words, and nothing is sent', async (typed) => {
     const user = userEvent.setup();
     show();
     await fill(user, { Value: typed });

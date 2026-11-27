@@ -79,7 +79,7 @@ describe('previewDealImport', () => {
   });
 
   it('makes a value of one to three digits, a dot and three digits unclear: 12 or 12000', () => {
-    for (const typed of ['12.000', '1.500', '250.000']) {
+    for (const typed of ['12.000', '1.500', '250.000', '€12.000', 'CHF 12.000']) {
       const row = only({ Customer: 'A', Value: typed });
       expect(row.state, typed).toBe('invalid');
       expect(row.problem, typed).toBe(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed));

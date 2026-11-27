@@ -8,8 +8,11 @@ const grouped = (digits: string, mark: ',' | '.') =>
  * thousands marks (1,234), else a single comma is the decimal mark (12,5). With only dots, one dot is the decimal mark
  * (1.5), several before groups of three are thousands marks (1.234.567). A leading minus is kept. Anything else is NaN.
  */
+/** What `parseNumber` ignores before it reads: currency signs, % and spaces. `isUnclearNumber` ignores exactly the same. */
+const withoutSigns = (text: string): string => text.replace(/CHF|[€$£%\s]/gi, '');
+
 export function parseNumber(text: string): number {
-  let s = text.replace(/CHF|[€$£%\s]/gi, '');
+  let s = withoutSigns(text);
   const negative = s.startsWith('-');
   if (negative) s = s.slice(1);
   if (!/^[\d.,]+$/.test(s)) return NaN;
@@ -37,8 +40,9 @@ export function parseNumber(text: string): number {
 }
 
 /**
- * One to three digits, a dot, then three digits, and nothing else: "12.000" may be 12 or 12000. `parseNumber` reads it as
- * 12; a screen that takes typed money says it is unclear instead of guessing. "12,000" stays 12000, "12.5" stays 12.5.
+ * One to three digits, a dot, then three digits, and nothing else once the signs `parseNumber` ignores are gone: "12.000",
+ * "€12.000" and "CHF 12.000" may be 12 or 12000. `parseNumber` reads them as 12; a screen that takes typed money says it is
+ * unclear instead of guessing. "12,000" stays 12000, "12.5" stays 12.5.
  */
 const UNCLEAR = /^\d{1,3}\.\d{3}$/;
-export const isUnclearNumber = (text: string): boolean => UNCLEAR.test(text.trim());
+export const isUnclearNumber = (text: string): boolean => UNCLEAR.test(withoutSigns(text));

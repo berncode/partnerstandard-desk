@@ -96,6 +96,14 @@ describe('DealRow: an unclear value in the Value field', () => {
     expect(field()).toHaveValue('12.000');
   });
 
+  it.each(['€12.000', 'CHF 12.000'])('refuses %s too: the currency sign does not make it clear', async (typed) => {
+    const { onChange, user } = row();
+    await user.type(field(), typed);
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed))).toBeInTheDocument();
+  });
+
   it('saves "12,000" as 12000 and "12.5" as 12.5', async () => {
     const first = row();
     await first.user.type(field(), '12,000');

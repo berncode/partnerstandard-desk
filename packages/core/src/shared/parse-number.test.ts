@@ -35,4 +35,11 @@ describe('isUnclearNumber', () => {
   it.each(['12,000', '12.5', '12.50', '12000', '1.234.567', '1234.567', '12.0000', '', 'abc', '€12.000,50'])('%s is clear (or not a number at all)', (typed) => {
     expect(isUnclearNumber(typed)).toBe(false);
   });
+  it.each(['€12.000', '12.000 €', 'CHF 12.000', '$1.500', '£ 999.999'])('%s with a currency sign may still be 12 or 12000', (typed) => {
+    expect(isUnclearNumber(typed)).toBe(true);
+  });
+  it.each([['€12,000', 12000], ['€12.5', 12.5], ['12,000 CHF', 12000]])('%s with a currency sign is clear and reads as %s', (typed, n) => {
+    expect(isUnclearNumber(typed)).toBe(false);
+    expect(parseNumber(typed)).toBe(n);
+  });
 });
