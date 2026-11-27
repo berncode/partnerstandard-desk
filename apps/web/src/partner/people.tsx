@@ -21,7 +21,10 @@ const control = cn(controlClass, 'disabled:opacity-70');
 /** An empty email is no email. */
 const emailOf = (value: string) => value.trim() || null;
 
-/** What the page knows of the account's personal links: read once when People opens. */
+/**
+ * What the page knows of the account's personal links: read when People opens, and again once a save that may have
+ * turned a link off has landed (see `People`).
+ */
 type AccessState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; links: Record<string, PersonLinkView>; mail: boolean };
 
 function PersonItem({ person, access, onLink }: { person: Person; access: AccessState; onLink: (personId: string, link: PersonLinkView | null) => void }) {
@@ -130,8 +133,11 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The people on the partner's side: contacts, sponsors and sellers. Active sellers answer recruitment question 3. */
-export function People() {
+/**
+ * The people on the partner's side: contacts, sponsors and sellers. Active sellers answer recruitment question 3.
+ * `settled` is false while the page's changes are still saving (the partner page's editor).
+ */
+export function People({ settled = true }: { settled?: boolean }) {
   const { account, book, readOnly } = usePartner();
   const [adding, setAdding] = useState(false);
   /** Set when the form closes, so *Add person* takes focus once it is back. */
@@ -141,27 +147,32 @@ export function People() {
     setAdding(false);
   };
   const people = book.people.filter((p) => p.accountId === account.id);
-  const [access, setAccess] = useState<AccessState>({ status: 'loading' });
+  // What the links depend on: who is here, and with which address. Saving a new address, a removal, or the row back by
+  // Undo turns a link off on the server (the sweep after a Partners write), so the access is read again once that save
+  // has landed; until then the panel shows what it read last. The case of an address changes nothing.
+  const key = [account.id, ...people.map((p) => `${p.id}:${(p.email ?? '').trim().toLowerCase()}`).sort()].join('|');
+  const [read, setRead] = useState<{ key: string; access: AccessState } | null>(null);
+  const access: AccessState = read?.access ?? { status: 'loading' };
+  const wanted = settled ? key : (read?.key ?? key);
   useEffect(() => {
+    if (wanted !== key) return;
     let current = true;
+    const show = (next: AccessState) => { if (current) setRead({ key, access: next }); };
     partnerAccessRead({ accountId: account.id }).then(
-      (out) => {
-        if (!current) return;
-        setAccess(out.ok
-          ? { status: 'ready', links: Object.fromEntries(out.links.map((link) => [link.personId, link])), mail: out.mailConfigured }
-          : { status: 'failed' });
-      },
-      () => { if (current) setAccess({ status: 'failed' }); },
+      (out) => show(out.ok
+        ? { status: 'ready', links: Object.fromEntries(out.links.map((link) => [link.personId, link])), mail: out.mailConfigured }
+        : { status: 'failed' }),
+      () => show({ status: 'failed' }),
     );
     return () => { current = false; };
-  }, [account.id]);
+  }, [account.id, key, wanted]);
   const setLink = (personId: string, link: PersonLinkView | null) =>
-    setAccess((now) => {
-      if (now.status !== 'ready') return now;
-      const links = { ...now.links };
+    setRead((now) => {
+      if (!now || now.access.status !== 'ready') return now;
+      const links = { ...now.access.links };
       if (link) links[personId] = link;
       else delete links[personId];
-      return { ...now, links };
+      return { ...now, access: { ...now.access, links } };
     });
   return (
     <Section title={COPY.PEOPLE_TITLE} description={COPY.PEOPLE_TEXT}

@@ -83,8 +83,10 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
     void run(async () => {
       const out = await partnerAccessSet({ ...body, access: next });
       setTouched(null);
-      if (out.ok) onChanged(out.link);
-      else setNote({ ok: false, message: out.message });
+      if (out.ok) return onChanged(out.link);
+      setNote({ ok: false, message: out.message });
+      // A refusal may mean the link is off already (the sweep after a change of address): show what the server holds.
+      await readAgain();
     });
   };
 

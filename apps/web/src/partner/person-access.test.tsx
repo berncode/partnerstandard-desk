@@ -3,9 +3,9 @@ import { OFFERED_ACCESS } from '@partner-desk/core';
 import { person, sampleBook } from '@partner-desk/core/test-builders';
 import { COPY, PARTNER_ACCESS_LABELS } from '@partner-desk/copy';
 import type { PersonLinkView } from '@partner-desk/commands';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismi
 
 import { People } from './people';
 import { PersonAccess } from './person-access';
+import { usePartner, type PartnerContextValue } from './partner-context';
 import { renderPartner } from './test-harness';
 
 const lena = person({ id: 'e_lena01', accountId: 'a_abc123', name: 'Lena Ortiz', role: 'seller', email: 'lena.ortiz@example.com' });
@@ -67,6 +68,76 @@ describe('People: the Access button', () => {
     renderPartner(<People />, sampleBook({ people: [lena] }));
     expect(await screen.findByText(COPY.ACCESS_LOAD_FAILED)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Access for Lena Ortiz' })).toBeNull();
+  });
+});
+
+describe('People: the access is read again when what it depends on changed', () => {
+  /** People whose page says whether its changes are saved yet, with the page's editor at hand. */
+  const page: { settled: (value: boolean) => void; editor: PartnerContextValue | null } = { settled: () => {}, editor: null };
+  function Saving() {
+    const [settled, setSettled] = useState(true);
+    const editor = usePartner();
+    useEffect(() => {
+      page.settled = setSettled;
+      page.editor = editor;
+    }, [editor]);
+    return <People settled={settled} />;
+  }
+  const openPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Access for Lena Ortiz' }));
+    return screen.getByRole('group', { name: 'Access for Lena Ortiz' });
+  };
+
+  it('after an email change has saved: the link the sweep turned off is no longer shown', async () => {
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link()], mailConfigured: true });
+    const user = userEvent.setup();
+    renderPartner(<Saving />, sampleBook({ people: [lena] }));
+    const panel = await openPanel(user);
+    expect(within(panel).getByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
+    // The change is on screen at once and saving.
+    act(() => page.settled(false));
+    await user.click(screen.getByRole('button', { name: 'Email: lena.ortiz@example.com' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Email' }));
+    await user.keyboard('lena@litware.example{Enter}');
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+    expect(actions.partnerAccessRead).toHaveBeenCalledTimes(1);
+    // Saved: read again, and the panel says what the server holds.
+    act(() => page.settled(true));
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
+    expect(await within(screen.getByRole('group', { name: 'Access for Lena Ortiz' })).findByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
+  });
+
+  it('only the case of the address changed: nothing to read again', async () => {
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link()], mailConfigured: true });
+    const user = userEvent.setup();
+    renderPartner(<Saving />, sampleBook({ people: [lena] }));
+    await openPanel(user);
+    await user.click(screen.getByRole('button', { name: 'Email: lena.ortiz@example.com' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Email' }));
+    await user.keyboard('Lena.Ortiz@Example.com{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(actions.partnerAccessRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a removal and after the person comes back (Undo): read again each time it has saved', async () => {
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link()], mailConfigured: true });
+    const user = userEvent.setup();
+    renderPartner(<Saving />, sampleBook({ people: [lena] }));
+    await openPanel(user);
+    act(() => page.settled(false));
+    await user.click(screen.getByRole('button', { name: 'Delete Lena Ortiz' }));
+    act(() => page.settled(true));
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2));
+    // Undo puts the row back; the sweep turned the link off on the removal's save.
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+    act(() => page.settled(false));
+    act(() => { page.editor!.dispatch({ kind: 'add', entity: 'person', values: { ...lena } } as never); });
+    expect(actions.partnerAccessRead).toHaveBeenCalledTimes(2);
+    act(() => page.settled(true));
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalledTimes(3));
+    const panel = await openPanel(user);
+    expect(await within(panel).findByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
   });
 });
 
@@ -169,6 +240,20 @@ describe('PersonAccess: the ticks of a live link', () => {
     await user.click(screen.getByRole('checkbox'));
     expect(await screen.findByRole('alert')).toHaveTextContent(COPY.ACCESS_NO_LINK);
     expect(screen.getByRole('checkbox')).toBeChecked();
+  });
+
+  it('reads the access again after a refused Set, so a link the sweep turned off shows as none', async () => {
+    actions.partnerAccessSet.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Panel initial={link()} changed={changed} />);
+    await user.click(screen.getByRole('checkbox'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.ACCESS_NO_LINK);
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(null));
+    expect(actions.partnerAccessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
+    expect(screen.getByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.ACCESS_TURN_OFF })).toBeNull();
   });
 
   it('says an unused link ended, and when a link was last used', () => {
