@@ -1,7 +1,8 @@
 // The Mutual Action Plan in the one view (`/p/plan`, `/p/plan/{mapId}`, partner access part 2): the plan link's own page
 // (`LinkMapPage`, through `PlanInViewPage`), with the view's save and Present, read for the session's person through
-// `readPlanInView`. One plan shows in place; two or more are listed by partner type. `forbidden` ends the session; a plan no longer shared says so
-// in the frame; a file that can't be used says the plan can't be reached, and the session stays.
+// `readPlanInView`. One plan shows in place; two or more are listed by partner type. `forbidden` ends the session; a
+// plan no longer shared says so in the frame; a file that can't be used says the plan can't be reached, and the session
+// stays.
 import { ownerToday, readPlanInView, type PlanInView, type PlanInViewResult } from '@partner-desk/commands';
 import type { IsoDate } from '@partner-desk/core';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
