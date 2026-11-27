@@ -112,6 +112,11 @@ export interface Directory {
   dealBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null>;
   /** Throws `DuplicateEntry` when the company already has a Deals file (or the file id is known). */
   addDealBook(entry: { companyId: string; ownerUserId: string; fileId: string }): Promise<void>;
+  /**
+   * Takes the company's Deals file out of the directory, for a file that is gone: the company is back before its first
+   * deal. It only removes a row that still names `fileId`, and answers whether it removed one.
+   */
+  removeDealBook(entry: { companyId: string; fileId: string }): Promise<boolean>;
   market(marketId: string): Promise<{ fileId: string; ownerUserId: string; companyId: string; displayName: string } | null>;
   markets(companyId: string): Promise<MarketListing[]>;
   /** Throws `DuplicateEntry` when the market id or the file id is already known. */

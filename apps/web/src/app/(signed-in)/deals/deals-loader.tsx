@@ -1,5 +1,6 @@
 import { readDeals, readPartners } from '@partner-desk/commands';
-import { dealRemove } from '@/app/(signed-in)/actions/deals';
+import { dealRemove, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { DealsFileGone } from '@/deals/deals-file-gone';
 import { DealsPage } from '@/deals/deals-page';
 import { dealsPageData } from '@/deals/deals-read';
 import { LoadProblem } from '@/markets/load-problem';
@@ -20,6 +21,8 @@ export async function DealsLoader() {
     readDeals(deps, actor, { companyId, withCurrency: true }), readPartners(deps, actor, { companyId }),
   ]);
   const data = dealsPageData(deals, book);
+  // The Deals file's own gone state offers a new list here; every other failure reads as before.
+  if (!data.ok && !data.partnersFile && data.failure.error === 'file_not_found') return <DealsFileGone recreate={dealsRecreate} />;
   if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;
   return (
     <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}

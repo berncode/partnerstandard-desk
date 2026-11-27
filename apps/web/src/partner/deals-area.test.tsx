@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { applyDealChange, type Deal, type DealBook, type DealChange } from '@partner-desk/core';
 import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
-import { COPY } from '@partner-desk/copy';
+import { COPY, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError }) }));
 import { toast } from 'sonner';
 
@@ -58,7 +60,9 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
 }
 
 type Server = ReturnType<typeof server>;
-const ui = (s: Server) => <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} />;
+const ui = (s: Server, recreate: ComponentProps<typeof DealsArea>['recreate'] = vi.fn()) => (
+  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} />
+);
 const rowOf = async (customer: string) => {
   const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
   const items = await within(region).findAllByRole('listitem');
@@ -106,6 +110,74 @@ describe('DealsArea: when it shows', () => {
     s.load.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Not now.' } as never);
     renderPartner(ui(s), signed);
     expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByRole('alert')).toHaveTextContent('Not now.');
+  });
+});
+
+describe('DealsArea: a Deals file that is gone', () => {
+  const GONE = { ok: false, error: 'file_not_found', message: 'The file is gone.' } as never;
+  const start = () => screen.findByRole('button', { name: COPY.START_NEW_DEALS_FILE });
+
+  it('says the file is missing and offers a new one', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce(GONE);
+    renderPartner(ui(s, vi.fn()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.DEALS_PROBLEM_GONE)).toBeInTheDocument();
+    expect(within(region).getByText(COPY.DEALS_PROBLEM_GONE_TEXT)).toBeInTheDocument();
+    expect(await start()).toBeEnabled();
+    expect(within(region).queryByText('The file is gone.')).toBeNull();
+  });
+
+  it('presses once, disables the button meanwhile, reads again and shows the empty list', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce(GONE);
+    let finish: (value: unknown) => void = () => {};
+    const recreate = vi.fn(() => new Promise<never>((resolve) => { finish = resolve as (value: unknown) => void; }));
+    const user = userEvent.setup();
+    renderPartner(ui(s, recreate), signed);
+    await user.click(await start());
+    expect(await screen.findByRole('button', { name: COPY.STARTING_NEW_DEALS_FILE })).toBeDisabled();
+    expect(recreate).toHaveBeenCalledTimes(1);
+    expect(s.load).toHaveBeenCalledTimes(1);
+    finish({ ok: true });
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    expect(s.load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: COPY.START_NEW_DEALS_FILE })).toBeNull();
+    expect(within(region).getByRole('button', { name: COPY.ADD_DEAL })).toBeInTheDocument();
+  });
+
+  it('says why in a toast and gives the button back when it fails', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce(GONE);
+    const recreate = vi.fn(async () => ({ ok: false as const, error: 'unavailable' as const, message: 'Not now.' }));
+    const user = userEvent.setup();
+    renderPartner(ui(s, recreate), signed);
+    await user.click(await start());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not now.'));
+    expect(await start()).toBeEnabled();
+    expect(s.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a viewer and a read-only page the text and no button', async () => {
+    const s = server();
+    s.load.mockResolvedValue(GONE);
+    const { unmount } = renderPartner(<StorageProvider storage="database" viewer>{ui(s, vi.fn())}</StorageProvider>, signed, { readOnly: true });
+    expect(await screen.findByText(copyFor('database').DEALS_PROBLEM_GONE_TEXT)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.START_NEW_DEALS_FILE })).toBeNull();
+    unmount();
+    renderPartner(ui(s, vi.fn()), signed, { readOnly: true });
+    expect(await screen.findByText(COPY.DEALS_PROBLEM_GONE_TEXT)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.START_NEW_DEALS_FILE })).toBeNull();
+  });
+
+  it('shows no button for any other failure, only its message', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Not now.' } as never);
+    renderPartner(ui(s, vi.fn()), signed);
+    expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByRole('alert')).toHaveTextContent('Not now.');
+    expect(screen.queryByRole('button', { name: COPY.START_NEW_DEALS_FILE })).toBeNull();
+    expect(screen.queryByText(COPY.DEALS_PROBLEM_GONE)).toBeNull();
   });
 });
 

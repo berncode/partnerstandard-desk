@@ -55,6 +55,11 @@ export function createMemoryDirectory(): MemoryDirectory {
       if (dealBooks.has(companyId) || [...dealBooks.values()].some((b) => b.fileId === fileId)) throw new DuplicateEntry();
       dealBooks.set(companyId, { fileId, ownerUserId });
     },
+    async removeDealBook({ companyId, fileId }) {
+      if (dealBooks.get(companyId)?.fileId !== fileId) return false;
+      dealBooks.delete(companyId);
+      return true;
+    },
     async market(marketId) {
       const m = markets.get(marketId);
       return m ? { fileId: m.fileId, ownerUserId: m.ownerUserId, companyId: m.companyId, displayName: m.displayName } : null;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAX_DEAL_ROWS, newCompanyFacts } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { ownerOf, type Actor } from './actor';
-import { addDeal, changeDeal, importDeals, readDeals, removeDeal } from './deals';
+import { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal } from './deals';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN, NOT_FOUND_FILE } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -311,6 +311,103 @@ describe('removeDeal', () => {
   it('passes a gone deal through and records nothing', async () => {
     const world = await withDeal();
     expect(await removeDeal(world.deps, owner, { companyId, id: 'd_gone00' })).toMatchObject({ ok: false, error: 'not_found' });
+    expect(world.deps.events.events).toEqual([]);
+  });
+});
+
+describe('recreateDealBook', () => {
+  /** The world with a deal, and its Deals file gone (trashed in Drive). */
+  async function gone() {
+    const world = await withDeal();
+    await world.deps.dealBooks.discard({ fileId: world.fileId });
+    return world;
+  }
+
+  it('removes the pointer to a gone file, records one id-only event, and the next deal makes a new file', async () => {
+    const world = await gone();
+    expect(await readDeals(world.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'file_not_found' });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await world.deps.directory.dealBook(companyId)).toBeNull();
+    expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.recreate', fileId: world.fileId, entityIds: [] })]);
+    expect(await readDeals(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    const added = await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) });
+    expect(added.ok).toBe(true);
+    const entry = await world.deps.directory.dealBook(companyId);
+    expect(entry?.fileId).toBeTruthy();
+    expect(entry?.fileId).not.toBe(world.fileId);
+    expect(await dealsIn(world)).toHaveLength(1);
+  });
+
+  it('makes no file when the pointer goes', async () => {
+    const world = await gone();
+    let created = 0;
+    const create = world.deps.dealBooks.create.bind(world.deps.dealBooks);
+    world.deps.dealBooks.create = async (...args) => { created++; return create(...args); };
+    await recreateDealBook(world.deps, owner, { companyId });
+    expect(created).toBe(0);
+  });
+
+  it('leaves a file that still reads as it is, and records nothing', async () => {
+    const world = await withDeal();
+    const r = await recreateDealBook(world.deps, owner, { companyId });
+    expect(r.ok && r.value.value.deals.map((d) => d.id)).toEqual([world.dealId]);
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('passes on any other store failure and keeps the pointer', async () => {
+    const world = await withDeal();
+    world.deps.dealBooks.read = async () => ({ ok: false, error: 'unavailable', message: 'Google isn’t answering' });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'unavailable' });
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('answers an empty list for a company without a Deals file, and records nothing', async () => {
+    const { deps } = await setup();
+    expect(await recreateDealBook(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('is a person’s: an agent is forbidden, and the pointer stays', async () => {
+    const world = await gone();
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(await recreateDealBook(world.deps, agent(level), { companyId })).toEqual(FORBIDDEN);
+    }
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('a viewer is forbidden', async () => {
+    const world = await gone();
+    expect(await recreateDealBook(world.deps, viewer, { companyId })).toEqual(FORBIDDEN);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('another company’s id is forbidden', async () => {
+    const world = await gone();
+    expect(await recreateDealBook(world.deps, owner, { companyId: 'co_bbbbbbbbbb' })).toEqual(FORBIDDEN);
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+  });
+
+  it('a Deals file of another person is not found, and stays', async () => {
+    const world = await gone();
+    const other: Actor = { kind: 'owner', userId: 'u3', displayName: 'Sam' };
+    expect(await recreateDealBook(world.deps, other, { companyId })).toEqual(NOT_FOUND_FILE);
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('refuses an input with more than the company id', async () => {
+    const world = await gone();
+    expect(await recreateDealBook(world.deps, owner, { companyId, fileId: 'x' })).toMatchObject({ ok: false, error: 'invalid' });
+  });
+
+  it('records no event when another call removed the pointer first, and still answers the empty list', async () => {
+    const world = await gone();
+    const remove = world.deps.directory.removeDealBook.bind(world.deps.directory);
+    world.deps.directory.removeDealBook = async (entry) => { await remove(entry); return false; };
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
     expect(world.deps.events.events).toEqual([]);
   });
 });

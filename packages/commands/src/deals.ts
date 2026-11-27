@@ -20,6 +20,7 @@ const readInput = z.object({ companyId, withCurrency: z.literal(true).optional()
 const addInput = z.object({ companyId, values: fields }).strict();
 const changeInput = z.object({ companyId, id, patch: fields, expectedUpdatedAt: z.string().max(64).nullable().optional() }).strict();
 const removeInput = z.object({ companyId, id }).strict();
+const recreateInput = z.object({ companyId }).strict();
 /**
  * An import's rows, as the screen built them from the preview: adds only, at most `MAX_DEAL_ROWS`. An empty import is
  * refused, so it never makes a file with nothing in it [builder's call].
@@ -216,6 +217,32 @@ export const removeDeal = ownCompanyOnly(async function removeDeal(
   if (!out.ok) return fromStore(out);
   await record(deps, actor, 'deals.remove', fileId, [dealId]);
   return ok({ snapshot: withCompany(out.snapshot, company) });
+});
+
+/**
+ * Starts the Deals list again when its file is gone: the directory's pointer is removed, so the company is back before
+ * its first deal (an empty list, and the next deal makes a new file). No empty file is made now [builder's call: the
+ * Deals file is made lazily everywhere else. Costs if wrong: one `create` call here]. A file that still reads is left as
+ * it is; any other failure is passed on and nothing is removed. A person's, never an agent's.
+ */
+export const recreateDealBook = ownCompanyOnly(async function recreateDealBook(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<Snapshot<DealBook>>> {
+  const parsed = recreateInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'deals.recreate');
+  if (!target.ok) return target;
+  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [] }, issues: [] };
+  if (!target.entry) return ok(empty);
+  const { fileId } = target.entry;
+  const read = await deps.dealBooks.read({ fileId });
+  if (read.ok) return ok(withCompany(read.snapshot, company));
+  // Only a file that is really gone is let go. Any other trouble is passed on.
+  if (read.error !== 'file_not_found') return fromStore(read);
+  // False: another call got there first, and there is nothing more to record.
+  if (await deps.directory.removeDealBook({ companyId: company, fileId })) await record(deps, actor, 'deals.recreate', fileId, []);
+  return ok(empty);
 });
 
 /**

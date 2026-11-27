@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
   partnerChange: vi.fn(), partnerImport: vi.fn(), partnerRemoveType: vi.fn(), marketRead: vi.fn(), proposalAccept: vi.fn(), proposalReject: vi.fn(),
-  dealsRead: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
+  dealsRead: vi.fn(), dealsRecreate: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -29,7 +29,7 @@ vi.mock('@/app/(signed-in)/actions/markets', () => ({
 }));
 vi.mock('@/app/(signed-in)/actions/cases', () => ({ caseList: actions.caseList, caseRows: actions.caseRows, caseCreate: actions.caseCreate }));
 vi.mock('@/app/(signed-in)/actions/deals', () => ({
-  dealsRead: actions.dealsRead, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
+  dealsRead: actions.dealsRead, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
 }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
 vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.reviewArea }));

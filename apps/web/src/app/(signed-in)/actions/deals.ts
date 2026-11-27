@@ -1,6 +1,6 @@
 'use server';
 
-import { addDeal, changeDeal, importDeals, invalid, readDeals, removeDeal } from '@partner-desk/commands';
+import { addDeal, changeDeal, importDeals, invalid, readDeals, recreateDealBook, removeDeal } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.
 const addInput = z.object({ values: z.unknown() }).strict();
 const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpdatedAt: z.unknown().optional() }).strict();
 const removeInput = z.object({ id: z.unknown() }).strict();
+const recreateInput = z.object({}).strict();
 const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).strict();
 
 /**
@@ -73,5 +74,17 @@ export async function dealsImport(input: unknown): Promise<RemoteOutcome<{ snaps
     if (!parsed.success) return refused(invalid());
     const { partnerId, changes } = parsed.data;
     return done(await importDeals(deps, actor, { companyId: await companyId(), partnerId, changes }));
+  });
+}
+
+/**
+ * Starts the company's Deals list again, for a Deals file that is gone (no input): the list is empty and the next deal
+ * makes a new file. Nothing happens while the file still reads.
+ */
+export async function dealsRecreate(input?: unknown): Promise<RemoteOutcome<Snapshot<DealBook>>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = recreateInput.safeParse(input ?? {});
+    if (!parsed.success) return refused(invalid());
+    return done(await recreateDealBook(deps, actor, { companyId: await companyId() }));
   });
 }

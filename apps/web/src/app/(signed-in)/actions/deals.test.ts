@@ -14,7 +14,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { dealAdd, dealChange, dealRemove, dealsImport, dealsRead } = await import('./deals');
+const { dealAdd, dealChange, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -52,6 +52,34 @@ describe('dealsRead', () => {
     expect(await dealsRead({ companyId: COMPANY })).toMatchObject({ ok: false, error: 'invalid' });
     state.session = null;
     expect(await dealsRead({})).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
+describe('dealsRecreate', () => {
+  it('lets a gone Deals file go: the list is empty again and the next deal makes a new file', async () => {
+    const partnerId = await partnerType('reseller');
+    expect((await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } })).ok).toBe(true);
+    const old = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    await state.deps.dealBooks.discard({ fileId: old });
+    expect(await dealsRead({})).toMatchObject({ ok: false, error: 'file_not_found' });
+    expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [] }, issues: [] });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [] });
+    expect(await dealAdd({ values: { partnerId, customer: 'Moss Cafe' } })).toMatchObject({ ok: true });
+    expect((await state.deps.directory.dealBook(COMPANY))!.fileId).not.toBe(old);
+  });
+
+  it('leaves a file that still reads as it is', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    const file = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    expect(await dealsRecreate({})).toMatchObject({ ok: true, value: { deals: [expect.objectContaining({ customer: 'Kestrel Bakery' })] } });
+    expect((await state.deps.directory.dealBook(COMPANY))!.fileId).toBe(file);
+  });
+
+  it('takes no input, and answers auth when signed out', async () => {
+    expect(await dealsRecreate({ companyId: COMPANY })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    expect(await dealsRecreate()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 });
 
