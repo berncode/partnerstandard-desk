@@ -11,6 +11,8 @@ import type { DealBook, DealBroughtBy, DealStatus } from './types';
 export const DEAL_TABLE: TableColumns = {
   columns: ['Customer', 'Customer website', 'Deal', 'Value', 'Status', 'Closed on', 'Brought by', 'Our owner', 'Next step'],
   required: 'Customer',
+  // Only Customer is needed, so a table of that one column is a table too.
+  minColumns: 1,
 };
 
 export const MAX_DEAL_ROWS = 500;

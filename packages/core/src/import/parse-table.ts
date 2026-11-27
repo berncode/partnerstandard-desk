@@ -22,6 +22,8 @@ export interface TableColumns {
   columns: readonly string[];
   required: string;
   aliases?: Record<string, string>;
+  /** How many of the columns a header row must name, the required one included: 2 when not given. */
+  minColumns?: number;
 }
 
 /** The partner import's columns. */
@@ -57,10 +59,10 @@ export function columnFor(header: string): ImportColumn | null {
 
 type Format = '|' | '\t' | ';' | ',';
 
-/** A header names the required column and at least one other column. */
+/** A header names the required column and, unless the columns ask for fewer, at least one other column. */
 function isHeader(cells: string[], table: TableColumns): boolean {
   const columns = new Set(cells.map((cell) => columnIn(table, cell)).filter((c) => c !== null));
-  return columns.has(table.required) && columns.size >= 2;
+  return columns.has(table.required) && columns.size >= (table.minColumns ?? 2);
 }
 
 /** Splits a Markdown table line on unescaped pipes, without the outer pipes; `\|` becomes `|`. */
@@ -76,9 +78,10 @@ const isAlignment = (cells: string[]) => cells.every((cell) => /^:?-+:?$/.test(c
 
 /**
  * Reads delimited records (CSV rules: quoted cells may hold the delimiter, newlines and doubled quotes) until the
- * text ends or a record has no delimiter, such as a blank line or prose after the table.
+ * text ends or a record has no delimiter, such as a blank line or prose after the table. With `oneColumn` a record of
+ * one cell is a row too, and the records end at a blank line.
  */
-function delimitedRecords(text: string, delimiter: string): string[][] {
+function delimitedRecords(text: string, delimiter: string, oneColumn = false): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let cell = '';
@@ -87,7 +90,7 @@ function delimitedRecords(text: string, delimiter: string): string[][] {
   const endRecord = () => {
     record.push(cell);
     cell = '';
-    const done = record.length < 2;
+    const done = oneColumn ? record.every((c) => c.trim() === '') : record.length < 2;
     if (!done) records.push(record);
     record = [];
     return done;
@@ -112,6 +115,9 @@ function delimitedRecords(text: string, delimiter: string): string[][] {
 }
 
 const firstRecord = (line: string, delimiter: string) => delimitedRecords(line, delimiter)[0] ?? [line];
+
+/** A delimiter no pasted text has: a table of one column (when its columns allow one) reads each line as one cell. */
+const NO_DELIMITER = '\u0000';
 
 /** The format whose split of `line` makes it a header, or null. Pipes win, then tab, then `;` or `,`. */
 function headerFormat(line: string, table: TableColumns): Format | null {
@@ -146,9 +152,10 @@ export function parseTable(text: string, columns: TableColumns = IMPORT_TABLE): 
   for (const [index, line] of lines.entries()) {
     const format = headerFormat(line, columns);
     if (!format) continue;
+    const oneColumn = format !== '|' && firstRecord(line, format).length < 2;
     const [headers = [], ...rows] = format === '|'
       ? [pipeCells(line), ...markdownRows(lines.slice(index + 1))]
-      : delimitedRecords(lines.slice(index).join('\n'), format).map((row) => row.map((cell) => cell.trim()));
+      : delimitedRecords(lines.slice(index).join('\n'), oneColumn ? NO_DELIMITER : format, oneColumn).map((row) => row.map((cell) => cell.trim()));
     if (!rows.some((row) => row.some((cell) => cell !== ''))) continue;
     return { ok: true, table: { headers, rows: rows.map((row) => fit(row, headers.length)) } };
   }

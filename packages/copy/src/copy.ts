@@ -1768,6 +1768,7 @@ export const COPY = {
   DEALS_PASTE: 'Paste a table',
   DEALS_IMPORT_TITLE: 'Paste a table of deals',
   DEALS_IMPORT_HELP: 'One row per deal. The first row names the columns: Customer, Customer website, Deal, Value, Status, Closed on, Brought by, Our owner, Next step. Only Customer is needed.',
+  DEALS_IMPORT_NO_COLUMNS: 'We couldn’t find the columns. The first row has to name them, and one of them has to be Customer.',
   DEALS_IMPORT_PASTE: 'Paste the table',
   DEALS_IMPORT_PLACEHOLDER: 'Customer, Deal, Value, Status',
   DEALS_IMPORT_NEW: 'New',

@@ -148,4 +148,17 @@ describe('parseTable with another set of columns', () => {
   it('does not read a table of the partner import', () => {
     expect(parseTable('Company\tWebsite\nAcme\tacme.example', orders).ok).toBe(false);
   });
+
+  it('needs the required column and one other unless the columns ask for fewer', () => {
+    expect(parseTable('Order\nA-1\nA-2', orders)).toEqual({ ok: false, message: NO_TABLE });
+    expect(parseTable('Order\nA-1\nA-2', { ...orders, minColumns: 1 })).toEqual({ ok: true, table: { headers: ['Order'], rows: [['A-1'], ['A-2']] } });
+  });
+});
+
+describe('parseTable without columns reads as it always has', () => {
+  it('refuses a header that names Company alone, in every format', () => {
+    for (const text of ['Company\nAcme\nBeta', '| Company |\n| --- |\n| Acme |', 'Company\tColour\nAcme\tred', 'Company;Colour\nAcme;red']) {
+      expect(parseTable(text), text).toEqual({ ok: false, message: NO_TABLE });
+    }
+  });
 });

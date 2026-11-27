@@ -112,11 +112,27 @@ describe('DealsImportDialog', () => {
     expect(screen.queryByRole('button', { name: /^Add \d+ deals?$/ })).toBeNull();
   });
 
-  it('says when the pasted text has no table', async () => {
+  it('says when the pasted text has no table, in the words of the deals table', async () => {
     const { user } = setup();
     await paste(user, 'just some words');
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.DEALS_IMPORT_NO_COLUMNS);
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('says the same for a table without a Customer column', async () => {
+    const { user } = setup();
+    await paste(user, 'Deal,Value\nPilot,5000');
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.DEALS_IMPORT_NO_COLUMNS);
+    expect(screen.queryByText(COPY.NO_TABLE)).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('reads a table whose only column is Customer', async () => {
+    const { user } = setup();
+    await paste(user, 'Customer\nContoso\nFabrikam');
+    expect(box('Contoso')).toBeChecked();
+    expect(box('Fabrikam')).toBeChecked();
+    expect(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) })).toBeEnabled();
   });
 
   it('refuses a file over the size limit', async () => {

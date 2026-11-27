@@ -72,7 +72,8 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
     const parsed = parseTable(input, DEAL_TABLE);
     if (!parsed.ok) {
       setPasted(null);
-      return setError(parsed.message);
+      // The partner import's message speaks of the AI's prompt: a table of deals has its own.
+      return setError(COPY.DEALS_IMPORT_NO_COLUMNS);
     }
     setError(null);
     setRefusal(null);

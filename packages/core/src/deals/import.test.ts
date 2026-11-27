@@ -30,6 +30,16 @@ describe('parseTable with the deal columns', () => {
     expect(out).toEqual({ ok: true, table: { headers: ['Customer', 'Value', 'Status'], rows: [['Northwind', '5,000', 'Open']] } });
   });
 
+  it('reads a table whose only column is Customer, up to a blank line', () => {
+    expect(parseTable('Customer\nNorthwind\nContoso, Inc\n"Tailspin ""Toys"""\n\nThanks!', DEAL_TABLE)).toEqual({
+      ok: true, table: { headers: ['Customer'], rows: [['Northwind'], ['Contoso, Inc'], ['Tailspin "Toys"']] },
+    });
+    expect(parseTable('Customer\tColour\nNorthwind\tred', DEAL_TABLE)).toEqual({
+      ok: true, table: { headers: ['Customer', 'Colour'], rows: [['Northwind', 'red']] },
+    });
+    expect(parseTable('| Customer |\n| --- |\n| Northwind |', DEAL_TABLE)).toEqual({ ok: true, table: { headers: ['Customer'], rows: [['Northwind']] } });
+  });
+
   it('has no rows without a Customer column, and the partner table does not read a deal table', () => {
     expect(parseTable('Value\tStatus\n5\tOpen', DEAL_TABLE).ok).toBe(false);
     expect(parseTable('Customer\tValue\nNorthwind\t5').ok).toBe(false);
