@@ -1,0 +1,96 @@
+// The Mutual Action Plan in the one view (`/p/plan`, `/p/plan/{mapId}`, partner access part 2): the plan link's own page
+// (`LinkMapPage`), with the view's save and Present, read for the session's person through `readPlanInView`. One plan
+// shows in place; two or more are listed by partner type. `forbidden` ends the session; a plan no longer shared says so
+// in the frame; a file that can't be used says the plan can't be reached, and the session stays.
+import { ownerToday, readPlanInView, type PlanInView } from '@partner-desk/commands';
+import type { IsoDate } from '@partner-desk/core';
+import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { LinkMapPage } from '@/maps/link-page';
+import { snapshotOf } from '@/maps/remote';
+import { linkMapPath } from '@/server/map-session';
+import { PARTNER_PATH, planPath, planPresentPath } from '@/server/partner-session';
+import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
+import { planInViewChange } from './plan/actions';
+import { endSession, guarded, type ViewRead } from './view';
+
+type Ready = Extract<ViewRead, { kind: 'ready' }>;
+
+function Note({ title, text }: { title: string; text: string }) {
+  return (
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      <p role="alert" className="mt-2 text-ink-2">{text}</p>
+    </div>
+  );
+}
+
+/**
+ * The plan of `mapId` as the person may see it now, or the note in its place. `forbidden` ends the session and goes to
+ * `/p?access=off`. [builder's call] (decision 5) A plan the view doesn't recognize, in a browser that holds that plan's own
+ * session, goes to the plan link's page `/m/{mapId}`, where the plan link still works. Costs if wrong: one redirect.
+ * [builder's call] A malformed address reads as a plan no longer shared, never an error page. Costs if wrong: one case.
+ */
+export async function readPlanFor(read: Ready, mapId: string): Promise<{ kind: 'ready'; plan: PlanInView; today: IsoDate } | { kind: 'note'; note: ReactNode }> {
+  const { person } = read;
+  const out = await guarded(() => readPlanInView(person.deps, person.actor, { mapId }));
+  if (out.ok) return { kind: 'ready', plan: out.value, today: await ownerToday(person.deps, person.actor.userId) };
+  if (out.error === 'forbidden') {
+    await endSession(person);
+    redirect(`${PARTNER_PATH}?access=off`);
+  }
+  if (out.error === 'not_found' || out.error === 'invalid') {
+    if ((await currentLinkHolder(mapId)).kind === 'active') redirect(linkMapPath(mapId));
+    return { kind: 'note', note: <Note title={PARTNER_VIEW_LABELS.plan} text={COPY.PARTNER_PLAN_GONE} /> };
+  }
+  // The owner's Google access is broken: the MAP's emails pause and its owner is told, once (as the plan link's page).
+  if (out.error === 'auth') pauseMapForAuth(mapId);
+  return { kind: 'note', note: <Note title={PARTNER_VIEW_LABELS.plan} text={COPY.LINK_MAP_UNAVAILABLE} /> };
+}
+
+/**
+ * The plan of `mapId` in the view: the plan link's page, keyed by the read's own time so a fresh read replaces what a
+ * page kept alive holds. The person's side and name are their plan link's and the MAP's People's, as on `/m`.
+ */
+export async function PlanOfMap({ read, mapId }: { read: Ready; mapId: string }): Promise<ReactNode> {
+  const found = await readPlanFor(read, mapId);
+  if (found.kind === 'note') return found.note;
+  const { plan, today } = found;
+  return (
+    <LinkMapPage
+      key={plan.readAt}
+      mapId={mapId}
+      initial={snapshotOf(plan.read)}
+      today={today}
+      actor={{ kind: 'link', personId: plan.personId, side: 'partner', name: plan.name }}
+      ownerName={read.person.ownerName}
+      ourName={read.person.ourName}
+      readOnly={plan.read.record.stage === 'exit'}
+      inView={{ change: planInViewChange, presentHref: planPresentPath(mapId) }}
+    />
+  );
+}
+
+/** `/p/plan`: the one plan in place, or, for a person in two partner types' plans, one row per partner type. */
+export async function PlanBody({ read }: { read: Ready }): Promise<ReactNode> {
+  const { plans } = read.view;
+  if (plans.length === 1) return PlanOfMap({ read, mapId: plans[0]!.mapId });
+  return (
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight">{COPY.PARTNER_PLANS_TITLE}</h1>
+      <ul className="mt-4 divide-y divide-line rounded-lg border border-line bg-surface">
+        {plans.map((plan) => (
+          <li key={plan.mapId} className="relative px-3 py-2 hover:bg-surface-2">
+            <Link href={planPath(plan.mapId)}
+              className="w-fit rounded text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand">
+              {PARTNER_TYPE_LABELS[plan.partnerType]}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

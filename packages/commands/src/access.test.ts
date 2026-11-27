@@ -24,7 +24,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
-  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews'];
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -37,6 +37,7 @@ describe('can', () => {
     // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
     const theirs: CommandName[] = [
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'partnerView.plan',
     ];
     for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
     expect(can(owner, 'markets.change', mine, { kind: 'updateInfo', patch: { status: 'validated' } })).toBe(true);
@@ -512,10 +513,12 @@ describe('can for the person at the partner (partner access, task 5)', () => {
   it('names the commands and who may run which', () => {
     expect(PARTNER_PERSON_COMMANDS).toEqual([
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'partnerView.plan',
     ]);
     expect(ACCESS_NEEDED).toEqual({
       'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
       'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
+      'partnerView.plan': null,
     });
     for (const command of NEW_OWNER_COMMANDS) expect(OWNER_ONLY_COMMANDS).toContain(command);
     expect(OWNER_ONLY_COMMANDS).toContain('partnerAccess.read');
@@ -568,8 +571,8 @@ describe('can for the person at the partner (partner access, task 5)', () => {
         }
       }
     }
-    // With Register deals alone: her two, and the view's menu, which needs a live link and no tick (part 2, decision 9).
-    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read']);
+    // With Register deals alone: her two, and the view's menu and plan, which need a live link and no tick (part 2, decision 9).
+    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read', 'partnerView.plan']);
   });
 
   it('refuses the person on a company server: no member role opens a command', () => {
@@ -631,13 +634,15 @@ describe('can for the view of the person at the partner (partner access, part 2)
     access: [], name: 'Ben Kim',
   };
   const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
-  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews'];
+  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan'];
   const TICKED: Array<[CommandName, PartnerAccess]> = [
     ['partnerView.deals', 'sharedDeals'], ['partnerView.cases', 'businessCase'], ['partnerView.reviews', 'reviewSummaries'],
   ];
 
   it('the person runs the view’s reads', () => {
     expect(can(ben, 'partnerView.read', own)).toBe(true);
+    // The plan is not a tick: a live link and the plan link (decision 3), with no tick at all.
+    expect(can(ben, 'partnerView.plan', own)).toBe(true);
     for (const [command, tick] of TICKED) {
       expect(can(ben, command, own), command).toBe(false);
       expect(can({ ...ben, access: [tick] } as Actor, command, own), command).toBe(true);

@@ -19,9 +19,12 @@ const actor = { kind: 'link' as const, personId: partnerPerson.id, side: 'partne
 /** An activity's row, by its title (a button when it can be renamed, text when not). */
 const rowOf = (title: string) => screen.getAllByText(title).map((el) => el.closest('li')).find((li) => li?.querySelector('[aria-label^="Status: "]'))!;
 
-function renderPage(readOnly = false) {
+function renderPage(readOnly = false, inView?: Parameters<typeof LinkMapPage>[0]['inView']) {
   const initial = mapSnapshot();
-  render(<LinkMapPage mapId="map_0123456789" initial={initial} today={MAP_TODAY} actor={actor} ownerName="Ruth" ourName="Halden" readOnly={readOnly} />);
+  render(
+    <LinkMapPage mapId="map_0123456789" initial={initial} today={MAP_TODAY} actor={actor} ownerName="Ruth" ourName="Halden" readOnly={readOnly}
+      {...(inView ? { inView } : {})} />,
+  );
   return userEvent.setup();
 }
 
@@ -58,5 +61,18 @@ describe('LinkMapPage', () => {
     expect(within(theirRow).getByRole('button', { name: /^Status: / })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Add objective' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add activity' })).toBeNull();
+  });
+
+  it('inside the one view: saves through the view’s change, presents at the view’s address, and has no Sign out of its own', async () => {
+    const change = vi.fn().mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.LINK_MAP_UNAVAILABLE });
+    const user = renderPage(false, { change, presentHref: '/p/plan/map_0123456789/present' });
+    const banner = screen.getAllByRole('note')[0]!;
+    expect(banner).toHaveTextContent('Ruth shared this MAP with you.');
+    expect(within(banner).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Present' })).toHaveAttribute('href', '/p/plan/map_0123456789/present');
+    await user.click(within(rowOf(theirs.title)).getByRole('button', { name: /^Status: .*\. Change to/ }));
+    expect(change).toHaveBeenCalledWith({ mapId: 'map_0123456789', change: expect.objectContaining({ kind: 'update', id: theirs.id }) });
+    expect(actions.mapLinkChange).not.toHaveBeenCalled();
   });
 });

@@ -311,6 +311,10 @@ export const COPY = {
   PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
   /** ... a review summary whose link was turned off, or that isn't the person's company's. */
   PARTNER_SUMMARY_GONE: 'This summary is no longer shared with you.',
+  /** ... the plan in the view, when its plan link was revoked, the person is out of its People, or it isn't their company's. */
+  PARTNER_PLAN_GONE: 'This plan is no longer shared with you.',
+  /** ... the heading over the list of plans, for a person in two partner types' plans: one row per partner type. */
+  PARTNER_PLANS_TITLE: 'Mutual Action Plans',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */

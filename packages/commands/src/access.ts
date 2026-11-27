@@ -22,7 +22,7 @@ export const COMMAND_NAMES = [
   'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
-  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -63,21 +63,23 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
 ];
 
 /**
- * All a person at a partner may do: register a deal, read their own registrations, and read what the company shares
- * with them in the one view (part 2, decision 9). Nothing else, old or new; nobody else runs these, an agent at any level
- * included.
+ * All a person at a partner may do: register a deal, read their own registrations, read what the company shares with
+ * them in the one view, and work in the plan there as their plan link lets them (part 2, decisions 3 and 9). Nothing
+ * else, old or new; nobody else runs these, an agent at any level included.
  */
 export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = [
   'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+  'partnerView.plan',
 ];
 
 /**
  * The tick the company gave the person that each of their commands needs, on the session and on the link row both;
- * null: a live link, without a particular tick (the menu).
+ * null: a live link, without a particular tick (the menu, and the plan, which a plan link opens, not a tick).
  */
 export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, PartnerAccess | null>>> = {
   'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
   'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
+  'partnerView.plan': null,
 };
 
 /**
