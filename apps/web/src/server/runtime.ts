@@ -1,7 +1,7 @@
 // The server's runtime: globalThis singletons, lazy auth and database, a React-cached session. Google and test sign-in only.
 import {
   endMapSession, ownerTimeZone, resolveMapSession, type Actor, type Deps, type EmailPrefs, type MapAccessDeps, type MapLinkMail,
-  type RelinkDeps, type ShareDeps,
+  type PartnerAccessDeps, type PartnerLinkMail, type PartnerRelinkDeps, type RelinkDeps, type ShareDeps,
 } from '@partner-desk/commands';
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
@@ -30,6 +30,9 @@ import { signInConfirmUrl, signInEmail } from './emails/sign-in';
 import { mailMapLink, type LinkMailDeps, type MailSender } from './map-link-mail';
 import { pauseForAuth, TICK_DEADLINE_MS, type CleanupDeps, type NotifyDeps, type OwnerOf } from './map-notifications';
 import { isMapId, mapCookieName, mapLinkUrl } from './map-session';
+import { mailPartnerLink, type PartnerLinkMailDeps } from './partner-link-mail';
+import { partnerLinkUrl } from './partner-session';
+import { mailRegistrationAnswer, mailRegistrationIn, type RegistrationMailDeps } from './registration-mail';
 import type { UnsubscribeDeps } from './unsubscribe';
 import { mailReviewSummary, type SummaryMailDeps, type SummarySend } from './review-summary-mail';
 import { buildShareDeps, shareLinkUrl, summaryLinkUrl } from './share-deps';
@@ -389,6 +392,59 @@ function linkMailDeps(): LinkMailDeps {
 /** Emails one person of the owner's MAP their new link (Share's Send link). True once sent. */
 export function sendMapLink(to: Parameters<typeof mailMapLink>[1], token: string, sender?: MailSender): Promise<boolean> {
   return mailMapLink(linkMailDeps(), to, token, sender);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The personal link's emails (partner access): the link, a registration coming in, and its answer.
+
+/** What opening a personal link and finding a person's session need: our tables only, never the owner's files. */
+export function partnerAccessDeps(): PartnerAccessDeps {
+  const { db, log: record } = shared();
+  return {
+    directory: new TursoDirectory(db), partnerLinks: new TursoPartnerLinks(db), partnerSessions: new TursoPartnerSessions(db),
+    clock: () => new Date().toISOString(), log: record,
+  };
+}
+
+/** The address of a personal link with `token`, on APP_URL. */
+export function partnerLinkFor(token: string): string {
+  return partnerLinkUrl(serverEnv().APP_URL, token);
+}
+
+function partnerMailDeps(): PartnerLinkMailDeps {
+  const { db, log: record } = shared();
+  return { mailer: mailer(), owner: ownerFor, ourName: (id) => new TursoCompanies(db).nameOf(id), appUrl: serverEnv().APP_URL, log: record };
+}
+
+/** "Send me a new link" at /p: rate limited; null mail without email set up, so it sends nothing and says so. */
+export function partnerRelinkDeps(): PartnerRelinkDeps {
+  const mail: PartnerLinkMail | null = mailer() ? { sendLink: async (to, token) => { await mailPartnerLink(partnerMailDeps(), to, token); } } : null;
+  return { ...partnerAccessDeps(), rateLimits: new TursoRateLimiter(shared().db), mail, defer: (work) => after(work) };
+}
+
+/** Emails one person their personal link (Send link). True once sent. */
+export function sendPartnerLink(to: Parameters<typeof mailPartnerLink>[1], token: string, sender?: MailSender): Promise<boolean> {
+  return mailPartnerLink(partnerMailDeps(), to, token, sender);
+}
+
+/** The registration emails' dependencies: the mailer, the owner's files, the email log and the person's link. */
+export function registrationMailDeps(): RegistrationMailDeps {
+  const { db, log: record } = shared();
+  const companies = new TursoCompanies(db);
+  return {
+    ...partnerMailDeps(), dedupe: new TursoNotificationLog(db), links: new TursoPartnerLinks(db),
+    timeZoneOf: (id) => ownerTimeZone({ companies, log: record }, id), clock: () => new Date().toISOString(),
+  };
+}
+
+/** "A registration came in", to the owner or the company's admins and partner managers. How many went out. */
+export function sendRegistrationIn(input: Parameters<typeof mailRegistrationIn>[1]): Promise<number> {
+  return mailRegistrationIn(registrationMailDeps(), input);
+}
+
+/** The answer to the person who registered, in the name of who answered. True once sent. */
+export function sendRegistrationAnswer(input: Parameters<typeof mailRegistrationAnswer>[1], sender?: MailSender): Promise<boolean> {
+  return mailRegistrationAnswer(registrationMailDeps(), input, sender);
 }
 
 /** The address of a review's summary link with `token`, on APP_URL (reviews spec 5.6). */

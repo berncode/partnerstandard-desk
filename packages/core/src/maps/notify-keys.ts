@@ -1,4 +1,5 @@
 import type { IsoDate } from '../partners/types';
+import type { RegistrationState } from '../deals/registrations';
 import type { Health } from './derived';
 
 /**
@@ -19,4 +20,8 @@ export const notifyKeys = {
   momentum: (planId: string, state: Health, date: IsoDate) => `momentum:${planId}:${state}:${date}`,
   reconnect: (ownerId: string, utcDate: IsoDate) => `reconnect:${ownerId}:${utcDate}`,
   daily: (planId: string, date: IsoDate) => `daily:${planId}:${date}`,
+  /** A registration came in: one per address that gets it. Ids and a hash only, nothing of the registration. */
+  registrationIn: (ownerUserId: string, registrationId: string, addressHash: string) => `registration_in:${ownerUserId}:${registrationId}:${addressHash}`,
+  /** The answer, once per state. */
+  registrationAnswer: (ownerUserId: string, registrationId: string, state: RegistrationState) => `registration_answer:${ownerUserId}:${registrationId}:${state}`,
 };

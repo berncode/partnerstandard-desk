@@ -1193,6 +1193,35 @@ export const COPY = {
   REVIEW_SUMMARY_MAIL_BUTTON: 'Open the summary',
   REVIEW_SUMMARY_MAIL_PRIVATE: 'Anyone with this link can read the summary, so please don’t forward it. You can print it or save it as a PDF from the page.',
   REVIEW_SUMMARY_MAIL_NOTE: (owner: string) => `Sent by PartnerStandard Desk for ${owner}. Reply to this email to reach them.`,
+  // The personal link's email (partner access): sent to a person at a partner, on behalf of who gave them their page.
+  PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
+  PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
+  PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
+    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. There you register the deals you bring them and see their answers. No account needed.`,
+  PARTNER_LINK_MAIL_BUTTON: 'Open your page',
+  PARTNER_LINK_MAIL_PRIVATE: (address: string) =>
+    `This link is just for you, so please don’t forward it. It stops working after 90 days without use. Then open ${address} and ask for a new one.`,
+  /** With a reply-to: replies reach the sender. */
+  PARTNER_LINK_MAIL_NOTE_REPLY: (sender: string) => `Sent by PartnerStandard Desk for ${sender}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  PARTNER_LINK_MAIL_NOTE: (sender: string) => `Sent by PartnerStandard Desk for ${sender}.`,
+  // "A registration came in", to the company's people. It only opens the Deals page.
+  REGISTRATION_IN_MAIL_SUBJECT: (person: string, partner: string, customer: string) => `${person} at ${partner} registered a deal: ${customer}`,
+  REGISTRATION_IN_MAIL_BODY: (person: string, partner: string, customer: string, answerBy: string) =>
+    `${person} at ${partner} registered a deal with ${customer}. You promised to answer by ${answerBy}.`,
+  REGISTRATION_IN_MAIL_BUTTON: 'Open Deals',
+  REGISTRATION_IN_MAIL_NOTE: 'Sent by PartnerStandard Desk. You accept or decline in PartnerStandard Desk, not by email.',
+  // The answer, to the person who registered. It only opens their page.
+  REGISTRATION_ACCEPTED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was accepted`,
+  REGISTRATION_DECLINED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was declined`,
+  REGISTRATION_ACCEPTED_MAIL_BODY: (by: string, customer: string, until: string) => `${by} accepted your registration of ${customer}. It is protected until ${until}.`,
+  REGISTRATION_DECLINED_MAIL_BODY: (by: string, customer: string, reason: string) => `${by} declined your registration of ${customer}. The reason: ${reason}.`,
+  REGISTRATION_DECLINED_MAIL_NOTE: (note: string) => `They added: ${note}`,
+  REGISTRATION_ANSWER_MAIL_BUTTON: 'Open your page',
+  /** With a reply-to: replies reach who answered. */
+  REGISTRATION_ANSWER_MAIL_NOTE_REPLY: (by: string) => `Sent by PartnerStandard Desk for ${by}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  REGISTRATION_ANSWER_MAIL_NOTE: (by: string) => `Sent by PartnerStandard Desk for ${by}.`,
   SUMMARY_TITLE: 'Review summary',
   SUMMARY_HEADING: (partner: string, ours: string) => (ours ? `${partner} and ${ours}` : partner),
   SUMMARY_DONE: 'Done last horizon',

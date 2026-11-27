@@ -10,9 +10,10 @@ const state = vi.hoisted(() => ({
   connection: Promise.resolve(),
   accountRow: null as null | (() => Promise<unknown>),
   log: [] as string[],
+  deferred: [] as Array<() => unknown>,
 }));
 vi.mock('next/headers', () => ({ headers: async () => state.headers, cookies: async () => ({ set: () => {}, get: () => undefined }) }));
-vi.mock('next/server', () => ({ connection: () => state.connection }));
+vi.mock('next/server', () => ({ connection: () => state.connection, after: (work: () => unknown) => { state.deferred.push(work); } }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`redirect:${url}`); },
   unstable_rethrow: (error: unknown) => { if ((error as { digest?: unknown })?.digest === 'NEXT_TEST') throw error; },
@@ -26,7 +27,7 @@ vi.mock('@partner-desk/platform', async (orig) => {
   };
 });
 
-const { actorFor, authPlugins, companyFor, currentOwner, depsFor, getAuth, requireOwner } = await import('./runtime');
+const { actorFor, authPlugins, companyFor, currentOwner, depsFor, getAuth, partnerAccessDeps, partnerLinkFor, partnerRelinkDeps, registrationMailDeps, requireOwner } = await import('./runtime');
 
 /** The parts of Better Auth's testUtils plugin these tests use. */
 interface TestHelpers {
@@ -58,6 +59,7 @@ beforeEach(async () => {
   state.connection = Promise.resolve();
   state.accountRow = null;
   state.log = [];
+  state.deferred = [];
 });
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -228,5 +230,28 @@ describe('companyFor', () => {
     expect(first.companyId).toMatch(/^co_[0-9a-z]{10}$/);
     expect(await companyFor(anna)).toEqual(first);
     expect((await companyFor(ben)).companyId).not.toBe(first.companyId);
+  });
+});
+
+describe('the partner emails’ wiring', () => {
+  it('puts a personal link on APP_URL', () => {
+    expect(partnerLinkFor('tok')).toBe('http://desk.test/p/tok');
+  });
+
+  it('asking for a new link has no mail without email set up, and defers its work to after the answer', () => {
+    state.env = envOf({ PD_TEST_AUTH: '0', GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' });
+    const deps = partnerRelinkDeps();
+    expect(deps.mail).toBeNull();
+    deps.defer(async () => {});
+    expect(state.deferred).toHaveLength(1);
+    expect(registrationMailDeps().mailer).toBeNull();
+  });
+
+  it('with email, hands the mail to the new link’s sender and keeps its owner’s person, link and log stores', () => {
+    const deps = partnerRelinkDeps();
+    expect(deps.mail).not.toBeNull();
+    expect(partnerAccessDeps().partnerLinks).toBeDefined();
+    expect(registrationMailDeps().appUrl).toBe('http://desk.test');
+    expect(registrationMailDeps().mailer).not.toBeNull();
   });
 });
