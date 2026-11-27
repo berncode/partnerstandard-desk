@@ -67,9 +67,9 @@ test('deals on a signed partner: add, set to Won, the Deals page, a pasted table
   await value.blur();
   await valueSaved;
   const won = actionAnswer(page, '"status":"won"');
-  await area.getByLabel('Status').selectOption('won');
+  await area.getByLabel('Stage').selectOption('won');
   await won;
-  await expect(area.getByLabel('Status')).toHaveValue('won');
+  await expect(area.getByLabel('Stage')).toHaveValue('won');
   await expect(area.getByRole('button', { name: /^Closed on/ })).toBeVisible();
 
   // The Deals page lists it under Won, and links back to the partner.

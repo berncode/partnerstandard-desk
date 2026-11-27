@@ -149,9 +149,11 @@ describe('protectionOf', () => {
     const out = protectionOf({ ...accepted, extendedOn: '2027-01-10' }, open, '2027-02-01');
     expect(out).toMatchObject({ extended: true, canExtend: false });
   });
-  it('cannot be extended when the deal is closed or missing', () => {
-    expect(protectionOf(accepted, deal({ status: 'won', closedOn: '2027-01-05' }), '2027-02-01')?.canExtend).toBe(false);
-    expect(protectionOf(accepted, null, '2027-02-01')?.canExtend).toBe(false);
+  it('no protection once the deal is won, lost or gone', () => {
+    expect(protectionOf(accepted, deal({ status: 'won', closedOn: '2027-01-05' }), '2027-02-01')).toBeNull();
+    expect(protectionOf(accepted, deal({ status: 'lost', closedOn: '2027-01-05' }), '2027-02-01')).toBeNull();
+    expect(protectionOf(accepted, null, '2027-02-01')).toBeNull();
+    expect(protectionOf(accepted, open, '2027-02-01')).not.toBeNull();
   });
   it('is null for a registration that is not accepted', () => {
     expect(protectionOf(reg({}), null, '2027-02-01')).toBeNull();

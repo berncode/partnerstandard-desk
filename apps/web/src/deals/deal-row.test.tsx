@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import type { Deal, Protection } from '@partner-desk/core';
+import { registrationOfRow } from './registration-of-deal';
+import { registration as registrationRow } from './registration-fixtures';
 import { COPY } from '@partner-desk/copy';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -43,9 +45,13 @@ describe('DealRow: who registered it and until when it is protected', () => {
     expect(screen.getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
   });
 
-  it('offers no Extend once the deal is not open', () => {
-    row({ registration: registration({ protection: { ...OPEN, ended: true, canExtend: false }, onExtend: vi.fn() }) });
-    expect(screen.getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+  it('a closed deal’s registration line has no protection and no Extend (through registrationOfRow, with a lost deal)', () => {
+    const lost: Deal = { ...DEAL, id: 'd_lost01', status: 'lost', closedOn: '2026-12-01' };
+    const accepted = registrationRow({ state: 'accepted', dealId: lost.id, protectedUntil: '2027-02-25' });
+    const line = registrationOfRow(lost, [accepted], [{ id: 'e_lena01', name: 'Lena Ortiz' }], '2027-03-01', 30, vi.fn());
+    row({ deal: lost, registration: line });
+    expect(screen.getByText('Registered by Lena Ortiz on 27 Nov 2026.')).toBeInTheDocument();
+    expect(screen.queryByText(/Protect/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Extend/ })).toBeNull();
   });
 
@@ -80,7 +86,7 @@ describe('DealRow: who registered it and until when it is protected', () => {
 
   it('shows no such line for a deal that did not come from a registration', () => {
     row();
-    expect(screen.queryByText(/Registered/)).toBeNull();
+    expect(screen.queryByText(/Registered (by|on) /)).toBeNull();
     expect(screen.queryByText(/Protected|Protection/)).toBeNull();
   });
 });
@@ -125,5 +131,63 @@ describe('DealRow: an unclear value in the Value field', () => {
     await user.tab();
     expect(onChange).not.toHaveBeenCalled();
     expect(field()).toHaveValue('12.000');
+  });
+});
+
+describe('DealRow: the Stage control, since, and who changed it last', () => {
+  const stage = () => screen.getByRole('combobox', { name: 'Stage' });
+
+  it('the Stage pill holds the four stages, then Won and Lost, at the deal’s own', () => {
+    row({ deal: { ...DEAL, stage: 'demo' } });
+    expect([...stage().querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Registered', 'First call', 'Demo', 'Negotiation', 'Won', 'Lost']);
+    expect(stage()).toHaveValue('demo');
+    expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull();
+  });
+
+  it('an open deal with no stage stands at Registered', () => {
+    row({ deal: { ...DEAL, stage: null } });
+    expect(stage()).toHaveValue('registered');
+  });
+
+  it('a pick saves the deal open at that stage, or won', async () => {
+    const { onChange, user } = row();
+    await user.selectOptions(stage(), 'first_call');
+    expect(onChange).toHaveBeenLastCalledWith({ status: 'open', stage: 'first_call' });
+    await user.selectOptions(stage(), 'won');
+    expect(onChange).toHaveBeenLastCalledWith({ status: 'won' });
+  });
+
+  it('shows since beside the pill while open, and not once won or when not known', () => {
+    const open = render(<ul><DealRow deal={{ ...DEAL, stage: 'demo', stageSince: '2026-12-03' }} currency="EUR" people={[]} /></ul>);
+    expect(screen.getByText('since 3 Dec 2026')).toBeInTheDocument();
+    open.unmount();
+    const won = render(<ul><DealRow deal={{ ...DEAL, status: 'won', closedOn: '2026-12-04', stageSince: '2026-12-03' }} currency="EUR" people={[]} /></ul>);
+    expect(screen.queryByText(/since/)).toBeNull();
+    won.unmount();
+    row({ deal: { ...DEAL, stageSince: null } });
+    expect(screen.queryByText(/since/)).toBeNull();
+  });
+
+  it('says who changed the deal last, under the row, also read-only; nothing when no one is named', () => {
+    const named = render(<ul><DealRow deal={{ ...DEAL, updatedBy: 'Lena Ortiz (by link)' }} currency="EUR" people={[]} /></ul>);
+    expect(screen.getByText('Last updated by Lena Ortiz (by link).')).toBeInTheDocument();
+    named.unmount();
+    const ro = render(<ul><DealRow deal={{ ...DEAL, updatedBy: 'Lena Ortiz (by link)' }} currency="EUR" people={[]} readOnly /></ul>);
+    expect(screen.getByText('Last updated by Lena Ortiz (by link).')).toBeInTheDocument();
+    ro.unmount();
+    row({ deal: { ...DEAL, updatedBy: '' } });
+    expect(screen.queryByText(/Last updated by/)).toBeNull();
+  });
+
+  it('read-only: Stage sits in Status’s place with its stage and since; a won deal says Won', () => {
+    const open = render(<ul><DealRow deal={{ ...DEAL, stage: 'demo', stageSince: '2026-12-03' }} currency="EUR" people={[]} readOnly /></ul>);
+    expect(screen.getByText('Stage')).toBeInTheDocument();
+    expect(screen.queryByText('Status')).toBeNull();
+    expect(screen.getByText('Demo')).toBeInTheDocument();
+    expect(screen.getByText('since 3 Dec 2026')).toBeInTheDocument();
+    open.unmount();
+    render(<ul><DealRow deal={{ ...DEAL, status: 'won', closedOn: '2026-12-04' }} currency="EUR" people={[]} readOnly /></ul>);
+    expect(screen.getByText('Won')).toBeInTheDocument();
+    expect(screen.queryByText(/since/)).toBeNull();
   });
 });

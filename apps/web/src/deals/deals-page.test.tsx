@@ -470,13 +470,13 @@ describe('registrations', () => {
       expect(toast.success).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
     });
 
-    it('says the protection ended, with Extend while the deal is open and none once it is won', () => {
+    it('says the protection ended, with Extend while the deal is open and no protection at all once it is won', () => {
       const wonGiven = registration({ id: 'dr_a00009', state: 'accepted', protectedUntil: '2027-02-25', dealId: 'd_won001', partnerId: SOUTH });
       setup({ ...book(), registrations: [GIVEN, wonGiven], today: '2027-03-01' });
       expect(within(row()).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
       expect(within(row()).getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
       const won = rows().find((item) => item.textContent?.includes('Fabrikam'))!;
-      expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+      expect(within(won).queryByText(/Protect/)).not.toBeInTheDocument();
       expect(within(won).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
     });
 

@@ -1954,6 +1954,11 @@ export const COPY = {
   DEAL_FIELD_NAME: 'Deal',
   DEAL_FIELD_VALUE: 'Value',
   DEAL_FIELD_STATUS: 'Status',
+  /** The row's one control for where a deal stands: its four stages, then Won and Lost. */
+  DEAL_FIELD_STAGE: 'Stage',
+  /** Beside an open deal's stage; the day is "3 Dec 2026". */
+  DEAL_STAGE_SINCE: (day: string) => `since ${day}`,
+  DEAL_LAST_UPDATED_BY: (name: string) => `Last updated by ${name}.`,
   DEAL_FIELD_CLOSED_ON: 'Closed on',
   DEAL_FIELD_BROUGHT_BY: 'Brought by',
   DEAL_FIELD_OUR_OWNER: 'Our owner',

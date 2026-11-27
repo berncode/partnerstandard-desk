@@ -77,14 +77,18 @@ export function waitingForAnswer(
 
 export interface Protection { until: IsoDate; ended: boolean; extended: boolean; canExtend: boolean }
 
-/** The protection of an accepted registration; null when it is not accepted. It lasts through the day `until` names. */
+/**
+ * The protection of an accepted registration; null when it is not accepted, and once its deal is won, lost or gone
+ * (owner, 2026-11-27: "Protected until" only while the deal is open). It lasts through the day `until` names.
+ */
 export function protectionOf(registration: Registration, deal: Deal | null, today: IsoDate): Protection | null {
   if (registration.state !== 'accepted' || registration.protectedUntil === null) return null;
+  if (deal === null || deal.status !== 'open') return null;
   const extended = registration.extendedOn !== null;
   return {
     until: registration.protectedUntil,
     ended: today > registration.protectedUntil,
     extended,
-    canExtend: !extended && deal !== null && deal.status === 'open',
+    canExtend: !extended,
   };
 }
