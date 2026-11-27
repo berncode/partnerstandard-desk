@@ -38,9 +38,16 @@ beforeEach(() => {
   actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });
 });
 
+const registerBox = () => screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.registerDeals });
+/** The labels of the ticked boxes, in the order on screen. */
+const checked = () => screen.getAllByRole('checkbox').filter((box) => (box as HTMLInputElement).checked).map((box) => (box as HTMLInputElement).labels?.[0]?.textContent);
+
 describe('PARTNER_ACCESS_LABELS', () => {
-  it('has a label for every kind part 1 offers', () => {
-    for (const kind of OFFERED_ACCESS) expect(PARTNER_ACCESS_LABELS[kind as keyof typeof PARTNER_ACCESS_LABELS]).toBeTruthy();
+  it('has a label for every kind, in the spec’s words', () => {
+    for (const kind of OFFERED_ACCESS) expect(PARTNER_ACCESS_LABELS[kind]).toBeTruthy();
+    expect(PARTNER_ACCESS_LABELS).toEqual({
+      registerDeals: 'Register deals', sharedDeals: 'See all shared deals', businessCase: 'Business case', reviewSummaries: 'Review summaries',
+    });
   });
 });
 
@@ -151,26 +158,50 @@ describe('People: the access is read again when what it depends on changed', () 
 });
 
 describe('PersonAccess: before a link', () => {
-  it('ticks Register deals for a seller from the role, sends nothing, and says No link yet', () => {
+  it('starts a seller with Register deals only, sends nothing, and says No link yet', () => {
     render(<Panel />);
-    expect(screen.getByRole('checkbox', { name: new RegExp(PARTNER_ACCESS_LABELS.registerDeals) })).toBeChecked();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(checked()).toEqual([PARTNER_ACCESS_LABELS.registerDeals]);
     expect(screen.getByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
     expect(screen.queryByText(COPY.ACCESS_REPLACES)).toBeNull();
     for (const fn of Object.values(actions)) expect(fn).not.toHaveBeenCalled();
   });
 
-  it('leaves a sponsor unticked, and Send link and Copy link ask for a tick without calling the server', async () => {
+  it('starts a contact without a link with all four ticked, and a sponsor with the last two', () => {
+    const { unmount } = render(<Panel who={ben} />);
+    expect(screen.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).labels?.[0]?.textContent)).toEqual(Object.values(PARTNER_ACCESS_LABELS));
+    expect(checked()).toEqual(Object.values(PARTNER_ACCESS_LABELS));
+    unmount();
+    render(<Panel who={sponsor} />);
+    expect(checked()).toEqual([PARTNER_ACCESS_LABELS.businessCase, PARTNER_ACCESS_LABELS.reviewSummaries]);
+  });
+
+  it('shows the ticks a part 1 link holds, and nothing else, without a call to the server', () => {
+    render(<Panel who={ben} initial={link({ personId: 'e_benk01', access: ['registerDeals'] })} />);
+    expect(checked()).toEqual([PARTNER_ACCESS_LABELS.registerDeals]);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+    for (const fn of Object.values(actions)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('says what each kind opens, and what stays when it is unticked, once', () => {
+    render(<Panel />);
+    for (const hint of [COPY.ACCESS_REGISTER_HINT, COPY.ACCESS_SHARED_DEALS_HINT, COPY.ACCESS_CASE_HINT, COPY.ACCESS_REVIEWS_HINT]) {
+      expect(screen.getByText(hint)).toBeInTheDocument();
+    }
+    expect(screen.getAllByText(COPY.ACCESS_LINKS_STAY)).toHaveLength(1);
+  });
+
+  it('leaves nothing ticked when a sponsor unticks both, and Send link and Copy link ask for a tick without calling the server', async () => {
     const user = userEvent.setup();
     render(<Panel who={sponsor} />);
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.businessCase }));
+    await user.click(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.reviewSummaries }));
+    expect(checked()).toEqual([]);
     await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
     expect(screen.getByRole('alert')).toHaveTextContent(COPY.ACCESS_TICK_ONE);
     await user.click(screen.getByRole('button', { name: COPY.MAP_COPY_LINK }));
     expect(screen.getByRole('alert')).toHaveTextContent(COPY.ACCESS_TICK_ONE);
     expect(actions.partnerAccessSend).not.toHaveBeenCalled();
     expect(actions.partnerAccessCopy).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('checkbox'));
     expect(actions.partnerAccessSet).not.toHaveBeenCalled();
   });
 });
@@ -225,7 +256,7 @@ describe('PersonAccess: Send link and Copy link', () => {
     await user.click(screen.getByRole('button', { name: COPY.MAP_COPY_LINK }));
     expect(await screen.findByDisplayValue('https://desk.example/p/secret-token')).toBeInTheDocument();
     actions.partnerAccessSet.mockResolvedValue({ ok: true, link: link({ access: [] }) });
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(registerBox());
     expect(screen.queryByDisplayValue('https://desk.example/p/secret-token')).toBeNull();
   });
 });
@@ -235,20 +266,29 @@ describe('PersonAccess: the ticks of a live link', () => {
     actions.partnerAccessSet.mockResolvedValue({ ok: true, link: link({ access: [] }) });
     const user = userEvent.setup();
     render(<Panel initial={link()} />);
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(registerBox());
     expect(actions.partnerAccessSet).toHaveBeenCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: [] });
-    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked());
+    await waitFor(() => expect(registerBox()).not.toBeChecked());
     expect(screen.getByRole('button', { name: COPY.MAP_SEND_LINK })).toBeEnabled();
     expect(screen.getByRole('button', { name: COPY.MAP_COPY_LINK })).toBeEnabled();
+  });
+
+  it('saves a tick of See all shared deals at once', async () => {
+    actions.partnerAccessSet.mockResolvedValue({ ok: true, link: link({ access: ['registerDeals', 'sharedDeals'] }) });
+    const user = userEvent.setup();
+    render(<Panel initial={link()} />);
+    await user.click(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.sharedDeals }));
+    expect(actions.partnerAccessSet).toHaveBeenCalledWith({ accountId: 'a_abc123', personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'] });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.sharedDeals })).toBeChecked());
   });
 
   it('puts the tick back and says why when the server refuses', async () => {
     actions.partnerAccessSet.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
     const user = userEvent.setup();
     render(<Panel initial={link()} />);
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(registerBox());
     expect(await screen.findByRole('alert')).toHaveTextContent(COPY.ACCESS_NO_LINK);
-    expect(screen.getByRole('checkbox')).toBeChecked();
+    expect(registerBox()).toBeChecked();
   });
 
   it('reads the access again after a refused Set, so a link the sweep turned off shows as none', async () => {
@@ -257,7 +297,7 @@ describe('PersonAccess: the ticks of a live link', () => {
     const changed = vi.fn();
     const user = userEvent.setup();
     render(<Panel initial={link()} changed={changed} />);
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(registerBox());
     expect(await screen.findByRole('alert')).toHaveTextContent(COPY.ACCESS_NO_LINK);
     await waitFor(() => expect(changed).toHaveBeenLastCalledWith(null));
     expect(actions.partnerAccessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
@@ -346,7 +386,7 @@ describe('PersonAccess: Turn off', () => {
 describe('PersonAccess: a viewer', () => {
   it('sees the tick closed and the state, and no button that changes anything', () => {
     render(<Panel initial={link()} readOnly />);
-    expect(screen.getByRole('checkbox')).toBeDisabled();
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled();
     expect(screen.getByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });

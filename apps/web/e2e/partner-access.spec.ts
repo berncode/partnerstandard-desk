@@ -435,7 +435,7 @@ test('two people at one partner each see only their own; with no tick a person s
   const ben = `ben.kim+${tag}@example.com`;
   const { accountId } = await signedPartner(page, 'Access Pair', tag);
   await seed(page, { fixture: 'contact', accountId, name: 'Lena Ortiz', role: 'seller', emailTag: tag });
-  await seed(page, { fixture: 'contact', accountId, name: 'Ben Kim', role: 'contact', emailTag: tag });
+  await seed(page, { fixture: 'contact', accountId, name: 'Ben Kim', role: 'seller', emailTag: tag });
 
   // Lena's link by email; Ben's copied, where the browser refuses the clipboard: the address shows in a field to copy.
   const lenaPanel = await accessPanel(page, accountId, 'Lena Ortiz');

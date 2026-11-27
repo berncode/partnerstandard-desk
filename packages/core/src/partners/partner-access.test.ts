@@ -7,13 +7,16 @@ import {
 } from './partner-access';
 
 describe('startingAccess', () => {
-  it('starts a seller and a contact with Register deals, a sponsor with nothing', () => {
+  it("follows the spec's table", () => {
     expect(startingAccess('seller')).toEqual(['registerDeals']);
-    expect(startingAccess('contact')).toEqual(['registerDeals']);
-    expect(startingAccess('sponsor')).toEqual([]);
+    expect(startingAccess('contact')).toEqual(['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries']);
+    expect(startingAccess('sponsor')).toEqual(['businessCase', 'reviewSummaries']);
   });
   it('answers offered kinds only, for every role', () => {
     for (const role of PERSON_ROLES) for (const kind of startingAccess(role)) expect(OFFERED_ACCESS).toContain(kind);
+  });
+  it('offers every kind', () => {
+    expect(OFFERED_ACCESS).toEqual(PARTNER_ACCESS);
   });
   it('keeps all four kinds in the data model', () => {
     expect(PARTNER_ACCESS).toEqual(['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries']);

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PARTNER_ACCESS, type PartnerBook } from '@partner-desk/core';
+import type { PartnerBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor } from './actor';
 import type { PartnerLink } from './directory';
@@ -237,13 +237,9 @@ describe('issuePartnerLink', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
-  it('refuses nothing ticked, a kind that is not offered, no address, another account and an unknown person, and writes nothing', async () => {
+  it('refuses nothing ticked, no address, another account and an unknown person, and writes nothing', async () => {
     const w = await setup();
     expect(await issuePartnerLink(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { access: COPY.ACCESS_TICK_ONE } });
-    for (const kind of PARTNER_ACCESS.filter((k) => k !== 'registerDeals')) {
-      expect(await issuePartnerLink(w.deps, owner, lenaInput(w, [kind]))).toMatchObject({ ok: false, error: 'invalid' });
-    }
-    expect(await issuePartnerLink(w.deps, owner, lenaInput(w, ['registerDeals', 'sharedDeals']))).toMatchObject({ ok: false, error: 'invalid' });
     value(await changePartner(w.deps, owner, { companyId, change: { kind: 'update', entity: 'person', id: w.ben, patch: { email: null } } as never }));
     w.deps.events.events.length = 0;
     expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), personId: w.ben })).toMatchObject({ ok: false, fieldErrors: { personId: COPY.ACCESS_NO_EMAIL } });
@@ -281,11 +277,42 @@ describe('setPartnerAccess', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
-  it('refuses a kind that is not offered', async () => {
+  it('refuses a kind it does not know', async () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
-    expect(await setPartnerAccess(w.deps, owner, lenaInput(w, ['businessCase']))).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await setPartnerAccess(w.deps, owner, lenaInput(w, ['maybe']))).toMatchObject({ ok: false, error: 'invalid' });
     expect((await live(w))?.access).toEqual(['registerDeals']);
+  });
+
+  it('takes every kind', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['sharedDeals', 'businessCase']), personId: w.ben }));
+    expect((await live(w, w.ben))?.access).toEqual(['sharedDeals', 'businessCase']);
+    value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    expect(value(await setPartnerAccess(w.deps, owner, lenaInput(w, ['reviewSummaries', 'registerDeals']))).link.access)
+      .toEqual(['registerDeals', 'reviewSummaries']);
+    expect((await live(w))?.access).toEqual(['registerDeals', 'reviewSummaries']);
+    const before = (await live(w))?.access;
+    expect(await setPartnerAccess(w.deps, owner, lenaInput(w, ['businessCase', 'maybe']))).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await live(w))?.access).toEqual(before);
+  });
+
+  it('keeps the ticks of a link people already have', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['registerDeals']), personId: w.ben }));
+    const { links } = value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware }));
+    expect(links.find((item) => item.personId === w.ben)?.access).toEqual(['registerDeals']);
+  });
+
+  it('makes the Deals file only for Register deals', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, lenaInput(w, ['businessCase', 'reviewSummaries'])));
+    expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+    value(await setPartnerAccess(w.deps, owner, lenaInput(w, ['businessCase', 'registerDeals'])));
+    expect(await w.deps.directory.dealBook(companyId)).not.toBeNull();
+    const fresh = await setup('u2');
+    value(await issuePartnerLink(fresh.deps, { ...owner, userId: 'u2' }, lenaInput(fresh, ['registerDeals'])));
+    expect(await fresh.deps.directory.dealBook(companyId)).not.toBeNull();
   });
 
   it('makes the Deals file again when it is gone from the directory', async () => {

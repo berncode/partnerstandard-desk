@@ -57,7 +57,7 @@ const viewOf = (link: PartnerLink, now: IsoDateTime): PersonLinkView | null => {
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
 const id = z.string().min(1).max(64);
-/** Only the kinds the product offers are ever taken; the rest of PARTNER_ACCESS is for part 2. */
+/** Every kind the product offers, and nothing else, is taken. */
 const OFFERED = z.enum(OFFERED_ACCESS as unknown as [PartnerAccess, ...PartnerAccess[]]);
 const access = z.array(OFFERED).max(PARTNER_ACCESS.length);
 const readInput = z.object({ companyId, accountId: id }).strict();
@@ -149,7 +149,7 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
 
 /**
  * Send link and Copy link: the person's one link gets a new token, which replaces the one before (the row stays, so the
- * browsers signed in stay signed in). The first time makes the row, and the company's Deals file when it has none. The
+ * browsers signed in stay signed in). The first time makes the row, and the company's Deals file when it has none and the ticks hold Register deals. The
  * token goes back once, to the screen that asked, with the address and name to send it to; only its hash is kept.
  */
 export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
@@ -168,8 +168,12 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   if (!found.ok) return found;
   const { person } = found;
   const owner = target.entry.ownerUserId;
-  const deals = await ensureDealBook(deps, actor, company);
-  if (!deals.ok) return deals;
+  // [builder's call] (decision 2) The Deals file is made only for a person who gets Register deals, as setPartnerAccess does:
+  // a sponsor with a link never registers. Costs if wrong: one condition.
+  if (ticks.includes('registerDeals')) {
+    const deals = await ensureDealBook(deps, actor, company);
+    if (!deals.ok) return deals;
+  }
 
   const now = deps.clock();
   const token = newToken();

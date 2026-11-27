@@ -242,6 +242,11 @@ export const COPY = {
   ACCESS_FOR: (name: string) => `Access for ${name}`,
   ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
   ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
+  ACCESS_SHARED_DEALS_HINT: 'See every deal you work on together with their company, and every registration from it.',
+  ACCESS_CASE_HINT: 'See their side of each business case you shared with a link.',
+  ACCESS_REVIEWS_HINT: 'See the summaries you sent of your reviews with them.',
+  /** Under the ticks, once: what unticking and Turn off do not end. */
+  ACCESS_LINKS_STAY: 'Unticking takes it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
   ACCESS_NO_LINK_YET: 'No link yet',
   ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
   ACCESS_LAST_USED: (date: string) => `Last used ${date}`,
@@ -1265,7 +1270,7 @@ export const COPY = {
   PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
   PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
   PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
-    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. There you register the deals you bring them and see their answers. No account needed.`,
+    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.`,
   PARTNER_LINK_MAIL_BUTTON: 'Open your page',
   PARTNER_LINK_MAIL_PRIVATE: (address: string) =>
     `This link is just for you, so please don’t forward it. It stops working after 90 days without use. Then open ${address} and ask for a new one.`,

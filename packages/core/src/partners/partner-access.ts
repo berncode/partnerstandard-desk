@@ -3,13 +3,18 @@ import type { Partner, PersonRole } from './types';
 
 export const PARTNER_ACCESS = ['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries'] as const;
 export type PartnerAccess = (typeof PARTNER_ACCESS)[number];
-/** What part 1 offers on screen and takes in a command. Part 2 widens it. */
-export const OFFERED_ACCESS: readonly PartnerAccess[] = ['registerDeals'];
+/** Every kind the product offers on screen and takes in a command. */
+export const OFFERED_ACCESS: readonly PartnerAccess[] = PARTNER_ACCESS;
 
-/** The ticks a person starts with, offered kinds only: seller and contact Register deals, sponsor none. */
+/**
+ * The ticks a person starts with, the spec's table: seller Register deals; contact all four; sponsor Business case and
+ * Review summaries. [builder's call] (decision 1) Shown, never stored, until Send link or Copy link: a person who
+ * already has a link keeps exactly the ticks their row holds, and nothing is ticked by itself. Costs if wrong: one line.
+ */
 export function startingAccess(role: PersonRole): PartnerAccess[] {
-  const start: PartnerAccess[] = role === 'sponsor' ? [] : ['registerDeals'];
-  return start.filter((kind) => OFFERED_ACCESS.includes(kind));
+  if (role === 'seller') return ['registerDeals'];
+  if (role === 'contact') return [...PARTNER_ACCESS];
+  return ['businessCase', 'reviewSummaries'];
 }
 
 /** Kinds once each, in PARTNER_ACCESS order, joined by commas. */
