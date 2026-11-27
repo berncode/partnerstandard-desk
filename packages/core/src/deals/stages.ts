@@ -1,6 +1,7 @@
 // A deal's stage as every screen and tool shows it. The status (open, won, lost) stays the source of every count,
 // filter and registration rule; the stage sits beside it and says where an open deal stands.
 import type { IsoDate } from '../partners/types';
+import { sortDeals } from './derived';
 import { DEAL_STAGES, type Deal, type DealStage, type DealStatus } from './types';
 
 /** An open deal's stage as every screen and tool shows it: its own, or 'registered' for none. Null once won or lost. */
@@ -26,4 +27,10 @@ export function stageChoiceOf(deal: Pick<Deal, 'status' | 'stage'>): StageChoice
 /** What a pick sends: a stage opens the deal at it; won and lost send the status alone. */
 export function stageChoicePatch(choice: StageChoice): { status: DealStatus; stage?: DealStage } {
   return choice === 'won' || choice === 'lost' ? { status: choice } : { status: 'open', stage: choice };
+}
+
+/** The four columns of the board in DEAL_STAGES order: the open deals only (none sits in the first), each in sortDeals order. */
+export function openByStage(deals: readonly Deal[]): Array<{ stage: DealStage; deals: Deal[] }> {
+  const open = sortDeals(deals.filter((d) => d.status === 'open'));
+  return DEAL_STAGES.map((stage) => ({ stage, deals: open.filter((d) => openStage(d) === stage) }));
 }
