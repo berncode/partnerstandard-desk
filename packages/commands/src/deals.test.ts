@@ -69,7 +69,7 @@ describe('readDeals', () => {
     let created = 0;
     const create = deps.dealBooks.create.bind(deps.dealBooks);
     deps.dealBooks.create = async (...args) => { created++; return create(...args); };
-    expect(await readDeals(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await readDeals(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
     expect(await deps.directory.dealBook(companyId)).toBeNull();
     expect(created).toBe(0);
     expect(deps.events.events).toEqual([]);
@@ -108,7 +108,7 @@ describe('readDeals', () => {
     const factsRead = vi.spyOn(deps.companyFacts, 'read');
     const factsEntry = vi.spyOn(deps.directory, 'companyFacts');
     const r = await readDeals(deps, owner, { companyId, withCurrency: true });
-    expect(r).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [], currency: null } });
+    expect(r).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [], currency: null } });
     expect(factsRead).not.toHaveBeenCalled();
     expect(factsEntry).not.toHaveBeenCalled();
   });
@@ -326,10 +326,10 @@ describe('recreateDealBook', () => {
   it('removes the pointer to a gone file, records one id-only event, and the next deal makes a new file', async () => {
     const world = await gone();
     expect(await readDeals(world.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'file_not_found' });
-    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
     expect(await world.deps.directory.dealBook(companyId)).toBeNull();
     expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.recreate', fileId: world.fileId, entityIds: [] })]);
-    expect(await readDeals(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await readDeals(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
     const added = await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) });
     expect(added.ok).toBe(true);
     const entry = await world.deps.directory.dealBook(companyId);
@@ -365,7 +365,7 @@ describe('recreateDealBook', () => {
 
   it('answers an empty list for a company without a Deals file, and records nothing', async () => {
     const { deps } = await setup();
-    expect(await recreateDealBook(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await recreateDealBook(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
     expect(deps.events.events).toEqual([]);
   });
 
@@ -410,7 +410,7 @@ describe('recreateDealBook', () => {
     const world = await gone();
     const remove = world.deps.directory.removeDealBook.bind(world.deps.directory);
     world.deps.directory.removeDealBook = async (entry) => { await remove(entry); return false; };
-    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [] } });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
     expect(world.deps.events.events).toEqual([]);
   });
 });

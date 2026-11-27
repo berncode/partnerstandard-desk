@@ -124,7 +124,7 @@ export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, act
   const { companyId: company, withCurrency } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.read');
   if (!target.ok) return target;
-  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [] }, issues: [] };
+  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [], registrations: [] }, issues: [] };
   if (!target.entry) return ok(withCurrency ? { ...empty, currency: null } : empty);
   // Read beside the deals, not after them.
   const currency = withCurrency
@@ -153,7 +153,7 @@ export const addDeal = ownCompanyOnly(async function addDeal(
   const stamp = stampOf(deps, actor);
   let fileId = target.entry?.fileId;
   if (fileId === undefined) {
-    const tried = applyDealChange({ companyId: company, deals: [] }, change, stamp);
+    const tried = applyDealChange({ companyId: company, deals: [], registrations: [] }, change, stamp);
     if (!tried.ok) return fromStore(tried);
     const made = await makeDealBook(deps, actor, company);
     if (!made.ok) return made;
@@ -233,7 +233,7 @@ export const recreateDealBook = ownCompanyOnly(async function recreateDealBook(
   const { companyId: company } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.recreate');
   if (!target.ok) return target;
-  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [] }, issues: [] };
+  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [], registrations: [] }, issues: [] };
   if (!target.entry) return ok(empty);
   const { fileId } = target.entry;
   const read = await deps.dealBooks.read({ fileId });
@@ -273,7 +273,7 @@ export const importDeals = ownCompanyOnly(async function importDeals(
   const stamp = stampOf(deps, actor);
   let fileId = target.entry?.fileId;
   if (fileId === undefined) {
-    const tried = applyDealChanges({ companyId: company, deals: [] }, changes, stamp);
+    const tried = applyDealChanges({ companyId: company, deals: [], registrations: [] }, changes, stamp);
     if (!tried.ok) return fromStore(tried);
     const made = await makeDealBook(deps, actor, company);
     if (!made.ok) return made;

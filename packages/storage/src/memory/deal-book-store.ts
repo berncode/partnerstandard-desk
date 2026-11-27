@@ -8,7 +8,7 @@ class MemoryDealBookStore extends MemoryFileStore<DealBook, DealChange> implemen
   }
 
   async create(_owner: OwnerContext, companyId: string): Promise<CreatedFile> {
-    return this.put({ companyId, deals: [] });
+    return this.put({ companyId, deals: [], registrations: [] });
   }
 }
 

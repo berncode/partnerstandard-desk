@@ -630,6 +630,10 @@ export function decodeDeals(input: Workbook): DealsDecodeResult {
   const read = readFrame('deals', layout, input, ['companyId'], []);
   if (!read.ok) return read;
   const { items, rows } = decodeAllRows(layout, read.frame, { deal: dealSchema }, [], () => ({}));
-  const book: DealBook = { companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'] };
+  const book: DealBook = {
+    companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'],
+    // Task 3 reads the Registrations tab; until then a Deals file holds none.
+    registrations: [],
+  };
   return { ok: true, value: { value: book, ...rows } };
 }

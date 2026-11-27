@@ -42,7 +42,7 @@ const STALE = new Set(['conflict', 'not_found']);
 
 /** What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. */
 function check(deal: Deal, patch: DealPatch): CommitOutcome {
-  const out = applyDealChange({ companyId: '', deals: [deal] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
   return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
 }
 
@@ -247,7 +247,7 @@ function AddDealForm({ partnerId, add, onAdded, onClose }: {
   const submit = async () => {
     if (pending) return;
     const values = { partnerId, customer: customer.trim() };
-    const checked = applyDealChange({ companyId: '', deals: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    const checked = applyDealChange({ companyId: '', deals: [], registrations: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
     if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
     setPending(true);
     const answer = await attempt(() => add({ values }));

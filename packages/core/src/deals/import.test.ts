@@ -11,7 +11,7 @@ function deal(over: Partial<Deal> = {}): Deal {
     updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
 
 const HEADERS = ['Customer', 'Customer website', 'Deal', 'Value', 'Status', 'Closed on', 'Brought by', 'Our owner', 'Next step'];
 function tableOf(...rows: Partial<Record<(typeof HEADERS)[number], string>>[]): ParsedTable {

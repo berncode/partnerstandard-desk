@@ -54,7 +54,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
     it('reads a new file as an empty book of its company', async () => {
       const { store, owner } = make();
       const file = await store.create(owner, COMPANY_ID);
-      expect(snapshotOf(await store.read({ fileId: file.fileId }))).toEqual({ value: { companyId: COMPANY_ID, deals: [] }, issues: [] });
+      expect(snapshotOf(await store.read({ fileId: file.fileId }))).toEqual({ value: { companyId: COMPANY_ID, deals: [], registrations: [] }, issues: [] });
     });
 
     it('adds a deal with every field and reads it back as it was given', async () => {
@@ -64,7 +64,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       const after = snapshotOf(await store.read(ref));
       expect(result.snapshot).toEqual(after);
       expect(after.value).toEqual({
-        companyId: COMPANY_ID, deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, updatedAt: NOW, updatedBy: 'Ruth' }],
+        companyId: COMPANY_ID, deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [],
       });
       expect(after.issues).toEqual([]);
     });

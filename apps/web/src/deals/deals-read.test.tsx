@@ -10,7 +10,7 @@ const { dealsPageData } = await import('./deals-read');
 
 const refused = { ok: false as const, error: 'unavailable', message: 'Google could not be reached.' };
 const book = { companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }] } as unknown as PartnerBook;
-const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [], currency: undefined } };
+const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [], currency: undefined } };
 const dealIssue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
 const partnerIssue = { tab: 'People', row: 2, message: 'Email isn’t an email' };
 

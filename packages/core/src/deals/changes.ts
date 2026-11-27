@@ -7,12 +7,16 @@ import type { ApplyFailure, ApplyOutcome } from '../shared/outcome';
 import { toFieldErrors } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
 import { DEAL_MANAGED, dealSchema } from './schemas';
+import { applyRegistrationChange, type RegistrationChange } from './registrations';
 import type { Deal, DealBook } from './types';
 
 export type DealChange =
   | { kind: 'add'; values: Record<string, unknown> }
   | { kind: 'update'; id: string; patch: Record<string, unknown>; expectedUpdatedAt?: IsoDateTime | null }
   | { kind: 'delete'; id: string };
+
+/** What the Deals file takes: a deal's change or a registration's. */
+export type DealBookChange = DealChange | RegistrationChange;
 
 export const DEAL_COLLECTION = { deal: 'deals' } as const;
 
@@ -49,8 +53,15 @@ function write(book: DealBook, index: number, row: Record<string, unknown>): App
   return { ok: true, value: { ...book, deals }, entityId: result.data.id };
 }
 
-export function applyDealChange(book: DealBook, change: DealChange, stamp: ChangeStamp): ApplyOutcome<DealBook> {
+export function applyDealChange(book: DealBook, change: DealBookChange, stamp: ChangeStamp): ApplyOutcome<DealBook> {
   switch (change.kind) {
+    case 'register':
+    case 'accept':
+    case 'decline':
+    case 'extend':
+    case 'deleteRegistration':
+      return applyRegistrationChange(book, change, stamp);
+
     case 'add': {
       const id = (stamp.newId ?? newId)('deal');
       const values = omitKeys(change.values, DEAL_MANAGED);
@@ -88,14 +99,10 @@ function closedOnFor(row: Record<string, unknown>, stamp: ChangeStamp): unknown 
 }
 
 /** Rewrites the id a change targets when `ids` replaces it. A deal's provisional id is only its own. */
-export function remapDealChange(change: DealChange, ids: Record<string, string>): DealChange {
-  switch (change.kind) {
-    case 'add':
-      return change;
-    case 'update':
-    case 'delete':
-      return { ...change, id: ids[change.id] ?? change.id };
-  }
+export function remapDealChange<C extends DealBookChange>(change: C, ids: Record<string, string>): C {
+  // Only a deal's update and delete name a deal that a batch may have added under a provisional id.
+  if (change.kind !== 'update' && change.kind !== 'delete') return change;
+  return { ...change, id: ids[change.id] ?? change.id };
 }
 
 /**
@@ -103,7 +110,7 @@ export function remapDealChange(change: DealChange, ids: Record<string, string>)
  * gives (by default a new one from the stamp) and later changes that name the provisional id follow it.
  */
 export function applyDealChanges(
-  book: DealBook, changes: DealChange[], stamp: ChangeStamp,
+  book: DealBook, changes: DealBookChange[], stamp: ChangeStamp,
   idFor: (kind: string, provisional: string) => string = () => (stamp.newId ?? newId)('deal'),
 ): DealBatchOutcome {
   return applyBatch(book, changes, stamp, {

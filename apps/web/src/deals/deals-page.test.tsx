@@ -33,7 +33,7 @@ const DEALS = [
   deal({ id: 'd_lost01', customer: 'Tailspin', status: 'lost', closedOn: '2026-10-03' }),
 ];
 
-const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [] } });
+const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [] } });
 
 type Issues = Parameters<typeof DealsPage>[0]['dealIssues'];
 

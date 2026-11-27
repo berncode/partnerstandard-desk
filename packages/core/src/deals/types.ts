@@ -1,4 +1,5 @@
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import type { Registration } from './registrations';
 
 export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
@@ -36,4 +37,5 @@ export interface Deal {
 export interface DealBook {
   companyId: string;
   deals: Deal[];
+  registrations: Registration[];
 }

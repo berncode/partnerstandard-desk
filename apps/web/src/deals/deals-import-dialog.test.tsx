@@ -19,7 +19,7 @@ const TABLE = ['Customer,Deal,Value,Status,Closed on', 'Contoso,Rollout,12000,Op
 
 function setup(options: { deals?: Deal[]; importDeals?: ImportDeals } = {}) {
   const importDeals: ImportDeals = options.importDeals ?? vi.fn(async (input) => ({
-    ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [] }, issues: [] }, added: (input.changes as unknown[]).length,
+    ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [] }, added: (input.changes as unknown[]).length,
   }));
   const onOpenChange = vi.fn();
   const onImported = vi.fn();

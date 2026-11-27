@@ -71,6 +71,16 @@ export const COPY = {
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
+  /** A partner registers a deal: the customer's website is needed to tell customers apart. */
+  REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
+  /** The same person registers the same customer again while the first waits or was accepted. `date` is the first one's day. */
+  REGISTER_TWICE: (date: string) => `You registered this customer on ${date} already.`,
+  /** Accepting or declining a registration that was answered already. */
+  REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
+  REGISTRATION_REASON: 'Pick a reason.',
+  REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
+  REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
+  REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',

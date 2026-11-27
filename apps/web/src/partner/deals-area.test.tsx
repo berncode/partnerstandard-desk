@@ -32,7 +32,7 @@ function deal(over: Partial<Deal> = {}): Deal {
 
 /** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
 function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR') {
-  let book: DealBook = { companyId: 'co_abcdefghij', deals: start };
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations: [] };
   let second = 0;
   let ids = 0;
   const write = (change: DealChange) => {
