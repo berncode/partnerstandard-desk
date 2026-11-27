@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PartnerBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
+import { StoreFailure } from '@partner-desk/storage';
 import type { Actor } from './actor';
 import { DuplicateEntry, type PartnerLink } from './directory';
 import { changeMap, startMap } from './maps';
@@ -285,6 +286,60 @@ describe('issuePartnerLink', () => {
     expect(setAccess).not.toHaveBeenCalled();
     expect(await setPartnerAccess(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
     expect(w.deps.events.events).toEqual([]);
+  });
+
+  describe('the Deals file cannot be made', () => {
+    const noFile = (w: World) => vi.spyOn(w.deps.dealBooks, 'create').mockRejectedValue(new StoreFailure('quota', 'Your Drive is full.'));
+
+    it('a new row is turned off again: no token goes out, no event, and the next Send makes a working row', async () => {
+      const w = await setup();
+      noFile(w);
+      expect(await issuePartnerLink(w.deps, owner, lenaInput(w))).toMatchObject({ ok: false, error: 'quota' });
+      expect(w.deps.partnerLinks.rows).toHaveLength(1);
+      expect(w.deps.partnerLinks.rows[0]).toMatchObject({ personId: w.lena, turnedOffAt: NOW });
+      expect(await live(w)).toBeNull();
+      expect(w.deps.events.events).toEqual([]);
+      vi.restoreAllMocks();
+      const again = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      expect(again.link.linkId).not.toBe(w.deps.partnerLinks.rows[0]!.id);
+      expect((await live(w))?.id).toBe(again.link.linkId);
+    });
+
+    it('a link made for another address was turned off first, and the new row is turned off again', async () => {
+      const w = await setup();
+      const first = value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['businessCase']), personId: w.ben }));
+      const edit = await w.deps.partnerBooks.apply({ fileId: w.entry.fileId }, { kind: 'update', entity: 'person', id: w.ben, patch: { email: 'ben@litware.example' } } as never, { now: NOW, actor: 'Hand' });
+      if (!edit.ok) throw new Error('edit');
+      w.deps.events.events.length = 0;
+      noFile(w);
+      expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w, ['registerDeals']), personId: w.ben })).toMatchObject({ ok: false, error: 'quota' });
+      expect((await w.deps.partnerLinks.get(first.link.linkId))?.turnedOffAt).toBe(NOW);
+      const made = w.deps.partnerLinks.rows.filter((r) => r.id !== first.link.linkId);
+      expect(made).toEqual([expect.objectContaining({ personId: w.ben, access: ['registerDeals'], turnedOffAt: NOW })]);
+      expect(await live(w, w.ben)).toBeNull();
+      expect(w.deps.events.events).toEqual([]);
+    });
+  });
+
+  it('refuses nothing ticked, no address, another account and an unknown person, and writes nothing', async () => {
+    const w = await setup();
+    expect(await issuePartnerLink(w.deps, owner, lenaInput(w, []))).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { access: COPY.ACCESS_TICK_ONE } });
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'update', entity: 'person', id: w.ben, patch: { email: null } } as never }));
+    w.deps.events.events.length = 0;
+    expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), personId: w.ben })).toMatchObject({ ok: false, fieldErrors: { personId: COPY.ACCESS_NO_EMAIL } });
+    expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), personId: w.sara })).toMatchObject({ ok: false, fieldErrors: { personId: COPY.MAP_PERSON_GONE } });
+    expect(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), personId: 'e_gone' })).toMatchObject({ ok: false, fieldErrors: { personId: COPY.MAP_PERSON_GONE } });
+    expect(w.deps.partnerLinks.rows).toEqual([]);
+    expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('passes on a Partners file that cannot be read, and makes nothing', async () => {
+    const w = await setup();
+    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'file_not_found', message: 'gone' });
+    expect(await issuePartnerLink(w.deps, owner, lenaInput(w))).toMatchObject({ ok: false, error: 'file_not_found', message: 'gone' });
+    expect(w.deps.partnerLinks.rows).toEqual([]);
+    expect(await w.deps.directory.dealBook(companyId)).toBeNull();
   });
 });
 
