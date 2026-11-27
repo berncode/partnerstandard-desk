@@ -40,7 +40,8 @@ const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor: actor
 /**
  * The company's Deals file for `command`, or null before its first deal. Someone who doesn't own it can't tell it
  * exists. Before the first deal the Partners file stands in: a company whose Partners file is someone else's is "not
- * found" too, and the access check runs on it (on the actor's own files when there is none either).
+ * found" too, and the access check runs on it (on the actor's own files when there is none either). [builder's call]
+ * Costs if wrong: only reachable when two people share a company id, and then the second can't start the list.
  */
 async function dealsEntry(
   deps: Deps, actor: Actor, company: string, command: CommandName,
@@ -71,7 +72,8 @@ async function partnerBookOf(deps: Deps, actor: Actor, company: string): Promise
 /**
  * A deal's partner is a row of this company's Partners tab, and its partner's owner, when set, one of the people of
  * that partner's account. Null when both hold. A partner's owner who isn't there reads "This item no longer exists"
- * (COPY.GONE), as for any row that is gone [builder's call].
+ * (COPY.GONE), as for any row that is gone [builder's call]. A partner that isn't a Partners row, a missing `partnerId`
+ * too, reads COPY.PARTNER_GONE [builder's call: costs if wrong, one copy key].
  */
 function checkReferences(book: PartnerBook, partnerId: unknown, partnerOwnerId: unknown): Failure | null {
   const partner = book.partners.find((p) => p.id === partnerId);
@@ -160,6 +162,8 @@ export const addDeal = ownCompanyOnly(async function addDeal(
   if (!out.ok) return fromStore(out);
   // An add always names the row it made.
   if (out.entityId === null) throw new Error('deal_add_without_id');
+  // [builder's call] Every deal event carries ids only, with no change kind (a partner event carries one for its "last
+  // changed"). Costs if wrong: a later "last changed" for deals has nothing to filter by.
   await record(deps, actor, 'deals.add', fileId, [out.entityId]);
   return ok({ snapshot: withCompany(out.snapshot, company), entityId: out.entityId });
 });
@@ -234,7 +238,8 @@ export const importDeals = ownCompanyOnly(async function importDeals(
   if (partner) return partner;
   for (const [index, row] of rows.entries()) {
     const references = checkReferences(partners.book, partnerId, row.values.partnerOwnerId);
-    // As for a refusal at apply time: how many rows came before the one refused.
+    // As for a refusal at apply time: how many rows came before the one refused. [builder's call] Costs if wrong:
+    // nothing, the screen may ignore it.
     if (references) return { ...references, valid: index };
   }
   const changes: DealChange[] = rows.map((row) => ({ kind: 'add', values: row.values }));

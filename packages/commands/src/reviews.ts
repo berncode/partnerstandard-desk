@@ -185,7 +185,8 @@ const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }
 /**
  * The values the deals list offers the scorecard for the horizon `from` to `until`: deals won, open deals and their
  * value. Offered only when the partner type has at least one deal on the list, whatever its status: a company that
- * keeps no deals of this partner in Desk is never offered 0 [builder's call: owner's ruling for this task]. The open
+ * keeps no deals of this partner in Desk is never offered 0 [builder's call, decided during the build; costs if wrong:
+ * a person whose partner has no deal on the list yet types 0 by hand]. The open
  * value is in the Company facts currency, so it is held back when the case's currency is known and differs; Company
  * facts is read only then, and one that can't be read counts as unknown. A Deals file that can't be read offers
  * nothing: the review never fails for it. Read through the directory and the store, so no event is recorded.
@@ -193,6 +194,8 @@ const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }
 async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoDate, until: IsoDate, caseCurrency: Currency | null) {
   try {
     const book = await deps.directory.dealBook(entry.companyId);
+    // [builder's call] A Deals file with another owner than the MAP's is treated as no file at all. Costs if wrong: only
+    // reachable when two people share a company id, and then the review offers nothing from the list.
     if (!book || book.ownerUserId !== entry.ownerUserId) return NO_DEALS;
     const read = await deps.dealBooks.read({ fileId: book.fileId });
     if (!read.ok) {
