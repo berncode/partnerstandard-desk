@@ -619,6 +619,20 @@ describe('the view’s reads, refused', () => {
     expect(value(await readPartnerView(w.deps, w.lena, {}))).toMatchObject({ kinds: ['deals'], plans: [] });
   });
 
+  it('every kind ends with a link unused for more than 90 days', async () => {
+    const w = await setup();
+    w.deps.clock = () => new Date(Date.parse(NOW) + 91 * DAY_MS).toISOString();
+    await expectAllForbidden(w, w.ben);
+  });
+
+  it('a link that is off is refused before the Partners file is read, also when it cannot be read', async () => {
+    const w = await setup();
+    value(await turnOffPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01' }));
+    const read = vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Google kept failing.' });
+    await expectAllForbidden(w, w.ben);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('a Partners file the store refuses answers unavailable, never forbidden', async () => {
     const w = await setup();
     vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'forbidden', message: 'Google says no.' });

@@ -68,9 +68,14 @@ const submitInput = z.object({
   name: z.string().max(1000).optional(), value: z.number().nullable().optional(), workDone: z.string().max(5000),
 }).strict();
 
-/** A Deals file that can't be used: not there, or its Google access broken. Said the same way, whatever the cause. */
-const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({ ok: false, error, message: COPY.REGISTER_UNAVAILABLE });
-const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found', 'forbidden'].includes(error);
+/**
+ * A Deals file that can't be used: not there, or its Google access broken. Said the same way, whatever the cause. A store's
+ * `forbidden` reads as `unavailable`: `forbidden` always means the person's access is gone (part 2's rule).
+ */
+const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({
+  ok: false, error: error === 'forbidden' ? 'unavailable' : error, message: COPY.REGISTER_UNAVAILABLE,
+});
+const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found'].includes(error);
 
 /** A registration as the person at the partner sees it: never its deal id, its work notes or who changed it. */
 export const myRegistrationOf = (row: Registration): MyRegistration => ({
@@ -93,10 +98,11 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   const deals = await deps.directory.dealBook(who.standing.named.companyId);
   let rows: Registration[] = [];
   if (deals) {
-    // A file the person can't use is unavailable, as for a write: `forbidden` always means their access is gone.
+    // A file the person can't use is unavailable, as for a write, also when the store refuses it: `forbidden` always means
+    // their access is gone.
     if (deals.ownerUserId !== entry.ownerUserId) return unavailable();
     const read = await deps.dealBooks.read({ fileId: deals.fileId });
-    if (!read.ok) return fromStore(read);
+    if (!read.ok) return isUnavailable(read.error) ? unavailable(read.error) : fromStore(read);
     // Their own rows of their own company's partner types: a type removed from Partners takes its registrations out of view.
     rows = read.snapshot.value.registrations.filter((r) => r.registeredById === person.id && mine.some((p) => p.id === r.partnerId));
   }

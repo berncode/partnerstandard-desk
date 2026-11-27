@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor, PartnerPersonActor } from './actor';
@@ -248,6 +248,8 @@ describe('submitRegistration', () => {
     };
     const { w, dealId } = await answered();
     w.deps.clock = () => '2027-06-01T09:30:00.000Z';
+    // Lena kept using her page meanwhile: a link unused for 90 days is refused by every command.
+    await w.deps.partnerLinks.touch('pl_lena000000000001', '2027-05-31T09:30:00.000Z');
     expect((await w.book()).registrations.find((x: Registration) => x.state === 'accepted' && x.customer === 'Northwind')!.protectedUntil! < '2027-06-01').toBe(true);
     const twice = await submitRegistration(w.deps, w.lena, NORTHWIND, ip);
     expect(twice).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { customer: COPY.REGISTER_TWICE_OPEN('27 Nov 2026') } });
@@ -377,5 +379,40 @@ describe('the link row’s own tick and the Deals file of another owner', () => 
     expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'file_not_found', message: COPY.REGISTER_UNAVAILABLE });
     expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'file_not_found', message: COPY.REGISTER_UNAVAILABLE });
     expect(w.deps.events.events).toEqual([]);
+  });
+});
+
+describe('a refused file, the link row first, and an idle link (review of part 2, Task 2)', () => {
+  const DAY = 86_400_000;
+  const daysLater = (n: number) => new Date(Date.parse(NOW) + n * DAY).toISOString();
+
+  it('answers unavailable, never forbidden, for a Deals file the store refuses, in both commands', async () => {
+    const w = await setup();
+    vi.spyOn(w.deps.dealBooks, 'read').mockResolvedValue({ ok: false, error: 'forbidden', message: 'Google says no.' });
+    vi.spyOn(w.deps.dealBooks, 'apply').mockResolvedValue({ ok: false, error: 'forbidden', message: 'Google says no.' });
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toEqual({ ok: false, error: 'unavailable', message: COPY.REGISTER_UNAVAILABLE });
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toEqual({ ok: false, error: 'unavailable', message: COPY.REGISTER_UNAVAILABLE });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('refuses a link that is off before it reads the Partners file, also when that file cannot be read', async () => {
+    const w = await setup();
+    await w.deps.partnerLinks.turnOffLink('pl_lena000000000001', NOW);
+    const read = vi.spyOn(w.deps.partnerBooks, 'read');
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(read).not.toHaveBeenCalled();
+    read.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Google kept failing.' });
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'forbidden' });
+  });
+
+  it('refuses a link unused for more than 90 days, and takes one used since', async () => {
+    const w = await setup();
+    w.deps.clock = () => daysLater(91);
+    expect(await readMyRegistrations(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect((await w.book()).registrations).toHaveLength(2);
+    await w.deps.partnerLinks.touch('pl_lena000000000001', daysLater(60));
+    expect((await readMyRegistrations(w.deps, w.lena, {})).ok).toBe(true);
   });
 });

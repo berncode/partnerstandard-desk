@@ -9,6 +9,7 @@ import type { Actor, PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
 import type { PartnerLink } from './directory';
 import { emailHash } from './map-links';
+import { partnerLinkState } from './partner-access';
 import { FORBIDDEN, fromStore, type Failure } from './result';
 
 /** The person the actor is, as the company's files and our link table have them right now. */
@@ -40,17 +41,22 @@ export const viewUnavailable = (error: Failure['error'] = 'unavailable'): Failur
 });
 
 /**
- * Checks the actor against the company's files, on every call: the Partners file is the actor's owner's, the person is
- * still in People, still of the account the actor was made for, their address still hashes as the link's, and the link
- * is still on, of this person, and ticks what `command` needs (`ACCESS_NEEDED`; null: any). A person gone, moved or
- * changed is `forbidden`: the screen ends the session. `can` runs last, with the account the file says (never the actor's
- * own claim) and the ticks both the session and the link's row hold. A Partners file the store refuses answers as the
- * store says, except that its `forbidden` reads as unavailable: `forbidden` always means the person's access is gone.
+ * Checks the actor against our link table and the company's files, on every call. The link row comes first, since it is
+ * our own table: it is still on, of this person, owner and company, ticks what `command` needs (`ACCESS_NEEDED`; null:
+ * any), and has been used within 90 days (`partnerLinkState`, as the session checks), so a link that is off or idle is
+ * refused without a file read, also when the file can't be read. Then the Partners file is the actor's owner's, the
+ * person is still in People, still of the account the actor was made for, and their address still hashes as the link's.
+ * A person gone, moved or changed is `forbidden`: the screen ends the session. `can` runs last, with the account the file
+ * says (never the actor's own claim) and the ticks both the session and the link's row hold. A Partners file the store
+ * refuses answers as the store says, except that its `forbidden` reads as unavailable: `forbidden` always means the
+ * person's access is gone.
  */
 export async function standing(deps: Deps, actor: Actor, command: CommandName): Promise<{ ok: true; standing: Standing } | Failure> {
   if (actor.kind !== 'partnerPerson') return FORBIDDEN;
   const needed = ACCESS_NEEDED[command];
   if (needed === undefined) return FORBIDDEN;
+  const link = await liveLink(deps, actor, needed);
+  if (!link) return FORBIDDEN;
   const entry = await deps.directory.partnerBook(actor.companyId);
   if (!entry || entry.ownerUserId !== actor.userId) return FORBIDDEN;
   const read = await deps.partnerBooks.read({ fileId: entry.fileId });
@@ -59,8 +65,7 @@ export async function standing(deps: Deps, actor: Actor, command: CommandName): 
   const person = book.people.find((p) => p.id === actor.personId);
   if (!person) return FORBIDDEN;
   const account = book.accounts.find((a) => a.id === person.accountId);
-  const link = await liveLink(deps, actor, needed);
-  if (!account || !link || emailHash(person.email ?? '') !== link.emailHash) return FORBIDDEN;
+  if (!account || emailHash(person.email ?? '') !== link.emailHash) return FORBIDDEN;
   const named: PartnerPersonActor = { ...actor, name: person.name };
   if (!can(named, command, { ownerUserId: entry.ownerUserId, accountId: person.accountId })) return FORBIDDEN;
   const types = book.partners.filter((p) => p.accountId === person.accountId);
@@ -77,13 +82,14 @@ export async function viewStanding(deps: Deps, actor: Actor, command: CommandNam
 }
 
 /**
- * The actor's link row now, when it is on, of the actor's person, owner, company and account, and holds `needed`
- * (null: any tick, or none); else null. [builder's call] The owner, company and account are checked on the row too,
- * though the session was made from it: costs if wrong, nothing a person ever reaches.
+ * The actor's link row now, when it is on, used within 90 days (`partnerLinkState` active, as the session checks), of
+ * the actor's person, owner, company and account, and holds `needed` (null: any tick, or none); else null. So every
+ * command enforces the idle rule itself, not only the session. [builder's call] The owner, company and account are
+ * checked on the row too, though the session was made from it: costs if wrong, nothing a person ever reaches.
  */
 export async function liveLink(deps: Deps, actor: PartnerPersonActor, needed: PartnerAccess | null): Promise<PartnerLink | null> {
   const link = await deps.partnerLinks.get(actor.linkId);
-  const live = link && link.turnedOffAt === null && link.personId === actor.personId && link.ownerUserId === actor.userId
+  const live = link && partnerLinkState(link, deps.clock()) === 'active' && link.personId === actor.personId && link.ownerUserId === actor.userId
     && link.companyId === actor.companyId && link.accountId === actor.accountId && (needed === null || link.access.includes(needed));
   return live ? link : null;
 }
