@@ -58,12 +58,14 @@ test('at 375 px only the journey and the two wide pictures scroll sideways, each
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto('/guide');
   expect(await noSidewaysScroll(page)).toBe(true);
-  expect(await page.getByTestId('journey-frame').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // A frame can be in the page before the page shows it (the server sends the guide in pieces, and a piece is laid out
+  // only once it is shown), and until then it has no width at all. So each check waits for the frame to be laid out.
+  await expect.poll(() => page.getByTestId('journey-frame').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect(page.getByText('Scroll sideways to see the whole journey.')).toBeVisible();
   // The two wide pictures of Agents and the API scroll inside their own frames, like the journey, never the page.
   const frames = page.getByTestId('picture-frame');
   await expect(frames).toHaveCount(2);
-  for (const frame of await frames.all()) expect(await frame.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  for (const frame of await frames.all()) await expect.poll(() => frame.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect(page.getByText('Scroll sideways to see the whole picture.').first()).toBeVisible();
   // The small ones: the account, markets feed a program, the MAP over time and how it ends.
   const diagrams = page.getByRole('main').locator('svg[role="img"]:not([data-testid="picture-frame"] svg)');
