@@ -1,6 +1,6 @@
 // The Mutual Action Plan in the one view (`/p/plan`, `/p/plan/{mapId}`, partner access part 2): the plan link's own page
-// (`LinkMapPage`), with the view's save and Present, read for the session's person through `readPlanInView`. One plan
-// shows in place; two or more are listed by partner type. `forbidden` ends the session; a plan no longer shared says so
+// (`LinkMapPage`, through `PlanInViewPage`), with the view's save and Present, read for the session's person through
+// `readPlanInView`. One plan shows in place; two or more are listed by partner type. `forbidden` ends the session; a plan no longer shared says so
 // in the frame; a file that can't be used says the plan can't be reached, and the session stays.
 import { ownerToday, readPlanInView, type PlanInView, type PlanInViewResult } from '@partner-desk/commands';
 import type { IsoDate } from '@partner-desk/core';
@@ -10,7 +10,6 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { LinkMapPage } from '@/maps/link-page';
 import { PresentView } from '@/maps/present/present-view';
 import { PrintButton } from '@/maps/present/print-button';
 import { snapshotOf } from '@/maps/remote';
@@ -19,7 +18,7 @@ import { planPath, planPresentPath } from '@/server/partner-session';
 import { currentLinkHolder, pauseMapForAuth } from '@/server/runtime';
 import { buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
-import { planInViewChange } from './plan/actions';
+import { PlanInViewPage } from './plan-in-view';
 import { endIfForbidden, guarded, NotShared, ViewFrame, ViewNote, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
@@ -55,7 +54,7 @@ export async function PlanOfMap({ read, mapId }: { read: Ready; mapId: string })
   if (found.kind === 'note') return found.note;
   const { plan, today } = found;
   return (
-    <LinkMapPage
+    <PlanInViewPage
       key={plan.readAt}
       mapId={mapId}
       initial={snapshotOf(plan.read)}
@@ -64,7 +63,7 @@ export async function PlanOfMap({ read, mapId }: { read: Ready; mapId: string })
       ownerName={read.person.ownerName}
       ourName={read.person.ourName}
       readOnly={plan.read.record.stage === 'exit'}
-      inView={{ change: planInViewChange, presentHref: planPresentPath(mapId) }}
+      presentHref={planPresentPath(mapId)}
     />
   );
 }

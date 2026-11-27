@@ -56,14 +56,14 @@ describe('planInViewChange', () => {
     expect(state.change).not.toHaveBeenCalled();
   });
 
-  it('not signed in: the session ended; a link turned off: access off', async () => {
+  it('not signed in: the session ended; a link turned off: access off, as `forbidden`, the one code the page goes to /p?access=off for', async () => {
     for (const kind of ['none', 'expired']) {
       state.person = { kind };
       expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'auth', message: COPY.PARTNER_SESSION_ENDED });
     }
     expect(state.deleted).toEqual([]);
     state.person = { kind: 'off' };
-    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'auth', message: COPY.PARTNER_ACCESS_OFF });
+    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     // As part 1's register does: the cookie of a link turned off goes.
     expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
     expect(state.change).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe('planInViewChange', () => {
 
   it('forbidden: the session ends here and on our side, and the answer says access was turned off', async () => {
     state.change.mockResolvedValue({ ok: false, error: 'forbidden', message: COPY.FORBIDDEN });
-    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'auth', message: COPY.PARTNER_ACCESS_OFF });
+    expect(await planInViewChange({ mapId: MAP, change })).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     expect(state.ended).toHaveBeenCalledWith({ marker: 'access' }, 'tok');
     expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
   });

@@ -17,8 +17,9 @@ const changeInput = z.object({ mapId: z.string().refine(isMapId), change: z.unkn
 
 /**
  * One change from the plan in the view, through `changePlanInView`. Its answers each mean one thing to the page: saved;
- * refused or in conflict, with the plan read again; no longer shared (`auth`, so the page offers no retry); the person's
- * access gone, which ends the session here and on our side; or the plan can't be reached, never why. A store that throws
+ * refused or in conflict, with the plan read again; no longer shared, or the session ended (`auth`, so the page offers
+ * no retry); the person's access gone (`forbidden`, its only use here: the page goes to /p?access=off, as the register
+ * form does), which ends the session here and on our side; or the plan can't be reached, never why. A store that throws
  * reads as unavailable and keeps the session.
  */
 export async function planInViewChange(input: unknown): Promise<RemoteResult> {
@@ -30,7 +31,7 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
     // page read again. Costs if wrong: one line.
     if (person.kind === 'off') {
       (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
-      return { ok: false, error: 'auth', message: COPY.PARTNER_ACCESS_OFF };
+      return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
     }
     return { ok: false, error: 'auth', message: COPY.PARTNER_SESSION_ENDED };
   }
@@ -42,7 +43,7 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
   if (out.error === 'forbidden') {
     await endPartnerSession(partnerAccessDeps(), person.sessionToken);
     (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
-    return { ok: false, error: 'auth', message: COPY.PARTNER_ACCESS_OFF };
+    return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
   }
   if (out.error === 'not_found') return { ok: false, error: 'auth', message: COPY.PARTNER_PLAN_GONE };
   if (out.error === 'invalid' || out.error === 'conflict') {
