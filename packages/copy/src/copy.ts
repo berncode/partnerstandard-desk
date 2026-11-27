@@ -1927,6 +1927,14 @@ export const COPY = {
   /** The deals a partner type works on with us, on its page (the deals list's spec). */
   DEALS_AREA_TITLE: 'Deals we work on together',
   DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
+  /** Under the section's title: the people of this company whose personal link opens See all shared deals now. */
+  DEALS_SEEN_BY: (names: string[]) => {
+    if (names.length === 1) return `${names[0]} can see this list on their own page.`;
+    const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${listed} can see this list on their own pages.`;
+  },
+  /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
+  DEALS_SEEN_WHERE: 'You change this under People, with Access.',
   /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
   DEALS_PROBLEM_GONE: 'Your deals file is missing',
   DEALS_PROBLEM_GONE_TEXT:

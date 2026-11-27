@@ -8,8 +8,7 @@ import { ACCESS_NEEDED, can, type CommandName } from './access';
 import type { Actor, PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
 import type { MapLink, PartnerLink } from './directory';
-import { emailHash } from './map-links';
-import { partnerLinkState } from './partner-access';
+import { holderOf, partnerLinkState } from './partner-access';
 import { FORBIDDEN, fromStore, type Failure } from './result';
 
 /** The person the actor is, as the company's files and our link table have them right now. */
@@ -45,7 +44,8 @@ export const viewUnavailable = (error: Failure['error'] = 'unavailable'): Failur
  * our own table: it is still on, of this person, owner and company, ticks what `command` needs (`ACCESS_NEEDED`; null:
  * any), and has been used within 90 days (`partnerLinkState`, as the session checks), so a link that is off or idle is
  * refused without a file read, also when the file can't be read. Then the Partners file is the actor's owner's, the
- * person is still in People, still of the account the actor was made for, and their address still hashes as the link's.
+ * person is still in People, still of the account the actor was made for, and their address still hashes as the link's
+ * (`holderOf`).
  * A person gone, moved or changed is `forbidden`: the screen ends the session. `can` runs last, with the account the file
  * says (never the actor's own claim) and the ticks both the session and the link's row hold. A Partners file the store
  * refuses answers as the store says, except that its `forbidden` reads as unavailable: `forbidden` always means the
@@ -62,10 +62,11 @@ export async function standing(deps: Deps, actor: Actor, command: CommandName): 
   const read = await deps.partnerBooks.read({ fileId: entry.fileId });
   if (!read.ok) return read.error === 'forbidden' ? viewUnavailable() : fromStore(read);
   const book = read.snapshot.value;
-  const person = book.people.find((p) => p.id === actor.personId);
-  if (!person) return FORBIDDEN;
-  const account = book.accounts.find((a) => a.id === person.accountId);
-  if (!account || emailHash(person.email ?? '') !== link.emailHash) return FORBIDDEN;
+  // The link's holder (`holderOf`, the rule the company's "who can see it" uses too); `liveLink` made sure the link is
+  // of the actor's person and account.
+  const held = holderOf(book, link);
+  if (!held) return FORBIDDEN;
+  const { person, account } = held;
   const named: PartnerPersonActor = { ...actor, name: person.name };
   if (!can(named, command, { ownerUserId: entry.ownerUserId, accountId: person.accountId })) return FORBIDDEN;
   const types = book.partners.filter((p) => p.accountId === person.accountId);

@@ -114,3 +114,12 @@ describe('the deals paste help', () => {
     expect(COPY.DEALS_IMPORT_HELP).toContain(`A won or lost deal also needs a date in ${COPY.DEAL_FIELD_CLOSED_ON}.`);
   });
 });
+
+describe('who can see the shared deals', () => {
+  it('reads right for one, two and three names, and says where to change it', () => {
+    expect(COPY.DEALS_SEEN_BY(['Ben Kim'])).toBe('Ben Kim can see this list on their own page.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim'])).toBe('Lena Ortiz and Ben Kim can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim', 'Omar Haddad'])).toBe('Lena Ortiz, Ben Kim and Omar Haddad can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_WHERE).toBe(`You change this under ${COPY.PEOPLE_TITLE}, with ${COPY.ACCESS_BUTTON}.`);
+  });
+});

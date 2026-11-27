@@ -2,7 +2,7 @@
 // and Copy link) and Turn off. A link is a row of PartnerStandard Desk's table: ids, the address as a hash and the ticks,
 // never a name or an address. The token is returned once to the screen that asks; only its hash is kept.
 import {
-  OFFERED_ACCESS, PARTNER_ACCESS, randomSuffix, type IsoDateTime, type PartnerAccess, type PartnerBook, type Person,
+  OFFERED_ACCESS, PARTNER_ACCESS, randomSuffix, type IsoDateTime, type PartnerAccess, type PartnerAccount, type PartnerBook, type Person,
 } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
@@ -39,20 +39,40 @@ export function partnerLinkState(link: PartnerLink, now: IsoDateTime): PartnerLi
   return idleFor(since, now, PARTNER_LINK_IDLE_DAYS) ? 'expired' : 'active';
 }
 
+/**
+ * The link's person as Partners has them now: in People, of the link's account (which Partners still lists), with an
+ * address that hashes as the link's. Else null: the link is not theirs any more, whatever our table says. The one rule
+ * for `standing` (every command of the person) and for the company's `opens`.
+ */
+export function holderOf(book: PartnerBook, link: Pick<PartnerLink, 'personId' | 'accountId' | 'emailHash'>): { person: Person; account: PartnerAccount } | null {
+  const person = book.people.find((p) => p.id === link.personId);
+  const account = person && person.accountId === link.accountId ? book.accounts.find((a) => a.id === person.accountId) : undefined;
+  return person && account && emailHash(person.email ?? '') === link.emailHash ? { person, account } : null;
+}
+
 /** What the panel shows of a person's link: ids, the ticks, and whether it works. */
 export interface PersonLinkView {
   personId: string;
   linkId: string;
   access: PartnerAccess[];
   state: 'active' | 'expired';
+  /**
+   * Whether the link opens the person's page now, as every command of the person checks it (`standing`): active, and its
+   * person in People, of its account, with the address it went to. The Deals section names only these (decision 15).
+   */
+  opens: boolean;
   issuedAt: IsoDateTime;
   lastUsedAt: IsoDateTime | null;
 }
 
-const viewOf = (link: PartnerLink, now: IsoDateTime): PersonLinkView | null => {
+/** `holds`: the link's person is still its holder (`holderOf`), so an active link opens their page. */
+const viewOf = (link: PartnerLink, now: IsoDateTime, holds: boolean): PersonLinkView | null => {
   const state = partnerLinkState(link, now);
   if (state === 'off') return null;
-  return { personId: link.personId, linkId: link.id, access: [...link.access], state, issuedAt: link.issuedAt, lastUsedAt: link.lastUsedAt };
+  return {
+    personId: link.personId, linkId: link.id, access: [...link.access], state, opens: state === 'active' && holds, issuedAt: link.issuedAt,
+    lastUsedAt: link.lastUsedAt,
+  };
 };
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
@@ -106,7 +126,13 @@ async function liveLinkOf(
 // ---------------------------------------------------------------------------------------------------------------------
 // The company's commands
 
-/** The links of one partner company's people, as the panel shows them. Reads only our table; records nothing. */
+/**
+ * The links of one partner company's people, as the panel shows them, each with whether it opens the person's page now
+ * (`opens`). Reads our table, and the Partners file only when there is a link (the page has just read it, so the read
+ * cache answers); records nothing. [builder's call] A Partners file that can't be read, or a store that throws, leaves
+ * the panel as it was and says no link opens: the Deals section then names nobody rather than someone who may not see
+ * it. Costs if wrong: the line is missing while Google fails.
+ */
 export const readPartnerAccess = ownCompanyOnly(async function readPartnerAccess(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ links: PersonLinkView[] }>> {
@@ -117,7 +143,15 @@ export const readPartnerAccess = ownCompanyOnly(async function readPartnerAccess
   if (!target.ok) return target;
   const now = deps.clock();
   const links = await deps.partnerLinks.liveForAccount(target.entry.ownerUserId, accountId);
-  return ok({ links: links.flatMap((link) => viewOf(link, now) ?? []) });
+  if (links.length === 0) return ok({ links: [] });
+  let book: PartnerBook | null = null;
+  try {
+    const read = await bookOf(deps, target.entry.fileId);
+    if (read.ok) book = read.book;
+  } catch {
+    book = null;
+  }
+  return ok({ links: links.flatMap((link) => viewOf(link, now, book !== null && holderOf(book, link) !== null) ?? []) });
 });
 
 /** Sets a live link's ticks, none included: unticking is not Turn off, the person stays signed in (decision 5). */
@@ -144,7 +178,8 @@ export const setPartnerAccess = ownCompanyOnly(async function setPartnerAccess(
   // A Turn off that landed since the read leaves the row as it was: the adapter says so, and nothing is recorded.
   if (!(await deps.partnerLinks.setAccess(link.id, ticks))) return NO_LINK;
   await record(deps, actor, 'partnerAccess.set', target.entry.fileId, [link.id, personId]);
-  const view = viewOf({ ...link, access: ticks }, deps.clock());
+  // `mine`: the link is of the person's account and address, as `holderOf` checks.
+  const view = viewOf({ ...link, access: ticks }, deps.clock(), true);
   return view ? ok({ link: view }) : NO_LINK;
 });
 
@@ -236,7 +271,8 @@ export const issuePartnerLink = ownCompanyOnly(async function issuePartnerLink(
   }
   // Recorded only now that the write is known to have landed.
   await record(deps, actor, 'partnerAccess.link', target.entry.fileId, [linkId, personId]);
-  const link: PersonLinkView = { personId, linkId, access: ticks, state: 'active', issuedAt: now, lastUsedAt };
+  // Made or reissued for the person's account and address now (`personFor`, `mine`): it opens their page.
+  const link: PersonLinkView = { personId, linkId, access: ticks, state: 'active', opens: true, issuedAt: now, lastUsedAt };
   return ok({ token, email: normalizeEmail(person.email), personName: person.name, link });
 });
 

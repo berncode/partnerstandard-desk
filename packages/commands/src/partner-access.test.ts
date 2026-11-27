@@ -104,7 +104,7 @@ describe('readPartnerAccess', () => {
     w.deps.events.events.length = 0;
     const { links } = value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware }));
     expect(links).toEqual([{
-      personId: w.lena, linkId: expect.stringMatching(/^pl_/), access: ['registerDeals'], state: 'active', issuedAt: NOW, lastUsedAt: null,
+      personId: w.lena, linkId: expect.stringMatching(/^pl_/), access: ['registerDeals'], state: 'active', opens: true, issuedAt: NOW, lastUsedAt: null,
     }]);
     expect(JSON.stringify(links)).not.toContain('Hash');
     expect(w.deps.events.events).toEqual([]);
@@ -114,7 +114,48 @@ describe('readPartnerAccess', () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     w.deps.clock = () => daysAgo(-91);
-    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links[0]!.state).toBe('expired');
+    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links[0]!).toMatchObject({ state: 'expired', opens: false });
+  });
+
+  it('says a link opens the person’s page only while the person is in People, of the account, with the address it went to', async () => {
+    const opens = async (w: World) => Object.fromEntries(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links.map((l) => [l.personId, l.opens]));
+    const handEdit = async (w: World, change: Record<string, unknown>) => {
+      const out = await w.deps.partnerBooks.apply({ fileId: w.entry.fileId }, change as never, { now: NOW, actor: 'Hand' });
+      if (!out.ok) throw new Error('edit');
+    };
+    const ready = async () => {
+      const w = await setup();
+      value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+      value(await issuePartnerLink(w.deps, owner, { ...lenaInput(w), personId: w.ben }));
+      return w;
+    };
+    const fine = await ready();
+    expect(await opens(fine)).toEqual({ [fine.lena]: true, [fine.ben]: true });
+    // Hand edits of the sheet, which no sweep saw: the link is still on, and still listed, but does not open.
+    const email = await ready();
+    await handEdit(email, { kind: 'update', entity: 'person', id: email.ben, patch: { email: 'ben.k@example.com' } });
+    expect(await opens(email)).toEqual({ [email.lena]: true, [email.ben]: false });
+    const gone = await ready();
+    await handEdit(gone, { kind: 'delete', entity: 'person', id: gone.ben });
+    expect(await opens(gone)).toEqual({ [gone.lena]: true, [gone.ben]: false });
+    const moved = await ready();
+    await handEdit(moved, { kind: 'update', entity: 'person', id: moved.ben, patch: { accountId: moved.fabrikam } });
+    expect(await opens(moved)).toEqual({ [moved.lena]: true, [moved.ben]: false });
+    // The case of an address changes nothing.
+    const cased = await ready();
+    await handEdit(cased, { kind: 'update', entity: 'person', id: cased.ben, patch: { email: 'Ben.Kim@Example.com' } });
+    expect(await opens(cased)).toEqual({ [cased.lena]: true, [cased.ben]: true });
+  });
+
+  it('with a Partners file it cannot read, lists the links as before and says none opens', async () => {
+    const w = await setup();
+    value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
+    w.deps.events.events.length = 0;
+    vi.spyOn(w.deps.partnerBooks, 'read').mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Google kept failing.' });
+    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links).toMatchObject([{ personId: w.lena, state: 'active', opens: false }]);
+    vi.spyOn(w.deps.partnerBooks, 'read').mockRejectedValueOnce(new Error('thrown'));
+    expect(value(await readPartnerAccess(w.deps, owner, { companyId, accountId: w.litware })).links).toMatchObject([{ personId: w.lena, opens: false }]);
+    expect(w.deps.events.events).toEqual([]);
   });
 });
 
@@ -126,7 +167,7 @@ describe('issuePartnerLink', () => {
     expect(isToken(result.token)).toBe(true);
     expect(result).toMatchObject({
       email: 'lena.ortiz@example.com', personName: 'Lena Ortiz',
-      link: { personId: w.lena, access: ['registerDeals'], state: 'active', issuedAt: NOW, lastUsedAt: null },
+      link: { personId: w.lena, access: ['registerDeals'], state: 'active', opens: true, issuedAt: NOW, lastUsedAt: null },
     });
     expect(w.deps.partnerLinks.rows).toEqual([{
       id: result.link.linkId, ownerUserId: 'u1', companyId, accountId: w.litware, personId: w.lena, emailHash: emailHash(' Lena.Ortiz@Example.com '),
@@ -266,7 +307,7 @@ describe('setPartnerAccess', () => {
     const w = await setup();
     const { link } = value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     w.deps.events.events.length = 0;
-    expect(value(await setPartnerAccess(w.deps, owner, lenaInput(w, []))).link).toMatchObject({ linkId: link.linkId, access: [] });
+    expect(value(await setPartnerAccess(w.deps, owner, lenaInput(w, []))).link).toMatchObject({ linkId: link.linkId, access: [], opens: true });
     expect((await live(w))?.access).toEqual([]);
     expect(w.deps.events.events).toEqual([expect.objectContaining({ command: 'partnerAccess.set', entityIds: [link.linkId, w.lena] })]);
     expect(value(await setPartnerAccess(w.deps, owner, lenaInput(w))).link.access).toEqual(['registerDeals']);

@@ -3,7 +3,7 @@ import { newCompanyFacts } from '../programs/new-program';
 import { DEFAULT_REGISTRATION_RULES } from '../deals/registrations';
 import { PERSON_ROLES } from './types';
 import {
-  decodeAccess, encodeAccess, OFFERED_ACCESS, PARTNER_ACCESS, registerBlock, startingAccess, VIEW_KINDS, viewKindsOf,
+  decodeAccess, encodeAccess, OFFERED_ACCESS, PARTNER_ACCESS, registerBlock, sharedDealsViewers, startingAccess, VIEW_KINDS, viewKindsOf,
 } from './partner-access';
 
 describe('startingAccess', () => {
@@ -35,6 +35,29 @@ describe('viewKindsOf', () => {
   it('shows Deals once for both of its ticks, and every kind for all four with a plan', () => {
     expect(viewKindsOf(['registerDeals', 'sharedDeals'], false)).toEqual(['deals']);
     expect(viewKindsOf(PARTNER_ACCESS, true)).toEqual(['deals', 'plan', 'cases', 'reviews']);
+  });
+});
+
+describe('sharedDealsViewers', () => {
+  // People order: Lena, then Ben, of Litware; Sara is Fabrikam's.
+  const people = [
+    { id: 'e_lena01', accountId: 'a_lit001', name: 'Lena Ortiz' },
+    { id: 'e_benk01', accountId: 'a_lit001', name: 'Ben Kim' },
+    { id: 'e_sara01', accountId: 'a_fab001', name: 'Sara Diaz' },
+  ];
+  it('names the account’s people whose link ticks See all shared deals, in People order', () => {
+    expect(sharedDealsViewers(people, 'a_lit001', [
+      { personId: 'e_benk01', access: ['sharedDeals'] }, { personId: 'e_lena01', access: ['registerDeals'] }, { personId: 'e_sara01', access: ['sharedDeals'] },
+    ])).toEqual(['Ben Kim']);
+    expect(sharedDealsViewers(people, 'a_lit001', [
+      { personId: 'e_benk01', access: ['sharedDeals'] }, { personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'] },
+    ])).toEqual(['Lena Ortiz', 'Ben Kim']);
+  });
+  it('no link, nobody', () => {
+    expect(sharedDealsViewers(people, 'a_lit001', [])).toEqual([]);
+  });
+  it('a link of somebody no longer in People names nobody', () => {
+    expect(sharedDealsViewers(people, 'a_lit001', [{ personId: 'e_gone01', access: ['sharedDeals'] }])).toEqual([]);
   });
 });
 

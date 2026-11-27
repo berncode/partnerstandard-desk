@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -228,9 +228,12 @@ describe('the guide after personal links and deal registration', () => {
     for (const name of [COPY.MAP_SHARE, COPY.REVIEW_SUMMARY_SEND]) expect(body).toContain(ui(name));
   });
 
-  it('no line says the partner can’t see the list, and Deals says a person who registers sees only their own', () => {
+  it('no line says the partner can’t see the list; Deals says who sees what of it, and that the section says who', () => {
     for (const t of everyLine()) expect(t).not.toMatch(/Your partner can’t see the list/);
-    expect(text('deals')).toContain('A person who registers deals sees only their own registrations, never this list.');
+    const body = text('deals');
+    expect(body).not.toContain('never this list');
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, read only, and the section says who.`);
   });
 
   it('Deals tells Accept, Decline, the Declined filter, the waiting block and the extension without a fixed number', () => {
@@ -293,7 +296,39 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).toMatch(/An answer was due/);
     expect(body).toMatch(/Declined: the reason, as a sentence, and your own line/);
     expect(body).toMatch(/“12\.000”/);
-    expect(body).not.toMatch(/See all shared deals|Review summaries/);
     expect(body).not.toMatch(/partner manager sees/);
+  });
+});
+
+describe('the guide after the one view (partner access, part 2)', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+
+  it('What your partner sees names the four ticks and the menu, as the screens do', () => {
+    const body = text('your-partner');
+    for (const name of [...Object.values(PARTNER_ACCESS_LABELS), ...Object.values(PARTNER_VIEW_LABELS)]) expect(body, name).toContain(ui(name));
+    expect(body).toContain(`With more than one, it starts with a short menu: ${ui(PARTNER_VIEW_LABELS.deals)}, ${ui(PARTNER_VIEW_LABELS.plan)}, ${ui(PARTNER_VIEW_LABELS.cases)} and ${ui(PARTNER_VIEW_LABELS.reviews)}.`);
+  });
+
+  it('the ticks: what unticking ends, and what it does not', () => {
+    const steps = section('your-partner').steps;
+    expect(steps).toContain('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.');
+    const ticks = steps.find((l) => l.startsWith('Tick what their page opens'))!;
+    expect(ticks).toContain('The first time, the ticks start from the person’s role.');
+    expect(steps.indexOf(ticks) + 1).toBe(steps.indexOf('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.'));
+    expect(text('your-partner')).not.toContain(`Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click`);
+  });
+
+  it('a MAP link opens only the MAP, as before, and no line says it opens their page', () => {
+    const lines = texts(section('your-partner'));
+    expect(lines.join('\n')).toContain('Their MAP link opens only the MAP, as before.');
+    for (const s of GUIDE_SECTIONS) for (const t of texts(s)) expect(t, s.id).not.toMatch(/MAP link[^.]*opens (their|the person’s) page/);
+  });
+
+  it('states as built: one case or one summary is still a list, a new link ends the one before even when its email fails, and a customer can be registered again', () => {
+    const body = text('your-partner');
+    expect(body).toMatch(/also when there is only one/);
+    expect(body).toContain(`A new link ends the one before at once, also when its email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
+    expect(text('deals')).toMatch(/won, lost or removed, they can register it again/);
   });
 });

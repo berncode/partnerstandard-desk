@@ -49,6 +49,7 @@ import { Header } from './header';
 import { MapArea, MapAreaProvider, type LoadMapArea, type SignMovingDates, type StartMap } from './map-area';
 import type { DeleteMapAction } from '@/maps/delete-map';
 import { MarketLinks } from './market-links';
+import { AccessProvider } from './access-context';
 import { PartnerContext, sayIfRefused, type LocalAnswer, type PartnerContextValue, type PartnerProposals } from './partner-context';
 import { ReviewArea, ReviewAreaProvider, ReviewToDate, type LoadReviewArea } from './review-area';
 import { PartnerHypothesis } from './partner-hypothesis';
@@ -284,32 +285,35 @@ export function PartnerPage({
           readOnly={editor.readOnly} onReject={(view, note) => sayIfRefused(answers.reject(view, note))} />
         <AccountHeader />
         <AccountDetails />
-        <People settled={editor.saving !== 'saving'} timeZone={timeZone} />
-        <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
-          <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
-            <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>
-              <Header />
-              <ReviewToDate />
-              {!editor.readOnly && (
-                <div>
-                  <Button variant="ghost" size="sm" className="-ml-2" disabled={busy}
-                    aria-busy={busy || undefined}
-                    onClick={() => void askRemove({ partnerId: section.id, partnerType: section.partnerType, company: account.company, last: sections.length === 1 })}>
-                    {COPY.REMOVE_PARTNER_TYPE(PARTNER_TYPE_LABELS[section.partnerType])}
-                  </Button>
-                </div>
-              )}
-              <ProgramCard />
-              <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />
-              <MapArea />
-              <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION} />
-              <ReviewArea />
-              <div id="market-links"><MarketLinks /></div>
-              <SectionFacts />
-              <RecruitmentTab />
-            </TypeTabs>
-          </ReviewAreaProvider>
-        </MapAreaProvider>
+        {/* One access read for People and the Deals section ("who can see it"), waiting for the page's saves as People did. */}
+        <AccessProvider settled={editor.saving !== 'saving'}>
+          <People timeZone={timeZone} />
+          <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
+            <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
+              <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>
+                <Header />
+                <ReviewToDate />
+                {!editor.readOnly && (
+                  <div>
+                    <Button variant="ghost" size="sm" className="-ml-2" disabled={busy}
+                      aria-busy={busy || undefined}
+                      onClick={() => void askRemove({ partnerId: section.id, partnerType: section.partnerType, company: account.company, last: sections.length === 1 })}>
+                      {COPY.REMOVE_PARTNER_TYPE(PARTNER_TYPE_LABELS[section.partnerType])}
+                    </Button>
+                  </div>
+                )}
+                <ProgramCard />
+                <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />
+                <MapArea />
+                <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION} />
+                <ReviewArea />
+                <div id="market-links"><MarketLinks /></div>
+                <SectionFacts />
+                <RecruitmentTab />
+              </TypeTabs>
+            </ReviewAreaProvider>
+          </MapAreaProvider>
+        </AccessProvider>
         <AddTypeDialog open={adding} onOpenChange={setAdding} accountId={account.id} today={today}
           taken={sections.map((item) => item.partnerType)} apply={editor.apply} onAdded={choose} />
       </PartnerContext.Provider>

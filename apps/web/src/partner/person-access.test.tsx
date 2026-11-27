@@ -14,6 +14,7 @@ const actions = vi.hoisted(() => ({
 vi.mock('@/app/(signed-in)/actions/partner-access', () => actions);
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
 
+import { AccessProvider } from './access-context';
 import { People } from './people';
 import { PersonAccess } from './person-access';
 import { usePartner, type PartnerContextValue } from './partner-context';
@@ -23,7 +24,7 @@ const lena = person({ id: 'e_lena01', accountId: 'a_abc123', name: 'Lena Ortiz',
 const sponsor = person({ id: 'e_sara01', accountId: 'a_abc123', name: 'Sara Diaz', role: 'sponsor', email: 'sara.diaz@example.com' });
 const ben = person({ id: 'e_benk01', accountId: 'a_abc123', name: 'Ben Kim', role: 'contact', email: null });
 const link = (over: Partial<PersonLinkView> = {}): PersonLinkView => ({
-  personId: 'e_lena01', linkId: 'pl_1', access: ['registerDeals'], state: 'active', issuedAt: '2026-11-27T09:30:00.000Z', lastUsedAt: null, ...over,
+  personId: 'e_lena01', linkId: 'pl_1', access: ['registerDeals'], state: 'active', opens: true, issuedAt: '2026-11-27T09:30:00.000Z', lastUsedAt: null, ...over,
 });
 
 function Panel({ who = lena, initial = null, mail = true, readOnly = false, changed, timeZone }: {
@@ -53,7 +54,7 @@ describe('PARTNER_ACCESS_LABELS', () => {
 
 describe('People: the Access button', () => {
   it('is on a person with an email and not on one without', async () => {
-    renderPartner(<People />, sampleBook({ people: [lena, ben] }));
+    renderPartner(<AccessProvider><People /></AccessProvider>, sampleBook({ people: [lena, ben] }));
     expect(await screen.findByRole('button', { name: 'Access for Lena Ortiz' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Access for Ben Kim' })).toBeNull();
     expect(screen.getByText(COPY.ACCESS_NO_EMAIL)).toBeInTheDocument();
@@ -62,7 +63,7 @@ describe('People: the Access button', () => {
   it('opens the panel of that person with the links read once, and shows the state of a live link', async () => {
     actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link()], mailConfigured: false });
     const user = userEvent.setup();
-    renderPartner(<People />, sampleBook({ people: [lena] }));
+    renderPartner(<AccessProvider><People /></AccessProvider>, sampleBook({ people: [lena] }));
     await user.click(await screen.findByRole('button', { name: 'Access for Lena Ortiz' }));
     expect(screen.getByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
     expect(screen.getByText(COPY.ACCESS_NO_MAIL)).toBeInTheDocument();
@@ -72,7 +73,7 @@ describe('People: the Access button', () => {
 
   it('says so when the links cannot be read, and offers no Access button that could replace a link by mistake', async () => {
     actions.partnerAccessRead.mockResolvedValue({ ok: false, error: 'unavailable', message: 'x' });
-    renderPartner(<People />, sampleBook({ people: [lena] }));
+    renderPartner(<AccessProvider><People /></AccessProvider>, sampleBook({ people: [lena] }));
     expect(await screen.findByText(COPY.ACCESS_LOAD_FAILED)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Access for Lena Ortiz' })).toBeNull();
   });
@@ -88,7 +89,7 @@ describe('People: the access is read again when what it depends on changed', () 
       page.settled = setSettled;
       page.editor = editor;
     }, [editor]);
-    return <People settled={settled} />;
+    return <AccessProvider settled={settled}><People /></AccessProvider>;
   }
   const openPanel = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(await screen.findByRole('button', { name: 'Access for Lena Ortiz' }));
@@ -119,7 +120,7 @@ describe('People: the access is read again when what it depends on changed', () 
     // 20:00 UTC on 27 Nov: 21:00 that day in Berlin, already 05:00 on 28 Nov in Tokyo.
     actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link({ issuedAt: '2026-11-27T20:00:00.000Z' })], mailConfigured: true });
     const user = userEvent.setup();
-    renderPartner(<People timeZone="Asia/Tokyo" />, sampleBook({ people: [lena] }));
+    renderPartner(<AccessProvider><People timeZone="Asia/Tokyo" /></AccessProvider>, sampleBook({ people: [lena] }));
     const panel = await openPanel(user);
     expect(within(panel).getByText(COPY.ACCESS_SENT_ON('28 Nov 2026'))).toBeInTheDocument();
   });

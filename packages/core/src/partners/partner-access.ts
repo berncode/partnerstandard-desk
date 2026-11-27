@@ -1,5 +1,5 @@
 // What a person at a partner may do through the personal link. Pure rules.
-import type { Partner, PersonRole } from './types';
+import type { Partner, Person, PersonRole } from './types';
 
 export const PARTNER_ACCESS = ['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries'] as const;
 export type PartnerAccess = (typeof PARTNER_ACCESS)[number];
@@ -35,6 +35,19 @@ export function viewKindsOf(access: readonly PartnerAccess[], hasPlan: boolean):
     reviews: access.includes('reviewSummaries'),
   };
   return VIEW_KINDS.filter((kind) => shown[kind]);
+}
+
+/**
+ * "Who can see it" on the company's side (part 2, decision 15): the names, in People order, of the account's people whose
+ * link ticks See all shared deals. `links` are the links that open the person's page now (the commands' rule, the one
+ * every command of the person checks): a link of a person no longer in People names nobody.
+ */
+export function sharedDealsViewers(
+  people: readonly Pick<Person, 'id' | 'accountId' | 'name'>[], accountId: string,
+  links: readonly { personId: string; access: readonly PartnerAccess[] }[],
+): string[] {
+  const seeing = new Set(links.filter((link) => link.access.includes('sharedDeals')).map((link) => link.personId));
+  return people.filter((p) => p.accountId === accountId && seeing.has(p.id)).map((p) => p.name);
 }
 
 /** Kinds once each, in PARTNER_ACCESS order, joined by commas. */

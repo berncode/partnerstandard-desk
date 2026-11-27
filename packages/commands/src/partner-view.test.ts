@@ -3,7 +3,7 @@
 // their own company's things, only with the tick, and only while their link, their People row and the thing's own link
 // stand.
 import { describe, expect, it, vi } from 'vitest';
-import type { MapChange, PartnerAccess } from '@partner-desk/core';
+import { sharedDealsViewers, type MapChange, type PartnerAccess } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { MapStore, PartnerBookStore } from '@partner-desk/storage';
 import type { Actor, PartnerPersonActor } from './actor';
@@ -11,7 +11,7 @@ import { createCase, openSharedCase, readSharedCase, shareCase, unshareCase, typ
 import { addDeal, ensureDealBook } from './deals';
 import { emailHash, revokeMapLinks, shareMap } from './map-links';
 import { changeMap, startMap } from './maps';
-import { setPartnerAccess, turnOffPartnerAccess } from './partner-access';
+import { readPartnerAccess, setPartnerAccess, turnOffPartnerAccess } from './partner-access';
 import { listSentSummaries, listSharedCases, readPartnerView, readSharedDeals } from './partner-view';
 import { changePartner, readPartners } from './partners';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
@@ -645,5 +645,50 @@ describe('the view’s reads, refused', () => {
     for (const actor of [w.ben, w.lena, w.sara, owner, agent]) for (const run of Object.values(everyCommand(w, actor))) await run();
     expect(w.deps.events.events).toEqual([]);
     expect(JSON.stringify(await w.deps.dealBooks.read({ fileId: w.dealsFile.fileId }))).toBe(before);
+  });
+});
+
+describe('“who can see it” on the company’s side tells what the view shows', () => {
+  /** The names the Deals section shows (the same filter as `DealsArea`), and who the view really shows all shared deals. */
+  async function both(w: World) {
+    const { links } = value(await readPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001' }));
+    const read = await w.deps.partnerBooks.read({ fileId: w.partners.fileId });
+    if (!read.ok) throw new Error('read');
+    const named = sharedDealsViewers(read.snapshot.value.people, 'a_lit001', links.filter((l) => l.opens));
+    const shown: string[] = [];
+    for (const [name, actor] of [['Lena Ortiz', w.lena], ['Ben Kim', w.ben]] as const) {
+      if ((await readSharedDeals(w.deps, actor, {})).ok) shown.push(name);
+    }
+    return { named, shown };
+  }
+
+  it('agrees for the links as they are, and after every way a link stops opening', async () => {
+    const situations: Array<[string, (w: World) => Promise<void>]> = [
+      ['as set up', async () => {}],
+      ['Lena ticked too', async (w) => {
+        value(await setPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', access: ['registerDeals', 'sharedDeals'] }));
+        w.lena = { ...w.lena, access: ['registerDeals', 'sharedDeals'] };
+      }],
+      ['Ben unticked', async (w) => {
+        value(await setPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01', access: ['businessCase'] }));
+      }],
+      ['Ben turned off', async (w) => { value(await turnOffPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01' })); }],
+      ['Ben idle for 91 days', async (w) => { w.deps.clock = () => new Date(Date.parse(NOW) + 91 * DAY_MS).toISOString(); }],
+      ['Ben’s address changed by hand', async (w) => editPartners(w, { kind: 'update', entity: 'person', id: 'e_benk01', patch: { email: 'ben.k@example.com' } })],
+      ['Ben moved to Fabrikam by hand', async (w) => editPartners(w, { kind: 'update', entity: 'person', id: 'e_benk01', patch: { accountId: 'a_fab001' } })],
+      ['Ben removed by hand', async (w) => editPartners(w, { kind: 'delete', entity: 'person', id: 'e_benk01' })],
+    ];
+    const named: Record<string, string[]> = {};
+    for (const [situation, change] of situations) {
+      const w = await setup();
+      await change(w);
+      const out = await both(w);
+      expect(out.named, situation).toEqual(out.shown);
+      named[situation] = out.named;
+    }
+    expect(named).toEqual({
+      'as set up': ['Ben Kim'], 'Lena ticked too': ['Lena Ortiz', 'Ben Kim'], 'Ben unticked': [], 'Ben turned off': [], 'Ben idle for 91 days': [],
+      'Ben’s address changed by hand': [], 'Ben moved to Fabrikam by hand': [], 'Ben removed by hand': [],
+    });
   });
 });
