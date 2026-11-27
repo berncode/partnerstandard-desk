@@ -32,7 +32,16 @@ function reg(over: Partial<Registration>): Registration {
     extendedOn: null, dealId: null, updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
   };
 }
+function deal(over: Partial<Deal>): Deal {
+  return {
+    id: 'd_own001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null,
+    status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
+  };
+}
+
 const book = (...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals: [], registrations });
+const bookWith = (deals: Deal[], ...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals, registrations });
 const LENA = { registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example' };
 
 describe('earlierRegistration', () => {
@@ -41,23 +50,33 @@ describe('earlierRegistration', () => {
     expect(earlierRegistration(book(first), LENA)).toBe(first);
   });
   it('finds an accepted one, the earliest', () => {
-    const later = reg({ id: 'dr_bbbbbb', state: 'accepted', registeredAt: '2026-11-28T09:30:00.000Z' });
-    const early = reg({ id: 'dr_cccccc', state: 'accepted', registeredAt: '2026-11-26T09:30:00.000Z' });
-    expect(earlierRegistration(book(later, early), LENA)).toBe(early);
+    const later = reg({ id: 'dr_bbbbbb', state: 'accepted', dealId: 'd_later01', registeredAt: '2026-11-28T09:30:00.000Z' });
+    const early = reg({ id: 'dr_cccccc', state: 'accepted', dealId: 'd_early01', registeredAt: '2026-11-26T09:30:00.000Z' });
+    const deals = [deal({ id: 'd_later01' }), deal({ id: 'd_early01' })];
+    expect(earlierRegistration(bookWith(deals, later, early), LENA)).toBe(early);
+  });
+  it('an accepted one blocks while its deal is open, also after its protection ended', () => {
+    const accepted = reg({ state: 'accepted', dealId: 'd_own001', protectedUntil: '2026-01-01' });
+    expect(earlierRegistration(bookWith([deal({ id: 'd_own001' })], accepted), LENA)).toBe(accepted);
+  });
+  it('an accepted one whose deal is won, lost or gone lets it through', () => {
+    const accepted = reg({ state: 'accepted', dealId: 'd_own001' });
+    expect(earlierRegistration(bookWith([deal({ status: 'won', closedOn: '2026-12-01' })], accepted), LENA)).toBeNull();
+    expect(earlierRegistration(bookWith([deal({ status: 'lost', closedOn: '2026-12-01' })], accepted), LENA)).toBeNull();
+    expect(earlierRegistration(bookWith([], accepted), LENA)).toBeNull();
+    expect(earlierRegistration(bookWith([deal({})], reg({ state: 'accepted', dealId: null })), LENA)).toBeNull();
+  });
+  it('names the earliest blocking one, never a closed one that is earlier', () => {
+    const waiting = reg({ id: 'dr_wait01', registeredAt: '2026-11-26T09:30:00.000Z', registeredOn: '2026-11-26' });
+    const closed = reg({ id: 'dr_done01', state: 'accepted', dealId: 'd_own001', registeredAt: '2026-11-20T09:30:00.000Z', registeredOn: '2026-11-20' });
+    expect(earlierRegistration(bookWith([deal({ status: 'won', closedOn: '2026-12-01' })], waiting, closed), LENA)).toBe(waiting);
+    expect(earlierRegistration(bookWith([deal({})], waiting, closed), LENA)).toBe(closed);
   });
   it('ignores a declined one and another person’s', () => {
     expect(earlierRegistration(book(reg({ state: 'declined' })), LENA)).toBeNull();
     expect(earlierRegistration(book(reg({ registeredById: 'e_benk01' })), LENA)).toBeNull();
   });
 });
-
-function deal(over: Partial<Deal>): Deal {
-  return {
-    id: 'd_own001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null,
-    status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
-  };
-}
 
 describe('registrationConflicts', () => {
   const a = reg({ id: 'dr_a00001', state: 'accepted', dealId: 'd_own001' });

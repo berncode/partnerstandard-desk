@@ -11,13 +11,21 @@ export function sameCustomer(a: Customer, b: Customer): boolean {
   return sameCompany({ website: a.customerWebsite, company: a.customer }, { website: b.customerWebsite, company: b.customer });
 }
 
-/** The same person's waiting or accepted registration of the same customer, the earliest; null when none. */
+/**
+ * The same person's earliest registration of the same customer that blocks a new one: waiting, or accepted while
+ * `book.deals` holds its dealId with status 'open' (also after protectedUntil). Declined, or accepted with a deal that is
+ * won, lost or not in the book: not blocking. Null when none blocks.
+ * [builder's call] A deal row the store could not read is not in the book, so it counts as no longer on the list. Costs
+ * if wrong: a hand-edited deal row lets one second registration of that customer through, which the company answers
+ * as any other.
+ */
 export function earlierRegistration(
   book: DealBook, values: { registeredById: string } & Customer,
 ): Registration | null {
   let earliest: Registration | null = null;
   for (const row of book.registrations) {
     if (row.registeredById !== values.registeredById || row.state === 'declined' || !sameCustomer(row, values)) continue;
+    if (row.state === 'accepted' && !book.deals.some((deal) => deal.id === row.dealId && deal.status === 'open')) continue;
     if (earliest === null || row.registeredAt < earliest.registeredAt) earliest = row;
   }
   return earliest;

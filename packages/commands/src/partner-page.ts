@@ -151,8 +151,8 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
 
 /**
  * Registers a deal for a signed, running partner type of the person's company. The registration is written into the
- * company's Deals file through the store (which refuses the same person's second registration of a customer that waits
- * or was accepted, with the date of the first), and the event holds its id only. The link's row is read again right
+ * company's Deals file through the store (which refuses the same person's second registration of a customer that waits,
+ * or was accepted while its deal is open, with the date of the first), and the event holds its id only. The link's row is read again right
  * before the write: a request already past the session check must not write after a Turn off (ruling 2).
  */
 export async function submitRegistration(

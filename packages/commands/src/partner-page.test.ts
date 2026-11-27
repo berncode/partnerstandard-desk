@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor, PartnerPersonActor } from './actor';
-import { ensureDealBook } from './deals';
+import { changeDeal, ensureDealBook, removeDeal } from './deals';
 import { emailHash } from './map-links';
 import { readMyRegistrations, REGISTRATION_LIMITS, submitRegistration, type MyRegistration } from './partner-page';
 import { changePartner, readPartners } from './partners';
+import { acceptRegistration } from './registrations';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps } from './testing';
@@ -235,6 +236,30 @@ describe('submitRegistration', () => {
     }, { now: NOW, actor: 'Anna' });
     expect(declined.ok).toBe(true);
     expect(value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration.state).toBe('waiting');
+  });
+
+  it('refuses it while the accepted one’s deal is open, also after the protection ended, and takes it once that deal is won, lost or removed', async () => {
+    const answered = async () => {
+      const w = await setup();
+      const first = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
+      const row = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
+      const out = value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: first.id, expectedUpdatedAt: row.updatedAt }));
+      return { w, dealId: out.dealId };
+    };
+    const { w, dealId } = await answered();
+    w.deps.clock = () => '2027-06-01T09:30:00.000Z';
+    const twice = await submitRegistration(w.deps, w.lena, NORTHWIND, ip);
+    expect(twice).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { customer: COPY.REGISTER_TWICE_OPEN('27 Nov 2026') } });
+    value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { status: 'won' } }));
+    expect(value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration.state).toBe('waiting');
+
+    const lost = await answered();
+    value(await changeDeal(lost.w.deps, owner, { companyId: COMPANY, id: lost.dealId, patch: { status: 'lost' } }));
+    expect(value(await submitRegistration(lost.w.deps, lost.w.lena, NORTHWIND, ip)).registration.state).toBe('waiting');
+
+    const gone = await answered();
+    value(await removeDeal(gone.w.deps, owner, { companyId: COMPANY, id: gone.dealId }));
+    expect(value(await submitRegistration(gone.w.deps, gone.w.lena, NORTHWIND, ip)).registration.state).toBe('waiting');
   });
 
   it('lets another person register what Ben registered', async () => {

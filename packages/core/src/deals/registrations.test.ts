@@ -92,7 +92,7 @@ describe('register', () => {
     expect(row?.id).not.toBe('dr_mine01');
   });
 
-  it('refuses the same customer twice by one person while the first waits or was accepted', () => {
+  it('refuses the same customer twice by one person while the first waits, or was accepted and its deal is open', () => {
     const { book, reg } = waiting();
     const again = register(book, { ...VALUES, customerWebsite: 'www.northwind.example/en' });
     expect(!again.ok && again.error).toBe('invalid');
@@ -101,7 +101,27 @@ describe('register', () => {
 
     const done = accept(book, reg);
     if (!done.ok) throw new Error(done.message);
-    expect(register(done.value).ok).toBe(false);
+    const open = register(done.value);
+    expect(!open.ok && open.error).toBe('invalid');
+    expect(!open.ok && open.fieldErrors?.customer).toBe(COPY.REGISTER_TWICE_OPEN(dayLabel('2026-11-27')));
+    expect(!open.ok && open.fieldErrors?.customer).toBe('You registered this customer on 27 Nov 2026 already, and that deal is still open.');
+  });
+
+  it('takes it again once the deal is won, lost or removed', () => {
+    const { book, reg } = waiting();
+    const done = accept(book, reg);
+    if (!done.ok) throw new Error(done.message);
+    const dealId = done.value.deals[0]!.id;
+    const change = (c: DealChange) => {
+      const out = applyDealChange(done.value, c, LATER);
+      if (!out.ok) throw new Error(out.message);
+      return out.value;
+    };
+    for (const status of ['won', 'lost']) {
+      const closed = change({ kind: 'update', id: dealId, patch: { status, closedOn: '2026-12-01' } });
+      expect(register(closed).ok, status).toBe(true);
+    }
+    expect(register(change({ kind: 'delete', id: dealId })).ok).toBe(true);
   });
 
   it('takes it again after a decline, and from another person', () => {

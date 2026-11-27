@@ -73,8 +73,10 @@ export const COPY = {
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
-  /** The same person registers the same customer again while the first waits or was accepted. `date` is the first one's day. */
+  /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
   REGISTER_TWICE: (date: string) => `You registered this customer on ${date} already.`,
+  /** The same again while the first was accepted and its deal is still open. `date` is the first one's day. */
+  REGISTER_TWICE_OPEN: (date: string) => `You registered this customer on ${date} already, and that deal is still open.`,
   /** Accepting or declining a registration that was answered already. */
   REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
   REGISTRATION_REASON: 'Pick a reason.',
