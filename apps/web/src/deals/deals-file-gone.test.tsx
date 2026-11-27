@@ -55,6 +55,20 @@ describe('DealsFileGone', () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
+  it('stays busy until what onStarted starts has landed, not only until the action answers', async () => {
+    let landed: () => void = () => {};
+    const reading = new Promise<void>((resolve) => { landed = resolve; });
+    const user = userEvent.setup();
+    render(<DealsFileGone recreate={vi.fn(async () => started)} onStarted={() => reading} />);
+    await user.click(screen.getByRole('button', START));
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.STARTING_NEW_DEALS_FILE })).toBeDisabled());
+    // The action has answered and the list is still being read: still busy.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole('button', { name: COPY.STARTING_NEW_DEALS_FILE })).toBeDisabled();
+    landed();
+    await waitFor(() => expect(screen.getByRole('button', START)).toBeEnabled());
+  });
+
   it('refreshes the page when nothing else is to run', async () => {
     const user = userEvent.setup();
     render(<DealsFileGone recreate={vi.fn(async () => started)} />);

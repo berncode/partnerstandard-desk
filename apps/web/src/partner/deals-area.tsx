@@ -200,7 +200,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate }: 
       ) : undefined}>
       {list.status === 'failed' && (list.error === 'file_not_found'
         // A gone file: a new list, read again once started. The button is for a person who may change, as Add deal is.
-        ? <DealsFileGone recreate={recreate} onStarted={reload} canStart={!locked} />
+        ? <DealsFileGone recreate={recreate} onStarted={() => { setRead(null); reload(); }} canStart={!locked} />
         : <p role="alert" className="text-sm text-danger">{list.message}</p>)}
       {list.status === 'ready' && (
         <>

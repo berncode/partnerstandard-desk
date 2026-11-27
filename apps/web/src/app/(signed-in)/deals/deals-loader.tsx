@@ -21,6 +21,8 @@ export async function DealsLoader() {
     readDeals(deps, actor, { companyId, withCurrency: true }), readPartners(deps, actor, { companyId }),
   ]);
   const data = dealsPageData(deals, book);
+  // [builder's call] The gone state is DealsFileGone on its own, not inside LoadProblem's warning box: it has a button
+  // and two lines of its own. Costs if wrong: wrap it in that box (one element) so it looks like the other load problems.
   // The Deals file's own gone state offers a new list here; every other failure reads as before.
   if (!data.ok && !data.partnersFile && data.failure.error === 'file_not_found') return <DealsFileGone recreate={dealsRecreate} />;
   if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;

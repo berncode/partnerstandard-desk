@@ -80,6 +80,6 @@ describe('the app’s words', () => {
 describe('the deals paste help', () => {
   it('says only Customer is needed, and that a won or lost deal needs a date in Closed on', () => {
     expect(COPY.DEALS_IMPORT_HELP.endsWith('Only Customer is needed. A won or lost deal also needs a date in Closed on.')).toBe(true);
-    expect(COPY.DEALS_IMPORT_HELP).toContain(COPY.DEAL_FIELD_CLOSED_ON);
+    expect(COPY.DEALS_IMPORT_HELP).toContain(`A won or lost deal also needs a date in ${COPY.DEAL_FIELD_CLOSED_ON}.`);
   });
 });

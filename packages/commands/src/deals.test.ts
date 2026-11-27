@@ -388,6 +388,7 @@ describe('recreateDealBook', () => {
     const world = await gone();
     expect(await recreateDealBook(world.deps, owner, { companyId: 'co_bbbbbbbbbb' })).toEqual(FORBIDDEN);
     expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
   });
 
   it('a Deals file of another person is not found, and stays', async () => {
@@ -401,6 +402,8 @@ describe('recreateDealBook', () => {
   it('refuses an input with more than the company id', async () => {
     const world = await gone();
     expect(await recreateDealBook(world.deps, owner, { companyId, fileId: 'x' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await world.deps.directory.dealBook(companyId))?.fileId).toBe(world.fileId);
+    expect(world.deps.events.events).toEqual([]);
   });
 
   it('records no event when another call removed the pointer first, and still answers the empty list', async () => {
