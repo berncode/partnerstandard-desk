@@ -78,6 +78,20 @@ describe('previewDealImport', () => {
     expect(only({ Customer: 'A', Value: typed }).values.value).toBe(n);
   });
 
+  it('makes a value of one to three digits, a dot and three digits unclear: 12 or 12000', () => {
+    for (const typed of ['12.000', '1.500', '250.000']) {
+      const row = only({ Customer: 'A', Value: typed });
+      expect(row.state, typed).toBe('invalid');
+      expect(row.problem, typed).toBe(COPY.DEAL_IMPORT_UNCLEAR_VALUE(typed));
+    }
+    expect(COPY.DEAL_IMPORT_UNCLEAR_VALUE('12.000')).toBe('We couldn’t tell whether “12.000” means 12 or 12000. Write it without the dot.');
+    // A comma before three digits is still a thousands mark, and other dots read as before.
+    expect(only({ Customer: 'A', Value: '12,000' })).toMatchObject({ state: 'new', values: { value: 12000 } });
+    expect(only({ Customer: 'A', Value: '12.5' })).toMatchObject({ state: 'new', values: { value: 12.5 } });
+    expect(only({ Customer: 'A', Value: '1.234.567' })).toMatchObject({ state: 'new', values: { value: 1234567 } });
+    expect(only({ Customer: 'A', Value: '1234.000' })).toMatchObject({ state: 'new', values: { value: 1234 } });
+  });
+
   it('makes a row invalid when the value cannot be read, and names it', () => {
     const row = only({ Customer: 'A', Value: '12k' });
     expect(row.state).toBe('invalid');

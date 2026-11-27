@@ -53,6 +53,12 @@ const FIELD_OF: Record<string, string> = {
 
 type Read = { values: Record<string, unknown>; problem: string | null };
 
+/**
+ * One to three digits, a dot, then three digits, and nothing else: "12.000" may be 12 or 12000. `parseNumber` reads it
+ * as 12; a pasted deal says it is unclear instead. "12,000" stays 12000.
+ */
+const UNCLEAR_VALUE = /^\d{1,3}\.\d{3}$/;
+
 /** The values of one pasted row. The first problem found is the one reported. */
 function readRow(cells: Record<string, string>): Read {
   const values: Record<string, unknown> = {
@@ -63,7 +69,8 @@ function readRow(cells: Record<string, string>): Read {
   const fail = (text: string) => { problem ??= text; };
 
   const value = cells.value ?? '';
-  if (value !== '') {
+  if (UNCLEAR_VALUE.test(value)) fail(COPY.DEAL_IMPORT_UNCLEAR_VALUE(value));
+  else if (value !== '') {
     const n = parseNumber(value);
     if (Number.isFinite(n)) values.value = n;
     else fail(COPY.DEAL_IMPORT_BAD_VALUE(value));

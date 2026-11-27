@@ -61,6 +61,9 @@ export const COPY = {
   DEAL_TOO_LONG: (max: number) => `Keep this to ${max} characters or fewer.`,
   /** A pasted deal row the app can't read. `allowed` lists the labels it does read. */
   DEAL_IMPORT_BAD_VALUE: (value: string) => `We couldn’t read “${value}” as a number. Use a number, like 12000.`,
+  /** A pasted value such as "12.000": a dot before three digits may be a decimal mark or a thousands mark. */
+  DEAL_IMPORT_UNCLEAR_VALUE: (value: string) =>
+    `We couldn’t tell whether “${value}” means ${Number(value)} or ${Number(value.replace('.', ''))}. Write it without the dot.`,
   DEAL_IMPORT_BAD_STATUS: (value: string, allowed: string) => `“${value}” isn’t a status. Use one of: ${allowed}.`,
   DEAL_IMPORT_BAD_DATE: (value: string) => `We couldn’t read “${value}” as a date. Use the form 2026-12-31.`,
   DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
