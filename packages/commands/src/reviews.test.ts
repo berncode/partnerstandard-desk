@@ -747,6 +747,47 @@ describe('readReview offers values from the deals list', () => {
     expect(facts).not.toHaveBeenCalled();
   });
 
+  it('an overdue review, read after its review date, still offers a deal won yesterday', async () => {
+    const deps = await setup();
+    const m = await withMap(deps);
+    deps.clock = () => '2026-11-20T09:00:00.000Z';
+    await deal(deps, m.partnerId, { status: 'won', closedOn: '2026-11-19', broughtBy: 'partner' });
+    const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(read.status.kind).not.toBe('coming');
+    expect(read.prefill).toMatchObject({ dealsWon: 1 });
+    expect(read.dealsHint).toEqual({ won: 1, wonByPartner: 1 });
+  });
+
+  it('a deal won on the day a review was held counts in the next horizon, not in the held one', async () => {
+    const deps = await setup();
+    const m = await withMap(deps);
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    await deal(deps, m.partnerId, { status: 'won', closedOn: '2026-10-27', broughtBy: 'us' });
+    await deal(deps, m.partnerId, { status: 'won', closedOn: '2026-10-26', broughtBy: 'partner' });
+    const held = value(await readReview(deps, owner, { mapId: m.mapId, reviewId }));
+    expect(held.review?.state).toBe('held');
+    expect(held.prefill).toMatchObject({ dealsWon: 1 });
+    expect(held.dealsHint).toEqual({ won: 1, wonByPartner: 1 });
+    const next = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(next.info.startDate).toBe('2026-10-27');
+    expect(next.prefill).toMatchObject({ dealsWon: 1 });
+    expect(next.dealsHint).toEqual({ won: 1, wonByPartner: 0 });
+  });
+
+  it('a held (past) horizon leaves out a deal won in the next horizon', async () => {
+    const deps = await setup();
+    const m = await withMap(deps);
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-20' }));
+    await deal(deps, m.partnerId, { status: 'won', closedOn: '2026-10-25', broughtBy: 'us' });
+    const held = value(await readReview(deps, owner, { mapId: m.mapId, reviewId }));
+    expect(held.prefill).toMatchObject({ dealsWon: 0 });
+    expect(held.dealsHint).toEqual({ won: 0, wonByPartner: 0 });
+    const next = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(next.prefill).toMatchObject({ dealsWon: 1 });
+  });
+
   it('reads no Deals file on a quiet read', async () => {
     const deps = await setup();
     const m = await withMap(deps, { signed: false });

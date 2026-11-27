@@ -2,7 +2,7 @@
 // and list a company's reviews. A review lives in its partnership's MAP file, so these read and write the MAP through
 // its store, with the MAP's own checks. A person with a link reaches none of them (Review Focus 1).
 import {
-  caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, daysBetween, horizonWork, isOpen, isoDateSchema,
+  addDays, caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, daysBetween, horizonWork, isOpen, isoDateSchema,
   joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, stageSuggestion, summarizeMap, targetsFor,
   type Activity, type BusinessCase, type CaseAgainstActual, type CategoryNumber, type Currency, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
   type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
@@ -214,6 +214,21 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoD
   }
 }
 
+/**
+ * The days a review counts deals won in, both included, from its horizon's start. A review not held yet counts through
+ * the later of its review date and today, so an overdue review still counts what was won since its date. A held review
+ * counts through the day before the next horizon starts: a deal won on the day it was held belongs to the next horizon.
+ */
+function dealsPeriodOf(joined: JoinedPlan, review: MapReview | null, horizon: { plan: JoinedPlan; until: IsoDate }, today: IsoDate) {
+  const from = horizon.plan.info.startDate;
+  if (review?.state !== 'held') return { from, until: horizon.until > today ? horizon.until : today };
+  const { info } = joined;
+  const nextStart = review.horizon < info.pastHorizons.length
+    ? info.pastHorizons[review.horizon]!.startDate
+    : review.horizon === info.pastHorizons.length ? info.startDate : review.heldOn ?? addDays(horizon.until, 1);
+  return { from, until: addDays(nextStart, -1) };
+}
+
 /** Everything the review page shows of a review (or of none yet), from a MAP and its partner record as read. */
 async function reviewRead(
   deps: Deps, at: { mapId: string; entry: MapEntry; facts: RecordRead; plan: MapPlan; today: IsoDate },
@@ -233,7 +248,8 @@ async function reviewRead(
   const one = prefill({ activeSellers, type: entry.partnerType, dealsWon: 1, c, year });
   // The deals list's values, for the horizon under review; the quiet read (no case read either) offers none.
   const caseCurrency = c?.offer.currency ?? null;
-  const offered = cases ? await dealsOffer(deps, mapId, entry, horizon.plan.info.startDate, horizon.until, caseCurrency) : NO_DEALS;
+  const period = dealsPeriodOf(joined, review, horizon, today);
+  const offered = cases ? await dealsOffer(deps, mapId, entry, period.from, period.until, caseCurrency) : NO_DEALS;
 
   return {
     mapId, partnerName: facts.record.partnerName, partnerType: entry.partnerType, record: facts.record, info,
