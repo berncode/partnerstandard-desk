@@ -347,14 +347,16 @@ describe('turnOffPartnerAccess', () => {
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
     const old = await w.onMap(w.litwareMap, 'partner', 'lena.ortiz@example.com');
     await shareMap(w.deps, owner, { mapId: w.litwareMap, personId: old });
-    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'update', entity: 'person', id: w.lena, patch: { email: 'lena@litware.example' } } as never }));
+    // A hand edit of the sheet, which no sweep saw: through the store, as a change by a command would end the link at once.
+    await w.deps.partnerBooks.apply({ fileId: w.entry.fileId }, { kind: 'update', entity: 'person', id: w.lena, patch: { email: 'lena@litware.example' } } as never, { now: NOW, actor: 'Ruth' });
     expect(value(await turnOff(w))).toEqual({ turnedOff: true, planLinks: 1 });
   });
 
   it('turns off the link of a person who is gone from People', async () => {
     const w = await setup();
     value(await issuePartnerLink(w.deps, owner, lenaInput(w)));
-    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'delete', entity: 'person', id: w.lena } as never }));
+    // A hand edit of the sheet, which no sweep saw: through the store.
+    await w.deps.partnerBooks.apply({ fileId: w.entry.fileId }, { kind: 'delete', entity: 'person', id: w.lena } as never, { now: NOW, actor: 'Ruth' });
     expect(value(await turnOff(w))).toEqual({ turnedOff: true, planLinks: 0 });
   });
 
