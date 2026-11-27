@@ -9,13 +9,16 @@ export * from './events';
 export * from './deps';
 export * from './result';
 export * from './partners';
-export * from './deals';
+// `dealsEntry` and `ensureDealBook` are for the commands' own modules, not part of the package.
+export { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal, type DealsRead } from './deals';
 export * from './markets';
 export * from './programs';
 export * from './cases';
 export * from './share-tokens';
 export * from './maps';
 export * from './map-links';
+export * from './link-times';
+export * from './partner-access';
 export * from './reviews';
 export * from './review-links';
 export * from './notify-store';

@@ -44,7 +44,7 @@ const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor: actor
  * found" too, and the access check runs on it (on the actor's own files when there is none either). [builder's call]
  * Costs if wrong: only reachable when two people share a company id, and then the second can't start the list.
  */
-async function dealsEntry(
+export async function dealsEntry(
   deps: Deps, actor: Actor, company: string, command: CommandName,
 ): Promise<{ ok: true; entry: DealsEntry | null } | Failure> {
   const entry = await deps.directory.dealBook(company);
@@ -107,6 +107,17 @@ async function makeDealBook(deps: Deps, actor: Actor, company: string): Promise<
     if (!winner) throw error;
     return isOwner(actor, winner) ? { ok: true, fileId: winner.fileId } : NOT_FOUND_FILE;
   }
+}
+
+/**
+ * The company's Deals file, made when it has none (giving a person at a partner the first Register deals tick makes it:
+ * the spec's builder's call). A person's, never an agent's, as `makeDealBook` holds. A file that is there is answered as
+ * it is, when it is the actor's; the caller has run its own access check.
+ */
+export async function ensureDealBook(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; fileId: string } | Failure> {
+  const entry = await deps.directory.dealBook(company);
+  if (entry) return isOwner(actor, entry) ? { ok: true, fileId: entry.fileId } : NOT_FOUND_FILE;
+  return makeDealBook(deps, actor, company);
 }
 
 /** The deals as read, and with `withCurrency` the Company facts currency their values are in (null when not known). */

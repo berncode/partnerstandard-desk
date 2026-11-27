@@ -8,6 +8,7 @@ import { can } from './access';
 import type { Actor } from './actor';
 import { type Deps, wordsOf } from './deps';
 import type { MapLink } from './directory';
+import { DAY_MS, idleFor } from './link-times';
 import { logQuietly, refused } from './shared';
 import { FORBIDDEN, fromStore, invalid, isOwner, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, isToken, newToken } from './share-tokens';
@@ -16,7 +17,6 @@ export const MAP_LINK_IDLE_DAYS = 90;
 export const MAP_SESSION_DAYS = 30;
 export const MAP_RELINK_LIMITS = { perEmail: 5, perIp: 20, windowMs: 3_600_000 } as const;
 
-const DAY_MS = 86_400_000;
 /** A session in use is renewed, and its link's last use recorded, at most this often. */
 const TOUCH_EVERY_MS = 3_600_000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,7 +44,7 @@ export type MapLinkState = 'active' | 'expired' | 'revoked';
 /** Revoked by the owner, idle for more than 90 days (from its last use, else its creation), or active. */
 export function mapLinkState(link: MapLink, now: IsoDateTime): MapLinkState {
   if (link.revokedAt) return 'revoked';
-  return Date.parse(now) - Date.parse(link.lastUsedAt ?? link.createdAt) > MAP_LINK_IDLE_DAYS * DAY_MS ? 'expired' : 'active';
+  return idleFor(link.lastUsedAt ?? link.createdAt, now, MAP_LINK_IDLE_DAYS) ? 'expired' : 'active';
 }
 
 /**

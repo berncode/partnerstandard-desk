@@ -192,6 +192,12 @@ export const COPY = {
   MAP_PERSON_GONE: 'This person is no longer in the plan.',
   /** Sharing a MAP with a person without an email address. */
   MAP_PERSON_NO_EMAIL: 'Add an email address for this person first.',
+  /** Giving a person a link with nothing ticked (partner access). */
+  ACCESS_TICK_ONE: 'Tick at least one.',
+  /** Giving a person at a partner a link when they have no email address. */
+  ACCESS_NO_EMAIL: 'Add an email address first.',
+  /** Changing the ticks of a person who has no link yet. */
+  ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
