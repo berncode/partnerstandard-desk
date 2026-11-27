@@ -455,6 +455,52 @@ describe('PersonAccess: when an action throws or the read-again fails', () => {
     expect(await screen.findByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
   });
 
+  describe('the read after Send link and Copy link shows the stored ticks, not the ones changed on screen', () => {
+    /** Ben, no link shown yet: "See all shared deals" unticked on screen, while the server holds a link with Register deals only. */
+    const changedThenFailed = async (click: string) => {
+      actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link({ personId: 'e_benk01', access: ['registerDeals'] })], mailConfigured: true });
+      const user = userEvent.setup();
+      render(<Panel who={ben} />);
+      await user.click(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.sharedDeals }));
+      expect(checked()).toHaveLength(3);
+      await user.click(screen.getByRole('button', { name: click }));
+      await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalled());
+      await waitFor(() => expect(checked()).toEqual([PARTNER_ACCESS_LABELS.registerDeals]));
+    };
+
+    it('when the email could not be sent', async () => {
+      actions.partnerAccessSend.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.MAP_LINK_NOT_SENT });
+      await changedThenFailed(COPY.MAP_SEND_LINK);
+      expect(screen.getByRole('alert')).toHaveTextContent(COPY.MAP_LINK_NOT_SENT);
+    });
+
+    it('when the Send was refused', async () => {
+      actions.partnerAccessSend.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+      await changedThenFailed(COPY.MAP_SEND_LINK);
+    });
+
+    it('when the Copy was refused', async () => {
+      actions.partnerAccessCopy.mockResolvedValue({ ok: false, error: 'not_found', message: COPY.ACCESS_NO_LINK });
+      await changedThenFailed(COPY.MAP_COPY_LINK);
+      expect(screen.getByRole('alert')).toHaveTextContent(COPY.ACCESS_NO_LINK);
+    });
+
+    it('when the Copy threw', async () => {
+      actions.partnerAccessCopy.mockRejectedValue(new Error('timeout'));
+      await changedThenFailed(COPY.MAP_COPY_LINK);
+    });
+
+    it('with no link found, the ticks changed on screen stay', async () => {
+      actions.partnerAccessSend.mockResolvedValue({ ok: false, error: 'unavailable', message: 'x' });
+      const user = userEvent.setup();
+      render(<Panel who={ben} />);
+      await user.click(screen.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.sharedDeals }));
+      await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
+      await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalled());
+      expect(checked()).toHaveLength(3);
+    });
+  });
+
   it('keeps the reason of a failed Send when the read-again fails too', async () => {
     actions.partnerAccessSend.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.MAP_LINK_NOT_SENT });
     actions.partnerAccessRead.mockRejectedValue(new Error('down'));
