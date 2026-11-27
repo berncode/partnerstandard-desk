@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -200,5 +200,72 @@ describe('the How it works guide', () => {
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
     for (const part of agents.parts ?? []) for (const line of partLines(part)) expect(line.length, line.slice(0, 40)).toBeLessThanOrEqual(400);
+  });
+});
+
+describe('the guide after personal links and deal registration', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+  const everyLine = () => [...GUIDE_SECTIONS.flatMap((s) => [s.title, ...texts(s)]), ...questionTexts()];
+
+  it('What your partner sees starts with People, then Access, and is told around access per person', () => {
+    const where = section('your-partner').where;
+    expect(where[0]).toEqual({ page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, COPY.PEOPLE_TITLE, COPY.ACCESS_BUTTON] });
+    const body = text('your-partner');
+    for (const name of [COPY.ACCESS_BUTTON, PARTNER_ACCESS_LABELS.registerDeals, COPY.MAP_SEND_LINK, COPY.MAP_COPY_LINK, COPY.ACCESS_TURN_OFF, COPY.MY_REGISTRATIONS]) {
+      expect(body, name).toContain(ui(name));
+    }
+    expect(body).toContain('Each person gets one personal link, and you choose per person what it opens.');
+    expect(body).toMatch(/followed by \/p/);
+    expect(body).toMatch(/replaces the one before/);
+    expect(body).toMatch(/already signed in stay signed in/);
+    expect(body).toMatch(/Changing a person’s email or removing them turns their access off/);
+    expect(body).toMatch(/links to Mutual Action Plans stop too/);
+    // The MAP, review and case lines stay.
+    for (const name of [COPY.MAP_SHARE, COPY.REVIEW_SUMMARY_SEND]) expect(body).toContain(ui(name));
+  });
+
+  it('no line says the partner can’t see the list, and Deals says a person who registers sees only their own', () => {
+    for (const t of everyLine()) expect(t).not.toMatch(/Your partner can’t see the list/);
+    expect(text('deals')).toContain('A person who registers deals sees only their own registrations, never this list.');
+  });
+
+  it('Deals tells Accept, Decline, the Declined filter, the waiting block and the extension without a fixed number', () => {
+    const body = text('deals');
+    for (const name of [COPY.REGISTRATION_ACCEPT, COPY.REGISTRATION_DECLINE, COPY.DEALS_FILTER_DECLINED, COPY.REGISTRATIONS_WAITING, COPY.NAV_COMPANY_FACTS]) {
+      expect(body, name).toContain(ui(name));
+    }
+    expect(body).toContain(`Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter.`);
+    expect(body).toContain(`“${COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '')}”`);
+    expect(body).not.toMatch(/Extend by \d+/);
+    expect(body).not.toMatch(/\b30 days/);
+    expect(body).toMatch(/with 0 days there is no button/);
+  });
+
+  it('Set up once says what Deal registration in Company facts is for', () => {
+    const body = text('set-up');
+    expect(body).toContain(`${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal`);
+  });
+
+  it('This week names the registrations that wait and the count beside it', () => {
+    const body = text('this-week');
+    expect(body).toContain(ui(COPY.WEEK_REGISTRATIONS));
+    expect(body).toMatch(/count beside .*includes them/);
+    expect(body).toMatch(/first when any wait/);
+  });
+
+  it('Agents: a helper reads registrations at every level, and never answers one or gives access', () => {
+    const body = text('agents');
+    expect(body).toContain(`On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`);
+  });
+
+  it('names the tick, the person’s page and the declined reason as the screens do', () => {
+    const body = text('your-partner');
+    expect(body).toMatch(/You get an answer by/);
+    expect(body).toMatch(/An answer was due/);
+    expect(body).toMatch(/Declined: the reason, as a sentence, and your own line/);
+    expect(body).toMatch(/“12\.000”/);
+    expect(body).not.toMatch(/See all shared deals|Review summaries/);
+    expect(body).not.toMatch(/partner manager sees/);
   });
 });

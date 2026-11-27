@@ -56,6 +56,8 @@ Any proxy works (nginx, Traefik, a load balancer), with two rules:
 
   Without it, pages open but every save fails.
 
+People at your partners have no account. They open their page at `/p` on your address, and their links start with `/p/`. If your proxy asks for a login of its own, leave `/p` open, and the plan links' `/c` and `/m` with it.
+
 If the proxy runs on another machine, set `APP_PORT` to the server's private address and port, like `APP_PORT=10.0.0.5:3000`, and let only the proxy reach it. Don't use plain `3000`: Docker opens such a port to the whole internet, past firewalls like ufw, and the app would answer plain http to anyone.
 
 Run one app container only: the database is one file, and two containers on it would get in each other's way.

@@ -4,7 +4,7 @@
 // (COPY, the stage, step and view labels, and the lists the app shows), marked with ui(), so a renamed button renames itself here.
 import { COPY, copyFor } from './copy';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS } from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
@@ -89,6 +89,8 @@ function hub(url: string | undefined): string {
 const P = GUIDE_PLACES;
 const S = STAGE_LABELS;
 const T = STEP_LABELS;
+/** The words on the deal row's extend button before its days, which come from Company facts (never a fixed number here). */
+const EXTEND_BY = COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '');
 
 export const GUIDE_INTRO =
   'PartnerStandard Desk is one place to run each partner, from the first idea to exit. Every company is a partner from the day you add it, and only its stage and step change after that.';
@@ -130,6 +132,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
       `${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
       `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name and your list of files from PartnerStandard Desk. Your spreadsheets stay in your Google Drive.`,
+      `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
     ],
   },
   {
@@ -377,13 +380,16 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
       `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STATUS)} to ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} and set ${ui(COPY.DEAL_FIELD_CLOSED_ON)}. Change a deal right in its row.`,
       `Have the deals in a table already? Click ${ui(COPY.DEALS_PASTE)}, paste the rows or pick a file, and check the preview. Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`,
-      `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} to filter. A row opens its partner.`,
+      `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter. A row opens its partner.`,
+      `A person at your partner with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} registers a deal on their own page. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on top of ${ui(COPY.NAV_DEALS)}, under ${ui(COPY.REGISTRATIONS_WAITING)}.`,
+      `Open it, check the other deals and registrations with the same customer, then click ${ui(COPY.REGISTRATION_ACCEPT)} or ${ui(COPY.REGISTRATION_DECLINE)}. Declining asks for one of the three reasons in ${ui(COPY.NAV_COMPANY_FACTS)}, and you may add a line.`,
+      `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
     ],
     appDoes: [
       'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no sales stages and no forecast.',
       'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
-      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. Your partner can’t see the list.`,
+      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. A person who registers deals sees only their own registrations, never this list.`,
     ],
   },
   {
@@ -475,24 +481,33 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_DUE)}: open activities on your side or joint ones, due by Sunday or overdue.`,
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
       `${ui(COPY.WEEK_PROPOSALS)}, first when any wait: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes, where you answer one that needs a dialog or advice. The sidebar shows how many wait beside ${ui(COPY.NAV_THIS_WEEK)}.`,
+      `${ui(COPY.WEEK_REGISTRATIONS)}, first when any wait: each one with the time you promised to answer by. The count beside ${ui(COPY.NAV_THIS_WEEK)} includes them.`,
     ],
   },
   {
     id: 'your-partner',
     title: 'What your partner sees',
-    why: 'Your partner never needs an account. They see what you share through a link, and you decide who gets which.',
+    why: 'Your partner never needs an account. Each person gets one personal link, and you choose per person what it opens.',
     where: [
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, COPY.PEOPLE_TITLE, COPY.ACCESS_BUTTON] },
       { page: '/plans', trail: [COPY.NAV_PLANS, P.plan, COPY.MAP_SHARE] },
       { page: '/reviews', trail: [COPY.NAV_REVIEWS, P.review, COPY.REVIEW_SUMMARY_SEND] },
       { page: '/business-cases', trail: [COPY.NAV_BUSINESS_CASES, P.businessCase] },
     ],
     steps: [
+      `On a partner, under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.ACCESS_BUTTON)} beside a person with an email.`,
+      `Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. A new link replaces the one before; browsers that are already signed in stay signed in.`,
+      `To end everything the person can open, click ${ui(COPY.ACCESS_TURN_OFF)}. Their links to Mutual Action Plans stop too.`,
       `On the MAP, click ${ui(COPY.MAP_SHARE)}. Everyone in its People with an email, on either side, gets their own link. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
       `To turn one person’s link off, click ${ui(COPY.MAP_REVOKE)}, then ${ui(COPY.MAP_REMOVE_ACCESS)}.`,
       `On a held review, click ${ui(COPY.REVIEW_SUMMARY_SEND)}, check the people under ${ui(COPY.REVIEW_SUMMARY_TO)}, and check ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} only if they should see the numbers. Then click ${ui(COPY.REVIEW_SUMMARY_SEND)}.`,
       'On a business case’s last tab, share a link with the partner. There you can also stop sharing, or make a new link, which turns the old one off.',
     ],
     appDoes: [
+      'The person signs in at your address followed by /p. When their link stops working, they type their work email there and get a new one.',
+      'Changing a person’s email or removing them turns their access off.',
+      `On their page, a person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
+      `A value typed as “12.000” is refused as unclear, on the registration form and in your own ${ui(COPY.DEAL_FIELD_VALUE)} field. Write it without the dot, like 12000.`,
       'The MAP link shows the whole MAP, and each person edits only their own side. It works until you revoke it, or until it goes unused for 90 days.',
       'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. Sending again turns the earlier link off.',
       'The case link shows only the partner’s side of the case, as it is now. Your side stays internal.',
@@ -553,6 +568,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         lines: [
           'You choose one of three levels when you connect it. People always decide: no helper can sign, close, move a stage or send anything to a partner.',
           `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list. It can never add, import or remove a deal.`,
+          `On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`,
         ],
         table: {
           head: ['Level', 'It can', 'For example'],
@@ -834,7 +850,7 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
   };
   [
     copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_BROUGHT_BY_LABELS,
-    GUIDE_PLACES,
+    GUIDE_PLACES, PARTNER_ACCESS_LABELS,
   ].forEach(collect);
   return names;
 }
