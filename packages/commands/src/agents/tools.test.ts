@@ -62,9 +62,16 @@ describe('the agent tool registry', () => {
     const read = AGENT_TOOLS.filter((t) => t.level === 'read');
     expect(read.map((t) => t.name).sort()).toEqual([
       'get_case', 'get_company_facts', 'get_map', 'get_market', 'get_partner', 'get_program', 'get_review', 'list_cases', 'list_deals', 'list_maps',
-      'list_markets', 'list_partners', 'list_programs', 'list_proposals', 'list_reviews', 'list_webhooks', 'this_week',
+      'list_markets', 'list_partners', 'list_programs', 'list_proposals', 'list_registrations', 'list_reviews', 'list_webhooks', 'this_week',
     ]);
     for (const t of read) expect(t.rest.method).toBe('GET');
+  });
+
+  it('registrations have one tool, a read: none gives access, accepts, declines or extends one', () => {
+    expect(AGENT_TOOLS.filter((t) => /registration|access|accept|decline|extend/.test(t.name)).map((t) => `${t.name} ${t.level} ${t.rest.method}`))
+      .toEqual(['list_registrations read GET']);
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_registrations')!.rest.path).toBe('/registrations');
+    expect(toolsFor('read').map((t) => t.name)).toContain('list_registrations');
   });
 
   it('deals have two tools only: list_deals and update_deal, none to add, import, remove or start a new file for one', () => {

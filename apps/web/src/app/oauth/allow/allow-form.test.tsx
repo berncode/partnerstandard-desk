@@ -13,7 +13,7 @@ describe('AllowForm', () => {
     expect(screen.getByText('It acts in your name, Anna Keller, with your access. You can turn it off in Settings at any time.')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read and change/ })).not.toBeChecked();
-    expect(screen.getByText('It can see your partners, markets, programs, cases, MAPs, reviews and deals.')).toBeInTheDocument();
+    expect(screen.getByText('It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.')).toBeInTheDocument();
     expect(screen.getByText('It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.')).toBeInTheDocument();
   });
 

@@ -1,6 +1,6 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, PROPOSAL_STATUSES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
+  DEAL_STATUSES, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
   sortDeals, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
@@ -13,6 +13,7 @@ import { listMarkets, readMarket } from '../markets';
 import { readPartners } from '../partners';
 import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
+import { readRegistrations } from '../registrations';
 import { ok, type CommandResult } from '../result';
 import { listReviews, readReview, type ReviewLine } from '../reviews';
 import { readThisWeek, type WeekRegistration } from '../this-week';
@@ -258,6 +259,18 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const wanted = read.value.value.deals.filter((d) =>
         (input.partnerId === undefined || d.partnerId === input.partnerId) && (input.status === undefined || d.status === input.status));
       return paged(ok(sortDeals(wanted)), input);
+    },
+  }),
+  tool({
+    name: 'list_registrations', title: 'List deal registrations', level: 'read', rest: { method: 'GET', path: '/registrations' },
+    description: 'Deal registrations that people at your partners sent: waiting, accepted or declined, each with its registrationId, '
+      + 'partnerId, the dealId of the deal it became and updatedAt. Give a partnerId or a state to narrow the list. '
+      + 'Paged: pass nextCursor as cursor. A person answers registrations in PartnerStandard Desk; no tool accepts or declines one.',
+    input: z.object({ partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), ...paging }).strict(),
+    run: async (ctx, input) => {
+      // The command filters and orders (earliest registered first); an unknown partnerId is an empty list, as in list_deals.
+      const read = await readRegistrations(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }) });
+      return paged(read.ok ? ok(read.value.registrations) : read, input);
     },
   }),
   tool({

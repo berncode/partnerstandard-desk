@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { READ_COMMANDS, type CommandName } from '../access';
 import type { Actor, AgentActor, AgentLevel } from '../actor';
 import { createCase } from '../cases';
-import { addDeal } from '../deals';
+import { addDeal, ensureDealBook } from '../deals';
 import { startMap } from '../maps';
 import { createMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
@@ -85,6 +85,7 @@ const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; co
   get_map: { input: (f) => ({ mapId: f.mapId }), commands: ['maps.read'] },
   list_reviews: { input: () => ({}), commands: ['reviews.list'] },
   list_deals: { input: () => ({}), commands: ['deals.read'] },
+  list_registrations: { input: () => ({}), commands: ['registrations.read'] },
   list_webhooks: { input: () => ({}), commands: ['webhooks.list'] },
   get_review: { input: (f) => ({ mapId: f.mapId, reviewId: f.reviewId }), commands: ['reviews.read'] },
 };
@@ -147,6 +148,90 @@ describe('the read tools', () => {
     expect((await runTool(ctx, 'list_deals', { status: 'maybe' })).ok).toBe(false);
     expect((await runTool(ctx, 'list_deals', { companyId: BEN_CO })).ok).toBe(false);
     expect(deps.events.events).toEqual([]);
+  });
+
+  /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */
+  async function withRegistrations(deps: TestDeps) {
+    const one = await addPartner(deps, anna, ANNA_CO, 'Litware Group');
+    const two = await addPartner(deps, anna, ANNA_CO, 'Fabrikam');
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const fileId = made.fileId;
+    const register = async (partnerId: string, customer: string, at: string) => {
+      const out = await deps.dealBooks.apply({ fileId }, {
+        kind: 'register', registeredOn: at.slice(0, 10), answerHours: 48,
+        values: { partnerId, registeredById: 'e_lena01', customer, customerWebsite: `${customer.toLowerCase()}.example`, workDone: 'Calls.' },
+      }, { now: at, actor: 'Test' });
+      if (!out.ok) throw new Error(`setup ${JSON.stringify(out)}`);
+      return out.entityId!;
+    };
+    const northwind = await register(one.partnerId, 'Northwind', '2026-11-27T09:30:00.000Z');
+    const contoso = await register(one.partnerId, 'Contoso', '2026-11-26T08:00:00.000Z');
+    const tailspin = await register(two.partnerId, 'Tailspin', '2026-11-25T08:00:00.000Z');
+    const read = await deps.dealBooks.read({ fileId });
+    if (!read.ok) throw new Error('book');
+    const declined = await deps.dealBooks.apply({ fileId }, {
+      kind: 'decline', id: tailspin, expectedUpdatedAt: read.snapshot.value.registrations.find((r) => r.id === tailspin)!.updatedAt,
+      today: '2026-11-26', reason: 'known', note: '',
+    }, { now: '2026-11-27T09:30:00.000Z', actor: 'Test' });
+    if (!declined.ok) throw new Error('decline');
+    deps.events.events.length = 0;
+    return { one, two, northwind, contoso, tailspin };
+  }
+
+  it('list_registrations lists the company\'s registrations at level read, earliest first, narrowed by partner type or state, each with its updatedAt', async () => {
+    const { deps, ctx } = await setup('read');
+    const w = await withRegistrations(deps);
+    type Listed = { items: Array<{ id: string; partnerId: string; state: string; dealId: string | null; updatedAt: string | null }>; nextCursor: string | null };
+    const ask = async (input: Record<string, unknown>) => value(await runTool(ctx, 'list_registrations', input)) as Listed;
+    expect((await ask({})).items.map((r) => r.id)).toEqual([w.tailspin, w.contoso, w.northwind]);
+    expect((await ask({ partnerId: w.one.partnerId })).items.map((r) => r.id)).toEqual([w.contoso, w.northwind]);
+    expect((await ask({ state: 'declined' })).items.map((r) => r.id)).toEqual([w.tailspin]);
+    expect((await ask({ state: 'waiting', partnerId: w.two.partnerId })).items).toEqual([]);
+    expect((await ask({ partnerId: 'pa_nobody' })).items).toEqual([]);
+    for (const r of (await ask({})).items) expect(r).toMatchObject({ dealId: null, updatedAt: expect.any(String) });
+    const first = await ask({ limit: 2 });
+    expect(first.items).toHaveLength(2);
+    expect(first.nextCursor).not.toBeNull();
+    const rest = await ask({ limit: 2, cursor: first.nextCursor });
+    expect(rest.items.map((r) => r.id)).toEqual([w.northwind]);
+    expect(rest.nextCursor).toBeNull();
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_registrations refuses an unknown key, a bad state and a companyId, and answers none for a company without a Deals file', async () => {
+    const { deps, ctx } = await setup('read');
+    expect(value(await runTool(ctx, 'list_registrations', {}))).toEqual({ items: [], nextCursor: null });
+    const create = vi.spyOn(deps.dealBooks, 'create');
+    for (const input of [{ nope: 1 }, { state: 'maybe' }, { companyId: BEN_CO }, { accept: true }]) {
+      expect({ input, ok: (await runTool(ctx, 'list_registrations', input)).ok }).toEqual({ input, ok: false });
+    }
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('list_registrations never answers Ben\'s registrations to Anna, and list_deals answers no registration', async () => {
+    const { deps, ctx } = await setup('read');
+    const w = await withRegistrations(deps);
+    const theirs = await addPartner(deps, ben, BEN_CO, 'Their Partner');
+    const made = await ensureDealBook(deps, ben, BEN_CO);
+    if (!made.ok) throw new Error('setup');
+    await deps.dealBooks.apply({ fileId: made.fileId }, {
+      kind: 'register', registeredOn: '2026-11-27', answerHours: 48,
+      values: { partnerId: theirs.partnerId, registeredById: 'e_x', customer: 'Secret Buyer', customerWebsite: 'secret.example', workDone: 'x' },
+    }, { now: '2026-11-27T09:30:00.000Z', actor: 'Test' });
+    const listed = value(await runTool(ctx, 'list_registrations', {})) as { items: Array<{ customer: string }> };
+    expect(listed.items.map((r) => r.customer).sort()).toEqual(['Contoso', 'Northwind', 'Tailspin']);
+    expect(value(await runTool(ctx, 'list_registrations', { partnerId: theirs.partnerId }))).toEqual({ items: [], nextCursor: null });
+    expect(JSON.stringify(value(await runTool(ctx, 'list_deals', {})))).toBe(JSON.stringify({ items: [], nextCursor: null }));
+    expect(w.northwind).toBeTruthy();
+  });
+
+  it('this_week lists the waiting registrations and says so in its description', async () => {
+    const { deps, ctx } = await setup('read');
+    const w = await withRegistrations(deps);
+    const week = value(await runTool(ctx, 'this_week', {})) as { registrations: Array<{ registrationId: string }> };
+    expect(week.registrations.map((r) => r.registrationId)).toEqual([w.contoso, w.northwind]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'this_week')!.description).toMatch(/registrations/);
   });
 
   it('list_deals answers an empty list for a company without deals, and never Ben\'s deals to Anna', async () => {
