@@ -512,6 +512,8 @@ test('two people at one partner each see only their own; with no tick a person s
     // what appears next is this address's own answer. (The answer's body is not read from the network: once the page
     // has taken it in, the browser may no longer hold it.)
     await fresh.guest.goto('/p');
+    // Until the page's scripts have run, the browser would send the form its own way and no answer would come.
+    await fresh.guest.waitForLoadState('networkidle');
     await expect(main(fresh.guest).getByRole('status')).toHaveCount(0);
     await expect(main(fresh.guest).getByRole('alert')).toHaveCount(0);
     await main(fresh.guest).getByLabel('Work email').fill(address);
