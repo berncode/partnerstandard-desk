@@ -54,8 +54,13 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
 
   /** What the server holds of this person's link now: after a failure that may have changed it. */
   const readAgain = async () => {
-    const out = await partnerAccessRead({ accountId: person.accountId });
-    if (out.ok) onChanged(out.links.find((item) => item.personId === person.id) ?? null);
+    // Its own failure is not worth a message: the reason of the first failure stays on screen.
+    try {
+      const out = await partnerAccessRead({ accountId: person.accountId });
+      if (out.ok) onChanged(out.links.find((item) => item.personId === person.id) ?? null);
+    } catch {
+      // keep what is shown
+    }
   };
 
   const toggle = (kind: PartnerAccess, on: boolean) => {
@@ -84,14 +89,18 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
     if (noTick()) return;
     setNote(null);
     void run(async () => {
-      const out = await partnerAccessSend({ ...body, access: ticks });
-      if (!out.ok) {
-        setNote({ ok: false, message: out.message });
-        return readAgain();
+      let sent = false;
+      try {
+        const out = await partnerAccessSend({ ...body, access: ticks });
+        if (!out.ok) return setNote({ ok: false, message: out.message });
+        sent = true;
+        setTouched(null);
+        onChanged(out.link);
+        setNote({ ok: true, message: out.message });
+      } finally {
+        // Any other outcome, a thrown action too, may have made the link: show what the server holds.
+        if (!sent) await readAgain();
       }
-      setTouched(null);
-      onChanged(out.link);
-      setNote({ ok: true, message: out.message });
     });
   };
 
@@ -113,15 +122,20 @@ export function PersonAccess({ person, link, mail, readOnly, onChanged }: {
   };
 
   const turnOff = () => run(async () => {
-    const out = await partnerAccessTurnOff(body);
-    setConfirming(false);
-    setNote(out.ok ? { ok: true, message: out.message } : { ok: false, message: out.message });
-    if (out.ok) {
-      setTouched(null);
-      return onChanged(null);
+    let off = false;
+    try {
+      const out = await partnerAccessTurnOff(body);
+      setNote({ ok: out.ok, message: out.message });
+      if (out.ok) {
+        off = true;
+        setTouched(null);
+        onChanged(null);
+      }
+    } finally {
+      setConfirming(false);
+      // The personal link may be off already when the rest failed: never show a dead link as active.
+      if (!off) await readAgain();
     }
-    // The personal link may be off already when the rest failed: never show a dead link as active.
-    await readAgain();
   });
 
   return (

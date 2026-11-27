@@ -112,6 +112,21 @@ describe('partnerAccessSend', () => {
   });
 });
 
+describe('partnerAccessSend: the log', () => {
+  it('logs one line with ids only when the mailer throws', async () => {
+    state.mail = true;
+    state.sendThrows = true;
+    const w = await litware();
+    const log = vi.spyOn(state.deps, 'log');
+    await partnerAccessSend({ accountId: w.accountId, personId: w.lena, access: ['registerDeals'] });
+    expect(log).toHaveBeenCalledTimes(1);
+    const line = JSON.stringify(log.mock.calls[0]);
+    expect(line).toContain(w.lena);
+    expect(line).not.toContain('lena.ortiz@example.com');
+    expect(line).not.toContain(state.sent[0]!.token);
+  });
+});
+
 describe('partnerAccessSet and partnerAccessTurnOff', () => {
   it('sets the ticks of a live link, and says there is no link when none', async () => {
     const w = await litware();

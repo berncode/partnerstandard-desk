@@ -220,3 +220,54 @@ describe('PersonAccess: a viewer', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('PersonAccess: when an action throws or the read-again fails', () => {
+  it('Turn off that throws closes the dialog and shows what the read answers', async () => {
+    actions.partnerAccessTurnOff.mockRejectedValue(new Error('timeout'));
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [], mailConfigured: true });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Panel initial={link()} changed={changed} />);
+    await user.click(screen.getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(actions.partnerAccessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(null));
+    expect(screen.getByText(COPY.ACCESS_NO_LINK_YET)).toBeInTheDocument();
+  });
+
+  it('Send that throws reads the access again and shows the link the read answers', async () => {
+    actions.partnerAccessSend.mockRejectedValue(new Error('timeout'));
+    actions.partnerAccessRead.mockResolvedValue({ ok: true, links: [link()], mailConfigured: true });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Panel changed={changed} />);
+    await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
+    await waitFor(() => expect(changed).toHaveBeenCalledWith(link()));
+    expect(await screen.findByText(COPY.ACCESS_SENT_ON('27 Nov 2026'))).toBeInTheDocument();
+  });
+
+  it('keeps the reason of a failed Send when the read-again fails too', async () => {
+    actions.partnerAccessSend.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.MAP_LINK_NOT_SENT });
+    actions.partnerAccessRead.mockRejectedValue(new Error('down'));
+    const user = userEvent.setup();
+    render(<Panel />);
+    await user.click(screen.getByRole('button', { name: COPY.MAP_SEND_LINK }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(COPY.MAP_LINK_NOT_SENT);
+    await waitFor(() => expect(actions.partnerAccessRead).toHaveBeenCalled());
+    expect(screen.getByRole('alert')).toHaveTextContent(COPY.MAP_LINK_NOT_SENT);
+  });
+
+  it('keeps the reason of a failed Turn off when the read-again fails too, and closes the dialog', async () => {
+    actions.partnerAccessTurnOff.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Read failed.' });
+    actions.partnerAccessRead.mockRejectedValue(new Error('down'));
+    const user = userEvent.setup();
+    render(<Panel initial={link()} />);
+    await user.click(screen.getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.ACCESS_TURN_OFF }));
+    expect(await screen.findByText('Read failed.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(COPY.SOMETHING_WRONG)).toBeNull();
+  });
+});
+

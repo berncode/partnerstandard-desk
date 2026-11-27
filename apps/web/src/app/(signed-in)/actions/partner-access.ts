@@ -61,6 +61,8 @@ export async function partnerAccessSend(input: unknown): Promise<RemoteOutcome<{
         { ownerUserId: actor.userId, companyId: company, accountId: String(parsed.data.accountId), personId: link.personId, email }, token, sender,
       );
     } catch {
+      // One fixed line, ids only: never the token, never the address.
+      deps.log('partner_link_send_failed', { companyId: company, personId: link.personId });
       sent = false;
     }
     if (!sent) return { ok: false, error: 'unavailable', message: COPY.MAP_LINK_NOT_SENT } satisfies RemoteFailure;
