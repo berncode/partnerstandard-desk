@@ -109,6 +109,14 @@ describe('Your registrations', () => {
     expect(screen.getAllByRole('group')).toHaveLength(3);
   });
 
+  it('an ended type with no row of the person is not a heading (a closed type was never signed)', () => {
+    show(
+      [registration()],
+      { partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'ended' }] },
+    );
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+
   it('an unsigned type is not a heading', () => {
     show(
       [registration()],

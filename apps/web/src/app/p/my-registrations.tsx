@@ -59,8 +59,9 @@ function List({ rows, page, today }: { rows: MyRegistration[]; page: PartnerPage
  * heading per type. `today` is the owner's date, so what the server shows and what the browser shows agree.
  */
 export function MyRegistrations({ page, registrations, today }: { page: PartnerPage; registrations: MyRegistration[]; today: string }) {
-  // A type is shown when it is signed or has a row: every row the command answered is shown.
-  const shown = page.partnerTypes.filter((type) => type.block !== 'notSigned' || registrations.some((row) => row.partnerId === type.partnerId));
+  // A type is shown when it takes registrations or has a row: every row the command answered is shown, and a closed type
+  // (never signed, so 'ended') with nothing of the person's is no empty heading.
+  const shown = page.partnerTypes.filter((type) => type.block === null || registrations.some((row) => row.partnerId === type.partnerId));
   return (
     <section className="mt-8">
       <h2 className="text-sm font-semibold">{COPY.MY_REGISTRATIONS}</h2>
