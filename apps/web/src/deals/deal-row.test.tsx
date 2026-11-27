@@ -59,6 +59,24 @@ describe('DealRow: who registered it and until when it is protected', () => {
     expect(screen.getByText(`${COPY.REGISTERED_BY_GONE('27 Nov 2026')}. Protected until 25 Feb 2027.`)).toBeInTheDocument();
   });
 
+  it('says an ended protection was extended, with no button and the reason in the line', () => {
+    row({ registration: registration({ protection: { until: '2027-03-27', ended: true, extended: true, canExtend: false }, onExtend: vi.fn() }) });
+    expect(screen.getByText('Registered by Lena Ortiz on 27 Nov 2026. Protection ended on 27 Mar 2027, extended once.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('reads "Extend by 1 day" for one day, "Extend by 30 days" for thirty, and offers nothing for 0 days', () => {
+    const one = render(<ul><DealRow deal={DEAL} currency="EUR" people={[]} registration={registration({ extendDays: 1, onExtend: vi.fn() })} /></ul>);
+    expect(screen.getByRole('button', { name: 'Extend by 1 day' })).toBeInTheDocument();
+    one.unmount();
+    const thirty = render(<ul><DealRow deal={DEAL} currency="EUR" people={[]} registration={registration({ onExtend: vi.fn() })} /></ul>);
+    expect(screen.getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
+    thirty.unmount();
+    row({ registration: registration({ extendDays: 0, onExtend: vi.fn() }) });
+    expect(screen.queryByRole('button', { name: /Extend/ })).toBeNull();
+    expect(screen.getByText(/Protected until 25 Feb 2027/)).toBeInTheDocument();
+  });
+
   it('shows no such line for a deal that did not come from a registration', () => {
     row();
     expect(screen.queryByText(/Registered/)).toBeNull();

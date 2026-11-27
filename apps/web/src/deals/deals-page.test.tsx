@@ -390,6 +390,13 @@ describe('registrations', () => {
       expect(within(won).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
     });
 
+    it('an ended, extended protection says so, on the Deals page too', () => {
+      const given = { ...GIVEN, protectedUntil: '2027-03-27', extendedOn: '2027-02-20' };
+      setup({ ...book(), registrations: [given], today: '2027-04-01' });
+      expect(within(row()).getByText('Registered by Lena Ortiz on 27 Nov 2026. Protection ended on 27 Mar 2027, extended once.')).toBeInTheDocument();
+      expect(within(row()).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
+    });
+
     it('has no such line on a deal that did not come from a registration', () => {
       setup(withDeal());
       expect(within(rows().find((item) => item.textContent?.includes('Tailspin'))!).queryByText(/Registered/)).not.toBeInTheDocument();

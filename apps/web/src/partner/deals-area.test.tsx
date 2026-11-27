@@ -8,9 +8,9 @@ import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registration } from '@/deals/registration-fixtures';
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError }) }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
 import { toast } from 'sonner';
 
 const { DealsArea } = await import('./deals-area');
@@ -496,7 +496,7 @@ describe('DealsArea: a deal that came from a registration', () => {
     expect(s.extend).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' });
     expect(await within(row).findByText('Registered by Lena Ortiz on 27 Nov 2026. Protected until 27 Mar 2027, extended once.')).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
-    expect(toast).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
   });
 
   it('sends one extension for two quick presses', async () => {
@@ -518,6 +518,13 @@ describe('DealsArea: a deal that came from a registration', () => {
     const won = await rowOf('Moss Cafe');
     expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
     expect(within(won).queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('says an ended, extended protection was extended, with no button', async () => {
+    renderPartner(ui(server([deal()], 'EUR', [accepted({ protectedUntil: '2027-03-27', extendedOn: '2027-02-20' })])), withLena, { today: '2027-04-01' });
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText('Registered by Lena Ortiz on 27 Nov 2026. Protection ended on 27 Mar 2027, extended once.')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
   });
 
   it('shows no such line on a deal added by hand', async () => {

@@ -109,14 +109,14 @@ export const COPY = {
   /** ... once that time has passed. */
   MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
   PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
-  PROTECTION_ENDED: (date: string) => `Protection ended on ${date}`,
+  PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
   /** A person at a partner whose link has no tick left. */
   PARTNER_NOTHING_SHARED: 'Nothing is shared with you right now.',
   REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
   REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
   REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
   /** The deal row's button: protection grows once by the days of Company facts. */
-  REGISTRATION_EXTEND: (days: number) => `Extend by ${days} days`,
+  REGISTRATION_EXTEND: (days: number) => `Extend by ${days === 1 ? '1 day' : `${days} days`}`,
   /** The toast after Extend: the new last day of protection. */
   REGISTRATION_EXTENDED: (date: string) => `Protection extended to ${date}.`,
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',

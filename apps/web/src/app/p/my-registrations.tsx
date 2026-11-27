@@ -13,7 +13,7 @@ function Standing({ row, page, today }: { row: MyRegistration; page: PartnerPage
   }
   if (row.state === 'accepted' && row.protectedUntil) {
     // The last day is still protected: it ended once today is past it.
-    const text = row.protectedUntil < today ? COPY.PROTECTION_ENDED(dayLabel(row.protectedUntil)) : COPY.PROTECTED_UNTIL(dayLabel(row.protectedUntil), row.extended);
+    const text = row.protectedUntil < today ? COPY.PROTECTION_ENDED(dayLabel(row.protectedUntil), row.extended) : COPY.PROTECTED_UNTIL(dayLabel(row.protectedUntil), row.extended);
     return <p className="text-xs text-ink-3">{text}</p>;
   }
   if (row.state === 'declined') {

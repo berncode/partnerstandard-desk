@@ -71,11 +71,11 @@ export function RegistrationLine({ registration: { by, on, protection, extendDay
   const day = dayLabel(on);
   const who = by === null ? COPY.REGISTERED_BY_GONE(day) : COPY.REGISTERED_BY(by, day);
   const until = protection === null ? null
-    : protection.ended ? COPY.PROTECTION_ENDED(dayLabel(protection.until)) : COPY.PROTECTED_UNTIL(dayLabel(protection.until), protection.extended);
+    : protection.ended ? COPY.PROTECTION_ENDED(dayLabel(protection.until), protection.extended) : COPY.PROTECTED_UNTIL(dayLabel(protection.until), protection.extended);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p className="min-w-0 text-xs text-ink-3 break-words">{until === null ? `${who}.` : `${who}. ${until}.`}</p>
-      {protection?.canExtend && onExtend && <Button size="sm" className="h-7" disabled={extending} onClick={onExtend}>{COPY.REGISTRATION_EXTEND(extendDays)}</Button>}
+      {protection?.canExtend && onExtend && extendDays > 0 && <Button size="sm" className="h-7" disabled={extending} onClick={onExtend}>{COPY.REGISTRATION_EXTEND(extendDays)}</Button>}
     </div>
   );
 }

@@ -43,6 +43,11 @@ describe('Your registrations', () => {
     expect(screen.queryByText(/answer by|answer was due/i)).toBeNull();
   });
 
+  it('an accepted, extended row whose protection is over says both', () => {
+    show([registration({ state: 'accepted', protectedUntil: '2000-03-27', extended: true })]);
+    expect(screen.getByText('Protection ended on 27 Mar 2000, extended once')).toBeInTheDocument();
+  });
+
   it('an accepted row whose protection is over says it ended', () => {
     show([registration({ state: 'accepted', protectedUntil: '2027-02-25' })], {}, '2027-02-26');
     expect(screen.getByText('Protection ended on 25 Feb 2027')).toBeInTheDocument();

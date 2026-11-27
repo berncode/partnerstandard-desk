@@ -173,7 +173,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     setRead((before) => (before && before.partnerId === partnerId && before.list.status === 'ready'
       ? { partnerId, list: { ...before.list, registrations: answer.snapshot.value.registrations.filter((r) => r.partnerId === partnerId) } }
       : before));
-    if (saved?.protectedUntil) toast(COPY.REGISTRATION_EXTENDED(dayLabel(saved.protectedUntil)));
+    if (saved?.protectedUntil) toast.success(COPY.REGISTRATION_EXTENDED(dayLabel(saved.protectedUntil)));
   };
 
   const confirmRemove = async () => {
