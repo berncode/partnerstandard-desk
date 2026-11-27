@@ -279,6 +279,22 @@ describe('POST /api/test-seed', () => {
     expect((await post({ fixture: 'case', partnerId: 'p_zzzzzzzzzz' })).status).toBe(500);
   });
 
+  it('adds a contact as People does, with a role and a tagged address when asked (partner access e2e)', async () => {
+    const { accountIds } = (await (await post({ fixture: 'sample' })).json()) as { accountIds: string[] };
+    const accountId = accountIds[4]!;
+    const plain = await post({ fixture: 'contact', accountId, name: 'Ben Kim', title: 'Partner lead' });
+    expect(plain.status).toBe(200);
+    const tagged = await post({ fixture: 'contact', accountId, name: 'Lena Ortiz', role: 'seller', emailTag: 'tabc123' });
+    expect(tagged.status).toBe(200);
+    const { personId } = (await tagged.json()) as { personId: string };
+    const read = await readPartners(state.deps, anna, { companyId: COMPANY });
+    if (!read.ok) throw new Error(read.message);
+    const people = read.value.value.people.filter((p) => p.accountId === accountId);
+    expect(people.find((p) => p.name === 'Ben Kim')).toMatchObject({ email: 'ben.kim@example.com', title: 'Partner lead', role: 'contact' });
+    expect(people.find((p) => p.id === personId)).toMatchObject({ name: 'Lena Ortiz', email: 'lena.ortiz+tabc123@example.com', role: 'seller' });
+    expect((await post({ fixture: 'contact', accountId, name: 'Sara Diaz', role: 'boss' })).status).toBe(400);
+  });
+
   it('deletes a partner type’s row as a hand edit, leaving its case listed, and throws the Partners file away', async () => {
     const { acmePartnerIds } = (await (await post({ fixture: 'sample', twoTypes: true })).json()) as { acmePartnerIds: { reseller: string; technology: string } };
     const { caseId } = (await (await post({ fixture: 'case', partnerId: acmePartnerIds.reseller })).json()) as { caseId: string };

@@ -2,7 +2,7 @@ import {
   changeMap, changeMarket, changePartner, createCase, createMarket, createProgram, readCase, readCompanyFacts, readPartners, saveCase, saveCompanyFacts,
   ownerToday, readMap, saveProgram, startMap,
 } from '@partner-desk/commands';
-import { addDays, type BusinessCase, EXAMPLES, type MapChange, type PartnerChange } from '@partner-desk/core';
+import { addDays, type BusinessCase, EXAMPLES, type MapChange, type PartnerChange, PERSON_ROLES } from '@partner-desk/core';
 import { isTestUser, testSignInEnabled } from '@partner-desk/platform';
 import { showMemoryRowIssues } from '@partner-desk/storage';
 import { NextResponse } from 'next/server';
@@ -26,7 +26,8 @@ const bodySchema = z.object({
    * named "Member" and "Gold" (with `flatFee`, paying a flat fee per new customer), and puts the partner type in it.
    * `exampleCase`: makes a business case for `partnerId` and saves into it the partner side of the Business Case app's
    * SaaS example (its portfolio, renewals, the reseller's roles and rates, deals, costs) and our side of it (Our case), as a person typing it does.
-   * `contact`: adds a contact (`name`, `title`, an example.com email) to the company `accountId`, as People does.
+   * `contact`: adds a contact (`name`, `title`, an example.com email, `role`, default contact) to the company `accountId`,
+   * as People does; with `emailTag` the address carries the tag (lena.ortiz+{tag}@example.com), as the `map` fixture's.
    * `map`: starts the MAP of `partnerId` through the commands, with a milestone "Day 30: First check-in" in 20 days and,
    * for `health`, an activity due in 10 days (on track), one 10 days overdue (at risk), or a triggered exit trigger
    * (off track). `handEditMap`: sets the first activity of `mapId` to Blocked, as a person editing the sheet does who
@@ -52,7 +53,7 @@ const bodySchema = z.object({
   keyId: z.string().max(64).optional(),
   /** With `map`: people on both sides with an email, and an objective and an activity each. */
   people: z.boolean().optional(),
-  /** With `people`: their addresses carry this tag (lena.ortiz+{tag}@example.com), so a test finds its own emails. */
+  /** With `people` or `contact`: their addresses carry this tag (lena.ortiz+{tag}@example.com), so a test finds its own emails. */
   emailTag: z.string().regex(/^[a-z0-9]{1,20}$/).optional(),
   /** The MAP `handEditMap`, `failMapDatesMove`, `ageMapLinks` and `trashMap` work on: one of the test user's own. */
   mapId: z.string().max(64).optional(),
@@ -60,6 +61,8 @@ const bodySchema = z.object({
   accountId: z.string().max(64).optional(),
   name: z.string().max(200).optional(),
   title: z.string().max(200).optional(),
+  /** With `contact`: the person's role in People. */
+  role: z.enum(PERSON_ROLES).optional(),
   /** With `case`: the case's "Beyond the money" benefits, saved as the case page saves them. */
   benefits: z.array(z.string().max(100)).max(4).optional(),
   /** What the `map` fixture's MAP is made to need. */
@@ -231,10 +234,12 @@ export async function POST(request: Request) {
   }
   if (parsed.data.fixture === 'caseFacts') return seedCaseFacts(deps, actor, companyId);
   if (parsed.data.fixture === 'contact') {
-    const { accountId, name, title = '' } = parsed.data;
+    const { accountId, name, title = '', role, emailTag } = parsed.data;
     if (!accountId || !name) return new NextResponse('Name the company and the person', { status: 400 });
-    const email = `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`;
-    const out = await changePartner(deps, actor, { companyId, change: { kind: 'add', entity: 'person', values: { accountId, name, title, email } } });
+    const local = name.toLowerCase().replace(/[^a-z]+/g, '.');
+    const email = emailTag ? `${local}+${emailTag}@example.com` : `${local}@example.com`;
+    const values = { accountId, name, title, email, ...(role ? { role } : {}) };
+    const out = await changePartner(deps, actor, { companyId, change: { kind: 'add', entity: 'person', values } });
     if (!out.ok) return NextResponse.json({ error: out.error }, { status: 500 });
     return NextResponse.json({ personId: out.value.entityId });
   }
