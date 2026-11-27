@@ -101,6 +101,18 @@ describe('readDeals', () => {
     expect(deps.events.events).toEqual([]);
   });
 
+  it('with withCurrency and no Deals file answers currency null without reading Company facts', async () => {
+    const { deps } = await setup();
+    const made = await deps.companyFacts.create(ownerOf(owner), companyId, { ...newCompanyFacts(companyId), currency: 'USD' });
+    await deps.directory.addCompanyFacts({ companyId, ownerUserId: owner.userId, fileId: made.fileId });
+    const factsRead = vi.spyOn(deps.companyFacts, 'read');
+    const factsEntry = vi.spyOn(deps.directory, 'companyFacts');
+    const r = await readDeals(deps, owner, { companyId, withCurrency: true });
+    expect(r).toEqual({ ok: true, value: { value: { companyId, deals: [] }, issues: [], currency: null } });
+    expect(factsRead).not.toHaveBeenCalled();
+    expect(factsEntry).not.toHaveBeenCalled();
+  });
+
   it('with withCurrency answers the Company facts file’s currency, and without it no currency at all', async () => {
     const { deps } = await withDeal();
     const made = await deps.companyFacts.create(ownerOf(owner), companyId, { ...newCompanyFacts(companyId), currency: 'USD' });

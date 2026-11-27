@@ -111,8 +111,9 @@ export type DealsRead = Snapshot<DealBook> & { currency?: Currency | null };
 
 /**
  * Reads the company's deals. Before the first deal there is no file: an empty book, and nothing is made. With
- * `withCurrency`, also the Company facts currency, read through the directory and the store: no Company facts file is
- * made, no event recorded, and a file that is missing, not the actor's to read or can't be read answers null.
+ * `withCurrency`, also the Company facts currency, read through the directory and the store, and only when there is a
+ * Deals file (no deal has a value to show before): no Company facts file is made, no event recorded, and a file that
+ * is missing, not the actor's to read or can't be read answers null.
  */
 export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<DealsRead>> {
   const parsed = readInput.safeParse(input);
@@ -120,11 +121,13 @@ export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, act
   const { companyId: company, withCurrency } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.read');
   if (!target.ok) return target;
+  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [] }, issues: [] };
+  if (!target.entry) return ok(withCurrency ? { ...empty, currency: null } : empty);
+  // Read beside the deals, not after them.
   const currency = withCurrency
     ? factsCurrency(deps, company, (facts) => isOwner(actor, facts) && can(actor, 'companyFacts.read', facts))
     : null;
   const withIt = async (snapshot: Snapshot<DealBook>): Promise<DealsRead> => (withCurrency ? { ...snapshot, currency: await currency } : snapshot);
-  if (!target.entry) return ok(await withIt({ value: { companyId: company, deals: [] }, issues: [] }));
   const read = await deps.dealBooks.read({ fileId: target.entry.fileId });
   // A read records no event (the owner, 2026-11-14).
   return read.ok ? ok(await withIt(withCompany(read.snapshot, company))) : fromStore(read);
