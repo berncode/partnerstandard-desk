@@ -86,6 +86,28 @@ export const COPY = {
   REGISTER_LIMITED: 'Too many registrations at once. Try again in an hour.',
   /** The company's Deals file can't be used right now (none, or its Google access is broken). */
   REGISTER_UNAVAILABLE: 'Registering doesn’t work right now. Try again later, or tell your contact.',
+  /** The page of a person at a partner: "Register a deal" (the company's name, else the owner's) and the company's rules. */
+  REGISTER_TITLE: (company: string) => `Register a deal with ${company}`,
+  REGISTER_SIGNED_IN_AS: (name: string, partner: string) => `Signed in as ${name}, ${partner}.`,
+  REGISTER_RULE_PROTECT: (days: number) => `A deal you register is protected for ${days} days from the day you register it.`,
+  REGISTER_RULE_EXTEND: (days: number) => `While you work on it, it can be extended once, by ${days} days.`,
+  REGISTER_RULE_ANSWER: (hours: number) => `You get an answer within ${hours} hours.`,
+  REGISTER_RULE_REASONS: 'A registration is turned down only when the customer is already known, required details are missing, or another partner is further along with this customer.',
+  REGISTER_FIELD_PARTNERSHIP: 'Partnership',
+  REGISTER_FIELD_WORK: 'What you have done so far',
+  REGISTER_DEAL_HINT: 'A short name, like the product or the project.',
+  REGISTER_WORK_HINT: 'One or two lines: who you spoke to and what happens next.',
+  REGISTER_SUBMIT: 'Register',
+  REGISTER_DONE: (hours: number) => `Registered. You get an answer within ${hours} hours.`,
+  MY_REGISTRATIONS: 'Your registrations',
+  MY_REGISTRATIONS_EMPTY: 'No registrations yet.',
+  REGISTERED_ON: (date: string) => `Registered ${date}`,
+  /** A registration still waiting: the time the company promised to answer by, in the owner's time zone. */
+  REGISTRATION_ANSWER_BY: (when: string) => `Answer by ${when}`,
+  PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
+  PROTECTION_ENDED: (date: string) => `Protection ended on ${date}`,
+  /** A person at a partner whose link has no tick left. */
+  PARTNER_NOTHING_SHARED: 'Nothing is shared with you right now.',
   REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
   REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
   REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',

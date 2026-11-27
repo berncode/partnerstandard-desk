@@ -26,6 +26,7 @@ export * from './markets/derived';
 export * from './markets/change-log';
 export * from './deals';
 export * from './shared/parse-number';
+export * from './shared/day';
 export * from './import/parse-table';
 export * from './import/preview';
 export * from './prompt/build-prompt';

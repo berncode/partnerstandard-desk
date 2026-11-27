@@ -7,7 +7,7 @@ import {
   addressHash, emailHash, partnerLinkState, readPartners, readRegistrations, type Actor, type Deps, type NotificationLog, type PartnerLinks,
 } from '@partner-desk/commands';
 import { notifyKeys, type IsoDateTime, type Registration } from '@partner-desk/core';
-import { SHEET_COPY } from '@partner-desk/copy';
+import { DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import { formatMapDate } from '@/maps/format';
 import { timeIn } from '@/ui/dates';
 import { registrationAnswerEmail } from './emails/registration-answer';
@@ -104,7 +104,7 @@ export async function mailRegistrationIn(deps: RegistrationMailDeps, input: { ow
  * The answer to the person who registered, at their address in People, only while their link is on (and still theirs: its
  * address is the one in People) and once per answer. It names `sender`, who answered, and replies go to them; without a
  * sender, the owner's name and address (no reply-to on a company server). True once sent.
- * [builder's call] The reason is named by the Deals tab's own label (SHEET_COPY), until the Deals page has its own words.
+ * The reason is named in the sentence words of `DECLINE_REASON_LABELS`, as the person's page names it.
  * [builder's call] "Live" means not turned off: a link idle for 90 days still hears the answer, and its person asks for
  * a new link at /p. Costs if wrong: one condition on `partnerLinkState`.
  */
@@ -129,7 +129,7 @@ export async function mailRegistrationAnswer(
   const email = registration.state === 'accepted'
     ? await registrationAnswerEmail({ ...common, kind: 'accepted', until: registration.protectedUntil ? formatMapDate(registration.protectedUntil, '') : '' })
     : await registrationAnswerEmail({
-      ...common, kind: 'declined', reason: registration.reason ? SHEET_COPY.REGISTRATIONS.LABELS.reason[registration.reason] : '', note: registration.note,
+      ...common, kind: 'declined', reason: registration.reason ? DECLINE_REASON_LABELS[registration.reason] : '', note: registration.note,
     });
   const key = notifyKeys.registrationAnswer(input.ownerUserId, registration.id, registration.state);
   return sendOnce(deps, key, 'registration_answer', { to: found.personEmail, ...email, ...(replyTo ? { replyTo } : {}) }, { registrationId: registration.id });

@@ -430,6 +430,8 @@ export type CurrentPartnerPerson =
     deps: Deps;
     /** The owner's company name, empty until Settings names it: whose page this is. */
     ourName: string;
+    /** The owner's own name, for a page that has no company name to show yet. */
+    ownerName: string;
     /** The cookie's session token, to end the session with. */
     sessionToken: string;
   }
@@ -451,7 +453,8 @@ export const currentPartnerPerson = cache(async (): Promise<CurrentPartnerPerson
   if (resolved.kind !== 'active') return resolved;
   const { db } = shared();
   const ownerUserId = resolved.actor.userId;
-  if ((await ownerDisplayName(db, ownerUserId)) === null) {
+  const ownerName = await ownerDisplayName(db, ownerUserId);
+  if (ownerName === null) {
     await endPartnerSession(access, sessionToken);
     return { kind: 'none' };
   }
@@ -461,6 +464,7 @@ export const currentPartnerPerson = cache(async (): Promise<CurrentPartnerPerson
     actor: resolved.actor,
     deps: buildDeps(shared(), { userId: ownerUserId, storage }),
     ourName: (await new TursoCompanies(db).nameOf(ownerUserId)) ?? '',
+    ownerName,
     sessionToken,
   };
 });

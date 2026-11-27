@@ -4,7 +4,7 @@
 // sees only their own registrations of their own company: never a deal id, never who changed a row, never another
 // person's row. Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
 import {
-  registerBlock, type Currency, type DeclineReason, type IsoDate, type PartnerBook, type Person, type RegisterBlock,
+  registerBlock, type Currency, type DeclineReason, type IsoDate, type IsoDateTime, type PartnerBook, type Person, type RegisterBlock,
   type Registration, type RegistrationChange, type RegistrationRules, type RegistrationState,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
@@ -15,7 +15,7 @@ import { actorLabel, type Actor, type PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
 import { withinLimits } from './link-times';
 import { emailHash } from './map-links';
-import { ownerToday } from './map-shared';
+import { ownerTimeZone, ownerToday } from './map-shared';
 import { FORBIDDEN, fromStore, invalid, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken } from './share-tokens';
 import { factsRules, refused } from './shared';
@@ -32,6 +32,8 @@ export interface MyRegistration {
   name: string;
   value: number | null;
   registeredOn: IsoDate;
+  /** When the company promised to answer by. */
+  answerBy: IsoDateTime;
   state: RegistrationState;
   protectedUntil: IsoDate | null;
   extended: boolean;
@@ -46,6 +48,8 @@ export interface PartnerPage {
   partnerName: string;
   rules: Pick<RegistrationRules, 'protect' | 'extend' | 'answer'>;
   currency: Currency | null;
+  /** The owner's time zone: the time `answerBy` is shown in. */
+  timeZone: string;
   /** Every partner type of the person's company, in Partners order. */
   partnerTypes: PartnerTypeOption[];
   /** Their own, newest registered first. */
@@ -106,7 +110,7 @@ const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'confli
 
 const viewOf = (row: Registration): MyRegistration => ({
   id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
-  registeredOn: row.registeredOn, state: row.state, protectedUntil: row.protectedUntil, extended: row.extendedOn !== null,
+  registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: row.protectedUntil, extended: row.extendedOn !== null,
   reason: row.reason, note: row.note,
 });
 
@@ -133,7 +137,7 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   }
   const { rules, currency } = await facts;
   return ok({
-    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency,
+    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
     registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map(viewOf),
   });

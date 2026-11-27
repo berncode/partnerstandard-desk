@@ -1,4 +1,5 @@
-import { COPY } from '@partner-desk/copy';
+import { DECLINE_REASONS } from '@partner-desk/core';
+import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import { addressHash } from '@partner-desk/commands';
 import { describe, expect, it } from 'vitest';
 import { mailRegistrationAnswer, mailRegistrationIn } from './registration-mail';
@@ -107,9 +108,16 @@ describe('mailRegistrationAnswer', () => {
     expect(await mailRegistrationAnswer(w.mail, w.input, ruthSender)).toBe(true);
     const message = w.mailer!.outbox[0]!;
     expect(message.subject).toBe('Your registration of Northwind was declined');
-    expect(message.text).toContain('Ruth declined your registration of Northwind. The reason: Details missing.');
+    expect(message.text).toContain('Ruth declined your registration of Northwind. The reason: Required details are missing.');
     expect(message.text).toContain('They added: Add the customer’s website.');
     expect([...w.dedupe.rows.keys()]).toEqual([`registration_answer:u1:${w.registrationId}:declined`]);
+  });
+
+  it.each(DECLINE_REASONS)('names the reason %s in the same words as the person’s page (DECLINE_REASON_LABELS)', async (reason) => {
+    const w = await mailWorld();
+    await w.decline(reason, '');
+    await mailRegistrationAnswer(w.mail, w.input, ruthSender);
+    expect(w.mailer!.outbox[0]!.text).toContain(`The reason: ${DECLINE_REASON_LABELS[reason]}.`);
   });
 
   it('leaves out the added line when the decline has no note', async () => {

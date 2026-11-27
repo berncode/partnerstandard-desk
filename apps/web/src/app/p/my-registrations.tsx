@@ -1,0 +1,76 @@
+import type { MyRegistration, PartnerPage } from '@partner-desk/commands';
+import { dayLabel, formatMoney } from '@partner-desk/core';
+import { COPY, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { timeIn } from '@/ui/dates';
+
+/** What a registration says of where it stands. Everything here is a field of the page's answer: no deal id, no one's name. */
+function Standing({ row, page, today }: { row: MyRegistration; page: PartnerPage; today: string }) {
+  if (row.state === 'waiting') {
+    return <p className="text-xs text-ink-3">{COPY.REGISTRATION_ANSWER_BY(timeIn(row.answerBy, page.timeZone))}</p>;
+  }
+  if (row.state === 'accepted' && row.protectedUntil) {
+    // The last day is still protected: it ended once today is past it.
+    const text = row.protectedUntil < today ? COPY.PROTECTION_ENDED(dayLabel(row.protectedUntil)) : COPY.PROTECTED_UNTIL(dayLabel(row.protectedUntil), row.extended);
+    return <p className="text-xs text-ink-3">{text}</p>;
+  }
+  if (row.state === 'declined') {
+    return (
+      <>
+        {row.reason && <p className="text-xs text-ink-2">{DECLINE_REASON_LABELS[row.reason]}</p>}
+        {row.note && <p className="text-xs text-ink-2">{row.note}</p>}
+      </>
+    );
+  }
+  return null;
+}
+
+function Row({ row, page, today }: { row: MyRegistration; page: PartnerPage; today: string }) {
+  return (
+    <li className="grid gap-0.5 px-3 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="text-sm">
+          <span className="font-medium">{row.customer}</span>
+          {row.name && <span className="text-ink-2"> · {row.name}</span>}
+          {row.value !== null && page.currency && <span className="text-ink-2"> · {formatMoney(row.value, page.currency)}</span>}
+          {row.value !== null && !page.currency && <span className="text-ink-2"> · {row.value.toLocaleString('en-US')}</span>}
+        </p>
+        <p className="text-sm font-medium">{REGISTRATION_STATE_LABELS[row.state]}</p>
+      </div>
+      <p className="text-xs text-ink-3">{COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
+      <Standing row={row} page={page} today={today} />
+    </li>
+  );
+}
+
+function List({ rows, page, today }: { rows: MyRegistration[]; page: PartnerPage; today: string }) {
+  if (rows.length === 0) return <p className="mt-2 text-sm text-ink-2">{COPY.MY_REGISTRATIONS_EMPTY}</p>;
+  return (
+    <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+      {rows.map((row) => <Row key={row.id} row={row} page={page} today={today} />)}
+    </ul>
+  );
+}
+
+/**
+ * "Your registrations": the person's own, newest first, with where each stands. With two or more partner types signed, a
+ * heading per type. `today` is the owner's date, so what the server shows and what the browser shows agree.
+ */
+export function MyRegistrations({ page, registrations, today }: { page: PartnerPage; registrations: MyRegistration[]; today: string }) {
+  const signed = page.partnerTypes.filter((type) => type.block !== 'notSigned');
+  return (
+    <section className="mt-8">
+      <h2 className="text-sm font-semibold">{COPY.MY_REGISTRATIONS}</h2>
+      {signed.length < 2 ? (
+        <List rows={registrations} page={page} today={today} />
+      ) : (
+        signed.map((type) => (
+          <div key={type.partnerId} role="group" aria-labelledby={`registrations-${type.partnerId}`} className="mt-3">
+            <h3 id={`registrations-${type.partnerId}`} className="text-xs font-medium text-ink-3">{PARTNER_TYPE_LABELS[type.partnerType]}</h3>
+            <List rows={registrations.filter((row) => row.partnerId === type.partnerId)} page={page} today={today} />
+          </div>
+        ))
+      )}
+    </section>
+  );
+}

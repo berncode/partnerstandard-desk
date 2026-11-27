@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: COPY.PARTNER_PAGE_TITLE, robots: { in
 
 export default function PartnerPage(props: PageProps<'/p'>) {
   return (
-    <LinkFrame>
+    <LinkFrame wide>
       <Suspense fallback={<div className="h-48" aria-busy="true" />}>
         <PartnerPageBody searchParams={props.searchParams} />
       </Suspense>

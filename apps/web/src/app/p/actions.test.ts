@@ -11,21 +11,30 @@ const state = vi.hoisted(() => ({
   redirected: null as string | null,
   mail: [] as Array<{ email: string; token: string }>,
   pending: [] as Array<() => Promise<void>>,
+  person: { kind: 'none' } as Record<string, unknown>,
+  submit: vi.fn(),
+  sendIn: vi.fn(),
+  after: [] as Array<() => unknown>,
+  logged: [] as unknown[],
 }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(state.forwarded ? { 'x-forwarded-for': state.forwarded } : {}),
   cookies: async () => ({ get: (name: string) => (name === 'pd_p' && state.cookie ? { name, value: state.cookie } : undefined), delete: (arg: unknown) => { state.deleted.push(arg); } }),
 }));
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { state.redirected = to; throw new Error('NEXT_REDIRECT'); } }));
+vi.mock('next/server', () => ({ after: (work: () => unknown) => { state.after.push(work); } }));
+vi.mock('@partner-desk/commands', async (importOriginal) => ({ ...(await importOriginal<typeof import('@partner-desk/commands')>()), submitRegistration: state.submit }));
 vi.mock('@/server/runtime', () => ({
-  partnerAccessDeps: () => state.deps,
+  currentPartnerPerson: async () => state.person,
+  sendRegistrationIn: state.sendIn,
+  partnerAccessDeps: () => ({ ...state.deps, log: (type: string, ids: unknown) => { state.logged.push([type, ids]); } }),
   partnerRelinkDeps: () => ({
     ...state.deps, mail: { sendLink: async (to: { email: string }, token: string) => { state.mail.push({ email: to.email, token }); } },
     defer: (work: () => Promise<void>) => { state.pending.push(work); },
   }),
 }));
 
-const { leavePartnerPage, requestPartnerLink } = await import('./actions');
+const { leavePartnerPage, registerDeal, requestPartnerLink } = await import('./actions');
 const COMPANY = 'co_aaaaaaaaaa';
 const link = async (over: { id: string; email: string; person: string }) => {
   const token = newToken();
@@ -45,6 +54,11 @@ beforeEach(() => {
   state.redirected = null;
   state.mail = [];
   state.pending = [];
+  state.person = { kind: 'none' };
+  state.submit.mockReset();
+  state.sendIn.mockReset();
+  state.after = [];
+  state.logged = [];
 });
 
 describe('requestPartnerLink', () => {
@@ -90,5 +104,96 @@ describe('leavePartnerPage', () => {
   it('with no cookie still clears it and goes on', async () => {
     await expect(leavePartnerPage()).rejects.toThrow('NEXT_REDIRECT');
     expect(state.redirected).toBe('/p?signed=out');
+  });
+});
+
+describe('registerDeal', () => {
+  const lena = { kind: 'partnerPerson', userId: 'u1', linkId: 'pl_lena000000000001', companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', access: ['registerDeals'], name: 'Lena Ortiz' };
+  const input = { partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', workDone: 'Calls.' };
+  const row = { id: 'dr_aaaaaa', customer: 'Northwind' };
+  const activeLena = async () => {
+    const token = await link({ id: 'pl_lena000000000001', email: 'lena@example.com', person: 'e_lena01' });
+    const session = await openPartnerLink(state.deps, token);
+    if (session.kind !== 'session') throw new Error('setup');
+    state.cookie = session.sessionToken;
+    state.person = { kind: 'active', actor: lena, deps: { marker: 'owner deps' }, ourName: 'Contoso', ownerName: 'Anna', sessionToken: session.sessionToken };
+    return session.sessionToken;
+  };
+
+  it('runs the command with the session’s actor and deps and the first x-forwarded-for address, and answers the registration', async () => {
+    await activeLena();
+    state.forwarded = '203.0.113.7, 10.0.0.1';
+    state.submit.mockResolvedValue({ ok: true, value: { registration: row } });
+    expect(await registerDeal(input)).toEqual({ ok: true, registration: row });
+    expect(state.submit).toHaveBeenCalledWith({ marker: 'owner deps' }, lena, input, { ip: '203.0.113.7' });
+  });
+
+  it('takes no company, account or person from its input: the input goes to the command whole, which refuses what it does not know', async () => {
+    await activeLena();
+    const smuggled = { ...input, companyId: 'co_other', registeredById: 'e_sara01' };
+    state.submit.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS });
+    await registerDeal(smuggled);
+    expect(state.submit).toHaveBeenCalledWith(expect.anything(), lena, smuggled, expect.anything());
+    expect(state.submit.mock.calls[0]![1]).toBe(lena);
+  });
+
+  it('sends the incoming email after the answer, with the owner of the session, the company and the registration', async () => {
+    await activeLena();
+    state.submit.mockResolvedValue({ ok: true, value: { registration: row } });
+    await registerDeal(input);
+    expect(state.sendIn).not.toHaveBeenCalled();
+    expect(state.after).toHaveLength(1);
+    state.sendIn.mockResolvedValue(1);
+    await state.after[0]!();
+    expect(state.sendIn).toHaveBeenCalledWith({ ownerUserId: 'u1', companyId: COMPANY, registrationId: 'dr_aaaaaa' });
+  });
+
+  it('a send that throws never fails the registration, and the log holds ids only', async () => {
+    await activeLena();
+    state.submit.mockResolvedValue({ ok: true, value: { registration: row } });
+    state.sendIn.mockRejectedValue(new Error('boom for Northwind'));
+    expect(await registerDeal(input)).toEqual({ ok: true, registration: row });
+    await expect(Promise.resolve(state.after[0]!())).resolves.not.toThrow();
+    expect(JSON.stringify(state.logged)).toContain('dr_aaaaaa');
+    expect(JSON.stringify(state.logged)).not.toContain('Northwind');
+  });
+
+  it('sends nothing when the registration was refused', async () => {
+    await activeLena();
+    state.submit.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { customer: 'Customer is required' } });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { customer: 'Customer is required' } });
+    expect(state.after).toEqual([]);
+  });
+
+  it('answers a conflict as it is', async () => {
+    await activeLena();
+    state.submit.mockResolvedValue({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+  });
+
+  it('any other refusal answers the unavailable text, never the owner’s storage words, and keeps the session', async () => {
+    const token = await activeLena();
+    for (const error of ['auth_expired', 'file_not_found', 'not_found', 'rate_limited', 'unavailable']) {
+      state.submit.mockResolvedValue({ ok: false, error, message: 'Google says anna@owner.example is revoked' });
+      expect(await registerDeal(input)).toEqual({ ok: false, error: 'unavailable', message: COPY.REGISTER_UNAVAILABLE });
+    }
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
+  });
+
+  it('forbidden ends the session and the cookie and answers that the access was turned off', async () => {
+    await activeLena();
+    state.submit.mockResolvedValue({ ok: false, error: 'forbidden', message: 'x' });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+    expect(state.after).toEqual([]);
+  });
+
+  it('without a session it answers forbidden and calls nothing', async () => {
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_SESSION_ENDED });
+    state.person = { kind: 'off' };
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.submit).not.toHaveBeenCalled();
   });
 });

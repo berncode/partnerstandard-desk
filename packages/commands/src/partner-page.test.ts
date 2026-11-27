@@ -98,9 +98,12 @@ describe('readMyRegistrations', () => {
     expect(r.registrations.map((x) => x.customer)).toEqual(['Fabrikam Foods', 'Northwind']);
     for (const row of r.registrations) {
       expect(Object.keys(row).sort()).toEqual([
-        'customer', 'customerWebsite', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'value',
+        'answerBy', 'customer', 'customerWebsite', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'value',
       ].sort());
     }
+    // The time the company promised to answer by (registered at + the answer hours) and the zone it is shown in.
+    expect(r.registrations.map((x) => x.answerBy)).toEqual(['2026-11-27T08:00:00.000Z', '2026-11-24T08:00:00.000Z']);
+    expect(r.timeZone).toBe('Europe/Berlin');
     expect(JSON.stringify(r)).not.toContain('Contoso');
     expect(JSON.stringify(r)).not.toContain('Tailspin');
     expect(JSON.stringify(r)).not.toMatch(/dealId|updatedBy|e_benk01|Test/);
