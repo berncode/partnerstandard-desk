@@ -4,7 +4,9 @@
 // The one exception is a deal whose partner type no longer exists (a removal that failed halfway can leave one behind,
 // and no other screen reaches it): it says so, has no link, and offers Remove to a person who may remove deals, but
 // only while the Partners file had no row it couldn't read: that row may be the deal's partner.
-import { sortDeals, type Currency, type Deal, type DealBook, type DealStatus } from '@partner-desk/core';
+// Registrations of the people at the partners are not deals: the ones that wait sit on top with Accept and Decline, the
+// declined ones are under the filter Declined, and `?registration={id}` opens the answer to one. They never join the rows.
+import { sortDeals, type Currency, type Deal, type DealBook, type DealStatus, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -13,6 +15,8 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { dealValue } from '@/deals/deal-row';
+import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
+import { DeclinedRegistrations, WaitingRegistrations, type DealPerson } from '@/deals/registration-rows';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteOutcome } from '@/editor/remote';
 import { partnerHref } from '@/partner/partner-model';
@@ -24,34 +28,76 @@ import { ConfirmDialog } from '@/ui/confirm-dialog';
 /** One partner type of a company: what a deal row needs to name it and link to it. */
 export interface DealPartner { id: string; accountId: string; company: string; partnerType: PartnerType }
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+export type ExtendRegistration = (input: { id: string; expectedUpdatedAt: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+/** The page's read again, after an answer that came too late: the deals and the registrations as they are now. */
+export type ReadDeals = (input: { withRules: true }) => Promise<RemoteOutcome<{ deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules }>>;
+/** What the page calls to answer. `extend` is the deal row's (Extend once). */
+export interface RegistrationAnswers { accept: AcceptRegistration; decline: DeclineRegistration; extend: ExtendRegistration; read: ReadDeals }
 
-const FILTERS = ['all', 'open', 'won', 'lost'] as const;
+const FILTERS = ['all', 'open', 'won', 'lost', 'declined'] as const;
 type Filter = (typeof FILTERS)[number];
-const filterLabel = (f: Filter): string => (f === 'all' ? COPY.ALL : DEAL_STATUS_LABELS[f]);
+const filterLabel = (f: Filter): string => (f === 'all' ? COPY.ALL : f === 'declined' ? COPY.DEALS_FILTER_DECLINED : DEAL_STATUS_LABELS[f]);
 
 /** The filter named in the address (`?status=won`); anything else is All. */
 const filterOf = (value: string | null): Filter => FILTERS.find((f) => f !== 'all' && f === value) ?? 'all';
 
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
-export function DealsPage({ deals: initial, currency, partners, remove, dealIssues, partnerIssues }: {
+export function DealsPage({
+  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail,
+}: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
   /** Rows of the Deals file and of the Partners file the store couldn't read. */
   dealIssues: readonly RowIssue[]; partnerIssues: readonly RowIssue[];
+  registrations: Registration[]; rules: RegistrationRules;
+  /** The people of the partners' accounts (names only: who registered). */
+  people: readonly DealPerson[];
+  answers: RegistrationAnswers;
+  /** Whether email is set up: without it a person sees an answer only on their page. */
+  mail: boolean;
 }) {
   const viewer = useViewer();
   const [deals, setDeals] = useState(initial);
+  const [registrations, setRegistrations] = useState(initialRegistrations);
+  const [rules, setRules] = useState(initialRules);
   // The filter lives in the address (as Partners' does) and works on the list already loaded.
   // [builder's call] It is local state, written to the address with replaceState, so Back doesn't step through filters.
   // Costs if wrong: Back leaves the page instead of the last filter.
   const given = useSearchParams().get('status');
   const [filter, setFilter] = useState<Filter>(() => filterOf(given));
+  // The answer in view: the one the address names (`?registration=`), when this company has it; any other id shows nothing.
+  const wanted = useSearchParams().get('registration');
+  const [answering, setAnswering] = useState<string | null>(() => (wanted !== null && initialRegistrations.some((r) => r.id === wanted) ? wanted : null));
   const [removing, setRemoving] = useState<Deal | null>(null);
   const [busy, setBusy] = useState(false);
 
   const choose = (next: Filter) => {
     setFilter(next);
     window.history.replaceState(null, '', next === 'all' ? window.location.pathname : `?status=${next}`);
+  };
+  // [builder's call] Closing the answer drops `?registration=` from the address, so a reload doesn't open it again. Costs if
+  // wrong: the address keeps the id until the next filter is chosen.
+  const closeAnswer = () => {
+    setAnswering(null);
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has('registration')) return;
+    query.delete('registration');
+    const rest = query.toString();
+    window.history.replaceState(null, '', rest ? `?${rest}` : window.location.pathname);
+  };
+  const answered = (snapshot: Snapshot<DealBook>) => {
+    setDeals(snapshot.value.deals);
+    setRegistrations(snapshot.value.registrations);
+    closeAnswer();
+  };
+  // A second answer, or one from an old screen: the file is read again and the page shows what it holds now.
+  const readAgain = async () => {
+    closeAnswer();
+    const fresh = await answers.read({ withRules: true }).catch((): RemoteOutcome<never> => ({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED }));
+    if (!fresh.ok) return toast.error(fresh.message);
+    setDeals(fresh.deals);
+    if (fresh.registrations) setRegistrations(fresh.registrations);
+    if (fresh.rules) setRules(fresh.rules);
   };
   const confirmRemove = async () => {
     if (!removing || busy) return;
@@ -77,7 +123,7 @@ export function DealsPage({ deals: initial, currency, partners, remove, dealIssu
     </>
   );
 
-  if (deals.length === 0) {
+  if (deals.length === 0 && registrations.length === 0) {
     // [builder's call] The empty state still shows the CRM note, and no filter. Costs if wrong: one line removed.
     return (
       <div className="grid gap-3">
@@ -87,7 +133,9 @@ export function DealsPage({ deals: initial, currency, partners, remove, dealIssu
       </div>
     );
   }
-  const shown = sortDeals(deals).filter((d) => filter === 'all' || d.status === filter);
+  const shown = filter === 'declined' ? [] : sortDeals(deals).filter((d) => filter === 'all' || d.status === filter);
+  const waiting = registrations.filter((r) => r.state === 'waiting');
+  const open = registrations.find((r) => r.id === answering) ?? null;
   return (
     <div className="grid gap-3">
       {notes}
@@ -103,8 +151,13 @@ export function DealsPage({ deals: initial, currency, partners, remove, dealIssu
           </button>
         ))}
       </div>
-      {shown.length === 0 ? (
-        <p className="text-sm text-ink-3">{COPY.DEALS_FILTER_EMPTY(filterLabel(filter))}</p>
+      {filter !== 'declined' && (
+        <WaitingRegistrations rows={waiting} partners={partners} people={people} currency={currency} canAnswer={!viewer} onAnswer={setAnswering} />
+      )}
+      {filter === 'declined' ? (
+        <DeclinedRegistrations rows={registrations.filter((r) => r.state === 'declined')} partners={partners} people={people} currency={currency} />
+      ) : shown.length === 0 ? (
+        <p className="text-sm text-ink-3">{filter === 'all' ? COPY.DEALS_EMPTY : COPY.DEALS_FILTER_EMPTY(filterLabel(filter))}</p>
       ) : (
         <ul aria-label={COPY.DEALS_LIST} className="divide-y divide-line rounded-xl border border-line bg-surface">
           {shown.map((deal) => {
@@ -140,6 +193,11 @@ export function DealsPage({ deals: initial, currency, partners, remove, dealIssu
       )}
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
+      {open && (
+        <RegistrationAnswer key={open.id} registration={open} deals={deals} registrations={registrations} partners={partners} people={people}
+          rules={rules} currency={currency} mail={mail} canAnswer={!viewer && open.state === 'waiting'} answers={answers}
+          onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} />
+      )}
     </div>
   );
 }

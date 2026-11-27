@@ -1892,6 +1892,34 @@ export const COPY = {
   /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
   DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
   DEALS_REMOVED_PARTNER: 'Removed partner',
+  /** Answering a registration on the Deals page (Accept, Decline), the list of the declined ones and the answer view. */
+  REGISTRATIONS_WAITING: 'Waiting for your answer',
+  DEALS_FILTER_DECLINED: 'Declined',
+  /** [builder's call] The line for the Declined filter with nothing in it. Costs if wrong: one copy line to reword. */
+  REGISTRATIONS_DECLINED_EMPTY: 'No declined registrations.',
+  REGISTERED_BY: (name: string, date: string) => `Registered by ${name} on ${date}`,
+  REGISTERED_BY_GONE: (date: string) => `Registered on ${date} by someone no longer in People`,
+  REGISTRATION_WORK: (text: string) => `What they have done so far: ${text}`,
+  REGISTRATION_ACCEPT: 'Accept',
+  REGISTRATION_DECLINE: 'Decline',
+  REGISTRATION_ANSWER_TITLE: (customer: string) => `Registration of ${customer}`,
+  REGISTRATION_SAME_CUSTOMER: 'Other deals and registrations with this customer',
+  REGISTRATION_NO_SAME_CUSTOMER: 'No other deal or registration with this customer.',
+  /** One line of that list: what the claim is, before its state. */
+  REGISTRATION_KIND_DEAL: 'Deal',
+  REGISTRATION_KIND_REGISTRATION: 'Registration',
+  REGISTRATION_RULE: (rule: string) => `Your rule: ${rule}`,
+  REGISTRATION_PIPELINE: 'PartnerStandard Desk can’t see your own sales pipeline. Check it for this customer before you accept, until a CRM is connected.',
+  REGISTRATION_REASON_LABEL: 'Reason',
+  REGISTRATION_NOTE_LABEL: 'Add a line (optional)',
+  REGISTRATION_ACCEPTED: (customer: string, until: string) => `Accepted. ${customer} is on the list, protected until ${until}.`,
+  /** The accepted registration came back without its protection date (never expected). */
+  REGISTRATION_ACCEPTED_PLAIN: 'Accepted.',
+  REGISTRATION_DECLINED: (name: string) => `Declined. ${name} sees the reason.`,
+  /** The person who registered is no longer in People: nobody is told. */
+  REGISTRATION_DECLINED_GONE: 'Declined.',
+  DECLINED_ON: (date: string) => `Declined on ${date}`,
+  REGISTRATION_NO_MAIL: (name: string) => `Email isn’t set up, so ${name} sees your answer only on their page.`,
   /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
   DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
   PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',

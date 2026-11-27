@@ -48,6 +48,27 @@ describe('dealsRead', () => {
     expect(mine.ok && mine.deals.map((d) => d.customer).sort()).toEqual(['Kestrel Bakery', 'Moss Cafe']);
   });
 
+  it('with withRules also answers the registrations and the rules, filtered to a partner type like the deals', async () => {
+    const one = await partnerType('reseller');
+    const two = await partnerType('technology');
+    expect((await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId: one, customer: 'Kestrel Bakery' } })).ok).toBe(true);
+    const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    for (const [partnerId, site] of [[one, 'one.example'], [two, 'two.example']]) {
+      const out = await state.deps.dealBooks.apply({ fileId }, {
+        kind: 'register', registeredOn: '2026-11-27', answerHours: 48,
+        values: { partnerId, registeredById: 'e_x', customer: `Customer ${site}`, customerWebsite: site, workDone: 'Calls.' },
+      }, { now: '2026-11-27T09:30:00.000Z', actor: 'Test' });
+      expect(out).toMatchObject({ ok: true });
+    }
+    const plain = await dealsRead({});
+    expect(plain.ok && 'registrations' in plain).toBe(false);
+    const all = await dealsRead({ withRules: true });
+    expect(all).toMatchObject({ ok: true, rules: { protect: 90, extend: 30, answer: 48, conflict: 'first' } });
+    expect(all.ok && all.registrations?.map((r) => r.partnerId).sort()).toEqual([one, two].sort());
+    const mine = await dealsRead({ withRules: true, partnerId: one });
+    expect(mine.ok && mine.registrations?.map((r) => r.partnerId)).toEqual([one]);
+  });
+
   it('refuses input it does not know, and answers auth when signed out', async () => {
     expect(await dealsRead({ companyId: COMPANY })).toMatchObject({ ok: false, error: 'invalid' });
     state.session = null;

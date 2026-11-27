@@ -1,15 +1,17 @@
 import { readDeals, readPartners } from '@partner-desk/commands';
-import { dealRemove, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { dealRemove, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { registrationAccept, registrationDecline, registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { DealsFileGone } from '@/deals/deals-file-gone';
 import { DealsPage } from '@/deals/deals-page';
 import { dealsPageData } from '@/deals/deals-read';
 import { LoadProblem } from '@/markets/load-problem';
-import { actorFor, companyFor, requireOwner } from '@/server/runtime';
+import { actorFor, companyFor, mailConfigured, requireOwner } from '@/server/runtime';
 
 const PATH = '/deals';
 
 /**
- * The company's deals (with the Company facts currency) and its Partner book, for each deal's partner name and type,
+ * The company's deals (with the Company facts currency and the rules registrations are answered by), its registrations and
+ * its Partner book, for each deal's partner name and type and the name of who registered,
  * with the rows of each file the store couldn't read. Either read refused shows why, never an empty list that looks
  * like "no deals". Reading makes no file.
  */
@@ -18,7 +20,7 @@ export async function DealsLoader() {
   const { companyId } = await companyFor(session);
   const actor = actorFor(session);
   const [deals, book] = await Promise.all([
-    readDeals(deps, actor, { companyId, withCurrency: true }), readPartners(deps, actor, { companyId }),
+    readDeals(deps, actor, { companyId, withCurrency: true, withRules: true }), readPartners(deps, actor, { companyId }),
   ]);
   const data = dealsPageData(deals, book);
   // [builder's call] The gone state is DealsFileGone on its own, not inside LoadProblem's warning box: it has a button
@@ -28,6 +30,7 @@ export async function DealsLoader() {
   if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;
   return (
     <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
-      dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} />
+      dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} rules={data.rules} people={data.people}
+      answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} />
   );
 }
