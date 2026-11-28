@@ -79,6 +79,8 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
   const openChoices = () => {
     focusNext.current = 'first';
     setEditing(true);
+    // A refusal that came after Done or Escape belongs to that edit, not this one (final review C7).
+    setErrors({});
   };
   const close = () => {
     focusNext.current = 'edit';

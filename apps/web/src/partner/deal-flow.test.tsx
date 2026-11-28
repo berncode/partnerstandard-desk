@@ -88,6 +88,8 @@ describe('DealFlowLine', () => {
     answer(okAnswer([flow({ demo: 'us' })]));
     await waitFor(() => expect(choice('demo')).toBeEnabled());
     // The pick's own choice takes the focus back (it was disabled meanwhile, which dropped it to the page).
+    // jsdom cannot make this fail: it keeps the focus on a select while it is disabled, which a browser does not, so
+    // it passes without the line's refocus too. operating-models.spec.ts checks it in a browser (final review C10).
     expect(choice('demo')).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: COPY.DONE }));
@@ -103,6 +105,20 @@ describe('DealFlowLine', () => {
     expect(await screen.findByText('Not that one.')).toBeInTheDocument();
     expect(choice('demo')).toHaveValue('together');
     expect(choice('demo')).toBeEnabled();
+  });
+
+  it('a refusal that comes after Done is not shown when Edit opens the choices again (final review C7)', async () => {
+    let answer: (value: Awaited<ReturnType<Save>>) => void = () => {};
+    const onSave = vi.fn<Save>(() => new Promise((resolve) => { answer = resolve; }));
+    const { user } = line({ onSave });
+    await user.click(screen.getByRole('button', { name: COPY.DEAL_FLOW_EDIT }));
+    await user.selectOptions(choice('demo'), 'us');
+    await user.click(screen.getByRole('button', { name: COPY.DONE }));
+    answer({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { demo: 'Not that one.' } });
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    await user.click(await screen.findByRole('button', { name: COPY.DEAL_FLOW_EDIT }));
+    expect(choice('demo')).toHaveValue('together');
+    expect(screen.queryByText('Not that one.')).toBeNull();
   });
 
   it('Escape closes the choices too, focus back on Edit', async () => {
