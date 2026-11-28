@@ -181,18 +181,14 @@ test('Strategy lists Operating models after Programs; the Channel page reads the
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(COPY.OPERATING_MODEL_NAME(M.channel.title));
 });
 
-/** What Next.js 16.4.6 sends for an address that calls notFound() after the shell streamed: found by running it. */
-const FOUND_STATUS = 200;
-
 test('an address that is not one of the four models shows the not-found page', async ({ page }) => {
-  // [Task 6's review] notFound() is called inside a Suspense child, after the page's shell streamed. The guide of
-  // notFound() (next/dist/docs/01-app/03-api-reference/04-functions/not-found.md, "Calling notFound() after streaming has
-  // started") says that response keeps its 200; this test says what a person gets, and pins the status that was found.
+  // Final review C6: the page calls notFound() before its Suspense. The status is not checked: run against the build,
+  // Next.js 16.4.6 still answers 200 (the route is built partly static and its shell streams first), and the item asks
+  // for the 404 only if the build really sends it. What a person gets is the not-found page.
   await signIn(page, 'Model Seeker');
-  const response = await page.goto('/operating-models/other');
+  await page.goto('/operating-models/other');
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('This page could not be found.')).toBeVisible();
-  expect(response?.status()).toBe(FOUND_STATUS);
 });
 
 test('a channel review asks Channel’s numbers first, works out the rate, asks its questions and lists the sellers; held, it keeps the numbers, not the names; a summary with the scorecard shows the rate', async ({ page, browser }) => {

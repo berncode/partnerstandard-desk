@@ -10,8 +10,8 @@ export function modelFor(category: string) {
 }
 
 /**
- * One model behind the sign-in. The session first, so a signed-out visit goes to sign-in, then the address: any other
- * segment is a 404.
+ * One model behind the sign-in: a signed-out visit goes to sign-in. The page has answered another segment with the
+ * not-found page already; the check here only narrows the model.
  */
 export async function ModelLoader({ params }: { params: Promise<{ category: string }> }) {
   const { category } = await params;
