@@ -2,11 +2,25 @@
 
 import { COPY } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
-import { useId, type ReactNode } from 'react';
+import { useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 import { usePreviewPathname } from '@/ui/preview';
 import { NAV_PART_ORDER, NAV_PARTS, type NavPart } from './nav-parts';
 import { rememberPart } from './part-store';
+
+/**
+ * Whether an element shows any text, watched: the count streams in after the page and drops to nothing once every
+ * answer is given, so whether it shows is only known from what it put on the page.
+ */
+function useShowsText(element: HTMLElement | null): boolean {
+  const subscribe = useCallback((onChange: () => void) => {
+    if (element === null) return () => {};
+    const watch = new MutationObserver(onChange);
+    watch.observe(element, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [element]);
+  return useSyncExternalStore(subscribe, () => (element?.textContent ?? '') !== '', () => false);
+}
 
 /**
  * The switch at the top of the sidebar (owner, 2026-11-26): a group of two buttons, the part shown pressed, in the look
@@ -21,6 +35,10 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
   const router = useRouter();
   const inert = usePreviewPathname() !== null;
   const badgeId = useId();
+  // The count's place is hidden while it is empty (`empty:hidden`), so the word stays centered, and only a count that
+  // shows describes the button: an empty or hidden element is never referenced.
+  const [badgePlace, setBadgePlace] = useState<HTMLSpanElement | null>(null);
+  const badgeShows = useShowsText(badgePlace);
   const choose = (next: NavPart) => {
     if (next === part) return;
     rememberPart(next);
@@ -38,7 +56,7 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
             type="button"
             title={label}
             aria-label={label}
-            aria-describedby={badge ? badgeId : undefined}
+            aria-describedby={badge && badgeShows ? badgeId : undefined}
             aria-pressed={value === part}
             disabled={inert}
             onClick={() => choose(value)}
@@ -51,7 +69,12 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
           >
             <Icon className="hidden h-4 w-4 shrink-0 group-data-[collapsed=true]:block" aria-hidden />
             <span className="whitespace-nowrap group-data-[collapsed=true]:hidden">{label}</span>
-            {badge && <span id={badgeId} className="flex group-data-[collapsed=true]:absolute group-data-[collapsed=true]:-top-1 group-data-[collapsed=true]:right-0">{badge}</span>}
+            {badge && (
+              <span id={badgeId} ref={setBadgePlace}
+                className="flex empty:hidden group-data-[collapsed=true]:absolute group-data-[collapsed=true]:-top-1 group-data-[collapsed=true]:right-0">
+                {badge}
+              </span>
+            )}
           </button>
         );
       })}

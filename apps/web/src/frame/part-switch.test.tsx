@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ pathname: '/partners', push: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: mocks.push }) }));
 
+import { noteAnswered } from '@/proposals/waiting-store';
 import { PreviewProvider } from '@/ui/preview';
-import { NavLinks } from './nav-items';
+import { NavLinks, ProposalsWaiting } from './nav-items';
 import { resetPartForTests } from './part-store';
 
 const parts = () => screen.getByRole('group', { name: 'Part of the app' });
@@ -72,6 +73,21 @@ describe('the switch between Operations and Strategy', () => {
     expect(part('Strategy')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
     expect(mocks.push).toHaveBeenCalledWith('/overview');
+  });
+
+  it('in Strategy, describes Operations by the count only while one shows, and hides the empty place', async () => {
+    mocks.pathname = '/programs';
+    const { unmount } = render(<NavLinks proposalsWaiting={<ProposalsWaiting count={0} />} />);
+    expect(part('Operations')).not.toHaveAttribute('aria-describedby');
+    // jsdom draws nothing: the empty place carries the class that hides it, so the word stays centered.
+    expect(part('Operations').querySelector('span:empty')).toHaveClass('empty:hidden');
+    unmount();
+
+    render(<NavLinks proposalsWaiting={<ProposalsWaiting count={1} readAt="2026-11-28T09:00:00.000Z" />} />);
+    await waitFor(() => expect(part('Operations')).toHaveAccessibleDescription('1 waits for your answer'));
+    // Answered on this visit: the count goes, and the description with it.
+    act(() => noteAnswered('prp_one'));
+    await waitFor(() => expect(part('Operations')).not.toHaveAttribute('aria-describedby'));
   });
 
   it('is inert in a preview', async () => {
