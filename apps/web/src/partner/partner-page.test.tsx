@@ -757,6 +757,17 @@ describe('the work tabs on the partner page', () => {
     expect(screen.queryByRole('tab', { name: PARTNER_TAB_LABELS.program })).toBeNull();
     expect(screen.queryByRole('combobox', { name: COPY.FIELD_PROGRAM, hidden: true })).toBeNull();
   });
+
+  it('Reconnect Google brings the person back to the open tab: its next carries the tab, also after another opens', async () => {
+    actions.partnerChange.mockResolvedValue({ ok: false, error: 'auth', message: COPY.AUTH_MESSAGE });
+    const book = sampleBook({ partners: [aPartner({ desk: none, step: 'researched' })], people: [], calls: [], qualifications: [], marketLinks: [] });
+    const { user, openTab } = followed(book, { storage: 'google' });
+    await user.click(within(screen.getAllByRole('group', { name: 'Credibility' })[0]!).getByRole('button', { name: /^2:/ }));
+    const next = async () => (await screen.findByRole('alert')).querySelector('input[type="hidden"][name="next"]');
+    expect(await next()).toHaveValue('/partners/a_abc123?type=reseller&tab=recruitment');
+    await openTab(COPY.NAV_BUSINESS_CASES);
+    expect(await next()).toHaveValue('/partners/a_abc123?type=reseller&tab=cases');
+  });
 });
 
 describe('who can see the shared deals, on the partner page', () => {
