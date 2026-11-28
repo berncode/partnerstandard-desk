@@ -15,6 +15,7 @@ import { Pair, STAGE_OPTIONS, type DealPatch } from '@/deals/deal-row';
 import type { RemoteFailure } from '@/editor/remote';
 import { PillSelect, Section } from '@/maps/pieces';
 import type { ChangeDeal } from '@/partner/deals-area';
+import { cn } from '@/ui/cn';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
 import { dealLineTexts } from './deal-line-marks';
 import { DEAL_LINE_ITEM_CLASS, DealLinesList, LineTitle, OwnerPairs } from './deal-lines-list';
@@ -105,14 +106,18 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
   const open = (line: DealLine): ReactNode => {
     const error = errors[line.dealId] ?? {};
     const { day } = dealLineTexts(line);
+    // Two columns only where the line is wide enough for the Stage control and its "since" side by side in one of them:
+    // the line's own width, not the window's, as the sidebar takes its share from a tablet up [builder's call: costs if
+    // wrong, the line takes one column (one row more) in a window narrower than about 1040 px]. The focus anchor around
+    // the control takes no box (`contents`), so the control can shrink in its place as on the deal's row.
     return (
-      <li key={line.dealId} data-deal={line.dealId} tabIndex={-1} className={DEAL_LINE_ITEM_CLASS}>
+      <li key={line.dealId} data-deal={line.dealId} tabIndex={-1} className={cn(DEAL_LINE_ITEM_CLASS, '@container')}>
         <fieldset disabled={busy.has(line.dealId)} className="grid min-w-0 gap-1">
           <LineTitle line={line} />
-          <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+          <dl className="grid gap-x-4 gap-y-1 @min-[44rem]:grid-cols-2">
             <Pair label={COPY.DEAL_FIELD_STAGE} error={error.status ?? error.stage}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span data-focus="stage">
+                <span data-focus="stage" className="contents">
                   <PillSelect label={COPY.DEAL_FIELD_STAGE} value={line.stage} options={STAGE_OPTIONS} className="h-7"
                     onChange={(choice) => save(line, stageChoicePatch(choice as StageChoice), 'stage')} />
                 </span>

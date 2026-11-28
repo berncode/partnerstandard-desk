@@ -48,6 +48,11 @@ const stampDay = (): string => new Date().toISOString().slice(0, 10);
 
 const main = (page: Page) => page.getByRole('main');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+/** Two boxes on one line: they share some of their height. */
+const sameLine = (a: Box, b: Box) => a.y < b.y + b.height && b.y < a.y + a.height;
+/** Two boxes clear of each other: no area in common. */
+const apart = (a: Box, b: Box) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 const reviewPath = (mapId: string) => `/plans/${mapId}/review`;
 /** A held review's own address. */
 const HELD = (mapId: string) => new RegExp(`${reviewPath(mapId)}/rv_[0-9a-z]+$`);
@@ -189,6 +194,17 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
   await northwind.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).press('Enter');
   await stepped;
   await expect(northwind.getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Call on Monday` })).toBeVisible();
+  // From a tablet up, with the sidebar shown: the Stage control and its "since" side by side, the control clear of the
+  // next step's label.
+  for (const width of [768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const since = northwind.getByText(COPY.DEAL_STAGE_SINCE(label(moved)));
+    await expect(since).toBeVisible();
+    const control = (await stage.boundingBox())!;
+    expect(sameLine(control, (await since.boundingBox())!), `${width} px: Stage and since on one line`).toBe(true);
+    expect(apart(control, (await northwind.getByText(COPY.DEAL_FIELD_NEXT_STEP, { exact: true }).boundingBox())!), `${width} px: Stage clear of Next step`).toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   const toWon = actionAnswer(page, '"status":"won"');
   await stageOf(lineOf(open, 'Fourth Coffee')).selectOption('won');
   await toWon;
