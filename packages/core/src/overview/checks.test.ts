@@ -148,9 +148,14 @@ describe('check 4: results fall short of the target', () => {
 });
 
 describe('never fires from a file it could not read', () => {
-  it('check 4 sees no review whose MAP was not read', () => {
-    const list = range(1, 4).map((i) => p(i, { programId: 'pg_1' }));
-    expect(run(input(list, { programs: [program('pg_1')], reviews: [], unreadMaps: 4 }))).toEqual([]);
+  it('check 4 counts only the reviews read: one under its limit, with a MAP not read, does not fire', () => {
+    const below = CHECK_LIMITS.targetReviews - 1;
+    const list = range(1, below + 1).map((i) => p(i, { programId: 'pg_1' }));
+    const reviews = range(1, below).map((i) => review(i, 1, { numbers: won(5, 1) }));
+    expect(run(input(list, { programs: [program('pg_1')], reviews, unreadMaps: 1 }))).toEqual([]);
+    // The same reviews and one more read: it fires, so the MAP not read is what keeps it quiet.
+    const read = [...reviews, review(below + 1, 1, { numbers: won(5, 1) })];
+    expect(run(input(list, { programs: [program('pg_1')], reviews: read }))).toEqual([expect.objectContaining({ kind: 'belowTarget' })]);
   });
 });
 

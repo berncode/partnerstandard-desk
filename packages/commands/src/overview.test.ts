@@ -217,6 +217,25 @@ describe('readOverview', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
   });
 
+  it('counts only the reviews read for check 4: three below target, one MAP not read, no check', async () => {
+    const deps = await setup();
+    const maps = [await withMap(deps, 'Contoso'), await withMap(deps, 'Northwind'), await withMap(deps, 'Litware')];
+    await withProgram(deps, maps.map((m) => m.partnerId));
+    for (const m of maps) await holdReview(deps, m.mapId, HELD, { numbers: [{ key: 'dealsWon', target: 5, actual: 1 }] });
+    // All three read: the check fires.
+    const all = value(await readOverview(deps, owner, { companyId })).overview;
+    expect(all.checks.map((c) => c.kind)).toEqual(['belowTarget']);
+    const broken = await mapFile(deps, maps[2]!.mapId);
+    const read = deps.maps.read.bind(deps.maps);
+    vi.spyOn(deps.maps, 'read').mockImplementation(async (ref) => (ref.fileId === broken ? FAILED : read(ref)));
+
+    const { overview } = value(await readOverview(deps, owner, { companyId }));
+
+    expect(overview.checks.filter((c) => c.kind === 'belowTarget')).toEqual([]);
+    expect(overview.unread.maps).toBe(1);
+    expect(overview.results.reviews).toHaveLength(2);
+  });
+
   it('answers the store\'s refusal when the Partners file cannot be read, and reads nothing more', async () => {
     const deps = await setup();
     await withMap(deps, 'Contoso');
