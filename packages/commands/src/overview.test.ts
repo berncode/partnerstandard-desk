@@ -217,6 +217,18 @@ describe('readOverview', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
   });
 
+  it('answers the store\'s refusal when the Partners file cannot be read, and reads nothing more', async () => {
+    const deps = await setup();
+    await withMap(deps, 'Contoso');
+    vi.spyOn(deps.partnerBooks, 'read').mockResolvedValue(FAILED);
+    const others = [vi.spyOn(deps.dealBooks, 'read'), vi.spyOn(deps.markets, 'read'), vi.spyOn(deps.programs, 'read'), vi.spyOn(deps.maps, 'read')];
+    deps.events.events.length = 0;
+
+    expect(await readOverview(deps, owner, { companyId })).toMatchObject({ ok: false, error: 'unavailable' });
+    for (const read of others) expect(read).not.toHaveBeenCalled();
+    expect(deps.events.events).toEqual([]);
+  });
+
   it('takes a close\'s date in the owner\'s time zone', async () => {
     const deps = await setup();
     const { partnerId } = await addPartner(deps, 'Contoso');
