@@ -51,6 +51,9 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
   const [pending, setPending] = useState<DealFlowLeads | null>(null);
   const [errors, setErrors] = useState<Partial<Record<DealStage, string>>>({});
   const editRef = useRef<HTMLButtonElement>(null);
+  const stagesRef = useRef<HTMLDListElement>(null);
+  // The stage whose pick is on its way: its select is disabled meanwhile (so the focus drops), and takes the focus back once the answer is in.
+  const refocus = useRef<DealStage | null>(null);
   const firstRef = useRef<HTMLDivElement>(null);
   // Where the focus goes once the choices open or close: set by the press, used once the line has drawn.
   const focusNext = useRef<'first' | 'edit' | null>(null);
@@ -59,6 +62,13 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
     if (focusNext.current === 'edit') editRef.current?.focus();
     focusNext.current = null;
   }, [editing]);
+
+  useEffect(() => {
+    if (pending !== null || refocus.current === null) return;
+    const label = COPY.DEAL_FLOW_STAGE(DEAL_STAGE_LABELS[refocus.current]);
+    refocus.current = null;
+    [...(stagesRef.current?.querySelectorAll('select') ?? [])].find((el) => el.getAttribute('aria-label') === label)?.focus();
+  }, [pending]);
 
   const agreed = leadsOf(flow);
   const shown = pending ?? agreed;
@@ -78,6 +88,7 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
   const pick = async (stage: DealStage, value: string) => {
     if (pending) return;
     const leads: DealFlowLeads = { ...agreed, [stage]: value === '' ? null : value as DealLead };
+    refocus.current = stage;
     setPending(leads);
     setErrors({});
     const answer = await onSave(leads, flow?.updatedAt ?? null).catch(() => null);
@@ -109,7 +120,7 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
         {edit}
         {open && <Button size="sm" className="h-7" onClick={close}>{COPY.DONE}</Button>}
       </div>
-      <dl className={STAGES}>
+      <dl ref={stagesRef} className={STAGES}>
         {DEAL_STAGES.map((stage, index) => (
           <Pair key={stage} label={DEAL_STAGE_LABELS[stage]} error={open ? errors[stage] : undefined}>
             {open ? (

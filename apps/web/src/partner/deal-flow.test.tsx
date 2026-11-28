@@ -87,6 +87,8 @@ describe('DealFlowLine', () => {
     expect(choice('demo')).toHaveValue('us');
     answer(okAnswer([flow({ demo: 'us' })]));
     await waitFor(() => expect(choice('demo')).toBeEnabled());
+    // The pick's own choice takes the focus back (it was disabled meanwhile, which dropped it to the page).
+    expect(choice('demo')).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: COPY.DONE }));
     expect(screen.queryAllByRole('combobox')).toEqual([]);

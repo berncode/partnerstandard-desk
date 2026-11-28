@@ -268,6 +268,8 @@ test('the deal-flow agreement: set on the partner’s Deals, shown on the row an
   const toDemo = actionAnswer(page, '"demo":"together"');
   await line.getByLabel(COPY.DEAL_FLOW_STAGE(DEAL_STAGE_LABELS.demo), { exact: true }).selectOption('together');
   await toDemo;
+  // The choice was disabled while the pick saved: it takes the focus back, so a keyboard user keeps their place.
+  await expect(line.getByLabel(COPY.DEAL_FLOW_STAGE(DEAL_STAGE_LABELS.demo), { exact: true })).toBeFocused();
   const toNegotiation = actionAnswer(page, '"negotiation":"partner"');
   await line.getByLabel(COPY.DEAL_FLOW_STAGE(DEAL_STAGE_LABELS.negotiation), { exact: true }).selectOption('partner');
   await toNegotiation;
