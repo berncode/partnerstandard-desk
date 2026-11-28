@@ -61,7 +61,11 @@ export function dealOfRegistration(registration: Registration, deals: readonly D
   return deals.find((deal) => deal.id === registration.dealId && deal.partnerId === registration.partnerId) ?? null;
 }
 
-/** The registration a deal came from (the one whose deal it is, `dealOfRegistration`); null when it did not come from one. */
+/**
+ * The registration a deal came from (the one whose deal it is, `dealOfRegistration`); null when it did not come from one.
+ * [builder's call] So only an accepted registration of the deal's own partner type: a row edited by hand to another state
+ * or partner type says nothing on the deal's row. Costs if wrong: one line on a hand-edited row's deal.
+ */
 export function registrationOfDeal(book: DealBook, dealId: string): Registration | null {
   return book.registrations.find((row) => dealOfRegistration(row, book.deals)?.id === dealId) ?? null;
 }

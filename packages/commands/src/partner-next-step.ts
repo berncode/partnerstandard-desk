@@ -63,6 +63,8 @@ const CHANGED: Failure = { ok: false, error: 'conflict', message: COPY.PARTNER_N
 /**
  * A file the save needs that can't be used now (the Partners file, the Deals file, or the store's refusal of the write):
  * `viewUnavailable`'s code, in the save's own words (`PARTNER_NEXT_STEP_UNAVAILABLE`), as registering has its own.
+ * [builder's call] The Partners file the standing can't read says it too, since it is the save that fails. Costs if
+ * wrong: one condition.
  */
 const saveUnavailable = (error?: Failure['error']): Failure => ({ ...viewUnavailable(error), message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE });
 
