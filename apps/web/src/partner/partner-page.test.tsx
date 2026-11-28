@@ -738,6 +738,25 @@ describe('the work tabs on the partner page', () => {
     expect(screen.queryByRole('form', { name: COPY.NEW_CALL, hidden: true })).toBeNull();
     expect(screen.getByRole('button', { name: COPY.LOG_CALL })).toBeInTheDocument();
   });
+
+  it('keeps Program open when No program is picked on it for a type no program covers; the tab goes once another opens', async () => {
+    const book = sampleBook({
+      partners: [aPartner({ desk: none, partnerType: 'technology', programId: 'pg_old000001', level: 'reg', step: 'researched' })],
+      people: [], calls: [], qualifications: [], marketLinks: [],
+    });
+    serverFor(book);
+    address.params = new URLSearchParams('type=technology&tab=program');
+    const { user, openTab } = followed(book);
+    const program = () => screen.getByRole('combobox', { name: COPY.FIELD_PROGRAM });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.program, selected: true })).toBeInTheDocument();
+    await user.selectOptions(program(), COPY.NO_PROGRAM);
+    await waitFor(() => expect(actions.partnerChange).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.program, selected: true })).toBeInTheDocument();
+    expect(program()).toHaveValue('');
+    await openTab(PARTNER_TAB_LABELS.recruitment);
+    expect(screen.queryByRole('tab', { name: PARTNER_TAB_LABELS.program })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: COPY.FIELD_PROGRAM, hidden: true })).toBeNull();
+  });
 });
 
 describe('who can see the shared deals, on the partner page', () => {

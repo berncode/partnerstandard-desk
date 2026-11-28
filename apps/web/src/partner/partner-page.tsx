@@ -53,7 +53,7 @@ import { AccessProvider } from './access-context';
 import { PartnerContext, sayIfRefused, type LocalAnswer, type PartnerContextValue, type PartnerProposals } from './partner-context';
 import { ReviewArea, ReviewAreaProvider, ReviewToDate, type LoadReviewArea } from './review-area';
 import { PartnerHypothesis } from './partner-hypothesis';
-import { firstTab, partnerHref, sectionForType, tabOf, tabsFor, type MarketState, type PartnerTab } from './partner-model';
+import { firstTab, PARTNER_TABS, partnerHref, sectionForType, tabOf, tabsFor, type MarketState, type PartnerTab } from './partner-model';
 import { PeopleLine } from './people';
 import { ProgramCard } from './program-card';
 import { Qualification } from './qualification';
@@ -175,12 +175,20 @@ export function PartnerPage({
   // [builder's call] Costs if wrong: the tab follows the stage while you look, and jumps after Mark signed.
   const [kept, setKept] = useState<{ partnerId: string; tab: PartnerTab } | null>(null);
   if (section && kept?.partnerId !== section.id) setKept({ partnerId: section.id, tab: firstTab(section) });
+  // The partner type whose Program tab is open. The tab stays in the row while it is open, even when No program is picked
+  // on a type no program covers, so the page doesn't move under the person's hand; it goes once another tab opens.
+  const [programOpen, setProgramOpen] = useState<string | null>(null);
+  const named = params.get('tab');
+  const holdsProgram = section !== undefined && programOpen === section.id && named === 'program';
+  const tabs: PartnerTab[] = !section ? [] : holdsProgram ? PARTNER_TABS.filter((tab) => tab === 'program' || tabsFor(section).includes(tab)) : tabsFor(section);
   const openTab = (() => {
     if (!section) return null;
-    const tabs = tabsFor(section);
+    if (holdsProgram) return 'program';
     const keptTab = kept?.partnerId === section.id ? kept.tab : firstTab(section);
-    return tabOf(section, params.get('tab')) ?? (tabs.includes(keptTab) ? keptTab : tabs[0]!);
+    return tabOf(section, named) ?? (tabs.includes(keptTab) ? keptTab : tabs[0]!);
   })();
+  const programNow = section && openTab === 'program' ? section.id : null;
+  if (programNow !== programOpen) setProgramOpen(programNow);
   const [adding, setAdding] = useState(false);
   /** The partner type the confirm dialog asks about, as it was when Remove was pressed, and how many cases, MAPs and deals it has. */
   const [removing, setRemoving] = useState<{
@@ -325,7 +333,7 @@ export function PartnerPage({
                 )} />
                 <ReviewToDate />
                 {/* [builder's call] The count is the 4C cards still needing a person (not answered, not expired). Costs if wrong: one filter. */}
-                <WorkTabs tabs={tabsFor(section)} value={openTab!} onValueChange={chooseTab} waiting={cardsFor(views, section.id, 'desk').filter((view) => view.state !== 'answered' && view.state !== 'expired').length}>
+                <WorkTabs tabs={tabs} value={openTab!} onValueChange={chooseTab} waiting={cardsFor(views, section.id, 'desk').filter((view) => view.state !== 'answered' && view.state !== 'expired').length}>
                   {{
                     recruitment: <RecruitmentTab />,
                     plan: <MapArea />,
