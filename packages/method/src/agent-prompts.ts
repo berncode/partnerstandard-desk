@@ -104,7 +104,7 @@ const stagesText = [
     if (s !== 'recruitment') return line;
     return `${line}, in four steps: ${RECRUITMENT_STEPS.map((step) => `${STEP_LABELS[step]} (\`${step}\`)`).join(', ')}.`;
   }),
-  'Moving a partner to another stage or step, signing, closing a partner and exit are the person\'s decisions in PartnerStandard Desk. A deal\'s stage (registered, first_call, demo or negotiation) is a fact of the deal: at the level change, update_deal may set it.',
+  'Moving a partner to another stage or step, signing, closing a partner and exit are the person\'s decisions in PartnerStandard Desk. A deal\'s stage (registered, first_call, demo or negotiation) is a fact of the deal: at the level `change`, update_deal may set it.',
 ].join('\n\n');
 
 const fourCsText = [

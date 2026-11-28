@@ -56,7 +56,7 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).not.toContain('moving a stage or a step');
     expect(AGENT_INSTRUCTIONS).toContain('a partner\'s step or stage');
     const stages = AGENT_RESOURCES.map((r) => r.text).join('\n');
-    expect(stages).toContain('A deal\'s stage (registered, first_call, demo or negotiation) is a fact of the deal: at the level change, update_deal may set it.');
+    expect(stages).toContain('A deal\'s stage (registered, first_call, demo or negotiation) is a fact of the deal: at the level `change`, update_deal may set it.');
     expect(stages).not.toContain('Moving a stage or a step');
   });
 

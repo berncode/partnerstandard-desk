@@ -1,3 +1,5 @@
+import { REGISTRATION_STATE_LABELS } from './option-labels';
+
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
   return typeLabel.replace(/\p{L}+/gu, (word) => (/^\p{Lu}\p{Ll}*$/u.test(word) ? word.toLowerCase() : word));
@@ -115,7 +117,7 @@ export const COPY = {
   /** ... once that time has passed. */
   MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
   /** "Accepted · Demo": an accepted registration whose deal is open, with the deal's stage. [builder's call] (plan decision 10) */
-  MY_REGISTRATION_ACCEPTED_AT: (stage: string) => `Accepted · ${stage}`,
+  MY_REGISTRATION_ACCEPTED_AT: (stage: string) => `${REGISTRATION_STATE_LABELS.accepted} · ${stage}`,
   /** Where "Protected until" stood, once the deal is won or lost. [builder's call] (plan decision 10) */
   MY_REGISTRATION_WON_ON: (day: string) => `Won on ${day}`,
   MY_REGISTRATION_LOST_ON: (day: string) => `Lost on ${day}`,
@@ -446,7 +448,7 @@ export const COPY = {
   AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
-  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
+  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
   AGENT_ALLOW: 'Allow',
   /** The allow page's address is old, changed, or names an app that isn't registered. */
   AGENT_ALLOW_INVALID_TITLE: 'This request has run out',
