@@ -45,11 +45,11 @@ function answerOf(deals: Deal[]) {
   return { ok: true as const, snapshot: { value: { companyId: 'co_aaaaaaaaaa', deals, registrations: [] }, issues: [] } as never };
 }
 
-function setup(over: { deals?: ReviewDeals; change?: ChangeDeal; held?: boolean } = {}) {
+function setup(over: { deals?: ReviewDeals; change?: ChangeDeal } = {}) {
   const change = vi.fn<ChangeDeal>(over.change ?? (async () => answerOf([TAILSPIN, NORTHWIND, FOURTH])));
   const trackDealSave = vi.fn();
   const read = readOf(over.deals ?? liveOf([TAILSPIN, NORTHWIND, FOURTH]));
-  const value = (r: ReviewRead) => ({ read: r, held: over.held ?? false, trackDealSave, dealSaving: false }) as never;
+  const value = (r: ReviewRead) => ({ read: r, trackDealSave, dealSaving: false }) as never;
   const view = render(<ReviewContext value={value(read)}><ReviewDealsArea change={change} /></ReviewContext>);
   const next = (r: ReviewRead) => view.rerender(<ReviewContext value={value(r)}><ReviewDealsArea change={change} /></ReviewContext>);
   return { change, trackDealSave, user: userEvent.setup(), next };
@@ -171,14 +171,14 @@ describe('the region Deals', () => {
 
   it('a held review shows the lines as text with no control, and says they are as they stood', () => {
     const kept: ReviewDeal[] = [{ ...KEPT_BEFORE, id: 'rd_2', reviewId: 'rv_1', stage: 'demo', since: '2026-12-03', nextStep: 'Demo on Friday' }];
-    setup({ held: true, deals: { kind: 'kept', lines: keptDealLines(kept, [KEPT_BEFORE]) } });
+    setup({ deals: { kind: 'kept', lines: keptDealLines(kept, [KEPT_BEFORE]) } });
     expect(region()).toHaveTextContent(COPY.REVIEW_DEALS_KEPT_TEXT);
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(line('Northwind')).toHaveTextContent('Demo on Friday');
   });
 
   it('a held review that kept no lines says so; a prep that could not read the deals says so', () => {
-    setup({ held: true, deals: { kind: 'noLines' } });
+    setup({ deals: { kind: 'noLines' } });
     expect(region()).toHaveTextContent(COPY.REVIEW_DEALS_NOT_KEPT);
     cleanup();
     setup({ deals: { kind: 'unavailable' } });
@@ -195,6 +195,85 @@ describe('the region Deals', () => {
   it('shows nothing when there is no review to read (kind none)', () => {
     setup({ deals: { kind: 'none' } });
     expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('after an answer, where focus lands, and a save that never answers', () => {
+  const stage = () => within(line('Northwind')).getByRole('combobox', { name: 'Stage' });
+  const nextStepButton = () => within(line('Northwind')).getByRole('button', { name: /^Next step:/ });
+  /** Focus is somewhere else while the line waits, as a browser leaves it once the control is disabled. */
+  const lose = () => act(() => within(line('Tailspin')).getByRole('combobox', { name: 'Stage' }).focus());
+  const deferred = () => {
+    const box: { answer: (value: Awaited<ReturnType<ChangeDeal>>) => void } = { answer: () => {} };
+    return { box, change: () => new Promise<Awaited<ReturnType<ChangeDeal>>>((resolve) => { box.answer = resolve; }) };
+  };
+
+  it('a next step saved: focus returns to the line’s next step control', async () => {
+    const d = deferred();
+    const { user } = setup({ change: d.change });
+    await user.click(nextStepButton());
+    await user.type(within(line('Northwind')).getByRole('textbox', { name: 'Next step' }), ' now{Enter}');
+    lose();
+    d.box.answer(answerOf([TAILSPIN, { ...NORTHWIND, nextStep: 'Demo on Friday now', updatedAt: '2026-12-05T10:00:00.000Z' }, FOURTH]));
+    await waitFor(() => expect(nextStepButton()).toHaveAccessibleName('Next step: Demo on Friday now'));
+    expect(nextStepButton()).toHaveFocus();
+  });
+
+  it('a refusal at the Stage pair: the text is there, the value is back, focus is on the select', async () => {
+    const d = deferred();
+    const { user } = setup({ change: d.change });
+    await user.selectOptions(stage(), 'negotiation');
+    lose();
+    d.box.answer({ ok: false, error: 'invalid', message: 'Check the fields.', fieldErrors: { stage: 'Pick a stage for an open deal.' } });
+    expect(await within(line('Northwind')).findByText('Pick a stage for an open deal.')).toBeInTheDocument();
+    expect(stage()).toHaveValue('demo');
+    expect(stage()).toBeEnabled();
+    expect(stage()).toHaveFocus();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('core’s refusal of an empty stage (a status refusal) shows at the Stage pair too', async () => {
+    const d = deferred();
+    const { user } = setup({ change: d.change });
+    await user.selectOptions(stage(), 'registered');
+    lose();
+    d.box.answer({ ok: false, error: 'invalid', message: 'Check the fields.', fieldErrors: { status: 'An open deal needs a stage.' } });
+    expect(await within(line('Northwind')).findByText('An open deal needs a stage.')).toBeInTheDocument();
+    expect(stage()).toHaveValue('demo');
+    expect(stage()).toHaveFocus();
+  });
+
+  it('a conflict says so, reads the page again, and focus is on the select', async () => {
+    const d = deferred();
+    const { user } = setup({ change: d.change });
+    await user.selectOptions(stage(), 'negotiation');
+    lose();
+    d.box.answer({ ok: false, error: 'conflict', message: 'The deal changed since you read it.' });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith('The deal changed since you read it.');
+    await waitFor(() => expect(stage()).toBeEnabled());
+    expect(stage()).toHaveValue('demo');
+    expect(stage()).toHaveFocus();
+  });
+
+  it('a call that throws asynchronously: a toast, the value is back, focus is on the select', async () => {
+    let fail: (error: Error) => void = () => {};
+    const { user } = setup({ change: () => new Promise((_resolve, reject) => { fail = reject; }) });
+    await user.selectOptions(stage(), 'negotiation');
+    lose();
+    await act(async () => fail(new Error('offline')));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.ACTION_FAILED));
+    expect(stage()).toHaveValue('demo');
+    expect(stage()).toHaveFocus();
+  });
+
+  it('a call that throws at once still undoes the running count, so Close can never wait forever', async () => {
+    const { user, trackDealSave } = setup({ change: () => { throw new Error('no network'); } });
+    await user.selectOptions(stage(), 'negotiation');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.ACTION_FAILED));
+    expect(trackDealSave.mock.calls).toEqual([[1], [-1]]);
+    expect(stage()).toBeEnabled();
+    expect(stage()).toHaveValue('demo');
   });
 });
 

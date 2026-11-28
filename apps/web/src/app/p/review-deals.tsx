@@ -5,7 +5,7 @@
 // summary's own link never shows these lines. No directive: it renders on the server, below `SummaryPage`.
 import type { CommandResult, SharedReviewDealLine, SharedReviewDeals } from '@partner-desk/commands';
 import { COPY, DEAL_STAGE_CHOICE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
-import { dealLineTexts, DealMark } from '@/reviews/deal-lines-list';
+import { dealLineTexts, DealMark } from '@/reviews/deal-line-marks';
 import { LIST } from './by-type';
 
 const TITLE_ID = 'review-deals-title';

@@ -16,7 +16,8 @@ import type { RemoteFailure } from '@/editor/remote';
 import { PillSelect, Section } from '@/maps/pieces';
 import type { ChangeDeal } from '@/partner/deals-area';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
-import { DEAL_LINE_ITEM_CLASS, DealLinesList, dealLineTexts, LineTitle, OwnerPairs } from './deal-lines-list';
+import { dealLineTexts } from './deal-line-marks';
+import { DEAL_LINE_ITEM_CLASS, DealLinesList, LineTitle, OwnerPairs } from './deal-lines-list';
 import { useReview } from './review-context';
 
 const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
@@ -47,7 +48,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     focusAfter.current = null;
     const line = root.current?.querySelector<HTMLElement>(`[data-deal="${target.id}"]`);
     if (!line) return;
-    const control = target.field === 'stage' ? line.querySelector<HTMLElement>('select') : line.querySelector<HTMLElement>('button[aria-label^="Next step"]');
+    const control = line.querySelector<HTMLElement>(`[data-focus="${target.field}"] ${target.field === 'stage' ? 'select' : 'button'}`);
     (control ?? line).focus();
   });
 
@@ -65,8 +66,15 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     setErrors((all) => ({ ...all, [id]: {} }));
     trackDealSave(1);
     void (async () => {
-      const answer = await change({ id, patch, expectedUpdatedAt: before.updatedAt }).catch((): RemoteFailure => FAILED);
-      trackDealSave(-1);
+      // A call that throws, at once or later, is a failure; the running count is always undone, so Close never waits for ever.
+      let answer: Awaited<ReturnType<ChangeDeal>>;
+      try {
+        answer = await change({ id, patch, expectedUpdatedAt: before.updatedAt });
+      } catch {
+        answer = FAILED;
+      } finally {
+        trackDealSave(-1);
+      }
       focusAfter.current = { id, field };
       // The line is enabled last, so focus is put back once the answer's deals are on screen.
       const enable = () => setBusy((all) => new Set([...all].filter((other) => other !== id)));
@@ -104,14 +112,18 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
           <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Pair label={COPY.DEAL_FIELD_STAGE} error={error.status ?? error.stage}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <PillSelect label={COPY.DEAL_FIELD_STAGE} value={line.stage} options={STAGE_OPTIONS} className="h-7"
-                  onChange={(choice) => save(line, stageChoicePatch(choice as StageChoice), 'stage')} />
+                <span data-focus="stage">
+                  <PillSelect label={COPY.DEAL_FIELD_STAGE} value={line.stage} options={STAGE_OPTIONS} className="h-7"
+                    onChange={(choice) => save(line, stageChoicePatch(choice as StageChoice), 'stage')} />
+                </span>
                 {day !== null && <span className="text-xs text-ink-3">{day}</span>}
               </div>
             </Pair>
             <Pair label={COPY.DEAL_FIELD_NEXT_STEP} error={error.nextStep}>
-              <InlineText value={line.nextStep} label={COPY.DEAL_FIELD_NEXT_STEP} field="nextStep" placeholder={COPY.CLICK_TO_WRITE}
-                className="text-sm text-ink-2" onCommit={(value) => save(line, { nextStep: value.trim() }, 'nextStep')} />
+              <div data-focus="nextStep">
+                <InlineText value={line.nextStep} label={COPY.DEAL_FIELD_NEXT_STEP} field="nextStep" placeholder={COPY.CLICK_TO_WRITE}
+                  className="text-sm text-ink-2" onCommit={(value) => save(line, { nextStep: value.trim() }, 'nextStep')} />
+              </div>
             </Pair>
             <OwnerPairs line={line} />
           </dl>
