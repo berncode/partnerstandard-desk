@@ -15,6 +15,14 @@ import { useReview } from './review-context';
 import { closeProblems, reviewPath, type ReviewActions } from './review-model';
 
 /**
+ * The closed toast's look when it offers the move to Growth. The toast keeps an action button at its full width, and
+ * this one's words are long, so the message beside it was squeezed to one letter per line. The button goes below the
+ * message when both don't fit on one line, and its words wrap in the toast's width. The `!` beats the toast's own
+ * styles. [builder's call] Costs if wrong: a taller toast for this one message.
+ */
+const LONG_ACTION = { toast: 'flex-wrap', content: 'basis-48!', actionButton: 'h-auto! max-w-full py-1 whitespace-normal' };
+
+/**
  * Closing's errors split by where they show: on a line of the page (a commitment of this review, or the next horizon's
  * length), else in the dialog. The held-on date's and the review's own stay in the dialog, and so does one that names
  * nothing on the page (a store's field, such as a milestone's name), so it is never lost.
@@ -82,7 +90,7 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
       onOpenChange(false);
       const suggest = out.suggestion === 'growth' && partnerHref;
       toast.success(COPY.REVIEW_CLOSED(nextHorizon), suggest
-        ? { action: { label: COPY.REVIEW_SUGGEST_GROWTH(read.partnerName), onClick: () => router.push(partnerHref) } }
+        ? { action: { label: COPY.REVIEW_SUGGEST_GROWTH(read.partnerName), onClick: () => router.push(partnerHref) }, classNames: LONG_ACTION }
         : undefined);
       // A Deals file that couldn't be read at that moment: the review closed and kept no deal lines [builder's call: a
       // second toast, so the closed message stays as it is. Costs if wrong: one toast].

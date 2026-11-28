@@ -237,6 +237,12 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
   await page.goto(reviewPath(mapId));
   await expect(stageOf(lineOf(open, 'Northwind'))).toHaveValue('demo');
   await closeReview(page, mapId);
+  // Its toast offers the move to Growth (the first review closes onboarding): the message stays readable beside the
+  // long button, in at least half of the toast's width.
+  const message = page.getByText(COPY.REVIEW_CLOSED(2), { exact: true });
+  await expect(page.getByRole('button', { name: COPY.REVIEW_SUGGEST_GROWTH(LITWARE) })).toBeVisible();
+  const toast = page.locator('[data-sonner-toast]').filter({ has: message });
+  expect((await message.boundingBox())!.width, 'the close message’s width').toBeGreaterThanOrEqual((await toast.boundingBox())!.width / 2);
   const heldUrl = page.url();
   await expect(section).toContainText(COPY.REVIEW_DEALS_KEPT_TEXT);
   const keptNorthwind = lineOf(open, 'Northwind');
