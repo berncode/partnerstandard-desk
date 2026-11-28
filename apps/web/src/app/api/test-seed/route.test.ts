@@ -1,8 +1,8 @@
 import {
   changePartner, hashToken, listCases, listMaps, listPrograms, ownerToday, readCase, readCaseSources, readCompanyFacts, readDeals, readMap, readMarket,
-  readPartners, readProgram, refreshProgramOutputs, type Actor,
+  readOverview, readPartners, readProgram, refreshProgramOutputs, type Actor,
 } from '@partner-desk/commands';
-import { simulateCase, viewOf, type PartnerBook } from '@partner-desk/core';
+import { addDays, simulateCase, viewOf, type PartnerBook } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import { memoryTrashedPartnerFiles, resetMemoryBookTestState } from '@partner-desk/storage';
 import { makeTestDeps } from '@partner-desk/commands/testing';
@@ -232,6 +232,53 @@ describe('POST /api/test-seed', () => {
         { programId: body.programIds[1], label: 'Reseller · DACH', partnerType: 'reseller' },
       ],
     });
+  });
+
+  it('makes the Overview’s market, program, deal, case and two held reviews: checks 1 and 3 apply, not 4 (overview e2e)', async () => {
+    const response = await post({ fixture: 'overview' });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      marketId: string; programId: string; partnerIds: string[]; accountIds: string[]; mapIds: string[]; caseId: string; dealId: string;
+    };
+    expect(Object.keys(body).sort()).toEqual(['accountIds', 'caseId', 'dealId', 'mapIds', 'marketId', 'partnerIds', 'programId']);
+    const today = await ownerToday(state.deps, 'u_anna');
+    const read = await readPartners(state.deps, anna, { companyId: COMPANY });
+    if (!read.ok) throw new Error(read.message);
+    const book = read.value.value;
+    expect(book.partners.map((p) => p.id)).toEqual(body.partnerIds);
+    expect(book.partners.map((p) => p.accountId)).toEqual(body.accountIds);
+    const [contoso, litware, northwind, fabrikam, tailspin, adatum, fourthCoffee, wingtip] = body.partnerIds;
+    const at = (id: string | undefined) => book.partners.find((p) => p.id === id)!;
+    // Five in the market, three at Qualification and two at MAP, none signed; the program's three signed 120 days ago.
+    expect([contoso, litware, northwind, fabrikam, tailspin].map((id) => [at(id).step, at(id).signedDate])).toEqual([
+      ['qualification', null], ['qualification', null], ['qualification', null], ['map', null], ['map', null],
+    ]);
+    expect(book.marketLinks.map((l) => [l.partnerId, l.marketId])).toEqual([contoso, litware, northwind, fabrikam, tailspin].map((id) => [id, body.marketId]));
+    expect([adatum, fourthCoffee, wingtip].map((id) => at(id))).toEqual([adatum, fourthCoffee, wingtip].map(() => expect.objectContaining({
+      stage: 'onboarding', signedDate: addDays(today, -120), programId: body.programId, level: 'reg',
+    })));
+    expect(await state.deps.directory.markets(COMPANY)).toEqual([expect.objectContaining({ marketId: body.marketId, displayName: 'DACH · Reseller' })]);
+
+    // Fourth Coffee has the deal; Adatum's review is checked against a case in EUR.
+    const deals = await readDeals(state.deps, anna, { companyId: COMPANY });
+    if (!deals.ok) throw new Error(deals.message);
+    expect(deals.value.value.deals).toEqual([expect.objectContaining({ id: body.dealId, partnerId: fourthCoffee, status: 'open' })]);
+    const made = await readCase(state.deps, anna, { caseId: body.caseId });
+    if (!made.ok) throw new Error(made.message);
+    expect(made.value.value).toMatchObject({ partnerId: adatum, programId: body.programId, offer: { currency: 'EUR' } });
+
+    const overview = await readOverview(state.deps, anna, { companyId: COMPANY });
+    if (!overview.ok) throw new Error(overview.message);
+    const { checks, results, unread } = overview.value.overview;
+    expect(checks).toEqual([
+      { kind: 'marketNoSigned', marketId: body.marketId, reached: [contoso, fabrikam, litware, northwind, tailspin] },
+      { kind: 'signedNoDeal', programId: body.programId, signed90: [adatum, fourthCoffee, wingtip], withDeal: [fourthCoffee] },
+    ]);
+    // Two reviews held today, each targeting 3 deals won and winning 1: check 4 needs three.
+    expect(results.reviews.map((r) => [r.mapId, r.partnerId, r.heldOn])).toEqual([[body.mapIds[0], adatum, today], [body.mapIds[1], fourthCoffee, today]]);
+    expect(results.lines.filter((l) => l.key === 'dealsWon')).toEqual([expect.objectContaining({ target: 6, actual: 2 })]);
+    expect(results.reached).toEqual({ reached: [], of: results.reviews });
+    expect(unread).toEqual({ maps: 0, markets: 0, programs: 0, cases: 0, deals: false });
   });
 
   it('edits the Company facts file by hand: the value changes, its Updated stays', async () => {

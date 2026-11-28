@@ -45,12 +45,13 @@ const bodySchema = z.object({
    * answers its /s/ address (the token only the owner's screen ever holds). `sentSummary`: opens and closes the first
    * review of `mapId`, held today, then sends its summary (with the scorecard when `includeScorecard`) to the MAP's
    * partner-side people with an email, as Send summary does; no email goes out (the mail reaches everyone and keeps
-   * the token), and it answers the review's id and its /r/ address.
+   * the token), and it answers the review's id and its /r/ address. `overview`: the Overview's partners, a market, a
+   * program, a deal, a case and two held reviews, so its checks 1 and 3 apply and check 4 does not (`seedOverview`).
    */
   fixture: z.enum([
     'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners', 'loseDeals',
     'caseFacts', 'caseProgram', 'exampleCase', 'contact', 'map', 'handEditMap', 'failMapDatesMove', 'ageMapLinks', 'trashMap',
-    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary',
+    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary', 'overview',
   ]),
   /** With `apiKey`: what the key may do. */
   level: z.enum(['read', 'change', 'propose']).optional(),
@@ -219,6 +220,7 @@ export async function POST(request: Request) {
   const actor = actorFor(session);
   const { companyId } = await companyFor(session);
   if (parsed.data.fixture === 'programs') return seedPrograms(deps, actor, companyId);
+  if (parsed.data.fixture === 'overview') return seedOverview(deps, actor, companyId);
   if (parsed.data.fixture === 'handEditProgram' || parsed.data.fixture === 'programRowIssue' || parsed.data.fixture === 'trashProgram') {
     const { programId } = parsed.data;
     if (!programId) return new NextResponse('Name the program', { status: 400 });
@@ -534,6 +536,107 @@ async function seedSentSummary(deps: SeedDeps, actor: SeedActor, mapId: string, 
   });
   if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: 500 });
   return NextResponse.json({ reviewId, url: summaryLinkFor(token) });
+}
+
+/**
+ * The `overview` fixture's partners, all resellers (made up): five in the market "DACH", three at Qualification and two
+ * at MAP, none signed; then three in its program, signed 120 days ago. `review`: a MAP with a review held today;
+ * `withCase`: a business case its review is checked against; `deal`: a deal on the Deals list.
+ */
+const OVERVIEW_PARTNERS: ReadonlyArray<{
+  company: string; website: string; at: 'qualification' | 'map' | 'program'; review?: boolean; withCase?: boolean; deal?: boolean;
+}> = [
+  { company: 'Contoso Partners', website: 'contoso.example', at: 'qualification' },
+  { company: 'Litware Group', website: 'litware.example', at: 'qualification' },
+  { company: 'Northwind Consulting', website: 'northwind.example', at: 'qualification' },
+  { company: 'Fabrikam Systems', website: 'fabrikam.example', at: 'map' },
+  { company: 'Tailspin Solutions', website: 'tailspin.example', at: 'map' },
+  { company: 'Adatum Advisory', website: 'adatum.example', at: 'program', review: true, withCase: true },
+  { company: 'Fourth Coffee', website: 'fourthcoffee.example', at: 'program', review: true, deal: true },
+  { company: 'Wingtip Digital', website: 'wingtip.example', at: 'program' },
+];
+
+/**
+ * What the Overview counts and checks (plan strategy overview, Task 7): a market "DACH" for resellers whose five
+ * partners reached Qualification and none signed (check 1); a fresh reseller program whose three partners were signed
+ * 120 days ago, one of them with a deal (check 3: 1 of 3); two of them with a MAP whose review, held today, targeted 3
+ * deals won and recorded 1, one review checked against a case in EUR (the Company facts default). Two reviews only, so
+ * check 4, which needs three, does not apply. Every step through the commands, as a person makes it: the review's
+ * number as the review page sends it, then held as Close holds it. Answers the ids it made, the partners in
+ * `OVERVIEW_PARTNERS`' order.
+ * [builder's call] The market is named "DACH" for resellers, so the app shows it as "DACH · Reseller", as it names
+ * every market. Costs if wrong: one name.
+ */
+async function seedOverview(deps: SeedDeps, actor: SeedActor, companyId: string) {
+  const fail = (error: string) => NextResponse.json({ error }, { status: 500 });
+  const today = await ownerToday(deps, actor.userId);
+  // The first read makes the (empty) book.
+  const book = await readPartners(deps, actor, { companyId });
+  if (!book.ok) return fail(book.error);
+  const market = await createMarket(deps, actor, {
+    companyId, info: { marketName: 'DACH', partnerType: 'reseller', ourProduct: 'Our product', ourTargetCustomers: 'Our customers' },
+  });
+  if (!market.ok) return fail(market.error);
+  const program = await createProgram(deps, actor, { companyId, partnerType: 'reseller', from: 'fresh' });
+  if (!program.ok) return fail(program.error);
+  const { marketId } = market.value;
+  const { programId } = program.value;
+
+  const send = (change: PartnerChange) => changePartner(deps, actor, { companyId, change });
+  const partnerIds: string[] = [];
+  const accountIds: string[] = [];
+  for (const { company, website, at } of OVERVIEW_PARTNERS) {
+    const account = await send({ kind: 'add', entity: 'account', values: { company, website } });
+    if (!account.ok || !account.value.entityId) return fail(account.ok ? 'no_id' : account.error);
+    const added = await send({ kind: 'add', entity: 'partner', values: { accountId: account.value.entityId, partnerType: 'reseller' } });
+    if (!added.ok || !added.value.entityId) return fail(added.ok ? 'no_id' : added.error);
+    const partnerId = added.value.entityId;
+    accountIds.push(account.value.entityId);
+    partnerIds.push(partnerId);
+    const changes: PartnerChange[] = at === 'program'
+      ? [
+          { kind: 'markSigned', partnerId, signedDate: addDays(today, -120) },
+          { kind: 'update', entity: 'partner', id: partnerId, patch: { programId, level: 'reg' } },
+        ]
+      : [{ kind: 'add', entity: 'marketLink', values: { partnerId, marketId, hypothesisId: null } }, ...movesTo(partnerId, at)];
+    for (const change of changes) {
+      const out = await send(change);
+      if (!out.ok) return fail(out.error);
+    }
+  }
+
+  let dealId = '';
+  let caseId = '';
+  const mapIds: string[] = [];
+  for (const [i, { review, withCase, deal }] of OVERVIEW_PARTNERS.entries()) {
+    const partnerId = partnerIds[i]!;
+    if (deal) {
+      const added = await addDeal(deps, actor, { companyId, values: { partnerId, customer: 'Tailspin Toys' } });
+      if (!added.ok) return fail(added.error);
+      dealId = added.value.entityId;
+    }
+    if (withCase) {
+      const made = await createCase(deps, actor, { companyId, partnerId });
+      if (!made.ok) return fail(made.error);
+      caseId = made.value.caseId;
+    }
+    if (!review) continue;
+    const started = await startMap(deps, actor, { companyId, partnerId });
+    if (!started.ok) return fail(started.error);
+    const { mapId } = started.value;
+    const opened = await openReview(deps, actor, { mapId });
+    if (!opened.ok) return fail(opened.error);
+    const reviewId = opened.value.review?.id;
+    if (!reviewId) return fail('no_review');
+    const number = await changeMap(deps, actor, {
+      mapId, change: { kind: 'add', entity: 'reviewNumber', values: { reviewId, key: 'dealsWon', target: 3, actual: 1 } },
+    });
+    if (!number.ok) return fail(number.error);
+    const held = await closeReview(deps, actor, { mapId, reviewId, heldOn: today });
+    if (!held.ok) return fail(held.error);
+    mapIds.push(mapId);
+  }
+  return NextResponse.json({ marketId, programId, partnerIds, accountIds, mapIds, caseId, dealId });
 }
 
 /** Company facts with a typical customer, saved as the Company facts page saves them. */
