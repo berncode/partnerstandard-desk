@@ -3,7 +3,7 @@ import { aPartner as partner, anAccount, call, marketLink, sampleBook, sampleMar
 import { describe, expect, it } from 'vitest';
 import {
   endStateOf, hypothesisHolds, marketsToAdd, movesToDiscoveryCall, oldPartnerAddress, partnerCalls, partnerHref, partnerRecommendation,
-  pasteRefusal, pastRecruitment, proceedProblem, sectionForType, stageBoxes, stepPills, stepperHint, usedValues, type MarketState,
+  pasteRefusal, pastRecruitment, proceedProblem, firstTab, PARTNER_TABS, PARTNER_TAB_LABELS, tabOf, tabsFor, sectionForType, stageBoxes, stepPills, stepperHint, usedValues, type MarketState,
 } from './partner-model';
 
 const hypothesis = (over: Partial<Hypothesis>): Hypothesis => ({ ...sampleMarket().hypotheses[0]!, ...over });
@@ -14,6 +14,44 @@ describe('partnerHref', () => {
     expect(partnerHref('a_abc123')).toBe('/partners/a_abc123');
     expect(partnerHref('a_abc123', 'reseller')).toBe('/partners/a_abc123?type=reseller');
     expect(partnerHref('a b', 'co-seller')).toBe('/partners/a%20b?type=co-seller');
+  });
+
+  it('adds the tab after the type', () => {
+    expect(partnerHref('a_1')).toBe('/partners/a_1');
+    expect(partnerHref('a_1', 'reseller')).toBe('/partners/a_1?type=reseller');
+    expect(partnerHref('a_1', 'reseller', 'deals')).toBe('/partners/a_1?type=reseller&tab=deals');
+  });
+});
+
+describe('the tabs of a partner', () => {
+  it('has six tabs with the sidebar words', () => {
+    expect(PARTNER_TABS).toEqual(['recruitment', 'plan', 'cases', 'program', 'deals', 'reviews']);
+    expect(PARTNER_TAB_LABELS).toEqual({
+      recruitment: 'Recruitment', plan: 'Mutual Action Plan', cases: 'Business cases', program: 'Program', deals: 'Deals', reviews: 'Business reviews',
+    });
+  });
+
+  it('leaves out Program for a type no program covers that is in no program', () => {
+    expect(tabsFor({ partnerType: 'reseller', programId: null })).toEqual([...PARTNER_TABS]);
+    expect(tabsFor({ partnerType: 'technology', programId: null })).toEqual(PARTNER_TABS.filter((t) => t !== 'program'));
+    expect(tabsFor({ partnerType: 'technology', programId: 'pg_1' })).toEqual([...PARTNER_TABS]);
+  });
+
+  it('opens on the tab the partner is working in', () => {
+    const at = (over: Parameters<typeof partner>[0]) => firstTab(partner(over));
+    for (const step of ['researched', 'discovery_call', 'qualification'] as const) expect(at({ stage: 'recruitment', step })).toBe('recruitment');
+    expect(at({ stage: 'recruitment', step: 'map' })).toBe('plan');
+    expect(at({ stage: 'onboarding', step: null, signedDate: '2026-09-15' })).toBe('plan');
+    for (const stage of ['growth', 'expansion', 'exit'] as const) expect(at({ stage, step: null, signedDate: '2026-09-15' })).toBe('deals');
+    expect(at({ stage: 'recruitment', step: 'map', closed: 'not_now' })).toBe('recruitment');
+    expect(at({ stage: 'exit', step: null, signedDate: '2026-09-15', exitedDate: '2026-10-01' })).toBe('reviews');
+  });
+
+  it('reads the tab from the address, only when this type has it', () => {
+    const reseller = partner({ partnerType: 'reseller' });
+    expect(tabOf(reseller, 'deals')).toBe('deals');
+    for (const value of [null, '', 'nothing']) expect(tabOf(reseller, value)).toBeNull();
+    expect(tabOf(partner({ partnerType: 'technology', programId: null }), 'program')).toBeNull();
   });
 });
 

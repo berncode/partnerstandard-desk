@@ -31,7 +31,7 @@ describe('DealsBoard', () => {
     for (const text of ['Northwind', 'Rollout', 'Litware Group', 'Reseller', '€12,000', 'since 3 Dec']) expect(card).toHaveTextContent(text);
     const links = within(card).getAllByRole('link');
     expect(links).toHaveLength(1);
-    expect(links[0]).toHaveAttribute('href', partnerHref('a_lit001', 'reseller'));
+    expect(links[0]).toHaveAttribute('href', partnerHref('a_lit001', 'reseller', 'deals'));
   });
   it('a since of another year names the year; no since, no line', () => {
     show([deal({ stageSince: '2025-12-03' }), deal({ id: 'd_bbbbbb', stage: 'negotiation', stageSince: null })]);

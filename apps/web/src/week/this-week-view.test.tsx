@@ -60,7 +60,14 @@ describe('ThisWeekView', () => {
     expect(within(region).getAllByRole('listitem')).toHaveLength(10);
     await user.click(within(region).getByRole('button', { name: 'Show all' }));
     expect(within(region).getAllByRole('listitem')).toHaveLength(11);
-    expect(within(region).getByRole('link', { name: /Company 10/ })).toHaveAttribute('href', '/partners/acc_10');
+    expect(within(region).getByRole('link', { name: /Company 10/ })).toHaveAttribute('href', '/partners/acc_10?type=reseller&tab=recruitment');
+  });
+
+  it('a waiting line opens its own partner type, on Plan when the MAP is not agreed and on Recruitment when it stalled', () => {
+    const [line] = waiting(1);
+    render(<ThisWeekView week={{ ...empty, waiting: [{ ...line!, reason: 'mapNotAgreed' }, { ...line!, partnerId: 'p_s', accountId: 'acc_s', name: 'Stalled Co', partnerType: 'technology', reason: 'stalled' }] }} today={TODAY} />);
+    expect(screen.getByRole('link', { name: /Company 0/ })).toHaveAttribute('href', '/partners/acc_0?type=reseller&tab=plan');
+    expect(screen.getByRole('link', { name: /Stalled Co/ })).toHaveAttribute('href', '/partners/acc_s?type=technology&tab=recruitment');
   });
 
   it('a section with 10 lines or fewer has no Show all', () => {

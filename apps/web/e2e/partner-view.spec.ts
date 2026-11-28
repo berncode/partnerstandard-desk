@@ -2,6 +2,7 @@ import { COPY, MAP_ACTIVITY_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_L
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { appUrl, edition } from './edition';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The one view of a person at a partner end to end (partner access, part 2, task 7), in both editions as the other
@@ -120,7 +121,9 @@ async function ownerAddress(page: Page, name: string): Promise<string> {
 /** The People row's Access panel of `name` on the partner's page, opened. */
 async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  const people = page.getByTestId('people-line');
+  // The rows with Access sit under Change.
+  await openPeopleList(page);
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   return people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
 }
@@ -167,7 +170,12 @@ const landing = (guest: Page) => main(guest).getByRole('list').getByRole('link')
 /** The company's Deals section on the partner's page. */
 const dealsArea = (page: Page) => main(page).getByRole('region', { name: COPY.DEALS_AREA_TITLE });
 /** The partner's People section: its Access buttons show only once the access has been read. */
-const peopleArea = (page: Page) => main(page).getByRole('region', { name: 'People', exact: true });
+const peopleArea = async (page: Page) => {
+  const people = page.getByTestId('people-line');
+  // The Access buttons sit in the rows under Change.
+  await openPeopleList(page);
+  return people;
+};
 /** An activity's row on a link holder's page, where a title they can't rename is text, not a button (the MAP spec's). */
 const guestRow = (page: Page, title: string) =>
   main(page).getByRole('listitem').filter({ hasText: title }).filter({ has: page.getByRole('button', { name: /^Status: / }) });
@@ -276,6 +284,7 @@ test('a contact sees every shared deal, the case and the summary; untick and Tur
 
   // 6. The company's Deals section names exactly the people who can see the list: Ben, not Lena.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   await expect(dealsArea(page)).toContainText(COPY.DEALS_SEEN_BY(['Ben Kim']));
   await expect(dealsArea(page)).not.toContainText(COPY.DEALS_SEEN_BY(['Lena Ortiz']));
 
@@ -364,10 +373,11 @@ test('a contact sees every shared deal, the case and the summary; untick and Tur
   await expect(main(benGuest).getByRole('heading', { level: 1, name: COPY.PARTNER_SIGN_IN_TITLE })).toBeVisible();
   await expect(main(benGuest)).not.toContainText('Northwind');
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   await expect(dealsArea(page).getByRole('heading', { name: COPY.DEALS_AREA_TITLE })).toBeVisible();
   // The section shows while the access is still loading, with no line then: People shows the Access button only once it
   // has read the access.
-  await expect(peopleArea(page).getByRole('button', { name: COPY.ACCESS_FOR('Ben Kim') })).toBeVisible();
+  await expect((await peopleArea(page)).getByRole('button', { name: COPY.ACCESS_FOR('Ben Kim') })).toBeVisible();
   await expect(dealsArea(page)).not.toContainText(COPY.DEALS_SEEN_WHERE);
 
   // 12. Links sent for a case or a summary are not tied to a person: both still open, with no session at all.
@@ -579,11 +589,14 @@ test('a seller sees only their own; a deep link refuses what is not ticked', asy
 
   // 4. Nobody sees the list yet: no "Who can see it". Kai gets See all shared deals: the line names exactly him.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   await expect(dealsArea(page).getByRole('heading', { name: COPY.DEALS_AREA_TITLE })).toBeVisible();
   // As after Turn off: only once People has read the access does "no line" mean nobody sees the list.
-  await expect(peopleArea(page).getByRole('button', { name: COPY.ACCESS_FOR('Kai Berg') })).toBeVisible();
+  await expect((await peopleArea(page)).getByRole('button', { name: COPY.ACCESS_FOR('Kai Berg') })).toBeVisible();
   await expect(dealsArea(page)).not.toContainText(COPY.DEALS_SEEN_WHERE);
   const kaiPanel = await accessPanel(page, accountId, 'Kai Berg');
+  // Access sits above the tabs; the page opens on the stage's first tab, and the line is in Deals.
+  await openPartnerTab(page, 'deals');
   const ticked = actionAnswer(page, '"access":["registerDeals","sharedDeals"]');
   await kaiPanel.getByRole('checkbox', { name: PARTNER_ACCESS_LABELS.sharedDeals }).check();
   await ticked;

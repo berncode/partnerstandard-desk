@@ -163,7 +163,9 @@ export function proposalWhat(view: Pick<ProposalView, 'head' | 'rows' | 'about'>
  */
 export function proposalHref(view: Pick<ProposalView, 'head' | 'target'>, partnerType: string | null): string {
   const { accountId, marketId } = view.target;
-  if (!isMarketKind(view)) return accountId ? partnerHref(accountId, partnerType ?? undefined) : '/partners';
+  // [builder's call] Only a 4C proposal sits in a tab (Recruitment, beside the desk check); step, stage, close and signed
+  // proposals sit in the header above the tabs, so their link names no tab. Cost if wrong: one extra click to a tab.
+  if (!isMarketKind(view)) return accountId ? partnerHref(accountId, partnerType ?? undefined, view.head.kind === 'fourC' ? 'recruitment' : undefined) : '/partners';
   if (!marketId) return '/markets';
   const market = `/markets/${encodeURIComponent(marketId)}`;
   return view.head.kind === 'hypothesisStatus' ? `${market}?tab=hypotheses` : market;

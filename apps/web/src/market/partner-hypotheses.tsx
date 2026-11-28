@@ -83,7 +83,7 @@ function HypothesisCard({ hypothesis, editing, onEdit, onDone }: { hypothesis: H
                     return (
                       <li key={p.id}>
                         {id === null ? <SavingName>{name}</SavingName> : (
-                          <Link href={partnerHref(id, p.partnerType)}
+                          <Link href={partnerHref(id, p.partnerType, 'recruitment')}
                             className="rounded text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
                             {name}
                           </Link>

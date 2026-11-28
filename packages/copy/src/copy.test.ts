@@ -128,7 +128,7 @@ describe('who can see the shared deals', () => {
     expect(COPY.DEALS_SEEN_BY(['Ben Kim'])).toBe('Ben Kim can see this list on their own page.');
     expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim'])).toBe('Lena Ortiz and Ben Kim can see this list on their own pages.');
     expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim', 'Omar Haddad'])).toBe('Lena Ortiz, Ben Kim and Omar Haddad can see this list on their own pages.');
-    expect(COPY.DEALS_SEEN_WHERE).toBe(`You change this under ${COPY.PEOPLE_TITLE}, with ${COPY.ACCESS_BUTTON}.`);
+    expect(COPY.DEALS_SEEN_WHERE).toBe(`You change this under ${COPY.PEOPLE_TITLE}, with ${COPY.CHANGE_PEOPLE_BUTTON} and ${COPY.ACCESS_BUTTON}.`);
     expect(COPY.DEALS_SEEN_BY([])).toBe('');
   });
 });

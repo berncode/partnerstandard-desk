@@ -1,4 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { COPY } from '@partner-desk/copy';
+import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 import { byEdition } from './edition';
 
@@ -137,6 +139,9 @@ test('Start the MAP on a partner at step MAP runs the guided steps and lands on 
 
   // Back on the partner: health, the horizon, the next milestone, the overdue count, and Open the MAP. No second MAP.
   await main(page).getByRole('link', { name: 'Back to Litware Group' }).click();
+  // The back link lands on the Mutual Action Plan tab.
+  await expect(page).toHaveURL(/\?type=reseller&tab=plan$/);
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES.plan })).toHaveAttribute('aria-selected', 'true');
   await expect(area(page)).toContainText('On track');
   await expect(area(page)).toContainText('Before signing');
   await expect(area(page)).toContainText('Day 30: Partner enabled');
@@ -272,6 +277,7 @@ test('Mark signed with the MAP’s dates moving also joins the program, with no 
   const { accountIds, partnerIds, programId } = await signInWithSample(page, 'Plan Joiner', { feedingProgram: true }) as Seeded & { programId: string };
   await seedMap(page, partnerIds[0]!, 'on_track');
   await page.goto(`/partners/${accountIds[0]}`);
+  await openPartnerTab(page, 'plan');
   await expect(area(page)).toContainText(shown(20));
 
   await page.getByRole('button', { name: 'Mark signed' }).click();
@@ -289,6 +295,7 @@ test('Mark signed with the MAP’s dates moving also joins the program, with no 
   await expect(page.getByText('Updated elsewhere just now. Refresh?')).toHaveCount(0);
   await expect(area(page)).toContainText(shown(15));
   await page.reload();
+  await openPartnerTab(page, 'program');
   await expect(page.getByRole('tabpanel').getByRole('region', { name: 'Program' }).getByLabel('Program')).toHaveValue(programId);
 });
 

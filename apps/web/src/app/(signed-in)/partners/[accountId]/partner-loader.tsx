@@ -2,7 +2,7 @@ import { listMarkets, listProposals, ownerTimeZone, ownerToday, readMarket, read
 import type { ProposalHead } from '@partner-desk/core';
 import { redirect } from 'next/navigation';
 import { LoadProblem } from '@/markets/load-problem';
-import { oldPartnerAddress, partnerHref } from '@/partner/partner-model';
+import { oldPartnerAddress, PARTNER_TABS, partnerHref } from '@/partner/partner-model';
 import { PartnerPage } from '@/partner/partner-page';
 import type { MarketState } from '@/partner/partner-model';
 import { FileProblem } from '@/problems/file-problem';
@@ -17,7 +17,7 @@ import { actorFor, companyFor, requireOwner } from '@/server/runtime';
  * in one is read too, for its level names (one read each, usually none or one).
  * The owner's today (their Settings time zone) is the date the page's dialogs start on: Mark signed, exit, a call, a
  * new partner type. A MAP's planned start is the owner's date too, so signing "today" never offers a one-day move.
- * The way back after signing in or reconnecting keeps the open partner type (`?type`). An old address that names a
+ * The way back after signing in or reconnecting keeps the open partner type (`?type`) and its tab (`?tab`). An old address that names a
  * partner type (`/partners/p_…`) goes to its company's page on that type.
  * The person's agents' proposals for this company come from our index (ids, codes and times; no Google read), with the
  * owner's timezone and the time of the read for their dates. An index that can't be read shows no proposals.
@@ -28,7 +28,9 @@ export async function PartnerLoader({ params, searchParams }: {
 }) {
   const [{ accountId }, query] = await Promise.all([params, searchParams]);
   const type = typeof query.type === 'string' && query.type !== '' ? query.type : undefined;
-  const here = partnerHref(accountId, type);
+  // The way back keeps the tab too; one that names no tab is dropped, and the page opens its first.
+  const tab = type ? PARTNER_TABS.find((key) => key === query.tab) : undefined;
+  const here = partnerHref(accountId, type, tab);
   const { session, deps } = await requireOwner(here);
   const { companyId } = await companyFor(session);
   const actor = actorFor(session);

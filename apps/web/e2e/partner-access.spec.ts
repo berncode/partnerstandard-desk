@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // Personal links and deal registration end to end (partner access, part 1, task 21), in both editions as the other
@@ -107,7 +108,9 @@ async function ownerAddress(page: Page, name: string): Promise<string> {
 /** The People row's Access panel of `name` on the partner's page, opened. */
 async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  const people = page.getByTestId('people-line');
+  // The rows with Access sit under Change.
+  await openPeopleList(page);
   await people.getByRole('button', { name: `Access for ${name}` }).click();
   return people.getByRole('group', { name: `Access for ${name}` });
 }
@@ -243,6 +246,7 @@ test('a personal link: the person registers at /p, the owner accepts, extends an
 
   // 6. The owner's own deal with the same customer, by another address of its website.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const area = main(page).getByRole('region', { name: 'Deals we work on together' });
   await area.getByRole('button', { name: 'Add deal' }).click();
   const add = area.getByRole('form', { name: 'Add deal' });
@@ -458,7 +462,8 @@ test('two people at one partner each see only their own; with no tick a person s
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
   });
-  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  // accessPanel left People's rows open on this page.
+  const people = page.getByTestId('people-line');
   await people.getByRole('button', { name: 'Access for Ben Kim' }).click();
   const benPanel = people.getByRole('group', { name: 'Access for Ben Kim' });
   await expect(benPanel.getByRole('checkbox', { name: 'Register deals' })).toBeChecked();
@@ -615,7 +620,8 @@ test('Deals open from before a registration: This week’s line opens its answer
 
   // While Lena's page is open, the owner changes her email in People: that ends her link on that save.
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  const people = page.getByTestId('people-line');
+  await openPeopleList(page);
   const row = people.getByRole('listitem').filter({ hasText: 'Lena Ortiz' });
   await row.getByRole('button', { name: /^Email: / }).click();
   await row.getByRole('textbox', { name: 'Email' }).fill(`lena+${tag}@litware.example`);

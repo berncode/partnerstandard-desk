@@ -1,14 +1,15 @@
 'use client';
 
 // The partner page's header, after the Recruitment app's: the partner type joins the website under the name; signing and the exit join the close area.
+import type { ReactNode } from 'react';
 import { EndArea } from './end-area';
 import { usePartner } from './partner-context';
 import { partnerRecommendation, showsRecommendation } from './partner-model';
 import { RecommendationChip } from './recommendation-chip';
 import { StageStepper } from './stage-stepper';
 
-/** The open partner type: the advice, the stepper, and closing, signing or the exit. */
-export function Header() {
+/** The open partner type: the advice, the stepper, and closing, signing or the exit. `remove`: Remove partner type, at the end of the last row. */
+export function Header({ remove }: { remove?: ReactNode } = {}) {
   const { partner } = usePartner();
   const recommendation = showsRecommendation(partner) ? partnerRecommendation(partner) : null;
   return (
@@ -19,7 +20,10 @@ export function Header() {
         </div>
       )}
       <StageStepper />
-      <EndArea />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56"><EndArea /></div>
+        {remove}
+      </div>
     </div>
   );
 }

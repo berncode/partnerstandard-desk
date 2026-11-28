@@ -70,7 +70,7 @@ test('a market card opens the market: its header, and the Pipeline by step with 
   await filter.selectOption({ label: 'All partner hypotheses' });
 
   await column(page, 'Signed').getByRole('link', { name: 'Tailspin Solutions' }).click();
-  await expect(page).toHaveURL(new RegExp(`/partners/${accountIds[SAMPLE.tailspin]}\\?type=reseller$`));
+  await expect(page).toHaveURL(new RegExp(`/partners/${accountIds[SAMPLE.tailspin]}\\?type=reseller&tab=recruitment$`));
 });
 
 test('Add a partner runs the duplicate check: a new company, one from another market, one already here, another type', async ({ page }) => {

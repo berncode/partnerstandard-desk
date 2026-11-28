@@ -124,8 +124,8 @@ describe('DealsPage', () => {
 
   it('links each row to its partner with the right type open', () => {
     setup();
-    expect(within(rows()[0]!).getByRole('link', { name: /Northwind Partners/ })).toHaveAttribute('href', '/partners/a_north?type=reseller');
-    expect(within(rows()[1]!).getByRole('link', { name: /Southfield Tech/ })).toHaveAttribute('href', '/partners/a_south?type=technology');
+    expect(within(rows()[0]!).getByRole('link', { name: /Northwind Partners/ })).toHaveAttribute('href', '/partners/a_north?type=reseller&tab=deals');
+    expect(within(rows()[1]!).getByRole('link', { name: /Southfield Tech/ })).toHaveAttribute('href', '/partners/a_south?type=technology&tab=deals');
   });
 
   it('has no control on a row that has a partner', () => {

@@ -1,5 +1,6 @@
 import { COPY, DEAL_STAGE_LABELS, PARTNER_ACCESS_LABELS } from '@partner-desk/copy';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The joint pipeline, part 2, end to end (plan task 5), in both editions as the other specs are: the business review's
@@ -139,7 +140,9 @@ async function openAsGuest(browser: Browser, url: string): Promise<{ context: Br
 /** The People row's Access panel of `name` on the partner's page, opened (partner-view.spec.ts's). */
 async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: COPY.PEOPLE_TITLE, exact: true });
+  const people = page.getByTestId('people-line');
+  // The rows with Access sit under Change.
+  await openPeopleList(page);
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   return people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
 }
@@ -241,6 +244,7 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
 
   // 3. Saved on the deal: the partner's Deals row reads Demo and the next step (and its value, which the section never shows).
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const row = dealRow(page, 'Northwind');
   await expect(stageOf(row).locator('option:checked')).toHaveText(DEAL_STAGE_LABELS.demo);
   await expect(row).toContainText('Call on Monday');
@@ -281,6 +285,7 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
 
   // 6. Northwind moves on to Negotiation on the partner's page: the held review still says Demo.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const toNegotiation = actionAnswer(page, '"stage":"negotiation"');
   await stageOf(row).selectOption('negotiation');
   await toNegotiation;
