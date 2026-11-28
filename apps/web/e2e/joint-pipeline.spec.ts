@@ -1,5 +1,6 @@
 import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The joint pipeline, part 1, end to end (plan task 7), in both editions as the other specs are: the owner moves a deal
@@ -108,7 +109,9 @@ async function openAsGuest(browser: Browser, url: string): Promise<{ context: Br
  */
 async function copyLink(page: Page, accountId: string, name: string, ticks: readonly string[]): Promise<string> {
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: COPY.PEOPLE_TITLE, exact: true });
+  const people = page.getByTestId('people-line');
+  // The rows with Access sit under Change.
+  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   const panel = people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
   for (const tick of ticks) await expect(panel.getByRole('checkbox', { name: tick })).toBeChecked();
@@ -140,6 +143,7 @@ test('the owner moves a deal through its stages on its row; Deals shows the stag
   // 1. On the partner's page the row's Stage reads Registered, since the day it was added; Demo moves it, and the row
   // says who did.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const row = dealRow(page, 'Northwind');
   const stage = stageOf(row);
   await expect(stage).toHaveValue('registered');
@@ -184,7 +188,8 @@ test('the owner moves a deal through its stages on its row; Deals shows the stag
   await page.setViewportSize({ width: 1280, height: 720 });
   // The card opens the partner.
   await card.getByRole('link', { name: LITWARE }).click();
-  await expect(page).toHaveURL(new RegExp(`/partners/${accountId}`));
+  await expect(page).toHaveURL(new RegExp(`/partners/${accountId}\\?.*tab=deals`));
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: COPY.NAV_DEALS })).toHaveAttribute('aria-selected', 'true');
 
   // 4. Back on the row, Won: Closed on shows, and "since" goes with the open stage.
   await expect(stage.locator('option:checked')).toHaveText(DEAL_STAGE_LABELS.demo);
@@ -267,6 +272,7 @@ test('the seller sees their accepted registration’s stage and changes its next
   // 5. The owner's row shows her next step and who changed it, and Extend while the deal is open; the owner moves it to
   // Demo, and Lena's page follows.
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const row = dealRow(page, 'Fourth Coffee');
   const extend = row.getByRole('button', { name: COPY.REGISTRATION_EXTEND(EXTEND_DAYS) });
   await expect(row).toContainText('Call on Monday');
@@ -354,6 +360,7 @@ test('an API key at Change moves a stage with PATCH /api/v1/deals/{dealId}; the 
   await expect(card).toHaveCount(1);
   await expect(column(page, 'registered')).toContainText(COPY.BOARD_EMPTY_COLUMN);
   await page.goto(`/partners/${accountIds[SAMPLE.tailspin]}`);
+  await openPartnerTab(page, 'deals');
   const row = dealRow(page, 'Northwind');
   await expect(stageOf(row)).toHaveValue('negotiation');
   await expect(row).toContainText(COPY.DEAL_LAST_UPDATED_BY(`${COPY.DESK_AGENT} for Anna`));
