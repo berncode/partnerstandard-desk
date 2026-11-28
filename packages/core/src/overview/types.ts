@@ -61,7 +61,8 @@ export interface OverviewNumbers {
   stages: {
     /** Partner ids, like every count below except a market's `counts`, so the screen can open the list behind it. */
     steps: Record<RecruitmentStep, string[]>;
-    signedStages: Record<'onboarding' | 'growth' | 'expansion', string[]>;
+    /** Active partners per stage after signing; Exit holds those not yet marked exited. */
+    signedStages: Record<'onboarding' | 'growth' | 'expansion' | 'exit', string[]>;
     signed: string[]; closed: string[]; exited: string[];
   };
   markets: Array<{ marketId: string; displayName: string; counts: MarketCounts }>;

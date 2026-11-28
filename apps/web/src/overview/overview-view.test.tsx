@@ -112,6 +112,16 @@ describe('OverviewView', () => {
     expect(stages.queryByRole('link', { name: /^Onboarding/ })).not.toBeInTheDocument();
   });
 
+  it('counts the partners at Exit not yet marked exited, linked into Partners', () => {
+    const rows = [signed('x1', 'Contoso', { stage: 'exit' }), signed('x2', 'Northwind', { stage: 'exit', exitedDate: '2026-06-01' })];
+    render(<OverviewView read={build({ rows })} />);
+    const stages = within(region('Stages'));
+    expect(stages.getByRole('link', { name: 'Exit: 1' })).toHaveAttribute('href', partnersAddress({ view: 'active', stage: 'exit' }));
+    // After Expansion, on the same row.
+    const row = stages.getByRole('link', { name: 'Exit: 1' }).closest('dl')!;
+    expect(within(row).getAllByRole('term').map((t) => t.textContent)).toEqual(['Onboarding', 'Growth', 'Expansion', 'Exit']);
+  });
+
   it('opens the partners behind a count Partners cannot filter, and says whether they are open', async () => {
     const user = userEvent.setup();
     render(<OverviewView read={withChecks()} />);

@@ -29,8 +29,10 @@ export function StagesBlock({ read }: { read: OverviewRead }) {
             </Pair>
           ))}
         </dl>
+        {/* [builder's call] Exit is a fourth count, though the approved sketch showed three: a partner moved to Exit and not
+            yet marked exited is counted nowhere else (controller's ruling, final review). Costs if wrong: one count. */}
         <dl className={ROW}>
-          {(['onboarding', 'growth', 'expansion'] as const).map((stage) => (
+          {(['onboarding', 'growth', 'expansion', 'exit'] as const).map((stage) => (
             <Pair key={stage} label={STAGE_LABELS[stage]} strong>
               <CountLink href={partnersAddress({ view: 'active', stage })} n={signedStages[stage].length} label={COPY.OVERVIEW_COUNT(STAGE_LABELS[stage], signedStages[stage].length)} />
             </Pair>

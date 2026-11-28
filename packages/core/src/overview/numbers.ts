@@ -14,7 +14,10 @@ import { marketCounts } from './market-counts';
 import { inRange, periodRange, type PeriodRange } from './period';
 import type { OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef } from './types';
 
-const SIGNED_STAGES = ['onboarding', 'growth', 'expansion'] as const;
+// [builder's call] Exit counts as a fourth signed stage, though the approved sketch showed three: a partner moved to Exit
+// and not yet marked exited is active, so it would be counted nowhere else (controller's ruling, final review). Costs if
+// wrong: one more count in the Stages block.
+const SIGNED_STAGES = ['onboarding', 'growth', 'expansion', 'exit'] as const;
 const MONEY_KEYS: ResultKey[] = ['weBill', 'partnerEarns'];
 
 export function overviewNumbers(input: OverviewInput): OverviewNumbers {

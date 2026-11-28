@@ -63,6 +63,16 @@ describe('overviewNumbers: stages', () => {
     expect(n.stages.signedStages.onboarding).toEqual([]);
   });
 
+  it('counts a partner at the Exit stage before it is marked exited, and an exited one no more', () => {
+    const list = [
+      p('1', { stage: 'exit', step: null, signedDate: '2025-01-01' }),
+      p('2', { stage: 'exit', step: null, signedDate: '2025-01-01', exitedDate: '2026-06-01' }),
+    ];
+    const n = overviewNumbers(input({ book: bookOf(list) }));
+    expect(n.stages.signedStages.exit).toEqual(['p_1']);
+    expect(Object.keys(n.stages.signedStages)).toEqual(['onboarding', 'growth', 'expansion', 'exit']);
+  });
+
   it('counts signed, closed and exited in the period', () => {
     const list = [
       p('1', { stage: 'onboarding', step: null, signedDate: '2026-10-01' }),
