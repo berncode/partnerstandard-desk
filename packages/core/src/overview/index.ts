@@ -15,4 +15,4 @@ export function overviewOf(input: OverviewInput): Overview {
   const numbers = overviewNumbers(input);
   return { ...numbers, checks: overviewChecks(input, numbers) };
 }
-export * from './review-lookups';
+// review-lookups.ts is the folder's own (the numbers and the checks share it), so it is not exported from core.

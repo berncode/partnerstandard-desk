@@ -182,4 +182,9 @@ describe('order and join', () => {
     expect(overviewOf(i)).toEqual({ ...overviewNumbers(i), checks: overviewChecks(i, overviewNumbers(i)) });
     expect(overviewOf(i).checks).toHaveLength(1);
   });
+  it('keeps the lookups the numbers and the checks share inside the folder', async () => {
+    const index = await import('./index');
+    expect(Object.keys(index)).not.toContain('dealsWonOf');
+    expect(Object.keys(index)).not.toContain('programOfReview');
+  });
 });
