@@ -27,9 +27,10 @@ export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   const compare = (a: Partner, b: Partner) => nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id);
   const sortedPartners = book.partners.slice().sort(compare);
   const idsOf = (keep: (partner: Partner) => boolean) => sortedPartners.filter(keep).map((x) => x.id);
-  const ordinal = (id: string) => {
-    const partner = partnerById.get(id);
-    return `${partner === undefined ? '' : nameOf(partner)}\u0000${id}`;
+  // By the partner's company name, then the partner id; a partner not in the book sorts first, by its id.
+  const byPartnerId = (a: string, b: string) => {
+    const pa = partnerById.get(a), pb = partnerById.get(b);
+    return (pa === undefined ? '' : nameOf(pa)).localeCompare(pb === undefined ? '' : nameOf(pb)) || a.localeCompare(b);
   };
 
   const steps = Object.fromEntries(
@@ -53,11 +54,11 @@ export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   for (const r of deals?.registrations ?? []) if (r.state === 'accepted') withDealIds.add(r.partnerId);
   const programs = programRows(input, idsOf, withDealIds, addDays(today, -ACTIVATION_DAYS));
 
-  const { results, inPeriod } = resultsOf(input, range, partnerById, ordinal);
+  const { results, inPeriod } = resultsOf(input, range, partnerById, byPartnerId);
 
   return {
     range, stages, markets, programs, results,
-    deals: deals === null ? null : dealNumbers(input, range, ordinal),
+    deals: deals === null ? null : dealNumbers(input, range, byPartnerId),
     unread: {
       maps: input.unreadMaps,
       markets: input.markets.filter((m) => m.hypotheses === null).length,
@@ -73,6 +74,8 @@ function programRows(
 ): OverviewNumbers['programs'] {
   const known = new Set(input.programs.map((p) => p.programId));
   const row = (programId: string | null, displayName: string, name: string, levels: OverviewNumbers['programs'][number]['levels'], keep: (p: Partner) => boolean) => {
+    // [builder's call] The level counts take active partners only. Costs if wrong: they differ from the Programs page,
+    // which counts every partner with that program id (closed ones too); the fix is to drop the view check here.
     const active = (p: Partner) => viewOf(p) === 'active' && keep(p);
     const signed90 = idsOf((p) => active(p) && p.signedDate !== null && p.signedDate <= cutoff);
     return {
@@ -93,11 +96,11 @@ function programRows(
 }
 
 function resultsOf(
-  input: OverviewInput, range: PeriodRange, partnerById: Map<string, Partner>, ordinal: (id: string) => string,
+  input: OverviewInput, range: PeriodRange, partnerById: Map<string, Partner>, byPartnerId: (a: string, b: string) => number,
 ): { results: OverviewNumbers['results']; inPeriod: OverviewReview[] } {
   const inPeriod = input.reviews
     .filter((r) => inRange(r.heldOn, range))
-    .sort((a, b) => ordinal(a.partnerId).localeCompare(ordinal(b.partnerId)) || a.reviewId.localeCompare(b.reviewId));
+    .sort((a, b) => byPartnerId(a.partnerId, b.partnerId) || a.reviewId.localeCompare(b.reviewId));
   const ref = (r: OverviewReview): ReviewRef => ({ mapId: r.mapId, reviewId: r.reviewId, partnerId: r.partnerId, heldOn: r.heldOn });
   const programOf = (r: OverviewReview): string | null => {
     // [builder's call] A review counts under its partner's program as the Partners file says today; one lookup.
@@ -150,9 +153,9 @@ function resultsOf(
   };
 }
 
-function dealNumbers(input: OverviewInput, range: PeriodRange, ordinal: (id: string) => string): NonNullable<OverviewNumbers['deals']> {
+function dealNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: string, b: string) => number): NonNullable<OverviewNumbers['deals']> {
   const book = input.deals!;
-  const sorted = book.deals.slice().sort((a, b) => ordinal(a.partnerId).localeCompare(ordinal(b.partnerId)) || a.id.localeCompare(b.id));
+  const sorted = book.deals.slice().sort((a, b) => byPartnerId(a.partnerId, b.partnerId) || a.id.localeCompare(b.id));
   const sum = (list: typeof sorted) => list.reduce((total, d) => total + (d.value ?? 0), 0);
   const open = sorted.filter((d) => d.status === 'open');
   const won = sorted.filter((d) => d.status === 'won' && inRange(d.closedOn, range));

@@ -86,6 +86,19 @@ describe('overviewNumbers: stages', () => {
   });
 });
 
+describe('overviewNumbers: order of reviews and deals', () => {
+  it('sorts by company name, then id, when one name begins with another', () => {
+    const a = p('2'); a.account.company = 'Northwind';
+    const b = p('1'); b.account.company = 'Northwind Traders';
+    const book = bookOf([b, a]);
+    const reviews = [review({ reviewId: 'rv_b', partnerId: 'p_1' }), review({ reviewId: 'rv_a', partnerId: 'p_2' })];
+    const deals = dealBook([deal({ id: 'd_b', partnerId: 'p_1' }), deal({ id: 'd_a', partnerId: 'p_2' })]);
+    const n = overviewNumbers(input({ book, reviews, deals }));
+    expect(n.results.reviews.map((r) => r.reviewId)).toEqual(['rv_a', 'rv_b']);
+    expect(n.deals!.open).toEqual(['d_a', 'd_b']);
+  });
+});
+
 describe('overviewNumbers: markets', () => {
   it('counts each open market as its card does, and leaves an archived one out', () => {
     const book = bookOf([p('1'), p('2', { stage: 'growth', step: null, signedDate: '2026-01-01' })], {
