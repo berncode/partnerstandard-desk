@@ -33,8 +33,9 @@ describe('the tabs of a partner', () => {
 
   it('leaves out Program for a type no program covers that is in no program', () => {
     expect(tabsFor({ partnerType: 'reseller', programId: null })).toEqual([...PARTNER_TABS]);
-    expect(tabsFor({ partnerType: 'technology', programId: null })).toEqual(PARTNER_TABS.filter((t) => t !== 'program'));
-    expect(tabsFor({ partnerType: 'technology', programId: 'pg_1' })).toEqual([...PARTNER_TABS]);
+    expect(tabsFor({ partnerType: 'technology', programId: null })).toEqual([...PARTNER_TABS]);
+    expect(tabsFor({ partnerType: 'data', programId: null })).toEqual(PARTNER_TABS.filter((t) => t !== 'program'));
+    expect(tabsFor({ partnerType: 'data', programId: 'pg_1' })).toEqual([...PARTNER_TABS]);
   });
 
   it('opens on the tab the partner is working in', () => {
@@ -51,7 +52,7 @@ describe('the tabs of a partner', () => {
     const reseller = partner({ partnerType: 'reseller' });
     expect(tabOf(reseller, 'deals')).toBe('deals');
     for (const value of [null, '', 'nothing']) expect(tabOf(reseller, value)).toBeNull();
-    expect(tabOf(partner({ partnerType: 'technology', programId: null }), 'program')).toBeNull();
+    expect(tabOf(partner({ partnerType: 'data', programId: null }), 'program')).toBeNull();
   });
 });
 

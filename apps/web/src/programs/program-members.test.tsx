@@ -42,6 +42,16 @@ describe('a program’s partners and markets', () => {
     expect(region()).toHaveTextContent(COPY.PROG_NO_MARKETS);
   });
 
+  it('leaves the markets line out for a technology or integration program, which no market feeds', () => {
+    for (const type of ['technology', 'integration'] as const) {
+      const { unmount } = showProgram(<ProgramMembersView members={{ ok: true, value: { partners: [], markets: [] } }} />,
+        { program: { ...RESELLER, type } });
+      expect(region()).not.toHaveTextContent(COPY.PROG_NO_MARKETS);
+      expect(region()).not.toHaveTextContent(COPY.PROG_FED_BY);
+      unmount();
+    }
+  });
+
   it('has no Preferred count with Preferred off, unless a partner still sits there', () => {
     showProgram(<ProgramMembersView members={{ ok: true, value: { partners: [MEMBERS.partners[0]!], markets: [] } }} />,
       { program: { ...RESELLER, prefOn: false } });

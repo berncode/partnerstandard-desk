@@ -1,6 +1,7 @@
 'use client';
 
 // New for PartnerStandard Desk (owner, 2026-10-30): one program on the Programs page, in the look of a market's card.
+import { KIND } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { Copy } from 'lucide-react';
 import Link from 'next/link';
@@ -46,7 +47,7 @@ export function ProgramCard({ row, create, remove }: { row: ProgramRow; create: 
         <p className={levels ? 'font-medium' : 'text-ink-3'}>
           {levels ? levels.map((l) => COPY.PROG_LEVEL_COUNT(l.name, l.count)).join(' · ') : gone ? COPY.PROGRAM_NOT_FOUND : COPY.COUNTS_UNAVAILABLE}
         </p>
-        {markets === null ? <p className="text-ink-3">{COPY.PROG_MARKETS_UNAVAILABLE}</p> : markets.length === 0 ? <p className="text-ink-3">{COPY.PROG_NO_MARKETS}</p> : (
+        {KIND[partnerType] === 'product' ? null : markets === null ? <p className="text-ink-3">{COPY.PROG_MARKETS_UNAVAILABLE}</p> : markets.length === 0 ? <p className="text-ink-3">{COPY.PROG_NO_MARKETS}</p> : (
           <p className="min-w-0 break-words">
             <span className="text-ink-3">{COPY.PROG_FED_BY}: </span>
             {markets.map((m, i) => (

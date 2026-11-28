@@ -42,6 +42,15 @@ describe('ProgramCard', () => {
     expect(screen.getByText(COPY.COUNTS_UNAVAILABLE)).toBeInTheDocument();
   });
 
+  it('leaves the markets line out for a technology or integration program', () => {
+    for (const partnerType of ['technology', 'integration'] as const) {
+      const { unmount } = render(<ProgramCard row={{ ...row, partnerType, markets: [] }} create={made()} remove={gone()} />);
+      expect(screen.queryByText(COPY.PROG_NO_MARKETS)).not.toBeInTheDocument();
+      expect(screen.queryByText(COPY.PROG_MARKETS_UNAVAILABLE)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('never says no market feeds it when the markets can’t be read; a program whose file is gone says so', () => {
     render(<ProgramCard row={{ ...row, gone: true, levels: null, markets: null }} create={made()} remove={gone()} />);
     expect(screen.queryByText(COPY.PROG_NO_MARKETS)).not.toBeInTheDocument();
