@@ -376,3 +376,27 @@ describe('the guide after the one view (partner access, part 2)', () => {
     expect(text('deals')).toMatch(/won, lost or removed, they can register it again/);
   });
 });
+
+describe('the guide after the joint pipeline, part 1', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+  const PO = ui(COPY.DEAL_FIELD_PARTNER_OWNER);
+
+  it('your-partner: accepting a registration names who registered it as the deal’s partner’s owner, right before who may change its next step', () => {
+    expect(text('your-partner')).toContain(`Accepting a registration names the person who registered it as the deal’s ${PO}. The person you named as a deal’s ${PO} can change its next step there`);
+  });
+
+  it('deals: the Stage control is on a partner type’s Deals, and the row says since when once that is known', () => {
+    const step = section('deals').steps.find((l) => l.startsWith('As the deal moves'))!;
+    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the partner type’s ${ui(COPY.DEALS_AREA_TITLE)}: `);
+    expect(step).not.toContain('on the partner type, change');
+    // A deal saved before deals had a stage has no "since" until it moves.
+    expect(step).toContain('Beside the stage, the row says since when the deal is in it, once that is known.');
+  });
+
+  it('agents: proposing names closing a partner, never closing alone, now that a helper may close a deal', () => {
+    const propose = section('agents').parts!.flatMap((p) => p.table?.rows ?? []).find((row) => row[0] === ui(COPY.AGENT_LEVEL_PROPOSE))!;
+    expect(propose[1]).toContain('a partner’s step or stage, closing a partner, signing');
+    expect(propose[1]).not.toMatch(/closing,/);
+  });
+});
