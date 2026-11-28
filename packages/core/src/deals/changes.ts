@@ -49,8 +49,9 @@ const PARTNER_FIXED: ApplyFailure = {
   ok: false, error: 'invalid', message: COPY.DEAL_PARTNER_FIXED, fieldErrors: { partnerId: COPY.DEAL_PARTNER_FIXED },
 };
 /**
- * A deal's stage is moved, never emptied (owner's ruling): an update's stage is one of the four. A deal at no stage is
- * only an old row or a cell the codec could not read, and reads as the first.
+ * [builder's call] A deal's stage is moved, never emptied (ruled after the review of the stages' first task): an update's
+ * stage is one of the four. A deal at no stage is only an old row or a cell the codec could not read, and reads as the
+ * first. Costs if wrong: one refusal.
  */
 const STAGE_PICK: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
 /** The partner's owner's change refused, in the words their page shows: not at a field, since the deal itself is the cause. */
