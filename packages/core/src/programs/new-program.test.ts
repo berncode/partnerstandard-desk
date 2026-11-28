@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { benefitNames, defaultName, programLabel } from './catalog';
 import { copyProgram, newCompanyFacts, newProgram } from './new-program';
+import { PRODUCT_PROGRAM_START } from '@partner-desk/method';
+import { parseProgram } from './validate';
 import type { CompanyFacts, ProgramType } from './types';
 
 const company: CompanyFacts = { ...newCompanyFacts('co_1'), currency: 'EUR' };
@@ -64,6 +66,26 @@ describe('newProgram', () => {
       expect(p.prefOn).toBe(true);
     }
     expect(newProgram('reseller', { ...company, currency: 'CHF' }, ids('x')).bars[1]!.label).toBe('Revenue through you, in CHF');
+  });
+
+  it('product kind', () => {
+    for (const t of ['technology', 'integration'] as ProgramType[]) {
+      const p = newProgram(t, company, ids('pr_1'));
+      expect(p.money.model).toBe('none');
+      expect(p.prefOn).toBe(true);
+      expect(p.regName).toBe('Registered');
+      expect(p.prefName).toBe('Preferred');
+      expect(p.reg).toEqual(PRODUCT_PROGRAM_START.reg);
+      expect(p.pref).toEqual(PRODUCT_PROGRAM_START.pref);
+      expect(p.entry).toEqual(PRODUCT_PROGRAM_START.entry);
+      expect(p.bars).toEqual(PRODUCT_PROGRAM_START.bars);
+      expect(p.reg).not.toBe(PRODUCT_PROGRAM_START.reg);
+      expect(p.bars[0]).not.toBe(PRODUCT_PROGRAM_START.bars[0]);
+      expect(p.prefReq).toEqual({ certified: { on: false, people: 2 }, contact: true, register: false, pipeline: false, qbr: true, brand: true });
+      expect(p.notice).toBe(90);
+      expect(p.run).toEqual({ manager: 60000, funds: 15000, training: 10000, deals: 20 });
+      expect(parseProgram(p).ok).toBe(true);
+    }
   });
 
   it('services kind', () => {

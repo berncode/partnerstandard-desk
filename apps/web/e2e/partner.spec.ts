@@ -438,6 +438,31 @@ test('the company page fits on a phone', async ({ page }) => {
 
 const partsTab = (page: Page, name: string) => page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name });
 
+test('a technology partner has the Program tab: pick the technology program and the level reads Registered after a reload', async ({ page }) => {
+  const { acmeAccountId } = await signInWithSample(page, 'Tech Joiner', { twoTypes: true });
+  await page.goto('/programs/new');
+  await page.getByRole('main').getByRole('button', { name: /^Technology/ }).click();
+  await expect(page).toHaveURL(/\/programs\/pg_[0-9a-z]{10}\/why$/);
+  const programId = new URL(page.url()).pathname.split('/')[2]!;
+
+  await page.goto(`/partners/${acmeAccountId}?type=technology`);
+  await expect(tab(page, 'Technology Partner')).toHaveAttribute('aria-selected', 'true');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.program)).toBeVisible();
+  await openPartnerTab(page, 'program');
+  const card = page.getByRole('tabpanel').getByRole('region', { name: 'Program' });
+  await expect(card.getByLabel('Program')).toHaveValue('');
+  const saved = actionAnswer(page, programId);
+  await card.getByLabel('Program').selectOption(programId);
+  await saved;
+  await expect(card.getByLabel('Level')).toHaveValue('reg');
+  await expect(card.getByLabel('Level')).toContainText('Registered');
+
+  await page.reload();
+  await expect(card.getByLabel('Program')).toHaveValue(programId);
+  await expect(card.getByLabel('Level')).toHaveValue('reg');
+  await expect(card.getByLabel('Level').getByRole('option', { selected: true })).toHaveText('Registered');
+});
+
 test('a signed reseller opens on Deals, a click on Business cases puts tab=cases in the address, and Back returns to Deals', async ({ page }) => {
   const ids = await openPartner(page, 'wingtip');
   await expect(current(stages(page))).toContainText('Growth');

@@ -54,7 +54,7 @@ export function MoneyStep(props: StepProps) {
         <div className="grid gap-3">
           <div className={ROW2}>
             {select<Model>(COPY.PROG_PAID_AS, m.model, MODELS[kind], (model) => setMoney({ model }), errors['money.model'])}
-            {m.model === 'commission' && select(COPY.PROG_COMMISSION, m.pattern, PATTERNS, (pattern) => setMoney({ pattern }), errors['money.pattern'])}
+            {m.model === 'commission' && select(kind === 'product' ? COPY.PROG_REVENUE_SHARE : COPY.PROG_COMMISSION, m.pattern, PATTERNS, (pattern) => setMoney({ pattern }), errors['money.pattern'])}
           </div>
           {m.model === 'commission' && m.pattern === 'oneoff' && (
             <div className={ROW2}>

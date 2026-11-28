@@ -182,7 +182,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: 'programs',
     title: COPY.NAV_PROGRAMS,
-    why: 'A program is what you offer the partners of one type: why they join, the levels and the money. Markets feed programs: when a partner from a market signs, the app proposes the program that market feeds.',
+    why: 'A program is what you offer the partners of one type: why they join, the levels and the money. Every partner type can have one except OEM, Data and Other, which are negotiated one by one. Markets feed channel and service programs: when a partner from a market signs, the app proposes the program that market feeds.',
     where: [
       { page: '/programs', trail: [COPY.NAV_PROGRAMS, COPY.NAV_ADD_PROGRAM] },
       { page: '/markets', trail: [COPY.NAV_MARKETS, P.market, COPY.TAB_MARKET_HYPOTHESIS, COPY.FEEDS_PROGRAM] },
@@ -192,13 +192,14 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `If you have a program of that type, or a market of that type with a partner hypothesis at ${ui(HYPOTHESIS_STATUS_LABELS.holds)}, choose how to start: ${ui(COPY.PROG_START_FRESH)}, a copy, or the market. If not, the program starts fresh at once.`,
       `Work through ${ui(COPY.PROG_STEP_WHY)}, ${ui(COPY.PROG_STEP_BASICS)}, the two levels and ${ui(COPY.PROG_STEP_MONEY)}. The first level is ${ui(COPY.PROG_START_LEVEL)}: every partner who signs starts there, and a higher level is up to you.`,
       `Open ${ui(COPY.PROG_SHEET_TITLE)} to see the program on one page, and ${ui(COPY.PROG_DOWNLOAD_PDF)} if you need it as a file. ${ui(COPY.PROG_PUBLIC_TITLE)} is a first draft of the program’s page for your website.`,
-      `On each market of that type, set ${ui(COPY.FEEDS_PROGRAM)} on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
+      `For a channel or service program, set ${ui(COPY.FEEDS_PROGRAM)} on each market of that type, on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
     ],
     appDoes: [
       'Starting from a market fills in the ideal partner from its partner hypothesis that holds, the ideal customer, the reasons to join from the value points your calls confirmed, and the focus. That market then feeds the program.',
-      'A box at the top of every program page shows how many partners are at each level and which markets feed it.',
+      'A box at the top of every program page shows how many partners are at each level, and for a channel or service program which markets feed it.',
       'When you mark a partner signed, the app proposes the program its market feeds. The partner joins at the starting level.',
       `Each program is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk. The ${ui(COPY.PROG_SHEET_TITLE)} and the public page are tabs in it.`,
+      'A technology or integration program starts with two levels by shared customers: Registered asks for a working integration, Preferred for shared customers who use it. Its partners are usually not paid.',
       `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
     ],
     diagram: 'marketsFeedProgram',
@@ -221,7 +222,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'A partner’s MAP offers its category’s starter activities, first milestones and exit triggers. One click adds one, and nothing is added for you. Other partners keep the starters every partner gets.',
       'A review shows its category’s numbers first, then the deal and money numbers, and works out a share from two of them once both are filled in. A share is never typed or kept.',
       `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category, under the area’s title. Your answers go in the area: a note, a blocker or a commitment.`,
-      `A program of a channel, service or marketing type says which model its partners follow. On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}. You change a plan or a review on the partner, never the model.`,
+      `A program says which model its partners follow. On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}. You change a plan or a review on the partner, never the model.`,
     ],
   },
   {

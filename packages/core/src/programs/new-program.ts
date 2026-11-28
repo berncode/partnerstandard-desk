@@ -1,3 +1,4 @@
+import { PRODUCT_PROGRAM_START } from '@partner-desk/method';
 import { CURRENCY_SYMBOL, KIND, MODELS, defaultName } from './catalog';
 import { emptyFigures } from '../cases/new-case';
 import type { CompanyFacts, Program, ProgramType } from './types';
@@ -71,6 +72,15 @@ function startingProgram(type: ProgramType, company: CompanyFacts, { id, company
     p.bars = [{ label: 'Pieces of content or events', value: 4, unit: 'a year' }];
     p.money.rewards = 'Free license, early access, a speaking slot at our customer event';
     p.run = { manager: 10000, funds: 8000, training: 0, deals: 5 };
+  }
+  if (kind === 'product') {
+    const start = PRODUCT_PROGRAM_START;
+    p.reg = [...start.reg];
+    p.pref = [...start.pref];
+    p.entry = [...start.entry];
+    p.bars = start.bars.map((b) => ({ ...b }));
+    const { certified, ...flags } = start.prefReq;
+    p.prefReq = { ...flags, certified: { on: certified, people: p.prefReq.certified.people } };
   }
   return p;
 }

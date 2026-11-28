@@ -598,10 +598,18 @@ describe('the work tabs on the partner page', () => {
     unmount();
     // Program on a type with no program is no tab.
     address.params = new URLSearchParams('tab=program');
-    show({ step: 'researched', partnerType: 'technology' });
+    show({ step: 'researched', partnerType: 'data' });
     expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     push.mockRestore();
+  });
+
+  it('a technology partner’s tab row has Program; a data partner’s does not', () => {
+    const { unmount } = show({ step: 'researched', partnerType: 'technology' });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.program })).toBeInTheDocument();
+    unmount();
+    show({ step: 'researched', partnerType: 'data' });
+    expect(screen.queryByRole('tab', { name: PARTNER_TAB_LABELS.program })).toBeNull();
   });
 
   it('puts Remove partner type inside the type’s header', () => {
@@ -741,11 +749,11 @@ describe('the work tabs on the partner page', () => {
 
   it('keeps Program open when No program is picked on it for a type no program covers; the tab goes once another opens', async () => {
     const book = sampleBook({
-      partners: [aPartner({ desk: none, partnerType: 'technology', programId: 'pg_old000001', level: 'reg', step: 'researched' })],
+      partners: [aPartner({ desk: none, partnerType: 'data', programId: 'pg_old000001', level: 'reg', step: 'researched' })],
       people: [], calls: [], qualifications: [], marketLinks: [],
     });
     serverFor(book);
-    address.params = new URLSearchParams('type=technology&tab=program');
+    address.params = new URLSearchParams('type=data&tab=program');
     const { user, openTab } = followed(book);
     const program = () => screen.getByRole('combobox', { name: COPY.FIELD_PROGRAM });
     expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.program, selected: true })).toBeInTheDocument();

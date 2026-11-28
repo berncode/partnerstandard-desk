@@ -27,6 +27,10 @@ exports[`the program catalog > holds the same data as before it moved to the met
           "leads",
           "Leads passed on from you",
         ],
+        [
+          "cosell",
+          "Joint selling with your sales team on shared customers",
+        ],
       ],
     },
     {
@@ -52,6 +56,10 @@ exports[`the program catalog > holds the same data as before it moved to the met
           "badge",
           "Certificate and badge",
         ],
+        [
+          "marketplace",
+          "Listing on your integrations page or marketplace",
+        ],
       ],
     },
     {
@@ -72,6 +80,14 @@ exports[`the program catalog > holds the same data as before it moved to the met
         [
           "roadmap",
           "A say in the roadmap",
+        ],
+        [
+          "sandbox",
+          "Developer sandbox for building and testing",
+        ],
+        [
+          "apichanges",
+          "Notice of API changes before they ship",
         ],
       ],
     },
@@ -97,6 +113,10 @@ exports[`the program catalog > holds the same data as before it moved to the met
         [
           "board",
           "A seat on the partner advisory board",
+        ],
+        [
+          "devsupport",
+          "Technical support for the partner’s developers",
         ],
       ],
     },
@@ -150,11 +170,13 @@ exports[`the program catalog > holds the same data as before it moved to the met
     "content": "reward",
     "distributor": "resale",
     "fulfillment": "services",
+    "integration": "product",
     "managed": "services",
     "referral": "referral",
     "reseller": "resale",
     "solution": "services",
     "system-integrator": "services",
+    "technology": "product",
     "vad": "resale",
     "var": "resale",
   },
@@ -163,6 +185,20 @@ exports[`the program catalog > holds the same data as before it moved to the met
       [
         "commission",
         "Commission",
+      ],
+      [
+        "fee",
+        "Flat fee per new customer",
+      ],
+    ],
+    "product": [
+      [
+        "none",
+        "No payment, the integration is the value",
+      ],
+      [
+        "commission",
+        "Revenue share",
       ],
       [
         "fee",
@@ -212,10 +248,8 @@ exports[`the program catalog > holds the same data as before it moved to the met
   },
   "OUT": {
     "data": "Not covered: usually negotiated one by one.",
-    "integration": "Not covered: usually negotiated one by one. May come later for app marketplaces.",
     "oem": "Not covered: OEM deals are negotiated one by one, not run as a standard program.",
     "other": "Not covered: a partnership that fits none of the types has no standard program.",
-    "technology": "Not covered: usually negotiated one by one. May come later for app marketplaces.",
   },
   "PLURAL": {
     "affiliate": "Affiliate Partners",
@@ -225,11 +259,13 @@ exports[`the program catalog > holds the same data as before it moved to the met
     "content": "Content Partners",
     "distributor": "Distributors",
     "fulfillment": "Fulfillment Partners",
+    "integration": "Integration/IPaaS Partners",
     "managed": "Managed Service Providers",
     "referral": "Referral Partners",
     "reseller": "Resellers",
     "solution": "Solution Partners",
     "system-integrator": "System Integrators",
+    "technology": "Technology Partners",
     "vad": "Value Added Distributors",
     "var": "Value Added Resellers",
   },
@@ -261,6 +297,8 @@ exports[`the program catalog > holds the same data as before it moved to the met
     ],
   ],
   "PROGRAM_TYPES": [
+    "technology",
+    "integration",
     "referral",
     "co-seller",
     "reseller",
@@ -284,16 +322,19 @@ exports[`the program catalog > holds the same data as before it moved to the met
     "content": "Co-creates content that positions your product.",
     "distributor": "Buys large quantities and sells to resellers or retailers.",
     "fulfillment": "Delivers and activates your product for clients.",
+    "integration": "Connects your product to the other tools your customers use.",
     "managed": "Runs and maintains your product for their clients.",
     "referral": "Refers potential customers or leads to your business.",
     "reseller": "Buys your product and sells it directly to end customers.",
     "solution": "Bundles your product with services into a full solution.",
     "system-integrator": "Designs, builds and deploys solutions around your product.",
+    "technology": "Builds a product that connects with yours, so shared customers use both together.",
     "vad": "Distributes and provides additional services.",
     "var": "Adds features or services to your product before selling.",
   },
   "WHO_INVOICES": {
     "affiliate": "You invoice the customer. The partner sends people to you through a link or code and is paid per customer.",
+    "product": "Each of you invoices the customer for your own product. The integration connects the two; a shared customer pays both of you.",
     "referral": "You invoice the customer and own the relationship. The partner introduces the customer and is paid a commission.",
     "resale": "The partner buys from you and invoices the customer. You stay the maker; the partner holds the customer contract.",
     "reward": "You invoice the customer. The partner creates reach and trust and is rewarded mostly with access, status and visibility.",

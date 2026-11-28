@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { costCheck, customerValue, directRatio, earn, formatMoney, formatPerOne, levelCheck, survival } from './calculate';
 import { brightpage, northwind } from './examples';
+import { newProgram } from './new-program';
 
 const nw = northwind();
 const [reseller, consulting] = nw.programs;
@@ -197,5 +198,16 @@ describe('formatting', () => {
     expect(formatMoney(1200, 'USD')).toBe('$1,200');
     expect(formatPerOne(0.3533, 'EUR')).toBe('€0.35');
     expect(formatPerOne(0, 'GBP')).toBe('£0.00');
+  });
+});
+
+describe('a new technology program', () => {
+  it('says what Preferred adds and does not warn that it earns the same', () => {
+    const p = newProgram('technology', nw, { id: 'pr_t', companyName: 'Northwind Security' });
+    const checks = levelCheck(nw, p);
+    expect(checks).toHaveLength(1);
+    expect(checks[0]!.tone).toBe('good');
+    expect(checks[0]!.text).toMatch(/^Preferred adds 6 benefits/);
+    expect(checks.some((x) => /earn the same/.test(x.text))).toBe(false);
   });
 });

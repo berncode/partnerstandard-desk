@@ -1,4 +1,4 @@
-import { WORD, benefitNames, levelNames } from './catalog';
+import { payWord, benefitNames, levelNames } from './catalog';
 import { costCheck, formatMoney, num } from './calculate';
 import { prefRequirements, rateLine } from './sheet';
 import type { CompanyFacts, Program, Level } from './types';
@@ -32,7 +32,7 @@ export function publicBlocks(c: CompanyFacts, p: Program): PublicBlock[] {
   const regBenefits = benefitNames(p, p.reg);
   if (regBenefits.length) out.push({ h2: `What ${names.reg} partners get` }, { ul: regBenefits });
   if (p.prefOn) {
-    const higher = m.model !== 'none' && costCheck(c, p).moneyUp ? [`Higher ${WORD[m.model] || 'pay'}: ${pay('pref')}`] : [];
+    const higher = m.model !== 'none' && costCheck(c, p).moneyUp ? [`Higher ${payWord(p) || 'pay'}: ${pay('pref')}`] : [];
     out.push(
       { h2: `Grow into a ${names.pref} partner` },
       // "Everything above" only when the Registered benefits are listed above.
