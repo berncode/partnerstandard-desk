@@ -363,9 +363,11 @@ describe('setDealFlow', () => {
     expect(await empty.deps.directory.dealBook(companyId)).toBeNull();
   });
 
-  it('before the first deal the owner’s set makes the file, an agent’s answers not_found', async () => {
+  it('before the first deal the owner’s set makes the file, an agent’s answers not_found with a message of its own', async () => {
     const agentWorld = await setup();
-    expect(await setDealFlow(agentWorld.deps, agent('change'), input(agentWorld.partnerId, { demo: 'us' }))).toEqual(NOT_FOUND_FILE);
+    // Changed on purpose (final review B1): still file_not_found, so the API's 404 stays, but the message says what to do.
+    expect(await setDealFlow(agentWorld.deps, agent('change'), input(agentWorld.partnerId, { demo: 'us' })))
+      .toEqual({ ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL });
     expect(await agentWorld.deps.directory.dealBook(companyId)).toBeNull();
     expect(agentWorld.deps.events.events).toEqual([]);
 

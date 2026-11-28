@@ -306,7 +306,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
     name: 'set_deal_flow', title: 'Set a deal flow', level: 'change', rest: { method: 'PATCH', path: '/deal-flows/{partnerId}' },
     description: 'Sets who leads each stage of a partner type\'s deals (us, partner, together, or null for not set). Stages you leave out keep '
       + 'their lead. Send the updatedAt get_deal_flow gave as expectedUpdatedAt (null when nothing is agreed yet): if it changed since, '
-      + 'the answer is a conflict and nothing is written. Answers the agreement.',
+      + 'the answer is a conflict and nothing is written. Before the company\'s first deal the answer is file_not_found: a person adds '
+      + 'the first deal first. Answers the agreement.',
     input: z.object({
       partnerId: id, expectedUpdatedAt: z.string().max(64).nullable(),
       registered: z.enum(DEAL_LEADS).nullable().optional(), first_call: z.enum(DEAL_LEADS).nullable().optional(),

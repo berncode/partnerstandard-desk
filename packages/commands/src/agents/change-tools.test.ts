@@ -380,6 +380,19 @@ describe('set_deal_flow', () => {
       .toMatchObject({ leads: { demo: null, negotiation: 'partner' } });
   });
 
+  it('before the company’s first deal, answers file_not_found with what to do, makes no file and records nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const accountId = (await partnerChange(deps, anna, ANNA_CO, { kind: 'add', entity: 'account', values: { company: 'Acme' } })).entityId!;
+    const partnerId = (await partnerChange(deps, anna, ANNA_CO, { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } })).entityId!;
+    deps.events.events.length = 0;
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId, demo: 'us', expectedUpdatedAt: null }))
+      .toEqual({ ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL });
+    expect(await deps.directory.dealBook(ANNA_CO)).toBeNull();
+    expect(deps.events.events).toEqual([]);
+    // The tool's description says so before the agent tries.
+    expect(findTool('set_deal_flow')!.description).toContain('Before the company\'s first deal the answer is file_not_found: a person adds the first deal first.');
+  });
+
   it('with no agreement yet, takes null and makes the first one', async () => {
     const { deps, ctx } = await setup('change');
     const f = await withEverything(deps, anna, ANNA_CO);

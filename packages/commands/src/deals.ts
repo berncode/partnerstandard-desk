@@ -46,6 +46,9 @@ export const withCompany = (snapshot: Snapshot<DealBook>, company: string): Snap
 
 export const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor: actorLabel(actor) });
 
+/** An agent's deal-flow set before the company's first deal: not found, so the API answers 404, in words of its own. */
+const FIRST_DEAL_FIRST: Failure = { ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL };
+
 /** A company's deals before its first deal: no file, nothing in it. */
 const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [] });
 
@@ -241,8 +244,9 @@ export const changeDeal = ownCompanyOnly(async function changeDeal(
  * writes nothing. The partner must be a row of the company's Partners tab (COPY.PARTNER_GONE at `partnerId`). An agent
  * at level change may, a viewer and a person at a partner may not. [builder's call] Before the first deal there is no
  * Deals file: a person's set makes it, as a first deal does, and only when core takes the set; an agent's answers not
- * found, since an agent never makes the file. Costs if wrong: an agent waits for a person's first deal. The event names
- * the partner type's id only. A deal's own lead is a field of its update (`changeDeal`), not a command of its own.
+ * found, since an agent never makes the file, with words of its own (final review B1: the file is not in the trash, it
+ * is not made yet). Costs if wrong: an agent waits for a person's first deal. The event names the partner type's id
+ * only. A deal's own lead is a field of its update (`changeDeal`), not a command of its own.
  */
 export const setDealFlow = ownCompanyOnly(async function setDealFlow(
   deps: Deps, actor: Actor, input: unknown,
@@ -252,7 +256,7 @@ export const setDealFlow = ownCompanyOnly(async function setDealFlow(
   const { companyId: company, partnerId, leads, expectedUpdatedAt } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.setFlow');
   if (!target.ok) return target;
-  if (!target.entry && actor.kind !== 'owner') return NOT_FOUND_FILE;
+  if (!target.entry && actor.kind !== 'owner') return FIRST_DEAL_FIRST;
   const partners = await partnerBookOf(deps, actor, company);
   if (!partners.ok) return partners;
   if (!partners.book.partners.some((p) => p.id === partnerId)) return refused('partnerId', COPY.PARTNER_GONE);

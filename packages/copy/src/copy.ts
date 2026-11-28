@@ -416,6 +416,11 @@ export const COPY = {
   AGENT_STEP_FAILED: 'PartnerStandard Desk couldn’t save it just now. Read it again before you send the rest.',
   /** A change tool was sent nothing to change. */
   AGENT_NOTHING_TO_CHANGE: 'Send at least one field to change.',
+  /**
+   * set_deal_flow before the company's first deal (operating models, decision 14): there is no Deals file yet, and only
+   * a person's first deal makes it. Its own words, not the file-in-the-trash ones (final review B1).
+   */
+  AGENT_DEAL_FLOW_FIRST_DEAL: 'A person adds the first deal in PartnerStandard Desk before an agent can set the deal flow.',
   /** An agent's request or tool failed on our side (a database failure, a bug): no detail, ids go to the log. */
   AGENT_TRY_AGAIN: 'PartnerStandard Desk couldn’t do this just now. Try again in a minute.',
   /** A tool met the person's Google access gone (agents spec 5.6): only the person can connect it again. */
