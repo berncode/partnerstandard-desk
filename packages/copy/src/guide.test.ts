@@ -584,6 +584,15 @@ describe('the guide after the operating models', () => {
     expect(text('operating-models')).not.toMatch(/today|you read it here/);
   });
 
+  it('Programs says which types have one and what a technology or integration program starts with; Operating models says a program names its model', () => {
+    const programs = section('programs');
+    expect(programs.why).toBe('A program is what you offer the partners of one type: why they join, the levels and the money. Every partner type can have one except OEM, Data and Other, which are negotiated one by one. Markets feed channel and service programs: when a partner from a market signs, the app proposes the program that market feeds.');
+    const sheet = programs.appDoes.findIndex((l) => l.includes(ui(COPY.PROG_SHEET_TITLE)));
+    expect(programs.appDoes[sheet + 1]).toBe('A technology or integration program starts with two levels by shared customers: Registered asks for a working integration, Preferred for shared customers who use it. Its partners are usually not paid.');
+    expect(section('operating-models').appDoes[3]).toContain('A program says which model its partners follow. On a partner,');
+    expect(text('operating-models')).not.toContain('A program of a channel, service or marketing type');
+  });
+
   it('the idea names it under Strategy', () => {
     expect(lines('the-idea').join('\n')).toContain(`${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}.`);
   });
