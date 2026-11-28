@@ -3,8 +3,8 @@
 // The open deals by stage: one column per open stage, each card a deal. The cards follow the Partners board's: the
 // partner's link covers the card, and the page only reads.
 import { formatMapDate } from '@/maps/format';
-import { openByStage, stageSinceOf, type Currency, type Deal, type IsoDate } from '@partner-desk/core';
-import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
+import { dealFlowOf, openByStage, shownLead, stageSinceOf, type Currency, type Deal, type DealFlow, type IsoDate } from '@partner-desk/core';
+import { COPY, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import Link from 'next/link';
 import { dealValue } from '@/deals/deal-row';
@@ -14,22 +14,40 @@ import { BoardColumn, BoardColumns } from '@/ui/board';
 
 // [builder's call] Cards follow sortDeals (newest update first), with no "longest in stage first" order; a deal with no
 // since shows no line. Costs if wrong: one sort.
-export function DealsBoard({ deals, partners, currency, today }: {
-  deals: readonly Deal[]; partners: readonly DealPartner[]; currency: Currency | null; today: IsoDate;
+// `flows`: the company's deal-flow agreements, for who leads each card's stage.
+export function DealsBoard({ deals, partners, currency, today, flows }: {
+  deals: readonly Deal[]; partners: readonly DealPartner[]; currency: Currency | null; today: IsoDate; flows: readonly DealFlow[];
 }) {
   return (
     <BoardColumns>
       {openByStage(deals).map(({ stage, deals: inColumn }) => (
         <BoardColumn key={stage} title={DEAL_STAGE_LABELS[stage]} count={inColumn.length}>
-          {inColumn.map((deal) => <Card key={deal.id} deal={deal} partner={partners.find((p) => p.id === deal.partnerId)} currency={currency} today={today} />)}
+          {inColumn.map((deal) => (
+            <Card key={deal.id} deal={deal} partner={partners.find((p) => p.id === deal.partnerId)} currency={currency} today={today}
+              lead={leadLine(deal, flows)} />
+          ))}
         </BoardColumn>
       ))}
     </BoardColumns>
   );
 }
 
-function Card({ deal, partner, currency, today }: { deal: Deal; partner: DealPartner | undefined; currency: Currency | null; today: IsoDate }) {
-  const since = stageSinceOf(deal);
+/** Who leads the card's stage, as its row says it ("Together", "We lead · changed for this deal"); null with none. */
+function leadLine(deal: Deal, flows: readonly DealFlow[]): string | null {
+  const shown = shownLead(deal, dealFlowOf({ dealFlows: flows }, deal.partnerId));
+  return shown === null ? null : COPY.DEAL_LEAD_SHOWN(DEAL_LEAD_LABELS[shown.lead], shown.changed);
+}
+
+/** The card's last line beside the value: since and the lead, either alone, or none. */
+function sinceLine(since: IsoDate | null, lead: string | null, today: IsoDate): string | null {
+  if (since === null) return lead;
+  return lead === null ? COPY.DEAL_STAGE_SINCE(formatMapDate(since, today)) : COPY.DEAL_CARD_SINCE_LEAD(formatMapDate(since, today), lead);
+}
+
+function Card({ deal, partner, currency, today, lead }: {
+  deal: Deal; partner: DealPartner | undefined; currency: Currency | null; today: IsoDate; lead: string | null;
+}) {
+  const since = sinceLine(stageSinceOf(deal), lead, today);
   return (
     <li data-testid="deal-card" className="relative min-w-0 rounded-xl border border-line bg-surface p-3 focus-within:ring-2 focus-within:ring-brand hover:border-ink-3">
       <p className="text-sm font-semibold break-words">{deal.customer}</p>
@@ -45,7 +63,7 @@ function Card({ deal, partner, currency, today }: { deal: Deal; partner: DealPar
       {(deal.value !== null || since !== null) && (
         <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink-3">
           {deal.value !== null && <span className="tabular-nums text-ink-2">{dealValue(deal.value, currency)}</span>}
-          {since !== null && <span>{COPY.DEAL_STAGE_SINCE(formatMapDate(since, today))}</span>}
+          {since !== null && <span>{since}</span>}
         </p>
       )}
     </li>

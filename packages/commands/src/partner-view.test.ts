@@ -8,7 +8,7 @@ import { COPY } from '@partner-desk/copy';
 import type { MapStore, PartnerBookStore } from '@partner-desk/storage';
 import type { Actor, PartnerPersonActor } from './actor';
 import { createCase, openSharedCase, readSharedCase, shareCase, unshareCase, type ShareDeps } from './cases';
-import { addDeal, changeDeal, ensureDealBook } from './deals';
+import { addDeal, changeDeal, ensureDealBook, setDealFlow } from './deals';
 import { emailHash, revokeMapLinks, shareMap } from './map-links';
 import { changeMap, startMap } from './maps';
 import { readPartnerAccess, setPartnerAccess, turnOffPartnerAccess } from './partner-access';
@@ -277,7 +277,7 @@ describe('readSharedDeals', () => {
     expect(r.deals.map((d) => d.customer)).toEqual(['Northwind', 'Contoso Retail']);
     expect(r.deals[0]).toStrictEqual({
       id: w.ids.northwind, partnerId: 'p_res001', customer: 'Northwind', name: '', value: 12000, status: 'open', stage: 'registered', closedOn: null, broughtBy: 'partner',
-      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false,
+      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, lead: null,
     });
     expect(r.deals[1]).toMatchObject({ customer: 'Contoso Retail', status: 'won', stage: null, closedOn: '2026-11-10', broughtBy: 'us', partnerOwnerName: null });
     expect(r.registrations.map((x) => [x.customer, x.registeredByName, x.state])).toEqual([
@@ -294,7 +294,8 @@ describe('readSharedDeals', () => {
       partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: NOW,
       partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }, { partnerId: 'p_ref001', partnerType: 'referral' }],
     });
-    expect(Object.keys(r).sort()).toEqual(['currency', 'deals', 'now', 'partnerName', 'partnerTypes', 'registrations', 'timeZone']);
+    expect(Object.keys(r).sort()).toEqual(['currency', 'deals', 'flows', 'now', 'partnerName', 'partnerTypes', 'registrations', 'timeZone']);
+    expect(r.flows).toEqual([]);
     const json = JSON.stringify(r);
     expect(json).not.toMatch(/@|updatedBy|updatedAt|dealId|partnerOwnerId|registeredById|workDone|e_lena01|e_benk01|Test/);
     expect(w.deps.events.events).toEqual([]);
@@ -330,6 +331,48 @@ describe('readSharedDeals', () => {
     expect(r.deals[0]).toMatchObject({ customer: 'Northwind', partnerOwnerName: null });
   });
 
+  it('Ben reads each of his company’s agreements and each open deal’s lead, field by field', async () => {
+    const w = await setup();
+    value(await setDealFlow(w.deps, owner, { companyId: COMPANY, partnerId: 'p_res001', leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: null }, expectedUpdatedAt: null }));
+    value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: w.ids.northwind, patch: { stage: 'demo' } }));
+    w.deps.events.events.length = 0;
+    const r = value(await readSharedDeals(w.deps, w.ben, {}));
+    expect(r.flows).toStrictEqual([{ partnerId: 'p_res001', leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: null } }]);
+    expect(r.deals.find((d) => d.customer === 'Northwind')!.lead).toStrictEqual({ lead: 'together', changed: false });
+    expect(r.deals.find((d) => d.customer === 'Contoso Retail')!.lead).toBeNull();
+    expect(JSON.stringify(r)).not.toMatch(/updatedAt|updatedBy|df_|Test/);
+    expect(w.deps.events.events).toEqual([]);
+
+    // A deal handled differently says so, as the company's row does.
+    value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: w.ids.northwind, patch: { lead: 'us' } }));
+    w.deps.events.events.length = 0;
+    const again = value(await readSharedDeals(w.deps, w.ben, {}));
+    expect(again.deals.find((d) => d.customer === 'Northwind')!.lead).toStrictEqual({ lead: 'us', changed: true });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('Fabrikam’s agreement never shows to Ben, and Litware’s never to Sara', async () => {
+    const w = await setup();
+    const leads = { registered: 'us', first_call: 'us', demo: 'us', negotiation: 'us' } as const;
+    value(await setDealFlow(w.deps, owner, { companyId: COMPANY, partnerId: 'p_fab001', leads, expectedUpdatedAt: null }));
+    value(await setDealFlow(w.deps, owner, { companyId: COMPANY, partnerId: 'p_res001', leads: { ...leads, demo: 'together' }, expectedUpdatedAt: null }));
+    expect(value(await readSharedDeals(w.deps, w.ben, {})).flows.map((f) => f.partnerId)).toEqual(['p_res001']);
+    const forSara = value(await readSharedDeals(w.deps, w.sara, {}));
+    expect(forSara.flows).toStrictEqual([{ partnerId: 'p_fab001', leads }]);
+    expect(forSara.deals.find((d) => d.customer === 'Tailspin')!.lead).toStrictEqual({ lead: 'us', changed: false });
+  });
+
+  it('none, or four empty: no entry, and a deal with nothing set shows no lead', async () => {
+    const w = await setup();
+    const none = { registered: null, first_call: null, demo: null, negotiation: null };
+    value(await setDealFlow(w.deps, owner, { companyId: COMPANY, partnerId: 'p_ref001', leads: none, expectedUpdatedAt: null }));
+    const r = value(await readSharedDeals(w.deps, w.ben, {}));
+    expect(r.flows).toEqual([]);
+    expect(r.deals.find((d) => d.customer === 'Northwind')!.lead).toBeNull();
+    // Register deals alone reads neither: the shared deals are not Lena's to read.
+    expect(await readSharedDeals(w.deps, w.lena, {})).toMatchObject({ ok: false, error: 'forbidden' });
+  });
+
   it('a Deals file with no deals answers empty lists', async () => {
     const w = await setup();
     await w.deps.directory.removeDealBook({ companyId: COMPANY, fileId: w.dealsFile.fileId });
@@ -341,7 +384,7 @@ describe('readSharedDeals', () => {
   it('no Deals file answers the same, and no file is made', async () => {
     const w = await setup();
     await w.deps.directory.removeDealBook({ companyId: COMPANY, fileId: w.dealsFile.fileId });
-    expect(value(await readSharedDeals(w.deps, w.ben, {}))).toMatchObject({ deals: [], registrations: [] });
+    expect(value(await readSharedDeals(w.deps, w.ben, {}))).toMatchObject({ deals: [], registrations: [], flows: [] });
     expect(await w.deps.directory.dealBook(COMPANY)).toBeNull();
   });
 

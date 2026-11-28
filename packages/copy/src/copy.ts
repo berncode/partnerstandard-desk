@@ -330,6 +330,13 @@ export const COPY = {
   SHARED_OWNER_LINE: (company: string, name: string) => `Owner at ${company}: ${name}`,
   /** ... a deal's next step: "Next step: Demo on Friday". */
   SHARED_NEXT_STEP: (step: string) => `Next step: ${step}`,
+  /**
+   * ... the deal-flow agreement above the deals, our company named (operating models, decision 17), a lead in the
+   * partner's words ("Contoso leads", "Litware Group leads"; Together as it is), and an open deal's stage with its lead.
+   */
+  PARTNER_DEAL_FLOW_TITLE: (company: string) => `How we work deals with ${company}`,
+  DEAL_LEAD_BY: (company: string) => `${company} leads`,
+  SHARED_STAGE_LEAD: (stage: string, lead: string) => `${stage} · ${lead}`,
   /** ... the day a won or lost deal closed: "Closed on 10 Nov 2026". */
   SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
   /** A registration whose registering person isn't one of the reader's company any more. */
@@ -2173,6 +2180,24 @@ export const COPY = {
   DEAL_FIELD_OUR_OWNER: 'Our owner',
   DEAL_FIELD_PARTNER_OWNER: 'Partner’s owner',
   DEAL_FIELD_NEXT_STEP: 'Next step',
+  /**
+   * The deal-flow agreement atop a partner's Deals section (operating models, point 12): its title, the help line under its
+   * four stages, a stage nobody is set for, the line when none is, Edit's name, and each of its four choices' names.
+   */
+  DEAL_FLOW_TITLE: (partner: string) => `How we work deals with ${partner}`,
+  DEAL_FLOW_TEXT: 'Who leads each stage of a deal with this partner. Closing goes with Negotiation. A deal handled differently is changed on its row.',
+  DEAL_FLOW_NOT_SET: 'Not set',
+  DEAL_FLOW_NONE: 'Nothing agreed yet.',
+  DEAL_FLOW_EDIT: 'Edit the deal flow',
+  DEAL_FLOW_STAGE: (stage: string) => `Who leads ${stage}`,
+  /** An open deal's own field for the agreement's lead of its stage: "As agreed (…)" first, then the three leads. */
+  DEAL_FIELD_LEAD: 'Who leads this stage',
+  DEAL_LEAD_AS_AGREED: (lead: string | null) => (lead ? `As agreed (${lead})` : 'As agreed (not set)'),
+  /** Beside a deal's lead that differs from the agreement's for its stage, and after it where it is read. */
+  DEAL_LEAD_CHANGED: 'changed for this deal',
+  DEAL_LEAD_SHOWN: (lead: string, changed: boolean) => (changed ? `${lead} · ${COPY.DEAL_LEAD_CHANGED}` : lead),
+  /** A card's last line on the Deals board: "since 3 Dec · Together"; `since` is the day. */
+  DEAL_CARD_SINCE_LEAD: (since: string, lead: string) => `${COPY.DEAL_STAGE_SINCE(since)} · ${lead}`,
   /** Partner's owner when it names nobody, or someone no longer among the partner's people. */
   DEAL_NOBODY: 'Nobody',
   DEAL_REMOVE_TITLE: 'Remove this deal?',

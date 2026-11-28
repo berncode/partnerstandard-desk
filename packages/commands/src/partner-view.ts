@@ -6,8 +6,8 @@
 // field: never a row's `updatedBy`, an address, a token, our side of a case or another partner's anything. A case and a
 // summary are opened by id through `readSharedCase` (cases.ts) and `readSentSummary` (review-links.ts).
 import {
-  PARTNER_ACCESS, openStage, sortDeals, viewKindsOf, type Currency, type DealBook, type DealBroughtBy, type DealStage, type DealStatus, type IsoDate,
-  type IsoDateTime, type Partner, type PartnerAccess, type ViewKind,
+  DEAL_STAGES, PARTNER_ACCESS, dealFlowOf, leadsOf, openStage, shownLead, sortDeals, viewKindsOf, type Currency, type DealBook, type DealBroughtBy,
+  type DealFlowLeads, type DealStage, type DealStatus, type IsoDate, type IsoDateTime, type Partner, type PartnerAccess, type ShownLead, type ViewKind,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
@@ -61,6 +61,8 @@ export interface SharedDeal {
   nextStep: string;
   /** Whether this person may change the next step (`mayChangeNextStep`, the rule the write checks): Change beside it. */
   mayChangeNextStep: boolean;
+  /** Who leads an open deal's stage, as the company's row shows it (`shownLead`): none once won or lost, or with nothing set. */
+  lead: ShownLead | null;
 }
 
 export interface SharedRegistration extends MyRegistration {
@@ -78,6 +80,11 @@ export interface SharedDeals {
   deals: SharedDeal[];
   /** Newest registered first. */
   registrations: SharedRegistration[];
+  /**
+   * The deal-flow agreement of each of the company's partner types that has one with a stage set, Partners order: the four
+   * leads only, never the row's id, time or who set it.
+   */
+  flows: Array<{ partnerId: string; leads: DealFlowLeads }>;
 }
 
 export interface SharedCaseRow { caseId: string; partnerId: string; partnerType: PartnerType; sharedAt: IsoDateTime }
@@ -121,6 +128,10 @@ export async function readPartnerView(deps: Deps, actor: Actor, input: unknown):
  * customer website on a deal, since the spec's list leaves it out; names only of people of the person's own company.
  * Costs if wrong: one field. No Deals file: empty lists, and none is made. A file of another owner, or one the store
  * can't read: unavailable, never `forbidden`.
+ * [builder's call] (operating models, decision 17) The deal-flow agreements and each open deal's lead come with See all
+ * shared deals only, field by field: each agreement's four leads, and a deal's lead and whether it is changed for that
+ * deal. Register deals alone reads neither (its read is `readMyRegistrations`). Costs if wrong: a person with Register
+ * deals only doesn't see who leads. An agreement with no stage set is left out, as if there were none.
  */
 export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<SharedDeals>> {
   if (!emptyInput.safeParse(input).success) return invalid();
@@ -143,7 +154,12 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
     id: d.id, partnerId: d.partnerId, customer: d.customer, name: d.name, value: d.value, status: d.status, stage: openStage(d), closedOn: d.closedOn,
     broughtBy: d.broughtBy, ourOwner: d.ourOwner, partnerOwnerName: nameOf(d.partnerOwnerId), nextStep: d.nextStep,
     mayChangeNextStep: mayChangeNextStep(d, s.person.id, types.get(d.partnerId)!),
+    lead: leadOf(d, book),
   }));
+  const flows = s.types.flatMap((type) => {
+    const leads = leadsOf(book ? dealFlowOf(book, type.id) : null);
+    return DEAL_STAGES.some((stage) => leads[stage] !== null) ? [{ partnerId: type.id, leads }] : [];
+  });
   const registrations: SharedRegistration[] = (book?.registrations ?? []).filter((r) => types.has(r.partnerId))
     .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
     // The deal's own row above has the next step: an accepted registration here shows none (plan decision 10).
@@ -151,8 +167,14 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
   const { currency } = await facts;
   return ok({
     partnerName: s.partnerName, currency, timeZone: await ownerTimeZone(deps, owner), now: deps.clock(), partnerTypes: s.types.map(refOf),
-    deals, registrations,
+    deals, registrations, flows,
   });
+}
+
+/** A deal's shown lead, field by field. */
+function leadOf(deal: DealBook['deals'][number], book: DealBook | null): ShownLead | null {
+  const shown = shownLead(deal, book ? dealFlowOf(book, deal.partnerId) : null);
+  return shown === null ? null : { lead: shown.lead, changed: shown.changed };
 }
 
 /** The People name of a person of the standing person's own company; null for anyone else, an empty name, or none. */

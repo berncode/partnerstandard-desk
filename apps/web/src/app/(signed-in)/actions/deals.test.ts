@@ -14,7 +14,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { dealAdd, dealChange, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
+const { dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -38,7 +38,7 @@ describe('dealsRead', () => {
   it('answers no deals before the first one, and the deals of one partner type with partnerId', async () => {
     const one = await partnerType('reseller');
     const two = await partnerType('technology');
-    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [] });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [], flows: [] });
     for (const [partnerId, customer] of [[one, 'Kestrel Bakery'], [one, 'Moss Cafe'], [two, 'Ferry Co']]) {
       expect((await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer } })).ok).toBe(true);
     }
@@ -76,6 +76,37 @@ describe('dealsRead', () => {
   });
 });
 
+describe('dealFlowSet', () => {
+  const LEADS = { registered: 'partner', first_call: null, demo: 'together', negotiation: null } as const;
+
+  it('sets a partner type’s agreement; dealsRead answers it, of that partner type with partnerId', async () => {
+    const one = await partnerType('reseller');
+    const two = await partnerType('technology');
+    // Before the first deal a person's set makes the Deals file, as a first deal does.
+    const set = await dealFlowSet({ partnerId: one, leads: LEADS, expectedUpdatedAt: null });
+    if (!set.ok) throw new Error(set.message);
+    const flow = set.snapshot.value.dealFlows[0]!;
+    expect(flow).toMatchObject({ partnerId: one, ...LEADS, updatedBy: 'Anna' });
+    expect(await dealFlowSet({ partnerId: two, leads: { ...LEADS, demo: 'us' }, expectedUpdatedAt: null })).toMatchObject({ ok: true });
+    const all = await dealsRead({});
+    expect(all.ok && all.flows.map((f) => f.partnerId).sort()).toEqual([one, two].sort());
+    expect(await dealsRead({ partnerId: one })).toMatchObject({ ok: true, deals: [], flows: [flow] });
+    // A second set with the time it answered; one from the first read again is a conflict.
+    expect(await dealFlowSet({ partnerId: one, leads: { ...LEADS, negotiation: 'us' }, expectedUpdatedAt: flow.updatedAt })).toMatchObject({ ok: true });
+    expect(await dealFlowSet({ partnerId: one, leads: LEADS, expectedUpdatedAt: null }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+  });
+
+  it('refuses a partner type that is not one of the company’s, input it does not know, and answers auth when signed out', async () => {
+    await partnerType('reseller');
+    expect(await dealFlowSet({ partnerId: 'p_gone00', leads: LEADS, expectedUpdatedAt: null }))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { partnerId: COPY.PARTNER_GONE } });
+    expect(await dealFlowSet({ companyId: 'co_bbbbbbbbbb', partnerId: 'p_gone00', leads: LEADS, expectedUpdatedAt: null })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    expect(await dealFlowSet({ partnerId: 'p_gone00', leads: LEADS, expectedUpdatedAt: null })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
 describe('dealsRecreate', () => {
   it('lets a gone Deals file go: the list is empty again and the next deal makes a new file', async () => {
     const partnerId = await partnerType('reseller');
@@ -84,7 +115,7 @@ describe('dealsRecreate', () => {
     await state.deps.dealBooks.discard({ fileId: old });
     expect(await dealsRead({})).toMatchObject({ ok: false, error: 'file_not_found' });
     expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [], registrations: [], dealFlows: [] }, issues: [] });
-    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [] });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [], flows: [] });
     expect(await dealAdd({ values: { partnerId, customer: 'Moss Cafe' } })).toMatchObject({ ok: true });
     expect((await state.deps.directory.dealBook(COMPANY))!.fileId).not.toBe(old);
   });
@@ -107,17 +138,17 @@ describe('dealsRecreate', () => {
 describe('dealsRead with the currency', () => {
   it('answers the Company facts currency next to the deals, and null without a Company facts file, which it never makes', async () => {
     const partnerId = await partnerType('reseller');
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], flows: [], currency: null });
     expect(await state.deps.directory.companyFacts(COMPANY)).toBeNull();
     const made = await state.deps.companyFacts.create(ownerOf(anna), COMPANY, { ...newCompanyFacts(COMPANY), currency: 'GBP' });
     await state.deps.directory.addCompanyFacts({ companyId: COMPANY, ownerUserId: anna.userId, fileId: made.fileId });
     // Before the first deal there is no value to show: Company facts is not read.
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], currency: null });
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [], issues: [], flows: [], currency: null });
     const added = await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
     if (!added.ok) throw new Error('setup');
     const deal = added.value.snapshot.value.deals[0]!;
-    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [deal], issues: [], currency: 'GBP' });
-    expect(await dealsRead({})).toEqual({ ok: true, deals: [deal], issues: [] });
+    expect(await dealsRead({ withCurrency: true })).toEqual({ ok: true, deals: [deal], issues: [], flows: [], currency: 'GBP' });
+    expect(await dealsRead({})).toEqual({ ok: true, deals: [deal], issues: [], flows: [] });
   });
 });
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Deal, DealBook, Registration, RegistrationRules } from '@partner-desk/core';
+import type { Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -61,6 +61,7 @@ const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict
 type Over = {
   deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: DealPartner[]; dealIssues?: Issues; partnerIssues?: Issues;
   registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string; readAt?: string;
+  flows?: DealFlow[];
 };
 
 function setup(over: Over = {}) {
@@ -75,7 +76,7 @@ function setup(over: Over = {}) {
       <h1 id={DEALS_HEADING_ID} tabIndex={-1}>{COPY.NAV_DEALS}</h1>
       <DealsPage deals={next.deals ?? DEALS} currency={next.currency === undefined ? 'EUR' : next.currency} partners={next.known ?? partners} remove={remove}
         dealIssues={next.dealIssues ?? []} partnerIssues={next.partnerIssues ?? []}
-        registrations={next.registrations ?? []} rules={next.rules ?? RULES} people={PEOPLE} answers={answers} mail={next.mail ?? true} today={next.today ?? '2026-12-01'}
+        registrations={next.registrations ?? []} flows={next.flows ?? []} rules={next.rules ?? RULES} people={PEOPLE} answers={answers} mail={next.mail ?? true} today={next.today ?? '2026-12-01'}
         readAt={next.readAt ?? '2026-12-01T08:00:00.000Z'} />
     </StorageProvider>
   );
@@ -588,6 +589,34 @@ describe('the stage as the pill, and the board', () => {
     at('');
     readAgain({ readAt: '2026-12-01T10:00:00.000Z' });
     expect(screen.queryAllByRole('region')).toHaveLength(0);
+  });
+
+  it('the board’s cards show each open deal’s lead from its partner type’s agreement; a page kept alive takes a new read’s agreements', () => {
+    const flow = (demo: DealFlow['demo']): DealFlow => ({
+      id: 'df_north1', partnerId: NORTH, registered: 'partner', first_call: null, demo, negotiation: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna',
+    });
+    at('layout=board');
+    const { readAgain } = setup({ deals: STAGED, flows: [flow('together')] });
+    const card = (customer: string) => screen.getAllByTestId('deal-card').find((c) => c.textContent?.includes(customer))!;
+    expect(within(card('Contoso')).getByText('since 20 Nov · Together')).toBeInTheDocument();
+    // Litware's deal has no stage: it reads Registered's lead, with no since.
+    expect(within(card('Litware')).getByText('Partner leads')).toBeInTheDocument();
+    readAgain({ flows: [flow('us')], readAt: '2026-12-01T09:00:00.000Z' });
+    expect(within(card('Contoso')).getByText('since 20 Nov · We lead')).toBeInTheDocument();
+  });
+
+  it('reading again after an answer that came too late takes the agreements as they are now', async () => {
+    const flow: DealFlow = {
+      id: 'df_north1', partnerId: NORTH, registered: null, first_call: null, demo: 'us', negotiation: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna',
+    };
+    const extend = vi.fn(async () => ({ ok: false as const, error: 'conflict' as const, message: COPY.CONFLICT }));
+    const read = vi.fn(async () => ({ ok: true as const, deals: STAGED, registrations: [], flows: [flow] }));
+    const accepted = registration({ state: 'accepted', answeredOn: '2026-11-27', dealId: 'd_demo01', partnerId: NORTH, protectedUntil: '2027-02-25' });
+    const { user } = setup({ deals: STAGED, registrations: [accepted], answers: { extend, read } });
+    await user.click(screen.getByRole('button', { name: 'Extend by 30 days' }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true }));
+    await user.click(screen.getByRole('button', { name: COPY.LAYOUT_BOARD }));
+    expect(within(screen.getAllByTestId('deal-card').find((c) => c.textContent?.includes('Contoso'))!).getByText('since 20 Nov · We lead')).toBeInTheDocument();
   });
 
   it('with no open deal the board says No open deals.', async () => {

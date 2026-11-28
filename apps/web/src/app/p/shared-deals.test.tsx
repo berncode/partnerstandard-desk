@@ -135,6 +135,78 @@ describe('SharedDealsList', () => {
     expect(within(row).getByText(COPY.SHARED_CLOSED_ON('10 Nov 2026'))).toBeInTheDocument();
   });
 
+  describe('the deal-flow agreement and each open deal’s lead', () => {
+    const LEADS = { registered: 'partner', first_call: null, demo: 'us', negotiation: 'together' } as const;
+    const pairOf = (scope: HTMLElement, label: string) => within(scope).getByText(label, { selector: 'dt' }).nextElementSibling;
+    const flowSection = () => screen.getByRole('region', { name: 'How we work deals with Contoso' });
+
+    it('in the partner’s words: the companies by name, never “We lead” or “Partner leads”', () => {
+      show({
+        flows: [{ partnerId: 'p_res001', leads: LEADS }],
+        deals: [
+          sharedDeal({ stage: 'demo', lead: { lead: 'us', changed: false } }),
+          sharedDeal({ id: 'd_bbbbbb', customer: 'Wingtip', stage: 'registered', lead: { lead: 'partner', changed: true } }),
+          sharedDeal({ id: 'd_cccccc', customer: 'Fourth Coffee', stage: 'negotiation', lead: { lead: 'together', changed: false } }),
+          sharedDeal({ id: 'd_dddddd', customer: 'Tailspin', stage: 'first_call', lead: null }),
+        ],
+      });
+      expect(screen.getByRole('heading', { name: 'How we work deals with Contoso' })).toBeInTheDocument();
+      expect(pairOf(flowSection(), 'Registered')).toHaveTextContent('Litware Group leads');
+      expect(pairOf(flowSection(), 'First call')).toHaveTextContent(COPY.DEAL_FLOW_NOT_SET);
+      expect(pairOf(flowSection(), 'Demo')).toHaveTextContent('Contoso leads');
+      expect(pairOf(flowSection(), 'Negotiation')).toHaveTextContent('Together');
+      const [northwind, wingtip, fourth, tailspin] = dealRows();
+      expect(within(northwind!).getByText('Demo · Contoso leads')).toBeInTheDocument();
+      expect(within(wingtip!).getByText('Registered · Litware Group leads · changed for this deal')).toBeInTheDocument();
+      expect(within(fourth!).getByText('Negotiation · Together')).toBeInTheDocument();
+      // A stage nothing is set for shows the stage alone.
+      expect(within(tailspin!).getByText('First call')).toBeInTheDocument();
+      expect(screen.queryByText(/We lead|Partner leads/)).toBeNull();
+      // Above the deals.
+      expect(flowSection().compareDocumentPosition(screen.getByRole('region', { name: 'Deals' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('no control but the next step’s Change', () => {
+      show({
+        flows: [{ partnerId: 'p_res001', leads: LEADS }],
+        deals: [sharedDeal({ stage: 'demo', lead: { lead: 'us', changed: false }, mayChangeNextStep: true })],
+      });
+      expect(within(flowSection()).queryAllByRole('button')).toEqual([]);
+      expect(screen.queryAllByRole('combobox')).toEqual([]);
+      expect(screen.queryAllByRole('textbox')).toEqual([]);
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([COPY.PARTNER_NEXT_STEP_CHANGE]);
+    });
+
+    it('no agreement: no heading', () => {
+      show({ deals: [sharedDeal({ stage: 'demo' })] });
+      expect(dealRows()).toHaveLength(1);
+      expect(screen.queryByRole('heading', { name: /How we work deals/ })).toBeNull();
+      expect(screen.queryByText(COPY.DEAL_FLOW_NOT_SET)).toBeNull();
+    });
+
+    it('two or more partner types: each agreement under its type’s label, a level below the title', () => {
+      show({
+        flows: [{ partnerId: 'p_res001', leads: LEADS }, { partnerId: 'p_ref001', leads: { ...LEADS, registered: 'us' } }],
+      }, 3);
+      expect(screen.getByRole('heading', { level: 3, name: 'How we work deals with Contoso' })).toBeInTheDocument();
+      const referral = within(flowSection()).getByRole('group', { name: 'Referral Partner' });
+      expect(within(referral).getByRole('heading', { level: 4, name: 'Referral Partner' })).toBeInTheDocument();
+      expect(pairOf(referral, 'Registered')).toHaveTextContent('Contoso leads');
+      expect(pairOf(within(flowSection()).getByRole('group', { name: 'Reseller' }), 'Registered')).toHaveTextContent('Litware Group leads');
+    });
+
+    it('one partner type of the company’s two: its label still says which', () => {
+      show({ flows: [{ partnerId: 'p_ref001', leads: LEADS }] });
+      expect(within(flowSection()).getByRole('heading', { name: 'Referral Partner' })).toBeInTheDocument();
+    });
+
+    it('a company with one partner type: no type heading', () => {
+      show({ partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }], flows: [{ partnerId: 'p_res001', leads: LEADS }] });
+      expect(within(flowSection()).queryByRole('heading', { name: 'Reseller' })).toBeNull();
+      expect(pairOf(flowSection(), 'Demo')).toHaveTextContent('Contoso leads');
+    });
+  });
+
   it('Change shows beside the next step only of a deal whose fixture says the person may change it', () => {
     show({
       deals: [

@@ -48,7 +48,7 @@ const CONFLICT: ApplyFailure = { ok: false, error: 'conflict', message: COPY.CON
  * The partner type's agreement: its first row. [builder's call] (plan decision 12) A second row of the same partner,
  * typed by hand, is read and kept, never set or written. Costs if wrong: none.
  */
-export function dealFlowOf(book: Pick<DealBook, 'dealFlows'>, partnerId: string): DealFlow | null {
+export function dealFlowOf(book: { readonly dealFlows: readonly DealFlow[] }, partnerId: string): DealFlow | null {
   return book.dealFlows.find((flow) => flow.partnerId === partnerId) ?? null;
 }
 
@@ -69,8 +69,15 @@ export interface ShownLead {
  */
 export function shownLead(deal: Pick<Deal, 'status' | 'stage' | 'lead'>, flow: DealFlow | null): ShownLead | null {
   const stage = openStage(deal);
-  if (stage === null) return null;
-  const agreed = leadsOf(flow)[stage];
+  return stage === null ? null : shownLeadFor(deal, leadsOf(flow)[stage]);
+}
+
+/**
+ * `shownLead` from the agreement's lead for the deal's stage alone (`agreed`), for a screen that has only that lead, as a
+ * deal row does. [builder's call] One rule in one place, not a copy of it in the row. Costs if wrong: one export.
+ */
+export function shownLeadFor(deal: Pick<Deal, 'status' | 'stage' | 'lead'>, agreed: DealLead | null): ShownLead | null {
+  if (openStage(deal) === null) return null;
   if (deal.lead !== null) return { lead: deal.lead, changed: deal.lead !== agreed };
   return agreed === null ? null : { lead: agreed, changed: false };
 }

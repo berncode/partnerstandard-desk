@@ -8,7 +8,7 @@
 // declined ones are under the filter Declined, and `?registration={id}` opens the answer to one. They never join the rows.
 // Next.js keeps a visited page alive (cache components): coming back by a link, the page is the one from before. So the
 // open answer is the address's on every render, and the lists take the loader's new read (`readAt`) when it reads again.
-import { dayLabel, sortDeals, stageChoiceOf, type Currency, type Deal, type DealBook, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
+import { dayLabel, sortDeals, stageChoiceOf, type Currency, type Deal, type DealBook, type DealFlow, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -35,8 +35,10 @@ import { ConfirmDialog } from '@/ui/confirm-dialog';
 export interface DealPartner { id: string; accountId: string; company: string; partnerType: PartnerType }
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 export type ExtendRegistration = (input: { id: string; expectedUpdatedAt: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
-/** The page's read again, after an answer that came too late: the deals and the registrations as they are now. */
-export type ReadDeals = (input: { withRules: true }) => Promise<RemoteOutcome<{ deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules }>>;
+/** The page's read again, after an answer that came too late: the deals, the registrations and the agreements as they are now. */
+export type ReadDeals = (input: { withRules: true }) => Promise<RemoteOutcome<{
+  deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[];
+}>>;
 /** What the page calls to answer. `extend` is the deal row's (Extend once). */
 export interface RegistrationAnswers { accept: AcceptRegistration; decline: DeclineRegistration; extend: ExtendRegistration; read: ReadDeals }
 
@@ -59,9 +61,12 @@ const choiceLabel = (deal: Deal): string => {
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
 export function DealsPage({
-  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, rules: initialRules, people, answers, mail, today, readAt,
+  deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, flows: initialFlows, rules: initialRules, people,
+  answers, mail, today, readAt,
 }: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
+  /** The partner types' deal-flow agreements: who leads each board card's stage. */
+  flows: DealFlow[];
   /** Rows of the Deals file and of the Partners file the store couldn't read. */
   dealIssues: readonly RowIssue[]; partnerIssues: readonly RowIssue[];
   registrations: Registration[]; rules: RegistrationRules;
@@ -79,6 +84,7 @@ export function DealsPage({
   const search = useSearchParams();
   const [deals, setDeals] = useState(initial);
   const [registrations, setRegistrations] = useState(initialRegistrations);
+  const [flows, setFlows] = useState(initialFlows);
   const [rules, setRules] = useState(initialRules);
   // The filter lives in the address (as Partners' does) and works on the list already loaded.
   // [builder's call] It is local state, written to the address with replaceState, so Back doesn't step through filters.
@@ -93,6 +99,7 @@ export function DealsPage({
     setShownRead(readAt);
     setDeals(initial);
     setRegistrations(initialRegistrations);
+    setFlows(initialFlows);
     setRules(initialRules);
     setFilter(filterOf(given));
     setLayout(layoutOf(search.get('layout')));
@@ -141,6 +148,7 @@ export function DealsPage({
   const answered = (snapshot: Snapshot<DealBook>) => {
     setDeals(snapshot.value.deals);
     setRegistrations(snapshot.value.registrations);
+    setFlows(snapshot.value.dealFlows);
     afterAnswer.current = true;
     closeAnswer();
   };
@@ -151,6 +159,7 @@ export function DealsPage({
     if (!fresh.ok) return toast.error(fresh.message);
     setDeals(fresh.deals);
     if (fresh.registrations) setRegistrations(fresh.registrations);
+    if (fresh.flows) setFlows(fresh.flows);
     if (fresh.rules) setRules(fresh.rules);
   };
   // The registrations whose Extend is on its way: a second press waits for the first answer.
@@ -235,7 +244,7 @@ export function DealsPage({
       {/* [builder's call] No open deal: the board says so with the Open filter's empty line, not four empty columns. Costs if wrong: one line of copy. */}
       {board ? (
         deals.some((d) => d.status === 'open')
-          ? <DealsBoard deals={deals} partners={partners} currency={currency} today={today} />
+          ? <DealsBoard deals={deals} partners={partners} currency={currency} today={today} flows={flows} />
           : <p className="text-sm text-ink-3">{COPY.DEALS_FILTER_EMPTY(DEAL_STATUS_LABELS.open)}</p>
       ) : filter === 'declined' ? (
         <DeclinedRegistrations rows={registrations.filter((r) => r.state === 'declined')} partners={partners} people={people} currency={currency} />

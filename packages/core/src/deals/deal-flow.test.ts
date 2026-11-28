@@ -3,7 +3,7 @@ import { COPY } from '@partner-desk/copy';
 import { EARLIER, NOW, stamp } from '../test-builders';
 import { applyDealChange } from './changes';
 import {
-  applyDealFlowChange, DEAL_LEADS, dealFlowOf, dealFlowSchema, leadsOf, shownLead, type DealFlow, type DealFlowChange, type DealFlowLeads,
+  applyDealFlowChange, DEAL_LEADS, dealFlowOf, dealFlowSchema, leadsOf, shownLead, shownLeadFor, type DealFlow, type DealFlowChange, type DealFlowLeads,
 } from './deal-flow';
 import type { DealBook } from './types';
 
@@ -117,6 +117,16 @@ describe('shownLead', () => {
     // Won or lost: none, even with a lead in the file.
     expect(shownLead({ status: 'won', stage: 'demo', lead: 'us' }, agreed)).toBeNull();
     expect(shownLead({ status: 'lost', stage: 'demo', lead: null }, agreed)).toBeNull();
+  });
+
+  it('shownLeadFor: the same rule from the agreement’s lead for the deal’s stage alone, as a deal row has it', () => {
+    expect(shownLeadFor(open(), 'together')).toEqual({ lead: 'together', changed: false });
+    expect(shownLeadFor(open({ lead: 'us' }), 'together')).toEqual({ lead: 'us', changed: true });
+    expect(shownLeadFor(open({ lead: 'together' }), 'together')).toEqual({ lead: 'together', changed: false });
+    expect(shownLeadFor(open(), null)).toBeNull();
+    expect(shownLeadFor(open({ lead: 'partner' }), null)).toEqual({ lead: 'partner', changed: true });
+    expect(shownLeadFor({ status: 'won', stage: 'demo', lead: 'us' }, 'us')).toBeNull();
+    expect(shownLeadFor({ status: 'lost', stage: 'demo', lead: null }, 'together')).toBeNull();
   });
 });
 

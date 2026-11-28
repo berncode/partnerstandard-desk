@@ -36,7 +36,7 @@ export async function DealsLoader() {
   if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;
   return (
     <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
-      dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} rules={data.rules} people={data.people}
+      dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} flows={data.flows} rules={data.rules} people={data.people}
       answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} readAt={readAt} />
   );
 }

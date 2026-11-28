@@ -203,3 +203,84 @@ describe('DealRow: the Stage control, since, and who changed it last', () => {
     expect(screen.queryByText(/since/)).toBeNull();
   });
 });
+
+describe('DealRow: who leads this stage (the deal-flow agreement)', () => {
+  const lead = () => screen.getByRole('combobox', { name: COPY.DEAL_FIELD_LEAD });
+  const AT_DEMO: Deal = { ...DEAL, stage: 'demo', stageSince: '2026-12-03' };
+  const dlOf = () => screen.getByRole('listitem').querySelector('dl')!;
+
+  it('an open deal’s Who leads this stage: As agreed first, then the three', () => {
+    row({ deal: AT_DEMO, agreed: 'together' });
+    expect([...lead().querySelectorAll('option')].map((o) => o.textContent)).toEqual(['As agreed (Together)', 'We lead', 'Partner leads', 'Together']);
+    expect(lead()).toHaveDisplayValue('As agreed (Together)');
+    // Its last field, after Next step, so no field moves.
+    expect([...dlOf().querySelectorAll('dt')].map((dt) => dt.textContent).slice(-2)).toEqual([COPY.DEAL_FIELD_NEXT_STEP, COPY.DEAL_FIELD_LEAD]);
+  });
+
+  it('a pick saves { lead: "us" }; As agreed saves { lead: null }', async () => {
+    const { onChange, user } = row({ deal: AT_DEMO, agreed: 'together' });
+    await user.selectOptions(lead(), 'us');
+    expect(onChange).toHaveBeenLastCalledWith({ lead: 'us' });
+    const changed = row({ deal: { ...AT_DEMO, id: 'd_bbbbbb', customer: 'Moss Cafe', lead: 'partner' }, agreed: 'together' });
+    const second = screen.getAllByRole('combobox', { name: COPY.DEAL_FIELD_LEAD })[1]!;
+    await changed.user.selectOptions(second, '');
+    expect(changed.onChange).toHaveBeenLastCalledWith({ lead: null });
+  });
+
+  it('changed: the deal’s own lead and “changed for this deal” beside it', () => {
+    row({ deal: { ...AT_DEMO, lead: 'partner' }, agreed: 'together' });
+    expect(lead()).toHaveDisplayValue('Partner leads');
+    expect(screen.getByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+  });
+
+  it('the agreement’s own lead picked for the deal is no change', () => {
+    row({ deal: { ...AT_DEMO, lead: 'together' }, agreed: 'together' });
+    expect(screen.queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull();
+  });
+
+  it('nothing agreed: As agreed (not set)', () => {
+    row({ deal: AT_DEMO, agreed: null });
+    expect(lead()).toHaveDisplayValue('As agreed (not set)');
+    expect(screen.queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull();
+  });
+
+  it('won or lost: the place empty', () => {
+    for (const status of ['won', 'lost'] as const) {
+      const shown = render(<ul><DealRow deal={{ ...AT_DEMO, status, closedOn: '2026-12-04', lead: 'us' }} currency="EUR" people={[]} agreed={null} /></ul>);
+      expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_LEAD })).toBeNull();
+      expect(screen.queryByText(COPY.DEAL_FIELD_LEAD)).toBeNull();
+      expect(dlOf().children).toHaveLength(10);
+      expect(dlOf().lastElementChild).toHaveAttribute('aria-hidden');
+      shown.unmount();
+    }
+  });
+
+  it('read only: “Together”, or “Partner leads · changed for this deal”; won, or nothing to say: the place empty', () => {
+    const agreed = render(<ul><DealRow deal={AT_DEMO} currency="EUR" people={[]} agreed="together" readOnly /></ul>);
+    expect(screen.getByText(COPY.DEAL_FIELD_LEAD)).toBeInTheDocument();
+    expect(screen.getByText('Together')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    agreed.unmount();
+    const changed = render(<ul><DealRow deal={{ ...AT_DEMO, lead: 'partner' }} currency="EUR" people={[]} agreed="together" readOnly /></ul>);
+    expect(screen.getByText('Partner leads · changed for this deal')).toBeInTheDocument();
+    changed.unmount();
+    const none = render(<ul><DealRow deal={AT_DEMO} currency="EUR" people={[]} agreed={null} readOnly /></ul>);
+    expect(screen.queryByText(COPY.DEAL_FIELD_LEAD)).toBeNull();
+    expect(dlOf().children).toHaveLength(10);
+    none.unmount();
+    render(<ul><DealRow deal={{ ...AT_DEMO, status: 'won', closedOn: '2026-12-04', lead: 'us' }} currency="EUR" people={[]} agreed={null} readOnly /></ul>);
+    expect(screen.queryByText(COPY.DEAL_FIELD_LEAD)).toBeNull();
+    expect(screen.queryByText('We lead')).toBeNull();
+  });
+
+  it('without agreed, no field and no place', () => {
+    row({ deal: AT_DEMO });
+    expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_LEAD })).toBeNull();
+    expect(dlOf().children).toHaveLength(9);
+  });
+
+  it('a refused save says why at the field', () => {
+    row({ deal: AT_DEMO, agreed: 'together', errors: { lead: 'Not that one.' } });
+    expect(screen.getByText('Not that one.')).toBeInTheDocument();
+  });
+});
