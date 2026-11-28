@@ -36,7 +36,7 @@ function Card({ deal, partner, currency, today }: { deal: Deal; partner: DealPar
       {deal.name && <p className="mt-0.5 text-xs break-words text-ink-3">{deal.name}</p>}
       {partner ? (
         <>
-          <Link href={partnerHref(partner.accountId, partner.partnerType)} className="mt-2 block text-xs font-medium break-words outline-none after:absolute after:inset-0 after:rounded-xl">{partner.company}</Link>
+          <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="mt-2 block text-xs font-medium break-words outline-none after:absolute after:inset-0 after:rounded-xl">{partner.company}</Link>
           <p className="text-xs break-words text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>
         </>
       ) : (

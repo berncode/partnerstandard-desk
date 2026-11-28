@@ -96,7 +96,7 @@ describe('the Pipeline', () => {
   it('shows this market’s partners by step and Signed, hides closed ones, and filters by the link’s hypothesis', async () => {
     const user = userEvent.setup();
     renderMarket(<Pipeline />, { market: market(), book: book() });
-    expect(within(lane('Researched')).getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/partners/a_p_1?type=reseller');
+    expect(within(lane('Researched')).getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/partners/a_p_1?type=reseller&tab=recruitment');
     expect(within(lane('Signed')).getByText('Gamma')).toBeInTheDocument();
     expect(within(lane('Signed')).getByText('Onboarding')).toBeInTheDocument();
     expect(within(lane('Signed')).getByText('Mid-size IT firms')).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe('the Pipeline', () => {
     await user.type(company, 'Alpha');
     expect(within(form).getByRole('status')).toHaveTextContent('It is already in Austria · Reseller.');
     expect(within(form).queryByRole('button', { name: /to it$/ })).not.toBeInTheDocument();
-    expect(within(form).getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/partners/a_p_1?type=reseller');
+    expect(within(form).getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/partners/a_p_1?type=reseller&tab=recruitment');
 
     await user.clear(company);
     await user.type(company, 'Contoso');

@@ -77,7 +77,7 @@ export function caseCards(listed: readonly ListedCase[], book: PartnerBook | nul
     return {
       caseId: c.caseId, title: c.title, createdAt: c.createdAt, partnerType: c.partnerType,
       heading: account && company ? COPY.PARTNER_AS_TYPE(company, label) : label,
-      partner: account && company ? { company, href: partnerHref(account.id, c.partnerType) } : null,
+      partner: account && company ? { company, href: partnerHref(account.id, c.partnerType, 'cases') } : null,
       typeGone: book !== null && !row,
     };
   });

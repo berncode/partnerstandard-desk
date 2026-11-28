@@ -3,7 +3,7 @@ import { aPartner, EARLIER, NOW, proposalItem, qualification, sampleBook } from 
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it } from 'vitest';
 import {
-  acceptChanges, acceptInput, cardsFor, cardTitle, closeValues, expiresOn, letterOf, madeWhen, rejectChanges, signedValues, stepAdvice,
+  acceptChanges, acceptInput, cardsFor, cardTitle, closeValues, expiresOn, letterOf, madeWhen, proposalHref, rejectChanges, signedValues, stepAdvice,
 } from './proposal-model';
 
 const head = (over: Partial<ProposalHead> = {}): ProposalHead => ({
@@ -44,6 +44,16 @@ describe('where a card shows', () => {
     const views = proposalViews(heads, { book: sampleBook({ proposalItems: items }), markets: {} }, NOW);
     expect(cardsFor(views, 'p_abc123', 'desk').map((v) => v.head.id)).toEqual(['prp_4c']);
     expect(cardsFor(views, 'p_abc123', 'stepper').map((v) => v.head.id).sort()).toEqual(['prp_close', 'prp_step']);
+  });
+});
+
+describe('where a proposal opens', () => {
+  const at = (kind: ProposalHead['kind']) => ({ head: head({ kind }), target: { accountId: 'a_1', marketId: null, partnerId: 'p_1', hypothesisId: null } }) as unknown as Parameters<typeof proposalHref>[0];
+  it('a 4C proposal opens Recruitment; stage, close and signed ones, which sit above the tabs, open no tab', () => {
+    expect(proposalHref(at('fourC'), 'reseller')).toBe('/partners/a_1?type=reseller&tab=recruitment');
+    expect(proposalHref(at('stage'), 'reseller')).toBe('/partners/a_1?type=reseller');
+    expect(proposalHref(at('close'), 'reseller')).toBe('/partners/a_1?type=reseller');
+    expect(proposalHref(at('signed'), 'reseller')).toBe('/partners/a_1?type=reseller');
   });
 });
 

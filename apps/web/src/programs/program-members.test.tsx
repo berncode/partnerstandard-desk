@@ -29,7 +29,7 @@ describe('a program’s partners and markets', () => {
     expect(region()).toHaveTextContent('Member: 2 · Gold: 1');
     const member = within(region()).getByRole('list', { name: 'Member' });
     expect(within(member).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
-      ['Tailspin Solutions', '/partners/a_tail?type=reseller'], ['Litware Group', '/partners/a_lit?type=reseller'],
+      ['Tailspin Solutions', '/partners/a_tail?type=reseller&tab=program'], ['Litware Group', '/partners/a_lit?type=reseller&tab=program'],
     ]);
     expect(within(region()).getByRole('list', { name: 'Gold' })).toHaveTextContent('Wingtip Digital');
     expect(within(region()).getByRole('link', { name: 'Austria · Reseller' })).toHaveAttribute('href', '/markets/m_austria');

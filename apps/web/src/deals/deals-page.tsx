@@ -252,7 +252,7 @@ export function DealsPage({
               <li key={deal.id} className="grid items-start gap-x-4 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_minmax(0,1.4fr)]">
                 <div className="min-w-0">
                   {partner ? (
-                    <Link href={partnerHref(partner.accountId, partner.partnerType)} className="font-medium break-words hover:underline">{partner.company}</Link>
+                    <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="font-medium break-words hover:underline">{partner.company}</Link>
                   ) : (
                     <span className="font-medium text-ink-3">{COPY.DEALS_REMOVED_PARTNER}</span>
                   )}
