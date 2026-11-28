@@ -256,6 +256,31 @@ describe('the category’s question in each area', () => {
   });
 });
 
+describe('the sellers on the page', () => {
+  const sellers: ReviewRead['sellers'] = { kind: 'live', company: 'Litware Group', lines: [
+    { personId: 'e_lena01', name: 'Lena Ortiz', activeSeller: true, registered: 1, open: [], won: [], lost: [] },
+  ] };
+
+  it('sit under the scorecard, above the case against actual, and Change on People opens the partner’s page', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { sellers });
+    const scorecard = screen.getByRole('heading', { level: 3, name: COPY.REVIEW_SCORECARD });
+    const list = screen.getByRole('heading', { level: 3, name: 'Sellers at Litware Group · 1 named' });
+    expect(scorecard.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Change on People' })).toHaveAttribute('href', '/partners/acc_1?type=reseller');
+    expect(screen.getByText('Lena Ortiz')).toBeInTheDocument();
+  });
+
+  it('a viewer reads them, with the link', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { sellers }, undefined, 'database', true);
+    expect(screen.getByText(/registered 1 deal/)).toBeInTheDocument();
+  });
+
+  it('none without sellers in the read (a held review, another category)', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(screen.queryByRole('heading', { name: /named$/ })).toBeNull();
+  });
+});
+
 describe('the review page', () => {
   it('before prep it shows the review date and Start the prep only', async () => {
     const { actions, user } = renderPage();

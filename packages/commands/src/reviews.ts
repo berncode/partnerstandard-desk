@@ -4,9 +4,9 @@
 import {
   addDays, caseAgainstActual, closeReviewChanges, currentHorizon, dealCounts, dealLineRows, daysBetween, keptDealLines, liveDealLines, previousKept, horizonWork, isOpen, isoDateSchema,
   joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, scoreKeysOf, stageSuggestion, summarizeMap, targetsFor,
-  type Activity, type BusinessCase, type CaseAgainstActual, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
+  sellerLines, type Activity, type BusinessCase, type CaseAgainstActual, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
   type LiveDealLinesInput, type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
-  type PartnerBook, type PlanInfo, type ReviewItem, type ReviewNumber, type ReviewStatus, type ScoreTargets,
+  type PartnerBook, type PlanInfo, type Registration, type ReviewItem, type ReviewNumber, type ReviewStatus, type ScoreTargets, type SellerLine,
 } from '@partner-desk/core';
 import { categoryOf, type PartnerCategory, type PartnerType, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -90,6 +90,12 @@ export interface ReviewRead {
   dealsHint: { won: number; wonByPartner: number } | null;
   /** The section "Deals": the lines of the partner type's deals, as the prep shows them or as a held review kept them. */
   deals: ReviewDeals;
+  /**
+   * The partner's sellers of a channel type's prep, by name with what the deals list shows each did in the period
+   * (operating models, decision 10). `unavailable`: the Deals file can't be read now (never "no deal" for all). Null for a
+   * held review, another category, no prep and the quiet read: a held review keeps only its number.
+   */
+  sellers: { kind: 'live'; company: string; lines: SellerLine[] } | { kind: 'unavailable' } | null;
   /**
    * What one new deal is worth in the case year of the review, by the case: what we bill and what the partner earns.
    * The page prefills those two numbers from the deals won as they are typed. Null with no usable case.
@@ -204,7 +210,7 @@ async function scoreTargetsOf(
 const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }, hint: null } as const;
 
 /** The company's deals for this MAP, or `ok: false` when the Deals file can't be read (the review never fails for it). */
-type DealBookRead = { ok: true; deals: Deal[] } | { ok: false };
+type DealBookRead = { ok: true; deals: Deal[]; registrations: Registration[] } | { ok: false };
 
 /**
  * The company's Deals file, read once for a review: for the scorecard's offer and for the section's lines. No file, or
@@ -215,13 +221,13 @@ type DealBookRead = { ok: true; deals: Deal[] } | { ok: false };
 async function readDealBook(deps: Deps, mapId: string, entry: MapEntry): Promise<DealBookRead> {
   try {
     const book = await deps.directory.dealBook(entry.companyId);
-    if (!book || book.ownerUserId !== entry.ownerUserId) return { ok: true, deals: [] };
+    if (!book || book.ownerUserId !== entry.ownerUserId) return { ok: true, deals: [], registrations: [] };
     const read = await deps.dealBooks.read({ fileId: book.fileId });
     if (!read.ok) {
       logQuietly(deps, 'review_deals_read_failed', { mapId, error: read.error });
       return { ok: false };
     }
-    return { ok: true, deals: read.snapshot.value.deals };
+    return { ok: true, deals: read.snapshot.value.deals, registrations: read.snapshot.value.registrations };
   } catch (error) {
     logQuietly(deps, 'review_deals_read_failed', { mapId, error: error instanceof Error ? error.name : 'unknown' });
     return { ok: false };
@@ -280,6 +286,22 @@ function dealsSection(
 }
 
 /**
+ * The sellers of a channel type's prep: the account's Sellers, then anyone else who owns one of this type's deals, each with
+ * what the deals list shows in the review's period (`sellerLines`). The same Deals read as the lines and the offer.
+ */
+function sellersSection(
+  at: { entry: MapEntry; facts: RecordRead; accountId: string }, review: MapReview | null, period: { from: IsoDate; until: IsoDate }, book: DealBookRead | null,
+): ReviewRead['sellers'] {
+  if (!book || review?.state !== 'prep' || categoryOf(at.entry.partnerType) !== 'channel') return null;
+  if (!book.ok) return { kind: 'unavailable' };
+  const lines = sellerLines({
+    people: at.facts.book.people, accountId: at.accountId, partnerId: at.entry.partnerId, deals: book.deals, registrations: book.registrations,
+    from: period.from, until: period.until,
+  });
+  return { kind: 'live', company: at.facts.record.partnerName, lines };
+}
+
+/**
  * The days a review counts deals won in, both included, from its horizon's start. A review not held yet counts through
  * the later of its review date and today, so an overdue review still counts what was won since its date. A held review
  * counts through the day before the next horizon starts: a deal won on the day it was held belongs to the next horizon.
@@ -333,6 +355,7 @@ async function reviewRead(
     },
     dealsHint: offered.hint,
     deals,
+    sellers: sellersSection({ entry, facts, accountId: facts.partner.accountId }, review, period, dealBook),
     perDeal: one.weBill === null || one.weBill === undefined ? null : { weBill: one.weBill, partnerEarns: one.partnerEarns ?? 0 },
     category: categoryOf(entry.partnerType),
     case: picked ? { caseId: picked.caseId, title: picked.title } : null,

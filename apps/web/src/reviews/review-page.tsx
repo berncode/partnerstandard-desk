@@ -190,7 +190,7 @@ function PrepPage({
       return rest;
     });
     return {
-      mapId, read, plan, review, held: review.state === 'held', today, errors,
+      mapId, read, plan, review, held: review.state === 'held', today, partnerHref, errors,
       names: { ours: ourSideName(ourName, ownerName), partner: plan.info.partnerName },
       dispatch,
       items: (kind: ReviewItemKind) => plan.reviewItems.filter((i) => i.reviewId === review.id && i.kind === kind),
@@ -210,7 +210,7 @@ function PrepPage({
       dealSaving: dealSaves > 0,
       trackDealSave,
     };
-  }, [review, plan, read, mapId, today, errors, ourName, ownerName, dispatch, dealSaves, trackDealSave]);
+  }, [review, plan, read, mapId, today, partnerHref, errors, ourName, ownerName, dispatch, dealSaves, trackDealSave]);
 
   if (!value || !review) {
     return <p role="alert" className="rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">{COPY.GONE}</p>;

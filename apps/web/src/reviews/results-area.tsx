@@ -15,6 +15,7 @@ import { CASE_KEYS, formatDeals, formatScore, numberLabel, scoreLines } from './
 import type { ShareRow } from './review-model';
 import { ReviewQuestion } from './review-question';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
+import { SellersList } from './sellers-list';
 
 export function ResultsArea() {
   const { review, read } = useReview();
@@ -30,6 +31,7 @@ export function ResultsArea() {
           <h3 className="mb-2 text-sm font-semibold">{COPY.REVIEW_SCORECARD}</h3>
           <Scorecard />
         </div>
+        <SellersList />
         {read.caseAgainstActual && <CaseAgainstActualTable data={read.caseAgainstActual} currency={read.caseCurrency} />}
       </div>
     </Section>

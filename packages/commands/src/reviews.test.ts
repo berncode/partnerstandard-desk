@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MapChange, MapPlan } from '@partner-desk/core';
+import type { MapChange, MapPlan, SellerLine } from '@partner-desk/core';
 import { horizonMilestones } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { Actor } from './actor';
@@ -10,7 +10,7 @@ import { changeMap, readMap, startMap } from './maps';
 import { changeMarket, createMarket } from './markets';
 import { changePartner, readPartners } from './partners';
 import { createProgram, readCompanyFacts } from './programs';
-import { closeReview, listReviews, openReview, readReview } from './reviews';
+import { closeReview, listReviews, openReview, readReview, type ReviewRead } from './reviews';
 import { makeTestDeps, TEST_NOW } from './testing';
 import * as commandsPackage from './index';
 
@@ -825,6 +825,93 @@ describe('readReview offers values from the deals list', () => {
     expect(held.dealsHint).toEqual({ won: 0, wonByPartner: 0 });
     const next = value(await readReview(deps, owner, { mapId: m.mapId }));
     expect(next.prefill).toMatchObject({ dealsWon: 1 });
+  });
+
+  describe('the sellers of a channel prep', () => {
+    async function withSellers(company = 'Litware Group', partnerType = 'reseller') {
+      const deps = await setup();
+      const m = await withMap(deps, { company, partnerType });
+      const person = async (name: string, values: Record<string, unknown>) =>
+        (await partnerChange(deps, { kind: 'add', entity: 'person', values: { accountId: m.accountId, name, ...values } })).entityId!;
+      const lena = await person('Lena Ortiz', { role: 'seller', activeSeller: true });
+      await person('Ben Kim', { role: 'seller', activeSeller: true });
+      const sam = await person('Sam Lee', { role: 'contact' });
+      await person('Ida Lund', { role: 'contact' });
+      const add = async (customer: string, extra: Record<string, unknown> = {}) =>
+        value(await addDeal(deps, owner, { companyId, values: { partnerId: m.partnerId, customer, value: 9999, ...extra } })).entityId!;
+      const demo = await add('Northwind', { partnerOwnerId: lena });
+      value(await changeDeal(deps, owner, { companyId, id: demo, patch: { status: 'open', stage: 'demo' } }));
+      await add('Contoso Retail', { status: 'won', closedOn: '2026-10-10', partnerOwnerId: sam });
+      deps.events.events.length = 0;
+      return { deps, m, lena, sam, add };
+    }
+    const sellersOf = (read: ReviewRead) => read.sellers;
+
+    it('a channel prep lists the sellers, with what the deals list shows each did, and no value', async () => {
+      const { deps, m } = await withSellers();
+      value(await openReview(deps, owner, { mapId: m.mapId }));
+      deps.events.events.length = 0;
+      const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+      expect(sellersOf(read)).toMatchObject({ kind: 'live', company: 'Litware Group' });
+      const lines = (read.sellers as { lines: SellerLine[] }).lines;
+      expect(lines.map((l) => [l.name, l.activeSeller, l.registered, l.open, l.won, l.lost])).toEqual([
+        ['Lena Ortiz', true, 0, ['demo'], [], []],
+        ['Ben Kim', true, 0, [], [], []],
+        ['Sam Lee', false, 0, [], ['2026-10-10'], []],
+      ]);
+      expect(JSON.stringify(read.sellers)).not.toContain('9999');
+      // A read records no event.
+      expect(deps.events.events).toEqual([]);
+    });
+
+    it('registrations of the partner type in the period count', async () => {
+      const { deps, m, lena } = await withSellers();
+      value(await openReview(deps, owner, { mapId: m.mapId }));
+      const real = deps.dealBooks.read.bind(deps.dealBooks);
+      vi.spyOn(deps.dealBooks, 'read').mockImplementation(async (args) => {
+        const out = await real(args);
+        if (!out.ok) return out;
+        const base = { partnerId: m.partnerId, registeredById: lena, customer: 'Tailspin', customerWebsite: 'tailspin.example', name: '', value: null, workDone: '',
+          registeredAt: '2026-09-01T09:00:00.000Z', answerBy: '2026-09-03T09:00:00.000Z', state: 'waiting', answeredOn: null, reason: null, note: '',
+          protectedUntil: null, extendedOn: null, dealId: null, updatedAt: null, updatedBy: '' } as const;
+        const registrations = [
+          { ...base, id: 'dr_aaaaaa', registeredOn: '2026-09-01' }, { ...base, id: 'dr_bbbbbb', registeredOn: '2026-08-14' },
+        ];
+        return { ...out, snapshot: { ...out.snapshot, value: { ...out.snapshot.value, registrations } } };
+      });
+      const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+      expect((read.sellers as { lines: SellerLine[] }).lines[0]).toMatchObject({ name: 'Lena Ortiz', registered: 1 });
+    });
+
+    it('a held review, another category, and no prep carry none', async () => {
+      const { deps, m } = await withSellers();
+      expect(value(await readReview(deps, owner, { mapId: m.mapId })).sellers).toBeNull();
+      const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+      value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+      expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).sellers).toBeNull();
+      const service = await withSellers('Fabrikam', 'technology');
+      expect(value(await openReview(service.deps, owner, { mapId: service.m.mapId })).sellers).toBeNull();
+    });
+
+    it('an unreadable Deals file: unavailable, and the review still reads', async () => {
+      const { deps, m } = await withSellers();
+      value(await openReview(deps, owner, { mapId: m.mapId }));
+      vi.spyOn(deps.dealBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Google isn’t answering' });
+      const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+      expect(read.sellers).toEqual({ kind: 'unavailable' });
+      expect(read.review).toMatchObject({ state: 'prep' });
+    });
+
+    it('one Deals read serves the offer, the deal lines and the sellers', async () => {
+      const { deps, m } = await withSellers();
+      value(await openReview(deps, owner, { mapId: m.mapId }));
+      const reads = vi.spyOn(deps.dealBooks, 'read');
+      const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+      expect(reads).toHaveBeenCalledTimes(1);
+      expect(read.deals.kind).toBe('live');
+      expect(read.sellers).toMatchObject({ kind: 'live' });
+      expect(read.dealsHint).toMatchObject({ won: 1 });
+    });
   });
 
   it('reads no Deals file on a quiet read', async () => {

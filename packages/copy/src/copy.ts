@@ -1341,6 +1341,18 @@ export const COPY = {
   // kept, or closed while the Deals file couldn't be read, and a later read can't tell them apart. Costs if wrong: the owner rewords it.
   REVIEW_DEALS_NOT_KEPT: 'No deals were listed at this review.',
   REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
+  // The sellers of a channel review's prep (operating models, task 5). Whole sentences here, never assembled in markup.
+  REVIEW_SELLERS_TITLE: (company: string, count: number) => `Sellers at ${company} · ${count} named`,
+  REVIEW_SELLER_LINE: (name: string, active: boolean, did: string[]) => [name, ...(active ? ['Active seller'] : []), did.join(', ')].join(' · '),
+  REVIEW_SELLER_REGISTERED: (n: number) => `registered ${n} ${n === 1 ? 'deal' : 'deals'}`,
+  REVIEW_SELLER_OPEN: (n: number, stages: readonly string[]) => `owns ${n} open ${n === 1 ? 'deal' : 'deals'} (${stages.join(', ')})`,
+  REVIEW_SELLER_WON: (n: number, day: string) => (n === 1 ? `owns 1 deal won on ${day}` : `owns ${n} deals won, the last on ${day}`),
+  REVIEW_SELLER_LOST: (n: number, day: string) => (n === 1 ? `owns 1 deal lost on ${day}` : `owns ${n} deals lost, the last on ${day}`),
+  REVIEW_SELLER_NOTHING: 'no deal in this period',
+  REVIEW_SELLERS_CHANGE: 'Change on People',
+  REVIEW_SELLERS_NONE: 'No sellers named in People yet.',
+  REVIEW_SELLERS_UNAVAILABLE: 'The deals can’t be read right now, so what each seller did can’t be shown.',
+  REVIEW_SELLERS_HELP: 'Tick Active seller in People for each seller who took a selling step in this period, then use the number.',
   REVIEW_AREA_BLOCKERS: 'Enablement and blockers',
   REVIEW_AREA_RELATIONSHIP: 'The relationship',
   REVIEW_FIRST_ACTIVATION: 'The first review closes onboarding. Start with activation: training done, first customer engagement, first deal.',
