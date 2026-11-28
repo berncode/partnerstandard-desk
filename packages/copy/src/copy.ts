@@ -924,7 +924,7 @@ export const COPY = {
   // The tabs of one partner type's page, the lines for its company and people, and the words of a tab with nothing yet.
   PARTNER_PARTS: 'Parts of this partner type',
   PARTNER_TAB_WAITING: (count: number) => `${count} ${count === 1 ? 'proposal' : 'proposals'} waiting`,
-  MAP_TAB_EMPTY: 'The Mutual Action Plan starts at the step MAP.',
+  MAP_TAB_EMPTY: 'No Mutual Action Plan yet. You can start one after Qualification, with Proceed to MAP.',
   DEALS_TAB_EMPTY: 'Deals start when the partner signs.',
   COMPANY_DETAILS_EMPTY: 'No company details yet',
   EDIT_COMPANY_DETAILS: 'Edit company details',

@@ -165,7 +165,7 @@ describe('MapArea', () => {
     expect(area()).toHaveTextContent(COPY.MAP_AREA_LOADING);
     expect(area()).not.toHaveTextContent(COPY.MAP_TAB_EMPTY);
     answer({ ok: true, state: { kind: 'none' } });
-    expect(await within(area()).findByText('The Mutual Action Plan starts at the step MAP.')).toBeInTheDocument();
+    expect(await within(area()).findByText('No Mutual Action Plan yet. You can start one after Qualification, with Proceed to MAP.')).toBeInTheDocument();
     expect(area()).not.toHaveTextContent(COPY.MAP_AREA_LOADING);
     expect(within(area()).queryByRole('button', { name: 'Start the MAP' })).toBeNull();
     unmount();
