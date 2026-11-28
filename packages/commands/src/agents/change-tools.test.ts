@@ -974,6 +974,9 @@ describe('prepare_review', () => {
     })) as ReviewAnswer & { questions: unknown };
     const rows = (await planOf(deps, f.mapId)).reviewNumbers;
     expect(rows.map((n) => [n.key, n.actual])).toEqual([['categoryNumber', 4], ['sellersAtPartner', 9], ['recommend', 8]]);
+    // Each saved with the target the review checks it against: none yet for the two Channel numbers.
+    expect(rows.map((n) => n.target)).toEqual([read.targets.categoryNumber ?? null, read.targets.sellersAtPartner ?? null, target]);
+    expect([rows[0]!.target, rows[1]!.target]).toEqual([null, null]);
     expect(rows[2]!.target).toEqual(target);
     expect(rows[1]).toMatchObject({ note: 'Two teams' });
     expect(answer.questions).toMatchObject({ results: expect.any(String) });

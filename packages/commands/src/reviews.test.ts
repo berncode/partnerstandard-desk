@@ -889,8 +889,8 @@ describe('readReview offers values from the deals list', () => {
       const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
       value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
       expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).sellers).toBeNull();
-      const service = await withSellers('Fabrikam', 'technology');
-      expect(value(await openReview(service.deps, owner, { mapId: service.m.mapId })).sellers).toBeNull();
+      const product = await withSellers('Fabrikam', 'technology');
+      expect(value(await openReview(product.deps, owner, { mapId: product.m.mapId })).sellers).toBeNull();
     });
 
     it('an unreadable Deals file: unavailable, and the review still reads', async () => {
