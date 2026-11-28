@@ -12,7 +12,7 @@ import { OPERATING_MODELS } from '@partner-desk/method';
 import { makeTestDeps } from '../testing';
 import { agentContext, type AgentContext } from './context';
 import type { PartnerAccountRead, PartnerRow } from './read-tools';
-import { AGENT_TOOLS, runTool } from './tools';
+import { AGENT_TOOLS, findTool, runTool } from './tools';
 
 const ANNA_CO = 'co_aaaaaaaaaa';
 const BEN_CO = 'co_bbbbbbbbbb';
@@ -159,6 +159,12 @@ describe('the read tools', () => {
     const product = value(await runTool(ctx, 'get_operating_model', { category: 'product' })) as Record<string, unknown>;
     expect(product).toMatchObject({ category: 'product', title: 'Product', types: ['technology', 'data', 'integration'] });
     expect(product).toMatchObject({ questions: OPERATING_MODELS.product.questions, dealFlow: OPERATING_MODELS.product.dealFlow });
+    // Each source with its title and its address (final review A1).
+    expect(product.sources).toEqual(OPERATING_MODELS.product.sources);
+    for (const source of product.sources as Array<{ url: unknown; title: unknown }>) {
+      expect(source).toEqual({ url: expect.stringMatching(/^https:\/\/pro\.partnerstandard\.com\//), title: expect.any(String) });
+    }
+    expect(findTool('get_operating_model')!.description).toContain('the Knowledge Hub pages it rests on, each with its title and url');
     expect(Object.keys(product)).toEqual(expect.arrayContaining(['purpose', 'ourSide', 'partnerSide', 'starters', 'milestones', 'exitTriggers', 'scorecard']));
     expect((value(await runTool(ctx, 'get_operating_model', { category: 'channel' })) as { types: string[] }).types).toContain('reseller');
     expect((await runTool(ctx, 'get_operating_model', { category: 'other' })).ok).toBe(false);

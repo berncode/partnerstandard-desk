@@ -110,11 +110,26 @@ describe('the operating models', () => {
     }
   });
 
+  // Changed on purpose (final review A1): a source is its address and a plain title, no longer an address alone.
   it('links only to the Hub', () => {
     for (const m of models) {
-      const links = [...m.sources, ...m.scorecard.map((n) => n.hub)];
+      const links = [...m.sources.map((source) => source.url), ...m.scorecard.map((n) => n.hub)];
       expect(m.sources.length, m.title).toBeGreaterThan(0);
       for (const link of links) expect(link, link).toMatch(/^https:\/\/pro\.partnerstandard\.com\//);
+    }
+  });
+
+  it('names each source with a plain title of its own, none twice in one model and none made from an address', () => {
+    for (const m of models) {
+      const titles = m.sources.map((source) => source.title);
+      expect(new Set(titles).size, m.title).toBe(titles.length);
+      for (const source of m.sources) {
+        expect(source.title.length, source.url).toBeGreaterThan(0);
+        // No slug ("active-seller-rate"), no address, no em dash.
+        expect(source.title, source.url).not.toMatch(/\w-\w|\/|https?:|—/);
+        const slug = source.url.split('#')[0]!.split('/').filter(Boolean).at(-1)!.replace(/-/g, ' ');
+        expect(source.title.toLowerCase(), source.url).not.toBe(slug.toLowerCase());
+      }
     }
   });
 

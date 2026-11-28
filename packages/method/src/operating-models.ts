@@ -39,9 +39,12 @@ export interface OperatingModel {
   questions: Record<ModelReviewArea, string>;
   /** Who usually leads each deal stage for this category, one sentence each. */
   dealFlow: string[];
-  /** Hub pages the model rests on. */
-  sources: string[];
+  /** Hub pages the model rests on, each with a title of Desk's own words (no two the same in one model). */
+  sources: ModelSource[];
 }
+
+/** A Hub page a model rests on: its address and a plain title naming it (Desk's words, never the Hub's own text). */
+export interface ModelSource { url: string; title: string }
 
 export const OPERATING_MODEL_ORDER = ['channel', 'service', 'marketing', 'product'] as const satisfies readonly PartnerCategory[];
 
@@ -49,6 +52,7 @@ const HUB = 'https://pro.partnerstandard.com';
 const OPERATING_MODEL_GUIDE = `${HUB}/guides/partnership-architecture/operating-model`;
 
 const s = (title: string, category: StarterActivity['category'], side: StarterActivity['side']): StarterActivity => ({ title, category, side });
+const source = (url: string, title: string): ModelSource => ({ url, title });
 const number = (key: ModelNumberKey, name: string, definition: string, hub: string, percent = false): ModelNumber => ({ kind: 'number', key, name, definition, percent, hub });
 const share = (key: ModelShareKey, name: string, definition: string, part: ModelNumberKey, whole: ModelNumberKey, hub: string): ModelShare =>
   ({ kind: 'share', key, name, definition, part, whole, hub });
@@ -123,7 +127,12 @@ export const OPERATING_MODELS: Record<PartnerCategory, OperatingModel> = {
       'A co-seller usually works every stage together with us.',
       'A reseller or a distributor usually leads the negotiation and closes, because it invoices the customer.',
     ],
-    sources: [`${OPERATING_MODEL_GUIDE}#channel-operating-model-the-structured-performance-method`, `${HUB}/guides/active-seller-rate`],
+    // [builder's call] Each source's title is Desk's own plain name for the page (final review A1), not the Hub's page
+    // title. Costs if wrong: a title for each source here.
+    sources: [
+      source(`${OPERATING_MODEL_GUIDE}#channel-operating-model-the-structured-performance-method`, 'How a channel partnership runs'),
+      source(`${HUB}/guides/active-seller-rate`, 'Counting active sellers'),
+    ],
   },
 
   service: {
@@ -176,7 +185,11 @@ export const OPERATING_MODELS: Record<PartnerCategory, OperatingModel> = {
       next: 'Which projects start in the next period, and who delivers them?',
     },
     dealFlow: ['A service partner usually joins the first call and the demo, to scope its part of the project. We close our part, and the partner closes its services.'],
-    sources: [`${OPERATING_MODEL_GUIDE}#service-operating-model`, `${HUB}/guides/minimum-viable-ecosystem/service-partners`, `${HUB}/glossary/service-partner`],
+    sources: [
+      source(`${OPERATING_MODEL_GUIDE}#service-operating-model`, 'How a service partnership runs'),
+      source(`${HUB}/guides/minimum-viable-ecosystem/service-partners`, 'Starting out with service partners'),
+      source(`${HUB}/glossary/service-partner`, 'What a service partner is'),
+    ],
   },
 
   marketing: {
@@ -229,7 +242,11 @@ export const OPERATING_MODELS: Record<PartnerCategory, OperatingModel> = {
       next: 'What will the partner publish or run in the next period, and when?',
     },
     dealFlow: ['A marketing partner usually brings the lead and stops there. We lead every stage after it.'],
-    sources: [`${OPERATING_MODEL_GUIDE}#marketing-operating-model`, `${HUB}/guides/minimum-viable-ecosystem/marketing-partners`, `${HUB}/kpis/partner-referral-conversion-rate`],
+    sources: [
+      source(`${OPERATING_MODEL_GUIDE}#marketing-operating-model`, 'How a marketing partnership runs'),
+      source(`${HUB}/guides/minimum-viable-ecosystem/marketing-partners`, 'Starting out with marketing partners'),
+      source(`${HUB}/kpis/partner-referral-conversion-rate`, 'How many referred leads become customers'),
+    ],
   },
 
   product: {
@@ -284,8 +301,11 @@ export const OPERATING_MODELS: Record<PartnerCategory, OperatingModel> = {
     },
     dealFlow: ['A deal with a product partner is usually a shared customer. We lead, and the partner joins the demo when the integration matters.'],
     sources: [
-      `${OPERATING_MODEL_GUIDE}#product-operating-model`, `${HUB}/guides/minimum-viable-ecosystem/product-partners`, `${HUB}/glossary/technology-partner`,
-      `${HUB}/kpis/integration-usage`, `${HUB}/kpis/integration-performance`,
+      source(`${OPERATING_MODEL_GUIDE}#product-operating-model`, 'How a product partnership runs'),
+      source(`${HUB}/guides/minimum-viable-ecosystem/product-partners`, 'Starting out with product partners'),
+      source(`${HUB}/glossary/technology-partner`, 'What a technology partner is'),
+      source(`${HUB}/kpis/integration-usage`, 'How many customers use an integration'),
+      source(`${HUB}/kpis/integration-performance`, 'How well an integration works'),
     ],
   },
 };

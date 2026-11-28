@@ -34,16 +34,6 @@ function Pair({ label, children }: { label: string; children: ReactNode }) {
 
 const plain = 'grid divide-y divide-line text-sm';
 
-/**
- * [builder's call] A source's link text is its page's name, made from the last part of its address ("active-seller-rate"
- * becomes "Active seller rate"), since the method keeps addresses only. Costs: a name for each source in the method if wrong.
- */
-function sourceName(url: string): string {
-  const last = url.split('#')[0]!.split('/').filter(Boolean).at(-1) ?? url;
-  const words = last.replace(/-/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 export function ModelPage({ model }: { model: OperatingModel }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3">
@@ -125,10 +115,11 @@ export function ModelPage({ model }: { model: OperatingModel }) {
       <div className="text-sm">
         <p className="text-[13px] text-ink-3">{COPY.GUIDE_HUB}</p>
         <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          {model.sources.map((url) => (
-            <li key={url}>
-              <a href={url} target="_blank" rel="noreferrer" className={`${linkClass} inline-flex items-center gap-1`}>
-                {sourceName(url)}
+          {/* Each source's link reads its title from the method (final review A1). */}
+          {model.sources.map((source) => (
+            <li key={source.url}>
+              <a href={source.url} target="_blank" rel="noreferrer" className={`${linkClass} inline-flex items-center gap-1`}>
+                {source.title}
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden />
               </a>
             </li>

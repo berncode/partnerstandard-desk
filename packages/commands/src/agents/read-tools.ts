@@ -334,7 +334,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
     description: 'PartnerStandard\'s operating model for one partner category (channel, service, marketing or product): what the partnership is '
       + 'for, who does what on each side, the starter activities for Recruitment, Onboarding and Growth, the first milestones, the exit '
       + 'triggers, the scorecard\'s numbers with what each counts (a share is worked out from two numbers and never sent), the three '
-      + 'questions a review asks, the usual deal flow and its partner types. The same in every company. Other has no model.',
+      + 'questions a review asks, the usual deal flow, its partner types, and the Knowledge Hub pages it rests on, each with its title '
+      + 'and url. The same in every company. Other has no model.',
     input: z.object({ category: z.enum(PARTNER_CATEGORIES) }).strict(),
     run: async (_ctx, input) => ok({ ...OPERATING_MODELS[input.category], types: partnerTypesIn(input.category) }),
   }),

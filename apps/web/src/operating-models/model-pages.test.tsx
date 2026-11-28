@@ -68,7 +68,8 @@ describe('a model’s page', () => {
       for (const trigger of m.exitTriggers) expect(screen.getByText(trigger)).toBeInTheDocument();
       for (const question of Object.values(m.questions)) expect(screen.getByText(question)).toBeInTheDocument();
       for (const line of m.dealFlow) expect(screen.getByText(line)).toBeInTheDocument();
-      for (const source of m.sources) expect(document.querySelector(`a[href="${source}"]`)).not.toBeNull();
+      // Changed on purpose (final review A1): each source's link reads its title, not a name made from its address.
+      for (const source of m.sources) expect(screen.getByRole('link', { name: source.title })).toHaveAttribute('href', source.url);
       unmount();
     }
   });
