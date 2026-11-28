@@ -40,10 +40,17 @@ describe('starters by category', () => {
   });
 
   it('offers no selling starter to a product, marketing or service type', () => {
+    // Today's shared selling starters: the stage lists' sales activities, as Other still gets them (Review Focus 5).
+    const stages = ['recruitment', 'onboarding', 'growth'] as const;
+    const sharedSelling = new Set(stages.flatMap((stage) => starterActivities('other', stage).filter((s) => s.category === 'sales').map((s) => s.title)));
+    expect(sharedSelling.size).toBeGreaterThan(0);
     for (const type of PARTNER_TYPES) {
       if (!['product', 'marketing', 'service'].includes(categoryOf(type) ?? '')) continue;
-      for (const stage of ['recruitment', 'onboarding', 'growth'] as const) {
-        for (const starter of starterActivities(type, stage)) expect(starter.title, `${type}/${stage}`).not.toMatch(/seller/i);
+      for (const stage of stages) {
+        for (const starter of starterActivities(type, stage)) {
+          expect(starter.title, `${type}/${stage}`).not.toMatch(/seller/i);
+          expect(sharedSelling.has(starter.title), `${type}/${stage}: ${starter.title}`).toBe(false);
+        }
       }
     }
   });
