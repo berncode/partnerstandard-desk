@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ReviewDeals, ReviewRead } from '@partner-desk/commands';
-import { liveDealLines, keptDealLines, type Deal, type ReviewDeal } from '@partner-desk/core';
+import { DEAL_NEXT_STEP_MAX, liveDealLines, keptDealLines, type Deal, type ReviewDeal } from '@partner-desk/core';
 import { makeMapPlan, makeReview, makeReviewItem } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
@@ -55,6 +55,18 @@ function setup(over: { deals?: ReviewDeals; change?: ChangeDeal } = {}) {
   return { change, trackDealSave, user: userEvent.setup(), next };
 }
 const line = (customer: string) => screen.getByText(customer).closest('li') as HTMLElement;
+/**
+ * Focus goes to the page's body, where a browser puts it once the control that has it is disabled. jsdom keeps it on the
+ * disabled control, and its blur() skips one, so a scratch button takes it and is removed.
+ */
+function loseFocus() {
+  act(() => {
+    const scratch = document.createElement('button');
+    document.body.append(scratch);
+    scratch.focus();
+    scratch.remove();
+  });
+}
 const region = () => screen.getByRole('region', { name: COPY.REVIEW_AREA_DEALS });
 
 beforeEach(() => {
@@ -94,10 +106,10 @@ describe('the region Deals', () => {
     expect(within(line('Northwind')).getByRole('combobox', { name: 'Stage' })).toBeDisabled();
     expect(within(line('Tailspin')).getByRole('combobox', { name: 'Stage' })).toBeEnabled();
     expect(trackDealSave).toHaveBeenLastCalledWith(1);
-    // A browser takes focus from the control that has it once it is disabled; jsdom keeps it there. So focus is somewhere
-    // else when the answer comes, as the person's place is lost.
-    act(() => within(line('Tailspin')).getByRole('combobox', { name: 'Stage' }).focus());
-    expect(within(line('Northwind')).getByRole('combobox', { name: 'Stage' })).not.toHaveFocus();
+    // A browser takes focus from the control that has it once it is disabled, to the page's body; jsdom keeps it there.
+    // So focus is on the body when the answer comes, as the person's place is lost.
+    loseFocus();
+    expect(document.body).toHaveFocus();
     answer(answerOf([TAILSPIN, { ...NORTHWIND, stage: 'negotiation', stageSince: '2026-12-05', updatedAt: '2026-12-05T10:00:00.000Z' }, FOURTH]));
     await waitFor(() => expect(line('Northwind')).toHaveTextContent('since 5 Dec 2026'));
     const stage = within(line('Northwind')).getByRole('combobox', { name: 'Stage' });
@@ -114,8 +126,8 @@ describe('the region Deals', () => {
     let answer: (value: Awaited<ReturnType<ChangeDeal>>) => void = () => {};
     const { change, user } = setup({ change: () => new Promise((resolve) => { answer = resolve; }) });
     await user.selectOptions(within(line('Northwind')).getByRole('combobox', { name: 'Stage' }), 'won');
-    // Focus is lost while the line waits (see the test above), then the answer comes.
-    act(() => within(line('Tailspin')).getByRole('combobox', { name: 'Stage' }).focus());
+    // Focus is lost to the page's body while the line waits (see the test above), then the answer comes.
+    loseFocus();
     answer(answerOf([TAILSPIN, won, FOURTH]));
     expect(change).toHaveBeenCalledWith({ id: 'd_north1', patch: { status: 'won' }, expectedUpdatedAt: NORTHWIND.updatedAt });
     await waitFor(() => expect(line('Northwind')).toHaveTextContent('Won on 5 Dec 2026'));
@@ -201,8 +213,11 @@ describe('the region Deals', () => {
 describe('after an answer, where focus lands, and a save that never answers', () => {
   const stage = () => within(line('Northwind')).getByRole('combobox', { name: 'Stage' });
   const nextStepButton = () => within(line('Northwind')).getByRole('button', { name: /^Next step:/ });
-  /** Focus is somewhere else while the line waits, as a browser leaves it once the control is disabled. */
-  const lose = () => act(() => within(line('Tailspin')).getByRole('combobox', { name: 'Stage' }).focus());
+  /** Focus is on the page's body while the line waits, where a browser puts it once the control is disabled. */
+  const lose = () => {
+    loseFocus();
+    expect(document.body).toHaveFocus();
+  };
   const deferred = () => {
     const box: { answer: (value: Awaited<ReturnType<ChangeDeal>>) => void } = { answer: () => {} };
     return { box, change: () => new Promise<Awaited<ReturnType<ChangeDeal>>>((resolve) => { box.answer = resolve; }) };
@@ -217,6 +232,40 @@ describe('after an answer, where focus lands, and a save that never answers', ()
     d.box.answer(answerOf([TAILSPIN, { ...NORTHWIND, nextStep: 'Demo on Friday now', updatedAt: '2026-12-05T10:00:00.000Z' }, FOURTH]));
     await waitFor(() => expect(nextStepButton()).toHaveAccessibleName('Next step: Demo on Friday now'));
     expect(nextStepButton()).toHaveFocus();
+  });
+
+  it('focus the person put in another line stays when this line’s answer comes, and nothing they typed there is saved', async () => {
+    const d = deferred();
+    const { change, user } = setup({ change: d.change });
+    // In the meeting: Northwind's next step edited, then Tailspin's next step clicked, which leaves Northwind's and saves it.
+    await user.click(nextStepButton());
+    await user.type(within(line('Northwind')).getByRole('textbox', { name: 'Next step' }), ' now');
+    await user.click(within(line('Tailspin')).getByRole('button', { name: /^Next step:/ }));
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change).toHaveBeenLastCalledWith({ id: 'd_north1', patch: { nextStep: 'Demo on Friday now' }, expectedUpdatedAt: NORTHWIND.updatedAt });
+    // Tailspin's next step half typed when Northwind's answer comes.
+    const box = within(line('Tailspin')).getByRole('textbox', { name: 'Next step' });
+    await user.type(box, 'Send the pri');
+    d.box.answer(answerOf([TAILSPIN, { ...NORTHWIND, nextStep: 'Demo on Friday now', updatedAt: '2026-12-05T10:00:00.000Z' }, FOURTH]));
+    await waitFor(() => expect(within(line('Northwind')).getByRole('combobox', { name: 'Stage' })).toBeEnabled());
+    expect(nextStepButton()).toHaveAccessibleName('Next step: Demo on Friday now');
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('Send the pri');
+    expect(change).toHaveBeenCalledTimes(1);
+  });
+
+  it('a next step core refuses is not sent: the text stays in its box, and the field says why', async () => {
+    const { change, user } = setup();
+    await user.click(nextStepButton());
+    const box = within(line('Northwind')).getByRole('textbox', { name: 'Next step' });
+    const long = 'x'.repeat(DEAL_NEXT_STEP_MAX + 1);
+    await user.clear(box);
+    await user.paste(long);
+    await user.keyboard('{Enter}');
+    expect(change).not.toHaveBeenCalled();
+    expect(within(line('Northwind')).getByRole('textbox', { name: 'Next step' })).toHaveValue(long);
+    expect(within(line('Northwind')).getByText(COPY.DEAL_TOO_LONG(DEAL_NEXT_STEP_MAX))).toBeInTheDocument();
+    expect(stage()).toBeEnabled();
   });
 
   it('a refusal at the Stage pair: the text is there, the value is back, focus is on the select', async () => {

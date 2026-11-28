@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { Pair, STAGE_OPTIONS, type DealPatch } from '@/deals/deal-row';
 import type { RemoteFailure } from '@/editor/remote';
 import { PillSelect, Section } from '@/maps/pieces';
-import type { ChangeDeal } from '@/partner/deals-area';
+import { checkDealPatch, type ChangeDeal } from '@/partner/deals-area';
 import { cn } from '@/ui/cn';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
 import { dealLineTexts } from './deal-line-marks';
@@ -49,6 +49,11 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     focusAfter.current = null;
     const line = root.current?.querySelector<HTMLElement>(`[data-deal="${target.id}"]`);
     if (!line) return;
+    // Only where the person's place was lost: focus on the page's body (where a browser puts it once the control is
+    // disabled), or still in this line. Focus they put elsewhere meanwhile (another line's next step, a commitment,
+    // Decisions) stays, so what they are typing there is never left, and saved, half done.
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !line.contains(active)) return;
     const control = line.querySelector<HTMLElement>(`[data-focus="${target.field}"] ${target.field === 'stage' ? 'select' : 'button'}`);
     (control ?? line).focus();
   });
@@ -62,6 +67,10 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     if (section.kind !== 'live') return { ok: false, message: COPY.GONE };
     const before = deals.find((d) => d.id === line.dealId);
     if (!before || busy.has(before.id)) return { ok: false, message: COPY.GONE };
+    // What core's rules refuse is said before anything is sent, as on the deal's row: a next step keeps its text in its
+    // box and says why there.
+    const checked = checkDealPatch(before, patch);
+    if (!checked.ok) return checked;
     const id = before.id;
     setBusy((all) => new Set(all).add(id));
     setErrors((all) => ({ ...all, [id]: {} }));
