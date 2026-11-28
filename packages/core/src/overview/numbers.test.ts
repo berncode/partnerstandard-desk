@@ -217,8 +217,8 @@ describe('overviewNumbers: results', () => {
       r('rv_3', 'p_3', { numbers: [num('dealsWon', 2, 5)] }),
     ];
     const n = overviewNumbers(input({ book, reviews }));
-    expect(n.results.reached.reached).toHaveLength(2);
-    expect(n.results.reached.of).toHaveLength(3);
+    expect(n.results.reached.reached.map((x) => x.reviewId)).toEqual(['rv_1', 'rv_3']);
+    expect(n.results.reached.of.map((x) => x.reviewId)).toEqual(['rv_1', 'rv_2', 'rv_3']);
   });
 
   it('splits results by program only with two or more programs', () => {
