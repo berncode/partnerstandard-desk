@@ -1,5 +1,5 @@
 import { COPY, DEAL_STAGE_LABELS, PARTNER_ACCESS_LABELS } from '@partner-desk/copy';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import { actionAnswer } from './saves';
 
 // The joint pipeline, part 2, end to end (plan task 5), in both editions as the other specs are: the business review's
@@ -56,7 +56,7 @@ const apart = (a: Box, b: Box) => a.x + a.width <= b.x || b.x + b.width <= a.x |
 const reviewPath = (mapId: string) => `/plans/${mapId}/review`;
 /** A held review's own address. */
 const HELD = (mapId: string) => new RegExp(`${reviewPath(mapId)}/rv_[0-9a-z]+$`);
-/** The review page's five areas and Decisions, in order (reviews.spec.ts pins the same list). */
+/** The review page's six areas and Decisions, in order (reviews.spec.ts pins the same list). */
 const REVIEW_AREAS = [
   COPY.REVIEW_AREA_RESULTS, COPY.REVIEW_AREA_HYPOTHESIS, COPY.REVIEW_AREA_DEALS, COPY.REVIEW_AREA_NEXT, COPY.REVIEW_AREA_BLOCKERS,
   COPY.REVIEW_AREA_RELATIONSHIP, COPY.REVIEW_DECISIONS,
@@ -113,14 +113,18 @@ async function startPrep(page: Page, mapId: string) {
   await expect(reviewDeals(page)).toBeVisible();
 }
 
-/** Close the review the page shows, held today, and wait for its own answer and the held review's address. */
-async function closeReview(page: Page, mapId: string) {
+/**
+ * Close the review the page shows, held today, and wait for its own answer and the held review's address. `toasts` reads
+ * the close's toasts right after its answer, within the four seconds a toast shows, before the address is awaited.
+ */
+async function closeReview(page: Page, mapId: string, toasts: () => Promise<void> = async () => {}) {
   await main(page).getByRole('button', { name: COPY.REVIEW_CLOSE }).click();
   const dialog = page.getByRole('dialog', { name: COPY.REVIEW_CLOSE });
   await expect(dialog.getByLabel(COPY.REVIEW_HELD_ON_LABEL)).toHaveValue(iso(0));
   const closed = actionAnswer(page, '"heldOn"');
   await dialog.getByRole('button', { name: COPY.REVIEW_CLOSE }).click();
   await closed;
+  await toasts();
   await expect(page).toHaveURL(HELD(mapId));
 }
 
@@ -188,10 +192,31 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
   const moved = stampDay();
   await expect(stage.locator('option:checked')).toHaveText(DEAL_STAGE_LABELS.demo);
   await expect(northwind).toContainText(COPY.DEAL_STAGE_SINCE(label(moved)));
-  await northwind.getByRole('button', { name: new RegExp(`^${COPY.DEAL_FIELD_NEXT_STEP}: `) }).click();
-  await northwind.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).fill('Call on Monday');
+  // Fourth Coffee's next step written, then Northwind's clicked, which leaves Fourth Coffee's and saves it, and typed in
+  // while that save runs: when its answer comes, the focus stays in Northwind's box, and nothing half typed is saved.
+  const fourth = lineOf(open, 'Fourth Coffee');
+  const nextStepOf = (at: Locator) => at.getByRole('button', { name: new RegExp(`^${COPY.DEAL_FIELD_NEXT_STEP}: `) });
+  const halfTyped: string[] = [];
+  const watch = (request: Request) => {
+    if ((request.postData() ?? '').includes('Call on Mon')) halfTyped.push(request.url());
+  };
+  page.on('request', watch);
+  await nextStepOf(fourth).click();
+  await fourth.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).fill('Talk to the CFO');
+  const talked = actionAnswer(page, 'Talk to the CFO');
+  await nextStepOf(northwind).click();
+  const box = northwind.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP });
+  await box.pressSequentially('Call on Mon');
+  await talked;
+  await expect(nextStepOf(fourth)).toHaveAccessibleName(`${COPY.DEAL_FIELD_NEXT_STEP}: Talk to the CFO`);
+  await expect(nextStepOf(fourth)).toBeEnabled();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('Call on Mon');
+  page.off('request', watch);
+  expect(halfTyped).toEqual([]);
+  await box.pressSequentially('day');
   const stepped = actionAnswer(page, 'Call on Monday');
-  await northwind.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).press('Enter');
+  await box.press('Enter');
   await stepped;
   await expect(northwind.getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Call on Monday` })).toBeVisible();
   // From a tablet up, with the sidebar shown: the Stage control and its "since" side by side, the control clear of the
@@ -199,10 +224,11 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
   for (const width of [768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const since = northwind.getByText(COPY.DEAL_STAGE_SINCE(label(moved)));
-    await expect(since).toBeVisible();
+    const nextStepLabel = northwind.getByText(COPY.DEAL_FIELD_NEXT_STEP, { exact: true });
+    for (const shown of [stage, since, nextStepLabel]) await expect(shown).toBeVisible();
     const control = (await stage.boundingBox())!;
     expect(sameLine(control, (await since.boundingBox())!), `${width} px: Stage and since on one line`).toBe(true);
-    expect(apart(control, (await northwind.getByText(COPY.DEAL_FIELD_NEXT_STEP, { exact: true }).boundingBox())!), `${width} px: Stage clear of Next step`).toBe(true);
+    expect(apart(control, (await nextStepLabel.boundingBox())!), `${width} px: Stage clear of Next step`).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   const toWon = actionAnswer(page, '"status":"won"');
@@ -236,13 +262,14 @@ test('the review lists the deals by name before Next quarter; a stage, a next st
   // 5. Close: the held review keeps the lines as text, as they stood.
   await page.goto(reviewPath(mapId));
   await expect(stageOf(lineOf(open, 'Northwind'))).toHaveValue('demo');
-  await closeReview(page, mapId);
-  // Its toast offers the move to Growth (the first review closes onboarding): the message stays readable beside the
-  // long button, in at least half of the toast's width.
-  const message = page.getByText(COPY.REVIEW_CLOSED(2), { exact: true });
-  await expect(page.getByRole('button', { name: COPY.REVIEW_SUGGEST_GROWTH(LITWARE) })).toBeVisible();
-  const toast = page.locator('[data-sonner-toast]').filter({ has: message });
-  expect((await message.boundingBox())!.width, 'the close message’s width').toBeGreaterThanOrEqual((await toast.boundingBox())!.width / 2);
+  await closeReview(page, mapId, async () => {
+    // Its toast offers the move to Growth (the first review closes onboarding): the message stays readable beside the
+    // long button, in at least half of the toast's width.
+    const message = page.getByText(COPY.REVIEW_CLOSED(2), { exact: true });
+    const toast = page.locator('[data-sonner-toast]').filter({ has: message });
+    for (const shown of [page.getByRole('button', { name: COPY.REVIEW_SUGGEST_GROWTH(LITWARE) }), message, toast]) await expect(shown).toBeVisible();
+    expect((await message.boundingBox())!.width, 'the close message’s width').toBeGreaterThanOrEqual((await toast.boundingBox())!.width / 2);
+  });
   const heldUrl = page.url();
   await expect(section).toContainText(COPY.REVIEW_DEALS_KEPT_TEXT);
   const keptNorthwind = lineOf(open, 'Northwind');
@@ -291,8 +318,7 @@ test('a review closed while the Deals file can’t be read closes, keeps no deal
   await expect(section).not.toContainText('Northwind');
 
   // 2. The review still closes, and says it kept no deal lines; the held review says so too, after a reload as well.
-  await closeReview(page, mapId);
-  await expect(page.getByText(COPY.REVIEW_CLOSED_NO_DEALS)).toBeVisible();
+  await closeReview(page, mapId, () => expect(page.getByText(COPY.REVIEW_CLOSED_NO_DEALS)).toBeVisible());
   for (const read of ['answer', 'reload']) {
     if (read === 'reload') await page.reload();
     await expect(section, read).toContainText(COPY.REVIEW_DEALS_NOT_KEPT);
