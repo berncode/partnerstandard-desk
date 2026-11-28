@@ -129,8 +129,11 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Add person's button and its form; `onOpen` lets a line tell when the form is up. */
-function AddPersonControl({ className }: { className?: string }) {
+/**
+ * Add person's state, kept by whoever shows it, so the form and its typed entry outlive the list opening or closing. `button`
+ * is *Add person* (gone while the form is up); `form` is the form. After the form closes, *Add person* takes focus.
+ */
+function useAddPerson(className?: string) {
   const [adding, setAdding] = useState(false);
   /** Set when the form closes, so *Add person* takes focus once it is back. */
   const refocus = useRef(false);
@@ -138,8 +141,7 @@ function AddPersonControl({ className }: { className?: string }) {
     refocus.current = true;
     setAdding(false);
   };
-  if (adding) return <AddPerson onClose={close} />;
-  return (
+  const button = adding ? null : (
     <Button variant="ghost" size="sm" className={className} onClick={() => setAdding(true)}
       ref={(el) => {
         if (el && refocus.current) {
@@ -151,6 +153,7 @@ function AddPersonControl({ className }: { className?: string }) {
       {COPY.ADD_PERSON}
     </Button>
   );
+  return { button, form: adding ? <AddPerson onClose={close} /> : null };
 }
 
 /** The partner's people as rows, with Access and delete: what *Change* opens, and what `People` keeps. */
@@ -175,11 +178,12 @@ function PeopleRows({ timeZone }: { timeZone?: string }) {
  */
 export function People({ timeZone }: { timeZone?: string }) {
   const { account, book, readOnly } = usePartner();
+  const add = useAddPerson('mt-2 -ml-2');
   return (
     <Section title={COPY.PEOPLE_TITLE} description={COPY.PEOPLE_TEXT}
       actions={<span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-2">{COPY.ACTIVE_SELLERS(activeSellerCount(book, account.id))}</span>}>
       <PeopleRows timeZone={timeZone} />
-      {!readOnly && <AddPersonControl className="mt-2 -ml-2" />}
+      {!readOnly && (add.form ?? add.button)}
     </Section>
   );
 }
@@ -187,12 +191,14 @@ export function People({ timeZone }: { timeZone?: string }) {
 /**
  * The people in one line: "People", each person once (name, role, and Active seller), the count of active sellers, then
  * Add person and Change (Show all when read only, with no Add person). Add person opens the form without the list; Change
- * opens `PeopleRows` below the line, in place. [builder's call] The names wrap onto more lines; the line is closed each time
- * the page opens. Costs if wrong: a class, a state hook.
+ * opens `PeopleRows` below the line, in place. Add person stays on the line while the list is open, and its form (under the
+ * line or the rows) is never dropped by opening or closing the list. [builder's call] The names wrap onto more lines; the line
+ * is closed each time the page opens. Costs if wrong: a class, a state hook.
  */
 export function PeopleLine({ timeZone }: { timeZone?: string }) {
   const { account, book, readOnly } = usePartner();
   const [open, setOpen] = useState(false);
+  const add = useAddPerson('h-7');
   const people = book.people.filter((p) => p.accountId === account.id);
   return (
     <div data-testid="people-line" className="px-4 py-2.5">
@@ -212,7 +218,7 @@ export function PeopleLine({ timeZone }: { timeZone?: string }) {
           {people.length > 0 && (
             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-2">{COPY.ACTIVE_SELLERS(activeSellerCount(book, account.id))}</span>
           )}
-          {!readOnly && !open && <AddPersonControl className="h-7" />}
+          {!readOnly && add.button}
           {(people.length > 0 || open) && (
             <Button variant="ghost" size="sm" className="h-7 text-ink-2" aria-expanded={open}
               aria-label={open ? undefined : readOnly ? COPY.SHOW_ALL : COPY.CHANGE_PEOPLE}
@@ -228,6 +234,8 @@ export function PeopleLine({ timeZone }: { timeZone?: string }) {
           <PeopleRows timeZone={timeZone} />
         </div>
       )}
+      {/* On its own full-width row, under the line or under the rows; it outlives the list opening or closing. */}
+      {!readOnly && add.form}
     </div>
   );
 }

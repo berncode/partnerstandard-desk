@@ -88,4 +88,38 @@ describe('the People line', () => {
     show(many);
     for (const p of many) expect(within(line()).getAllByText(p.name)).toHaveLength(1);
   });
+
+  it('keeps a typed entry when the list opens and closes, and still offers Add person with the list open', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: COPY.ADD_PERSON }));
+    await user.type(screen.getByRole('textbox', { name: COPY.FIELD_NAME }), 'Tom Berg');
+    await user.click(screen.getByRole('button', { name: COPY.CHANGE_PEOPLE }));
+    expect(screen.getByRole('button', { name: 'Name: Lena Ortiz' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: COPY.FIELD_NAME })).toHaveValue('Tom Berg');
+    await user.click(screen.getByRole('button', { name: COPY.DONE }));
+    expect(screen.queryByRole('button', { name: 'Name: Lena Ortiz' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: COPY.FIELD_NAME })).toHaveValue('Tom Berg');
+    await user.click(screen.getByRole('button', { name: COPY.CANCEL }));
+    await user.click(screen.getByRole('button', { name: COPY.CHANGE_PEOPLE }));
+    expect(screen.getByRole('button', { name: COPY.ADD_PERSON })).toBeInTheDocument();
+  });
+
+  it('puts the form on its own row, not inside the line beside the buttons', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: COPY.ADD_PERSON }));
+    const form = screen.getByRole('form', { name: COPY.NEW_PERSON });
+    expect(form.parentElement).toBe(line());
+    expect(form.previousElementSibling).toContainElement(screen.getByRole('button', { name: COPY.CHANGE_PEOPLE }));
+  });
+
+  it('gives focus back to Add person after a person is added', async () => {
+    const user = userEvent.setup();
+    show([lena]);
+    await user.click(screen.getByRole('button', { name: COPY.ADD_PERSON }));
+    await user.type(screen.getByRole('textbox', { name: COPY.FIELD_NAME }), 'Tom Berg');
+    await user.click(screen.getByRole('button', { name: COPY.ADD }));
+    expect(screen.getByRole('button', { name: COPY.ADD_PERSON })).toHaveFocus();
+  });
 });
