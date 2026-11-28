@@ -107,10 +107,11 @@ const addMapColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.partners,
 const addStageColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.stage, H.stageSince]);
 
 /**
- * Deals 2 → 3: a deal's Who leads column, after every column in use; every deal reads it as empty, as agreed. As for
- * Stage, an upgraded file's column gets no dropdown on Google, and a Who leads header typed by hand is kept where it is.
- * The Deal flow tab is not part of this step: it is an added tab (DEALS_LAYOUT.addedTabs), so a file of any version
- * without it gets its header row on its next save.
+ * Deals 2 → 3: a deal's Who leads column, after every column in use; every deal reads it as empty, as agreed. A Who
+ * leads header typed by hand is kept where it is. [builder's call] As for Stage, an upgraded file's column gets no
+ * dropdown on Google; nothing is built for it. Costs if wrong: someone typing a lead in an upgraded file picks it from
+ * no list. The Deal flow tab is not part of this step: it is an added tab (DEALS_LAYOUT.addedTabs), so a file of any
+ * version without it gets its header row on its next save.
  */
 const addLeadColumn = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.dealLead]);
 

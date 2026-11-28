@@ -930,7 +930,11 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
       { tab: '_meta', row: 2, col: 1, value: 3, anchorCol: 0 },
     ]);
     // An empty Deal flow tab (a save that made it and stopped before its header) gets the header too.
-    for (const empty of [[], [[]], [[''], []]]) expect(decodeDealsOk({ ...asDealsVersion2(encodedDeals()), [FLOW]: empty }).value.dealFlows).toEqual([]);
+    for (const empty of [[], [[]], [[''], []]]) {
+      expect(decodeDealsOk({ ...asDealsVersion2(encodedDeals()), [FLOW]: empty }).value.dealFlows).toEqual([]);
+      // At version 3 the upgrade is the tab's header alone.
+      expect(decodeDealsOk({ ...encodedDeals(), [FLOW]: empty }).upgrade, JSON.stringify(empty)).toEqual(DEAL_FLOW_UPGRADE);
+    }
     // A version 3 file without the tab: only the tab's header, at the same version.
     const withoutTab = encodedDeals();
     delete withoutTab[FLOW];
