@@ -259,6 +259,64 @@ describe('Google MAP files', () => {
     expect(cellAt(wb, T.activity, activity.id, 'Note')).toBe('Went well');
   });
 
+  describe('two first saves of a plan file without the Review deals tab at once (another server, another tab)', () => {
+    /** The plan file as production has it: no Review deals tab. */
+    async function beforeTheTab() {
+      const env = await made();
+      const old = env.fake.getWorkbook(env.fileId);
+      delete old[T.reviewDeal];
+      env.fake.setWorkbook(env.fileId, old);
+      env.fake.calls.length = 0;
+      return env;
+    }
+    const isTabMaking = (call: { method: string; url: URL; body: unknown }) => call.method === 'POST' && call.url.pathname.endsWith(':batchUpdate')
+      && !call.url.pathname.includes('/values') && JSON.stringify(call.body).includes('"addSheet"');
+    const valueWrites = (fake: FakeGoogle) => fake.calls.filter((c) => c.method === 'POST' && c.url.pathname.endsWith('/values:batchUpdate'));
+
+    it('the save whose request to make the tab is refused, as the other one made it, reads again and saves once', async () => {
+      const { fake, maps, fileId, plan } = await beforeTheTab();
+      const [first, second] = plan.activities;
+      // The other save makes the tab with its header and writes its note, right before this save's request to make it.
+      fake.beforeRequest = (call) => {
+        if (!isTabMaking(call)) return;
+        fake.beforeRequest = undefined;
+        const wb = fake.getWorkbook(fileId);
+        wb[T.reviewDeal] = [MAP_LAYOUT.columns.reviewDeal.map((c) => c.header)];
+        wb[T.activity]!.find((row) => row[0] === second!.id)![header(wb, T.activity).indexOf('Note')] = 'From the other tab';
+        fake.setWorkbook(fileId, wb);
+      };
+      const out = await maps.apply({ fileId }, change({ kind: 'update', entity: 'activity', id: first!.id, patch: { note: 'Went well' } }), stamp);
+      expect(out).toMatchObject({ ok: true, snapshot: { issues: [] } });
+      // Refused once, so nothing of it was written; then read again, with no tab to make, and written once.
+      expect(fake.calls.filter(isTabMaking)).toHaveLength(1);
+      expect(valueWrites(fake)).toHaveLength(1);
+      const sheet = fake.spreadsheet(fileId)!;
+      expect(sheet.sheets.filter((s) => s.title === T.reviewDeal)).toHaveLength(1);
+      const wb = fake.getWorkbook(fileId);
+      expect(wb[T.reviewDeal]).toEqual([MAP_LAYOUT.columns.reviewDeal.map((c) => c.header)]);
+      expect(cellAt(wb, T.activity, first!.id, 'Note')).toBe('Went well');
+      expect(cellAt(wb, T.activity, second!.id, 'Note')).toBe('From the other tab');
+      expect(out.ok && out.snapshot.value.activities.find((a) => a.id === second!.id)?.note).toBe('From the other tab');
+    });
+
+    it('a refused write of cells is never sent again: the save says Google isn’t answering', async () => {
+      const { fake, maps, fileId, plan } = await beforeTheTab();
+      // The tab is made; then the write of the cells is refused. (A failure set during one request fails the next: the
+      // row check after the tab is made comes right before the write of the cells.)
+      let madeTab = false;
+      fake.beforeRequest = (call) => {
+        if (isTabMaking(call)) madeTab = true;
+        else if (madeTab && call.method === 'GET' && call.url.pathname.endsWith('/values:batchGet')) {
+          fake.beforeRequest = undefined;
+          fake.failNext(400);
+        }
+      };
+      const out = await maps.apply({ fileId }, change({ kind: 'update', entity: 'activity', id: plan.activities[0]!.id, patch: { note: 'Went well' } }), stamp);
+      expect(out).toMatchObject({ ok: false, error: 'unavailable' });
+      expect(valueWrites(fake)).toHaveLength(1);
+    });
+  });
+
   it('reads a version 2 file as the staging build wrote it, and upgrades it on the next save: names, Sent to, version 3', async () => {
     const { fake, maps, fileId, plan } = await made();
     const priya = plan.people.find((p) => p.name === 'Priya Shah')!;
