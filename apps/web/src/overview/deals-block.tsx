@@ -25,7 +25,8 @@ export function DealsBlock({ read }: { read: OverviewRead }) {
   const atStage = (stage: DealStage) => deals?.byStage.find((s) => s.stage === stage)?.ids ?? [];
   const openList = useShortList<'open' | DealStage>({
     open: { kind: 'deals', ids: deals?.open ?? [] },
-    ...(Object.fromEntries(DEAL_STAGES.map((stage) => [stage, { kind: 'deals', ids: atStage(stage) }])) as Record<DealStage, ListOf>),
+    // `as const`: each stage's list is typed with the kind 'deals' itself, not a string that only the cast lets through.
+    ...(Object.fromEntries(DEAL_STAGES.map((stage) => [stage, { kind: 'deals' as const, ids: atStage(stage) }])) as Record<DealStage, ListOf>),
   });
   const stages = DEAL_STAGES.filter((stage) => atStage(stage).length > 0);
   const inPeriod = useShortList({ won: { kind: 'deals', ids: deals?.won ?? [] }, lost: { kind: 'deals', ids: deals?.lost ?? [] } });
