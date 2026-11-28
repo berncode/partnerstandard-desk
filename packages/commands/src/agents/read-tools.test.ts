@@ -179,6 +179,26 @@ describe('the read tools', () => {
     expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('stageSince is also null for an open deal saved before deals had a stage');
   });
 
+  it('get_overview counts the open deals per stage, and says so in its description', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const add = async (values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, ...values } })).entityId!;
+    const first = await add({ customer: 'Kestrel Bakery' });
+    const demo = await add({ customer: 'Birch Co' });
+    await add({ customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const moved = await deps.dealBooks.apply({ fileId: made.fileId }, { kind: 'update', id: demo, patch: { stage: 'demo' } }, { now: '2026-11-20T09:00:00.000Z', actor: 'Test' });
+    if (!moved.ok) throw new Error('setup');
+    type Read = { overview: { deals: { open: string[]; byStage: Array<{ stage: string; ids: string[] }> } } };
+    const read = value(await runTool(ctx, 'get_overview', {})) as Read;
+    expect(read.overview.deals.byStage).toEqual([
+      { stage: 'registered', ids: [first] }, { stage: 'first_call', ids: [] }, { stage: 'demo', ids: [demo] }, { stage: 'negotiation', ids: [] },
+    ]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description).toContain('the open ones per deal stage (byStage');
+  });
+
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */
   async function withRegistrations(deps: TestDeps) {
     const one = await addPartner(deps, anna, ANNA_CO, 'Litware Group');

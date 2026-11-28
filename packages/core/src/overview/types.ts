@@ -1,7 +1,7 @@
 // What the Overview reads (`OverviewInput`, made by the command from the files) and what it works out (`OverviewNumbers`).
 // Pure: the command does the reading, so nothing here knows a file.
 import type { RecruitmentStep } from '@partner-desk/method';
-import type { DealBook } from '../deals/types';
+import type { DealBook, DealStage } from '../deals/types';
 import type { HypothesisStatus } from '../markets/types';
 import type { IsoDate, PartnerBook } from '../partners/types';
 import type { Currency, ProgramType } from '../programs/types';
@@ -75,7 +75,11 @@ export interface OverviewNumbers {
     reached: { reached: ReviewRef[]; of: ReviewRef[] };
     byProgram: Array<{ programId: string | null; reviews: ReviewRef[]; lines: ResultLine[] }>;
   };
-  deals: { open: string[]; openValue: number; won: string[]; wonValue: number; lost: string[]; lostValue: number; waiting: number } | null;
+  deals: {
+    open: string[]; openValue: number; won: string[]; wonValue: number; lost: string[]; lostValue: number; waiting: number;
+    /** The open deals per stage, in the pipeline's order (`DEAL_STAGES`); a deal with no stage at the first (`openStage`). */
+    byStage: Array<{ stage: DealStage; ids: string[] }>;
+  } | null;
   unread: { maps: number; markets: number; programs: number; cases: number; deals: boolean };
 }
 export type { MarketCounts, OverviewPeriod, PeriodRange };

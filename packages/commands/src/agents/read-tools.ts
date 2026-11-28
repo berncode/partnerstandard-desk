@@ -198,10 +198,11 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'get_overview', title: 'Get the Overview', level: 'read', rest: { method: 'GET', path: '/overview' },
     description: 'All partners at once: partners per stage and step, per market and per program and level, the business reviews\' '
-      + 'targets against actuals, the deals, and checks that point out a rule that may need a change (a market whose partners '
-      + 'don\'t sign, reviews that say a partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews '
-      + 'below their target). period: quarter (default), last-quarter or last-12-months. Every number is a list of ids; partners '
-      + 'and deals name them. A check advises; a person decides what to change.',
+      + 'targets against actuals, the deals, with the open ones per deal stage (byStage, a deal with no stage at registered), '
+      + 'and checks that point out a rule that may need a change (a market whose partners don\'t sign, reviews that say a '
+      + 'partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews below their target). period: '
+      + 'quarter (default), last-quarter or last-12-months. Every number is a list of ids; partners and deals name them. A '
+      + 'check advises; a person decides what to change.',
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),

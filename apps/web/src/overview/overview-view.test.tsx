@@ -206,6 +206,54 @@ describe('OverviewView', () => {
     expect(block.getByRole('link', { name: 'Waiting for your answer: 1' })).toHaveAttribute('href', '/deals');
   });
 
+  it('shows the open deals per stage, each count opening its deals', async () => {
+    const user = userEvent.setup();
+    const rows = [signed('t', 'Tailspin'), signed('f', 'Fabrikam')];
+    const deals = dealBook([
+      deal('d_1', 'p_t', { stage: 'demo', customer: 'Northwind' }), deal('d_2', 'p_f', { stage: 'demo', customer: 'Litware' }),
+      // No stage (saved before deals had one): counted at Registered, as the board shows it.
+      deal('d_3', 'p_t', { customer: 'Contoso' }),
+      // Won: its stage stays in the file, and it counts at none.
+      deal('d_4', 'p_t', { status: 'won', closedOn: '2026-11-02', stage: 'negotiation' }),
+    ]);
+    render(<OverviewView read={build({ rows, deals })} />);
+    const block = within(region('Deals'));
+    const registered = block.getByRole('button', { name: 'Registered: 1' });
+    const demo = block.getByRole('button', { name: 'Demo: 2' });
+    // Registered 1 · Demo 2: the stages that hold an open deal, in the pipeline's order, on a row of their own below Open.
+    const row = registered.closest('dl')!;
+    expect(within(row).getAllByRole('term').map((t) => t.textContent)).toEqual(['Registered', 'Demo']);
+    expect(within(row).getAllByRole('button')).toEqual([registered, demo]);
+    expect(row).not.toContainElement(block.getByRole('button', { name: 'Open: 3' }));
+    expect(block.queryByText('First call')).not.toBeInTheDocument();
+    expect(block.queryByText('Negotiation')).not.toBeInTheDocument();
+
+    await user.click(demo);
+    expect(demo).toHaveAttribute('aria-expanded', 'true');
+    const list = block.getByRole('list', { name: 'Deals behind this number' });
+    expect(demo).toHaveAttribute('aria-controls', list.id);
+    // In the Overview's order, by the partner's company name: Fabrikam's deal first.
+    const lines = within(list).getAllByRole('link');
+    expect(lines.map((a) => a.textContent)).toEqual([expect.stringMatching(/^Litware/), expect.stringMatching(/^Northwind/)]);
+    expect(row.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // One list at a time: Registered takes it over.
+    await user.click(registered);
+    expect(demo).toHaveAttribute('aria-expanded', 'false');
+    expect(registered).toHaveAttribute('aria-expanded', 'true');
+    const theirs = within(block.getByRole('list', { name: 'Deals behind this number' })).getAllByRole('link');
+    expect(theirs.map((a) => a.textContent)).toEqual([expect.stringMatching(/^Contoso/)]);
+  });
+
+  it('shows no stage row without open deals', () => {
+    const rows = [signed('t', 'Tailspin')];
+    render(<OverviewView read={build({ rows, deals: dealBook([deal('d_1', 'p_t', { status: 'won', closedOn: '2026-11-02', stage: 'demo' })]) })} />);
+    const block = within(region('Deals'));
+    expect(block.getByText('Open')).toBeInTheDocument();
+    expect(block.queryByText('Registered')).not.toBeInTheDocument();
+    expect(block.queryByText('Demo')).not.toBeInTheDocument();
+  });
+
   it('says what could not be read', () => {
     const rows = [signed('c', 'Contoso', { programId: 'pg_c' })];
     const read = build({

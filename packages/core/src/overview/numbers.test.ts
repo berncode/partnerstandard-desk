@@ -232,7 +232,29 @@ describe('overviewNumbers: deals', () => {
       deal({ id: 'd_5', status: 'lost', closedOn: '2026-10-10', value: 7 }),
     ], [registration()]);
     const n = overviewNumbers(input({ book, deals }));
-    expect(n.deals).toEqual({ open: ['d_1', 'd_2'], openValue: 100, won: ['d_3'], wonValue: 40, lost: ['d_5'], lostValue: 7, waiting: 1 });
+    expect(n.deals).toEqual({
+      open: ['d_1', 'd_2'], openValue: 100, won: ['d_3'], wonValue: 40, lost: ['d_5'], lostValue: 7, waiting: 1,
+      byStage: [{ stage: 'registered', ids: ['d_1', 'd_2'] }, { stage: 'first_call', ids: [] }, { stage: 'demo', ids: [] }, { stage: 'negotiation', ids: [] }],
+    });
+  });
+
+  it('counts open deals per stage', () => {
+    const book = bookOf([p('1'), p('2')]);
+    const deals = dealBook([
+      // Two at Demo: the newer change is Company 2's, yet the list keeps the Overview's order, by company name.
+      deal({ id: 'd_1', partnerId: 'p_2', stage: 'demo', updatedAt: '2026-11-20T09:00:00.000Z' }),
+      deal({ id: 'd_2', partnerId: 'p_1', stage: 'demo', updatedAt: '2026-11-01T09:00:00.000Z' }),
+      // No stage (saved before deals had one): counted at Registered, as the board shows it.
+      deal({ id: 'd_3', partnerId: 'p_1', stage: null }),
+      // Won and lost deals keep their stage in the file, and count at none.
+      deal({ id: 'd_4', status: 'won', closedOn: '2026-11-02', stage: 'negotiation' }),
+      deal({ id: 'd_5', status: 'lost', closedOn: '2026-11-03', stage: 'first_call' }),
+    ]);
+    const n = overviewNumbers(input({ book, deals }));
+    expect(n.deals!.byStage).toEqual([
+      { stage: 'registered', ids: ['d_3'] }, { stage: 'first_call', ids: [] }, { stage: 'demo', ids: ['d_2', 'd_1'] }, { stage: 'negotiation', ids: [] },
+    ]);
+    expect(n.deals!.byStage.flatMap((s) => s.ids).sort()).toEqual(n.deals!.open.slice().sort());
   });
 
   it('answers null deals without a Deals file', () => {

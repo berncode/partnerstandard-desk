@@ -1,6 +1,7 @@
 // The Overview's numbers (plan decisions 7 to 13). Pure: every date comes from `input.today`, nothing is read here.
 import { RECRUITMENT_STEPS } from '@partner-desk/method';
 import { waitingForAnswer } from '../deals/registration-views';
+import { openByStage } from '../deals/stages';
 import { addDays } from '../maps/dates';
 import { levelOf } from '../partners/derived';
 import type { Partner } from '../partners/types';
@@ -157,8 +158,14 @@ function dealNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: 
   const open = sorted.filter((d) => d.status === 'open');
   const won = sorted.filter((d) => d.status === 'won' && inRange(d.closedOn, range));
   const lost = sorted.filter((d) => d.status === 'lost' && inRange(d.closedOn, range));
+  // The board's columns decide which stage a deal is at. [builder's call] Each stage's ids keep the Overview's order (by
+  // company name, then id), not the board's (newest change first), as every other list here. Costs if wrong: one sort.
+  const byStage = openByStage(book.deals).map(({ stage, deals }) => {
+    const at = new Set(deals.map((d) => d.id));
+    return { stage, ids: open.filter((d) => at.has(d.id)).map((d) => d.id) };
+  });
   return {
     open: open.map((d) => d.id), openValue: sum(open), won: won.map((d) => d.id), wonValue: sum(won),
-    lost: lost.map((d) => d.id), lostValue: sum(lost), waiting: waitingForAnswer(book, input.book).length,
+    lost: lost.map((d) => d.id), lostValue: sum(lost), waiting: waitingForAnswer(book, input.book).length, byStage,
   };
 }
