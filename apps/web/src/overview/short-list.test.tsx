@@ -20,7 +20,7 @@ const linksOf = (list: HTMLElement) => within(list).getAllByRole('link').map((a)
 afterEach(() => vi.restoreAllMocks());
 
 describe('the short lists behind the Overview’s numbers', () => {
-  it('opens the partners behind a count below its row', async () => {
+  it('opens the partners behind a count below its row, each on the partner type it names', async () => {
     const user = userEvent.setup();
     const rows = [
       signed('c', 'Contoso', { signedDate: '2026-10-05' }),
@@ -39,8 +39,8 @@ describe('the short lists behind the Overview’s numbers', () => {
     const list = within(stages).getByRole('list', { name: 'Partners behind this number' });
     expect(count).toHaveAttribute('aria-controls', list.id);
     expect(linksOf(list)).toEqual([
-      [reseller('Contoso'), '/partners/a_c'],
-      [COPY.PARTNER_AS_TYPE('Fabrikam', PARTNER_TYPE_LABELS.technology), '/partners/a_f'],
+      [reseller('Contoso'), '/partners/a_c?type=reseller'],
+      [COPY.PARTNER_AS_TYPE('Fabrikam', PARTNER_TYPE_LABELS.technology), '/partners/a_f?type=technology'],
     ]);
     // Right below its row: after the period's name and its numbers, in the same row.
     const row = within(stages).getByText('This quarter').parentElement!;
@@ -107,7 +107,7 @@ describe('the short lists behind the Overview’s numbers', () => {
     const list = within(block).getByRole('list', { name: 'Deals behind this number' });
     expect(open).toHaveAttribute('aria-controls', list.id);
     const lines = within(list).getAllByRole('link');
-    expect(lines.map((a) => a.getAttribute('href'))).toEqual(['/partners/a_t', '/partners/a_t']);
+    expect(lines.map((a) => a.getAttribute('href'))).toEqual(['/partners/a_t?type=reseller', '/partners/a_t?type=reseller']);
     expect(lines[0]).toHaveTextContent(/^Northwind · Cloud move/);
     expect(lines[0]).toHaveTextContent(`${reseller('Tailspin')} · €12,000`);
     expect(lines[1]).toHaveTextContent(/^Fourth Coffee/);
@@ -154,7 +154,7 @@ describe('the short lists behind the Overview’s numbers', () => {
     expect(signed90).toHaveAttribute('aria-expanded', 'false');
     expect(withDeal).toHaveAttribute('aria-expanded', 'true');
     expect(linksOf(within(block).getByRole('list', { name: 'Partners behind this number' }))).toEqual([
-      [reseller('Litware 1'), '/partners/a_s1'], [reseller('Litware 2'), '/partners/a_s2'],
+      [reseller('Litware 1'), '/partners/a_s1?type=reseller'], [reseller('Litware 2'), '/partners/a_s2?type=reseller'],
     ]);
     await user.click(withDeal);
     expect(within(block).queryByRole('list')).not.toBeInTheDocument();
@@ -238,6 +238,8 @@ describe('ShortList', () => {
     expect(list).toHaveAttribute('id', 'deals');
     const [first, second] = within(list).getAllByRole('listitem');
     expect(within(first!).getByRole('link')).toHaveTextContent(`Northwind${reseller('Tailspin')}`);
+    // A deal opens the partner type it is with.
+    expect(within(first!).getByRole('link')).toHaveAttribute('href', '/partners/a_t?type=reseller');
     expect(within(second!).queryByRole('link')).not.toBeInTheDocument();
     expect(second).toHaveTextContent(`Litware${COPY.DEALS_REMOVED_PARTNER} · €900`);
   });

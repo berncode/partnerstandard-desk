@@ -13,9 +13,6 @@ export const overviewAddress = (period: OverviewPeriod): string => (period === '
 /** The period the address names; nothing for a missing or unknown one (or one given twice), which reads as this quarter. */
 export const periodOf = (value: unknown): OverviewPeriod | undefined => OVERVIEW_PERIODS.find((p) => p === value);
 
-/** A partner's page, by its company (as This week links it). */
-export const partnerPage = (accountId: string): string => `/partners/${encodeURIComponent(accountId)}`;
-
 /** A held review's own page. */
 export const reviewAddress = (ref: ReviewRef): string => reviewPath(ref.mapId, ref.reviewId);
 

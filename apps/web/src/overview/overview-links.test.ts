@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reviewPath } from '@/reviews/review-model';
 import {
-  DEALS_ADDRESS, marketAddress, overviewAddress, partnerPage, periodOf, programAddress, reviewAddress,
+  DEALS_ADDRESS, marketAddress, overviewAddress, periodOf, programAddress, reviewAddress,
 } from './overview-links';
 
 describe('the Overview’s own address', () => {
@@ -22,10 +22,6 @@ describe('the Overview’s own address', () => {
 });
 
 describe('the pages a number on the Overview opens', () => {
-  it('opens a partner’s page by its company', () => {
-    expect(partnerPage('a_contoso')).toBe('/partners/a_contoso');
-  });
-
   it('opens a held review on its own page', () => {
     expect(reviewAddress({ mapId: 'map_1', reviewId: 'rv_1', partnerId: 'p_1', heldOn: '2026-10-15' })).toBe(reviewPath('map_1', 'rv_1'));
     expect(reviewAddress({ mapId: 'map_1', reviewId: 'rv_1', partnerId: 'p_1', heldOn: '2026-10-15' })).toBe('/plans/map_1/review/rv_1');

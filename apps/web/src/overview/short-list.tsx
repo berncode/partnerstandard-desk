@@ -2,18 +2,19 @@
 
 // New for PartnerStandard Desk (strategy overview, Task 6): the short list a number opens right below its row, where the
 // Partners page has no filter for exactly what it counts (plan decision 14). Each line names a partner, a held review
-// or a deal, and opens the partner or the review. Nothing here changes anything.
+// or a deal, and opens the partner type it names or the review. Nothing here changes anything.
 import type { OverviewRead } from '@partner-desk/commands';
 import type { ReviewRef } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { formatMapDate } from '@/maps/format';
+import { partnerHref } from '@/partner/partner-model';
 import { formatScore } from '@/reviews/review-model';
 import { cn } from '@/ui/cn';
 import { AppLink } from '@/ui/preview';
 import { NUMBER } from './block';
-import { partnerPage, reviewAddress } from './overview-links';
+import { reviewAddress } from './overview-links';
 
 /** What a number on the Overview stands for: partners, held reviews or deals, by their ids. */
 export type ListOf = { kind: 'partners'; ids: string[] } | { kind: 'reviews'; refs: ReviewRef[] } | { kind: 'deals'; ids: string[] };
@@ -81,11 +82,14 @@ const LINK = cn(LINE, 'outline-none hover:text-brand-strong focus-visible:ring-2
 const NAMED = 'min-w-0 font-medium break-words';
 const META = 'min-w-0 text-ink-3 break-words';
 
-/** A partner as the Overview names it ("Contoso as reseller"), and its page; a partner no longer on Partners, unlinked. */
+/**
+ * A partner as the Overview names it ("Contoso as reseller"), and the page of that partner type (`?type=`, as the partner
+ * page links its own types: controller's ruling, Task 6 review); a partner no longer on Partners, unlinked.
+ */
 function partnerOf(read: OverviewRead, partnerId: string): { name: string; href: string | null } {
   const partner = read.partners[partnerId];
   if (!partner) return { name: COPY.DEALS_REMOVED_PARTNER, href: null };
-  return { name: COPY.PARTNER_AS_TYPE(partner.company, PARTNER_TYPE_LABELS[partner.partnerType]), href: partnerPage(partner.accountId) };
+  return { name: COPY.PARTNER_AS_TYPE(partner.company, PARTNER_TYPE_LABELS[partner.partnerType]), href: partnerHref(partner.accountId, partner.partnerType) };
 }
 
 /** One line: a link when it has a page to open. */
@@ -96,7 +100,7 @@ function Line({ href, children }: { href: string | null; children: ReactNode }) 
 /**
  * The partners, held reviews or deals behind a number, in the Overview's order (by company name). A review shows the day
  * it was held, with its year when that is not the period's (`range.to`, today for this quarter and the last 12 months).
- * A deal shows its customer, its name, its partner and its value in the Company facts currency, and opens its partner.
+ * A deal shows its customer, its name, its partner and its value in the Company facts currency, and opens its partner type.
  */
 export function ShortList({ id, list, read, className }: { id: string; list: ListOf; read: OverviewRead; className?: string }) {
   const labelId = useId();
