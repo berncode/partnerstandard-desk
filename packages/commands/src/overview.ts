@@ -236,6 +236,11 @@ function namesOf(overview: Overview, book: PartnerBook, deals: DealBook | null):
       case 'hypothesisDoesntHold': addRefs(check.reviews); break;
       case 'signedNoDeal': add(check.signed90); add(check.withDeal); break;
       case 'belowTarget': addRefs(check.below); addRefs(check.of); break;
+      default: {
+        // Exhaustive: a check added later must name its partners here, or the screen shows them unnamed.
+        const unknown: never = check;
+        throw new Error(`No names for the check ${JSON.stringify(unknown)}`);
+      }
     }
   }
 
