@@ -39,8 +39,11 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
   partnerName: string;
   /** The line as text, no Edit: for a viewer and a page that needs a new sign-in. */
   readOnly: boolean;
-  /** Saves all four leads; the section sends them with the agreement's Updated as last answered. */
-  onSave: (leads: DealFlowLeads) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+  /**
+   * Saves all four leads with `base`, the Updated of the agreement they were built from (null: none yet), so a set that
+   * waits behind other saves is still checked against what the person saw.
+   */
+  onSave: (leads: DealFlowLeads, base: string | null) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 }) {
   const titleId = useId();
   const [editing, setEditing] = useState(false);
@@ -77,7 +80,7 @@ export function DealFlowLine({ flow, partnerName, readOnly, onSave }: {
     const leads: DealFlowLeads = { ...agreed, [stage]: value === '' ? null : value as DealLead };
     setPending(leads);
     setErrors({});
-    const answer = await onSave(leads).catch(() => null);
+    const answer = await onSave(leads, flow?.updatedAt ?? null).catch(() => null);
     setPending(null);
     if (answer && !answer.ok && answer.fieldErrors) {
       setErrors(Object.fromEntries(DEAL_STAGES.flatMap((s) => (answer.fieldErrors?.[s] ? [[s, answer.fieldErrors[s]]] : []))));

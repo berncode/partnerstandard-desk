@@ -80,7 +80,8 @@ describe('DealFlowLine', () => {
 
     await user.selectOptions(choice('demo'), 'us');
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave).toHaveBeenCalledWith({ registered: 'partner', first_call: null, demo: 'us', negotiation: null });
+    // With the time of the agreement the four were built from.
+    expect(onSave).toHaveBeenCalledWith({ registered: 'partner', first_call: null, demo: 'us', negotiation: null }, '2026-11-20T09:00:00.000Z');
     // While the save is on its way the four wait, the pick shown.
     for (const stage of ['registered', 'first_call', 'demo', 'negotiation'] as const) expect(choice(stage)).toBeDisabled();
     expect(choice('demo')).toHaveValue('us');
@@ -142,6 +143,7 @@ describe('DealFlowLine on the partner’s Deals section', () => {
       change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input })),
       edit: (next: DealBook) => { book = next; },
       book: () => book,
+      write,
     };
   }
   const ui = (s: ReturnType<typeof server>) => (
@@ -170,5 +172,37 @@ describe('DealFlowLine on the partner’s Deals section', () => {
     // The section shows the agreement as it is now.
     await waitFor(() => expect(choice('demo')).toHaveValue('partner'));
     expect(choice('first_call')).toHaveValue('');
+  });
+
+  // Fix round 1: the agreement's time travels with the leads built from it, so a deal answer that comes in between and
+  // brings a newer agreement can't make a stale pick look fresh.
+  it('a pick waiting behind a deal save, with the agreement set elsewhere in between, ends in the conflict and keeps the other stages', async () => {
+    const s = server();
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    await user.click(await screen.findByRole('button', { name: COPY.DEAL_FLOW_EDIT }));
+    // A deal field's save, on its way: its answer waits.
+    let release: () => void = () => {};
+    s.change.mockImplementationOnce((input) => new Promise((resolve) => { release = () => resolve(s.write({ kind: 'update', ...input })); }));
+    const row = screen.getAllByRole('listitem').find((item) => item.textContent?.includes('Northwind'))!;
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }), 'us');
+    await waitFor(() => expect(s.change).toHaveBeenCalledTimes(1));
+    // The pick waits behind it, made from the agreement as read (Demo: Together).
+    await user.selectOptions(choice('negotiation'), 'us');
+    expect(s.setFlow).not.toHaveBeenCalled();
+    // Meanwhile another tab sets Demo to Partner leads; the deal's answer then brings that agreement.
+    expect(s.write({ kind: 'setFlow', partnerId: 'p_abc123', leads: { ...NONE, registered: 'partner', demo: 'partner' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' }).ok).toBe(true);
+    release();
+    await waitFor(() => expect(s.setFlow).toHaveBeenCalledTimes(1));
+    // Sent with the time the pick was made from, not the one the deal's answer brought: the server refuses it.
+    expect(s.setFlow).toHaveBeenCalledWith({
+      partnerId: 'p_abc123', leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: 'us' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z',
+    });
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CONFLICT));
+    await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
+    // The other tab's Demo is kept, in the file and on screen, and the stale pick is not.
+    expect(s.book().dealFlows).toEqual([expect.objectContaining({ demo: 'partner', negotiation: null })]);
+    await waitFor(() => expect(choice('demo')).toHaveValue('partner'));
+    expect(choice('negotiation')).toHaveValue('');
   });
 });

@@ -111,8 +111,6 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   const [busy, setBusy] = useState(false);
   // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
   const confirmed = useRef(new Map<string, string | null>());
-  // The agreement's Updated as the server last answered it (null: none yet).
-  const flowAt = useRef<string | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   // The registrations whose Extend is on its way: a second press waits for the first answer.
   const [extending, setExtending] = useState<ReadonlySet<string>>(new Set());
@@ -132,10 +130,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       .catch((): List => ({ status: 'failed', error: 'unavailable', message: COPY.ACTION_FAILED }))
       .then((next) => {
         if (!live) return;
-        if (next.status === 'ready') {
-          confirmed.current = new Map(next.deals.map((d) => [d.id, d.updatedAt]));
-          flowAt.current = next.flow?.updatedAt ?? null;
-        }
+        if (next.status === 'ready') confirmed.current = new Map(next.deals.map((d) => [d.id, d.updatedAt]));
         setRead((before) => {
           if (next.status !== 'ready') return { partnerId, list: next };
           // [builder's call] Once shown, the section stays while the page is open, even when its last deal is removed.
@@ -160,7 +155,6 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
    */
   const takeFlow = (snapshot: Snapshot<DealBook>) => {
     const flow = dealFlowOf(snapshot.value, partnerId);
-    flowAt.current = flow?.updatedAt ?? null;
     setRead((before) => (before && before.partnerId === partnerId && before.list.status === 'ready'
       ? { partnerId, list: { ...before.list, flow } }
       : before));
@@ -212,13 +206,15 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   };
 
   /**
-   * Sets the agreement's four leads, after the saves before it, with its Updated as the server last answered it. The line
-   * waits for the answer. A refusal for a stage is the line's to say; any other the section says, and a stale screen reads
-   * the list again.
+   * Sets the agreement's four leads, after the saves before it, with `base`: the Updated of the agreement the line built
+   * them from. Never a time a later answer brought (a deal change's after a set made elsewhere): leads from an older
+   * agreement sent with a newer time would undo that set without a word (Task 8 review). So a stale pick is a conflict,
+   * said and read again, as any other. The line waits for the answer. A refusal for a stage is the line's to say; any
+   * other the section says, and a stale screen reads the list again.
    */
-  const saveFlow = (leads: DealFlowLeads): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> => {
+  const saveFlow = (leads: DealFlowLeads, base: string | null): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> => {
     const step = queue.current.then(async () => {
-      const answer = await attempt(() => setFlow({ partnerId, leads, expectedUpdatedAt: flowAt.current }));
+      const answer = await attempt(() => setFlow({ partnerId, leads, expectedUpdatedAt: base }));
       if (answer.ok) takeFlow(answer.snapshot);
       else if (!Object.keys(answer.fieldErrors ?? {}).some((field) => field in leads) || STALE.has(answer.error)) sayRefused(answer);
       return answer;
