@@ -105,6 +105,24 @@ describe('sellerLines', () => {
     expect(by['Ben Kim']).toMatchObject({ lost: [FROM] });
   });
 
+  it('the period’s last day counts for a win, a loss and a stage, the day after does not', () => {
+    const after = '2026-11-13';
+    const lines = sellerLines(input({
+      deals: [
+        deal('d_wonlst1', { partnerOwnerId: SAM.id, status: 'won', closedOn: UNTIL }),
+        deal('d_wonaft1', { partnerOwnerId: SAM.id, status: 'won', closedOn: after }),
+        deal('d_lostls1', { partnerOwnerId: BEN.id, status: 'lost', closedOn: UNTIL }),
+        deal('d_lostaf1', { partnerOwnerId: BEN.id, status: 'lost', closedOn: after }),
+        deal('d_stglst1', { partnerOwnerId: LENA.id, stage: 'demo', stageSince: UNTIL }),
+        deal('d_stgaft1', { partnerOwnerId: LENA.id, stage: 'first_call', stageSince: after }),
+      ],
+    }));
+    const by = Object.fromEntries(lines.map((l) => [l.name, l]));
+    expect(by['Lena Ortiz']).toMatchObject({ open: ['demo'] });
+    expect(by['Sam Lee']).toMatchObject({ won: [UNTIL] });
+    expect(by['Ben Kim']).toMatchObject({ lost: [UNTIL] });
+  });
+
   it('an open deal with no known day counts, and shows at its stage (the first one when it has none)', () => {
     const lines = sellerLines(input({ deals: [deal('d_noday01', { partnerOwnerId: LENA.id, stage: null, stageSince: null })] }));
     expect(lines[0]).toMatchObject({ name: 'Lena Ortiz', open: ['registered'] });

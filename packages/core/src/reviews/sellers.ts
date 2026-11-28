@@ -13,7 +13,10 @@ export interface SellerLine {
   activeSeller: boolean;
   /** Deals this person registered for this partner type in the period. */
   registered: number;
-  /** The stages of the deals they own that are open, in stage order. */
+  /**
+   * The stages of the open deals they own that reached their stage in the period, or whose day it reached it is not
+   * known, in stage order (an open deal that sat at its stage since before the period is not counted).
+   */
   open: DealStage[];
   /** The days they won a deal they own, newest first. */
   won: IsoDate[];
