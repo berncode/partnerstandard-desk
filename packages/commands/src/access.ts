@@ -22,7 +22,7 @@ export const COMMAND_NAMES = [
   'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
-  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan',
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -64,22 +64,39 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
 
 /**
  * All a person at a partner may do: register a deal, read their own registrations, read what the company shares with
- * them in the one view, and work in the plan there as their plan link lets them (part 2, decisions 3 and 9). Nothing
- * else, old or new; nobody else runs these, an agent at any level included.
+ * them in the one view, work in the plan there as their plan link lets them (part 2, decisions 3 and 9), and change the
+ * next step of a deal whose owner at the partner they are (joint pipeline, decision 12). Nothing else, old or new;
+ * nobody else runs these, an agent at any level included.
  */
 export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = [
   'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-  'partnerView.plan',
+  'partnerView.plan', 'partnerView.nextStep',
 ];
 
+/** What a command of the person needs on the link row: one tick, any one of several, or null (a live link, no tick). */
+export type AccessNeed = PartnerAccess | readonly PartnerAccess[] | null;
+
+/** Whether `access` holds what `need` asks: the tick, one of the ticks (none of an empty list), or anything for null. */
+export const meets = (access: readonly PartnerAccess[], need: AccessNeed): boolean => {
+  if (need === null) return true;
+  return typeof need === 'string' ? access.includes(need) : need.some((tick) => access.includes(tick));
+};
+
 /**
- * The tick the company gave the person that each of their commands needs, on the session and on the link row both;
- * null: a live link, without a particular tick (the menu, and the plan, which a plan link opens, not a tick).
+ * Either deal tick opens a deal's next step to its owner at the partner (joint pipeline, decision 12): Register deals
+ * shows it on their own registration, See all shared deals on the company's list.
  */
-export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, PartnerAccess | null>>> = {
+export const NEXT_STEP_NEED = ['registerDeals', 'sharedDeals'] as const satisfies readonly PartnerAccess[];
+
+/**
+ * The tick the company gave the person that each of their commands needs, on the session and on the link row both (as
+ * `meets` reads it); null: a live link, without a particular tick (the menu, and the plan, which a plan link opens, not
+ * a tick); a list: any one of them.
+ */
+export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, AccessNeed>>> = {
   'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
   'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
-  'partnerView.plan': null,
+  'partnerView.plan': null, 'partnerView.nextStep': NEXT_STEP_NEED,
 };
 
 /**
@@ -201,7 +218,7 @@ export function can(
   if (actor.kind === 'partnerPerson') {
     const needed = ACCESS_NEEDED[command];
     return PARTNER_PERSON_COMMANDS.includes(command) && needed !== undefined && !!resource.accountId
-      && resource.accountId === actor.accountId && (needed === null || actor.access.includes(needed));
+      && resource.accountId === actor.accountId && meets(actor.access, needed);
   }
   if (PARTNER_PERSON_COMMANDS.includes(command)) return false;
   if (actor.kind === 'link') return LINK_COMMANDS.includes(command) && resource.mapId !== undefined && resource.mapId === actor.mapId;

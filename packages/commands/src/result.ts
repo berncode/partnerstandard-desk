@@ -8,7 +8,8 @@ import type { Deps } from './deps';
  * The commands that record no event: every read, and a database file's download, which is a read too though no agent
  * may run it (the owner, 2026-11-14). The person at a partner's reads too: their own registrations and the one view's.
  * A change to the plan in the view records `maps.change` with the plan link's actor, as a plan link's change does, so
- * `partnerView.plan` itself records nothing (decision 9).
+ * `partnerView.plan` itself records nothing (decision 9). A deal's next step changed from the view is a write and
+ * records `partnerView.nextStep`, so it is not here.
  */
 export const UNRECORDED_COMMANDS: readonly CommandName[] = [
   ...READ_COMMANDS, 'files.export', 'registrations.mine', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',

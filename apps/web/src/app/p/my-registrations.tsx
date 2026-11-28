@@ -3,6 +3,7 @@ import { dayLabel, formatMoney } from '@partner-desk/core';
 import { COPY, DEAL_STAGE_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { timeWithZoneIn } from '@/ui/dates';
+import { NextStepLine } from './next-step';
 
 /** What a row needs of its read besides itself: the currency, the owner's zone and the read's own clock. */
 export type RegistrationContext = Pick<PartnerPage, 'currency' | 'timeZone' | 'now'>;
@@ -16,7 +17,10 @@ function stateText(row: MyRegistration): string {
   return stage ? COPY.MY_REGISTRATION_ACCEPTED_AT(DEAL_STAGE_LABELS[stage]) : REGISTRATION_STATE_LABELS[row.state];
 }
 
-/** What a registration says of where it stands. Everything here is a field of the page's answer: no one's name. */
+/**
+ * What a registration says of where it stands. Everything here is a field of the page's answer: no one's name, and the
+ * deal's id only inside `NextStepLine`, for its Change, never in the markup.
+ */
 function Standing({ row, page, today }: { row: MyRegistration; page: RegistrationContext; today: string }) {
   if (row.state === 'waiting') {
     const when = timeWithZoneIn(row.answerBy, page.timeZone);
@@ -37,7 +41,8 @@ function Standing({ row, page, today }: { row: MyRegistration; page: Registratio
           // The last day is still protected: it ended once today is past it.
           <p className="text-xs text-ink-3">{until < today ? COPY.PROTECTION_ENDED(dayLabel(until), row.extended) : COPY.PROTECTED_UNTIL(dayLabel(until), row.extended)}</p>
         )}
-        {deal?.nextStep && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_NEXT_STEP(deal.nextStep)}</p>}
+        {/* Null where the page doesn't show it (the company's list: the deal's own row has it). */}
+        {deal && deal.nextStep !== null && <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} />}
       </>
     );
   }

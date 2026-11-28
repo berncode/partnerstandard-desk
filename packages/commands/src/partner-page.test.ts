@@ -127,14 +127,15 @@ describe('readMyRegistrations', () => {
       const { w, dealId, mine } = await accepted();
       value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { stage: 'demo', nextStep: 'Demo on Friday' } }));
       const row = await mine();
-      expect(row.deal).toStrictEqual({ status: 'open', stage: 'demo', closedOn: null, nextStep: 'Demo on Friday' });
+      // Its id, for the change (plan decision 11), and Change: Lena registered it, so she is its partner's owner.
+      expect(row.deal).toStrictEqual({ id: dealId, status: 'open', stage: 'demo', closedOn: null, nextStep: 'Demo on Friday', mayChangeNextStep: true });
       expect(row.protectedUntil).not.toBeNull();
       expect(JSON.stringify(row)).not.toMatch(/updatedBy|stageSince|partnerOwnerId|ourOwner/);
     });
 
     it('an accepted deal starts at the first stage with no next step', async () => {
-      const { mine } = await accepted();
-      expect((await mine()).deal).toStrictEqual({ status: 'open', stage: 'registered', closedOn: null, nextStep: '' });
+      const { dealId, mine } = await accepted();
+      expect((await mine()).deal).toStrictEqual({ id: dealId, status: 'open', stage: 'registered', closedOn: null, nextStep: '', mayChangeNextStep: true });
     });
 
     it.each(['won', 'lost'] as const)('once %s: no protection, no next step, no stage, the day', async (status) => {
@@ -142,7 +143,7 @@ describe('readMyRegistrations', () => {
       value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { stage: 'demo', nextStep: 'Demo on Friday' } }));
       value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { status, closedOn: '2026-12-10' } }));
       const row = await mine();
-      expect(row.deal).toStrictEqual({ status, stage: null, closedOn: '2026-12-10', nextStep: null });
+      expect(row.deal).toStrictEqual({ id: dealId, status, stage: null, closedOn: '2026-12-10', nextStep: null, mayChangeNextStep: false });
       expect(row.protectedUntil).toBeNull();
       expect(row.extended).toBe(false);
     });

@@ -3,9 +3,12 @@
 // nothing more, the partner's company named from its own side, and part 1's words for where a registration stands.
 import { COPY } from '@partner-desk/copy';
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { registrationDeal, sharedDeal, sharedOf, sharedRegistration } from './fixtures';
-import { SharedDealsList } from './shared-deals';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
+vi.mock('./actions', () => ({ changeNextStep: vi.fn() }));
+const { SharedDealsList } = await import('./shared-deals');
 
 const show = (over: Parameters<typeof sharedOf>[0] = {}, level: 2 | 3 = 2) => render(<SharedDealsList shared={sharedOf(over)} companyName="Contoso" level={level} />);
 const dealRows = () => within(screen.getByRole('region', { name: 'Deals' })).getAllByRole('listitem');
@@ -51,7 +54,7 @@ describe('SharedDealsList', () => {
     expect(within(dealRows()[1]!).queryByText(/\d/)).toBeNull();
   });
 
-  it('is read only: no field, no button, no link', () => {
+  it('is read only where the person may change no next step: no field, no button, no link', () => {
     show();
     expect(screen.queryAllByRole('textbox')).toEqual([]);
     expect(screen.queryAllByRole('button')).toEqual([]);
@@ -130,5 +133,22 @@ describe('SharedDealsList', () => {
     expect(within(row).getByText(COPY.SHARED_OWNER_LINE('Litware Group', 'Lena Ortiz'))).toBeInTheDocument();
     expect(within(row).getByText(COPY.SHARED_NEXT_STEP('Demo on Friday'))).toBeInTheDocument();
     expect(within(row).getByText(COPY.SHARED_CLOSED_ON('10 Nov 2026'))).toBeInTheDocument();
+  });
+
+  it('Change shows beside the next step only of a deal whose fixture says the person may change it', () => {
+    show({
+      deals: [
+        sharedDeal(), sharedDeal({ id: 'd_bbbbbb', customer: 'Contoso Retail', nextStep: '', mayChangeNextStep: true }),
+        sharedDeal({ id: 'd_cccccc', customer: 'Wingtip', nextStep: 'Send the terms', mayChangeNextStep: true }),
+      ],
+    });
+    const [northwind, contoso, wingtip] = dealRows();
+    expect(within(northwind!).getByText('Next step: Demo on Friday')).toBeInTheDocument();
+    expect(within(northwind!).queryByRole('button')).toBeNull();
+    expect(within(contoso!).getByText(COPY.PARTNER_NEXT_STEP_NONE)).toBeInTheDocument();
+    expect(within(contoso!).getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(within(wingtip!).getByText('Next step: Send the terms')).toBeInTheDocument();
+    expect(within(wingtip!).getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Change' })).toHaveLength(2);
   });
 });

@@ -1,7 +1,9 @@
 // All shared deals as a person at the partner reads them (spec decision 8, "as you see it"; plan decision 11): every deal
-// of their company's partner types and every registration from their company, in any state. Read only: no field, no
-// button. Everything shown is a field of `readSharedDeals`' answer: the command decides what the person may read.
-// No directive: it renders on the server on the Deals page, and inside the register page's client part next to the form.
+// of their company's partner types and every registration from their company, in any state. Read only, but for Change
+// beside the next step of a deal whose owner at the partner the person is (joint pipeline, decision 12, `NextStepLine`).
+// Everything shown is a field of `readSharedDeals`' answer: the command decides what the person may read, and whether
+// they may change a next step. No directive: it renders on the server on the Deals page, and inside the register page's
+// client part next to the form.
 import type { SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
 import { dayLabel, formatMoney, type Currency } from '@partner-desk/core';
 import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
@@ -9,6 +11,7 @@ import type { ReactNode } from 'react';
 import { todayIn } from '@/ui/dates';
 import { ByType } from './by-type';
 import { RegistrationRow } from './my-registrations';
+import { NextStepLine } from './next-step';
 
 /** A value in the company's currency (the Deals page's format), else a plain number. */
 const valueOf = (value: number, currency: Currency | null): string => (currency ? formatMoney(value, currency) : value.toLocaleString('en-US'));
@@ -36,7 +39,7 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
       </div>
       {deal.ourOwner && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(companyName, deal.ourOwner)}</p>}
       {deal.partnerOwnerName && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(shared.partnerName, deal.partnerOwnerName)}</p>}
-      {deal.nextStep && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_NEXT_STEP(deal.nextStep)}</p>}
+      <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} />
     </li>
   );
 }

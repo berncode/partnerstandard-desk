@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketChange, PartnerChange } from '@partner-desk/core';
 import {
-  ACCESS_NEEDED, can, COMMAND_NAMES, DECISION_CHANGES, DECISION_COMMANDS, isDecision, isMarketDecision, OWNER_ONLY_COMMANDS, PARTNER_PERSON_COMMANDS, READ_COMMANDS,
-  type CommandName,
+  ACCESS_NEEDED, can, COMMAND_NAMES, DECISION_CHANGES, DECISION_COMMANDS, isDecision, isMarketDecision, meets, OWNER_ONLY_COMMANDS, PARTNER_PERSON_COMMANDS,
+  READ_COMMANDS, type CommandName,
 } from './access';
 import { PARTNER_ACCESS, type PartnerAccess, type WorkspaceRole } from '@partner-desk/core';
 import { withProposal, type Actor } from './actor';
@@ -24,7 +24,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
-  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan'];
+  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -37,7 +37,7 @@ describe('can', () => {
     // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
     const theirs: CommandName[] = [
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-      'partnerView.plan',
+      'partnerView.plan', 'partnerView.nextStep',
     ];
     for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
     expect(can(owner, 'markets.change', mine, { kind: 'updateInfo', patch: { status: 'validated' } })).toBe(true);
@@ -513,12 +513,12 @@ describe('can for the person at the partner (partner access, task 5)', () => {
   it('names the commands and who may run which', () => {
     expect(PARTNER_PERSON_COMMANDS).toEqual([
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-      'partnerView.plan',
+      'partnerView.plan', 'partnerView.nextStep',
     ]);
     expect(ACCESS_NEEDED).toEqual({
       'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
       'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
-      'partnerView.plan': null,
+      'partnerView.plan': null, 'partnerView.nextStep': ['registerDeals', 'sharedDeals'],
     });
     for (const command of NEW_OWNER_COMMANDS) expect(OWNER_ONLY_COMMANDS).toContain(command);
     expect(OWNER_ONLY_COMMANDS).toContain('partnerAccess.read');
@@ -571,8 +571,9 @@ describe('can for the person at the partner (partner access, task 5)', () => {
         }
       }
     }
-    // With Register deals alone: her two, and the view's menu and plan, which need a live link and no tick (part 2, decision 9).
-    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read', 'partnerView.plan']);
+    // With Register deals alone: her two, the view's menu and plan, which need a live link and no tick (part 2, decision 9),
+    // and a deal's next step, which either deal tick opens (joint pipeline, decision 12).
+    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read', 'partnerView.plan', 'partnerView.nextStep']);
   });
 
   it('refuses the person on a company server: no member role opens a command', () => {
@@ -634,7 +635,7 @@ describe('can for the view of the person at the partner (partner access, part 2)
     access: [], name: 'Ben Kim',
   };
   const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
-  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan'];
+  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep'];
   const TICKED: Array<[CommandName, PartnerAccess]> = [
     ['partnerView.deals', 'sharedDeals'], ['partnerView.cases', 'businessCase'], ['partnerView.reviews', 'reviewSummaries'],
   ];
@@ -660,10 +661,26 @@ describe('can for the view of the person at the partner (partner access, part 2)
     }
   });
 
+  it('the partner’s next step needs one of the two deal ticks, for their own company', () => {
+    for (const access of [['registerDeals'], ['sharedDeals'], ['registerDeals', 'sharedDeals'], [...PARTNER_ACCESS]] as const) {
+      expect(can({ ...ben, access } as Actor, 'partnerView.nextStep', own), access.join()).toBe(true);
+    }
+    for (const access of [['businessCase', 'reviewSummaries'], ['businessCase'], []] as const) {
+      expect(can({ ...ben, access } as Actor, 'partnerView.nextStep', own), access.join()).toBe(false);
+    }
+    const both = { ...ben, access: ['registerDeals', 'sharedDeals'] } as Actor;
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+  });
+
   it('nobody else', () => {
     const planLink: Actor = { ...link, userId: 'u_anna' };
     const proposing: Actor = { ...agent('propose'), userId: 'u_anna' };
-    const actors: Actor[] = [{ ...owner, userId: 'u_anna' }, proposing, { ...agent('read'), userId: 'u_anna' }, planLink];
+    const actors: Actor[] = [
+      { ...owner, userId: 'u_anna' }, proposing, { ...agent('change'), userId: 'u_anna' }, { ...agent('read'), userId: 'u_anna' }, planLink,
+    ];
     for (const actor of actors) {
       for (const command of VIEW) {
         for (const resource of [own, { ...own, mapId: 'map_1' }, { ownerUserId: 'u_anna' }, { ownerUserId: 'u_anna', mapId: 'map_1' }]) {
@@ -678,5 +695,20 @@ describe('can for the view of the person at the partner (partner access, part 2)
       expect(READ_COMMANDS).not.toContain(command);
       expect(OWNER_ONLY_COMMANDS).not.toContain(command);
     }
+  });
+});
+
+describe('meets: what a command of the person needs on the link row', () => {
+  it('one tick, any one of several, or none', () => {
+    expect(meets(['sharedDeals'], ['registerDeals', 'sharedDeals'])).toBe(true);
+    expect(meets(['registerDeals'], ['registerDeals', 'sharedDeals'])).toBe(true);
+    expect(meets(['businessCase', 'reviewSummaries'], ['registerDeals', 'sharedDeals'])).toBe(false);
+    expect(meets([], ['registerDeals', 'sharedDeals'])).toBe(false);
+    expect(meets([], null)).toBe(true);
+    expect(meets(['businessCase'], null)).toBe(true);
+    expect(meets(['businessCase'], 'sharedDeals')).toBe(false);
+    expect(meets(['sharedDeals'], 'sharedDeals')).toBe(true);
+    // An empty list asks for a tick and names none: nothing meets it (fails closed).
+    expect(meets([...PARTNER_ACCESS], [])).toBe(false);
   });
 });

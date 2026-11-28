@@ -1,5 +1,5 @@
-// The deals' changes: add, update and delete one deal, alone or in a batch. A deal's stage and the day it got there
-// follow the rules here, beside its status.
+// The deals' changes: add, update and delete one deal, alone or in a batch, and the next step the deal's owner at the
+// partner sets from their own page. A deal's stage and the day it got there follow the rules here, beside its status.
 import { COPY } from '@partner-desk/copy';
 import { newId } from '../ids';
 import type { IsoDateTime } from '../partners/types';
@@ -14,7 +14,26 @@ import { DEAL_STAGES, type Deal, type DealBook } from './types';
 export type DealChange =
   | { kind: 'add'; values: Record<string, unknown> }
   | { kind: 'update'; id: string; patch: Record<string, unknown>; expectedUpdatedAt?: IsoDateTime | null }
-  | { kind: 'delete'; id: string };
+  | { kind: 'delete'; id: string }
+  /**
+   * The deal's owner at the partner changes its next step from their own page (joint pipeline, decision 12): only a deal
+   * of `partnerIds` (their company's partner types) whose partner's owner is `partnerOwnerId`, while it is open, and only
+   * while its next step is still `expectedNextStep`. Nothing else of the deal changes.
+   */
+  | { kind: 'setNextStep'; id: string; nextStep: string; expectedNextStep: string; partnerOwnerId: string; partnerIds: readonly string[] };
+
+/** Why the partner's owner may not change a deal's next step: it isn't theirs, or it is won or lost. */
+export type PartnerNextStepBlock = 'notYours' | 'closed';
+
+/**
+ * Why the person `partnerOwnerId` at the partner may not change this deal's next step, or null: they may. Not theirs
+ * comes first, so a closed deal of someone else reads as not theirs. The rule a write checks on the file as it saves,
+ * and the one the person's page reads for its Change button (with the partner type running, in the commands).
+ */
+export function partnerNextStepBlock(deal: Pick<Deal, 'partnerOwnerId' | 'status'>, partnerOwnerId: string): PartnerNextStepBlock | null {
+  if (deal.partnerOwnerId !== partnerOwnerId) return 'notYours';
+  return deal.status === 'open' ? null : 'closed';
+}
 
 /** What the Deals file takes: a deal's change or a registration's. */
 export type DealBookChange = DealChange | RegistrationChange;
@@ -34,6 +53,11 @@ const PARTNER_FIXED: ApplyFailure = {
  * only an old row or a cell the codec could not read, and reads as the first.
  */
 const STAGE_PICK: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
+/** The partner's owner's change refused, in the words their page shows: not at a field, since the deal itself is the cause. */
+const NEXT_STEP_BLOCKED: Readonly<Record<PartnerNextStepBlock, ApplyFailure>> = {
+  notYours: { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS },
+  closed: { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_CLOSED },
+};
 
 /** What a new deal starts with. */
 const DEFAULTS = {
@@ -105,6 +129,19 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if (!book.deals.some((deal) => deal.id === change.id)) return GONE;
       return { ok: true, value: { ...book, deals: book.deals.filter((deal) => deal.id !== change.id) }, entityId: null };
     }
+
+    case 'setNextStep': {
+      // Found by its id among the partner types of the person's company only: another company's deal is not there.
+      const index = book.deals.findIndex((deal) => deal.id === change.id && change.partnerIds.includes(deal.partnerId));
+      if (index === -1) return GONE;
+      const current = book.deals[index]!;
+      const block = partnerNextStepBlock(current, change.partnerOwnerId);
+      if (block !== null) return NEXT_STEP_BLOCKED[block];
+      // [builder's call] (plan decision 12) The conflict is judged on the text itself, as the file has it now: a stage
+      // moved meanwhile is no conflict. Costs if wrong: an expectedUpdatedAt, which would show the person the row's time.
+      if (current.nextStep !== change.expectedNextStep) return CONFLICT;
+      return write(book, index, { ...current, nextStep: change.nextStep.trim(), updatedAt: stamp.now, updatedBy: stamp.actor });
+    }
   }
 }
 
@@ -131,7 +168,8 @@ function stageSinceFor(current: Deal, row: Record<string, unknown>, stamp: Chang
 
 /** Rewrites the id a change targets when `ids` replaces it. A deal's provisional id is only its own. */
 export function remapDealChange<C extends DealBookChange>(change: C, ids: Record<string, string>): C {
-  // Only a deal's update and delete name a deal that a batch may have added under a provisional id.
+  // Only a deal's update and delete name a deal that a batch may have added under a provisional id. A next step set from
+  // the partner's page names a deal already in the file, and comes alone.
   if (change.kind !== 'update' && change.kind !== 'delete') return change;
   return { ...change, id: ids[change.id] ?? change.id };
 }

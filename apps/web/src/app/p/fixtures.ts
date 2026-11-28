@@ -10,9 +10,9 @@ export const registration = (over: Partial<MyRegistration> = {}): MyRegistration
   registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, ...over,
 });
 
-/** The deal an accepted registration became, as its registrant sees it: open at the first stage unless said otherwise. */
+/** The deal an accepted registration became, as its registrant sees it: open at the first stage, no Change, unless said otherwise. */
 export const registrationDeal = (over: Partial<RegistrationDeal> = {}): RegistrationDeal => ({
-  status: 'open', stage: 'registered', closedOn: null, nextStep: null, ...over,
+  id: 'd_aaaaaa', status: 'open', stage: 'registered', closedOn: null, nextStep: null, mayChangeNextStep: false, ...over,
 });
 
 export const pageOf = (over: Partial<PartnerPage> = {}): PartnerPage => ({
@@ -28,7 +28,7 @@ export const viewOf = (over: Partial<PartnerView> = {}): PartnerView => ({
 
 export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
   id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', name: 'Support plan', value: 12000, status: 'open', stage: 'registered', closedOn: null,
-  broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', ...over,
+  broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, ...over,
 });
 
 export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => ({

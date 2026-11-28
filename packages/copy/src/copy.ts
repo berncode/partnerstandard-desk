@@ -322,6 +322,24 @@ export const COPY = {
   SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
   /** A registration whose registering person isn't one of the reader's company any more. */
   SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
+  /**
+   * ... the deal's owner at the partner changes its next step (joint pipeline, decision 12): the button beside it, and the
+   * line for a deal with none yet [builder's call].
+   */
+  PARTNER_NEXT_STEP_CHANGE: 'Change',
+  PARTNER_NEXT_STEP_NONE: 'No next step yet.',
+  /** ... the text was changed since the page read it (by the company, or a colleague named owner meanwhile). */
+  PARTNER_NEXT_STEP_CHANGED: 'Someone changed this next step meanwhile. The page now shows it as it is.',
+  /** ... the person is no longer the deal's owner at the partner. */
+  PARTNER_NEXT_STEP_NOT_YOURS: 'You can’t change this next step any more. Ask your contact if you think you should.',
+  /** ... the deal was won or lost. */
+  PARTNER_NEXT_STEP_CLOSED: 'This deal is closed, so its next step can’t change.',
+  /** ... the partner type isn't signed, or has ended. */
+  PARTNER_NEXT_STEP_NOT_RUNNING: 'You can change next steps here while your partnership runs.',
+  /** ... the deal was removed, or isn't the person's company's. */
+  PARTNER_DEAL_GONE: 'This deal is no longer shared with you.',
+  /** ... too many changes from one link or one place in an hour. */
+  PARTNER_NEXT_STEP_LIMITED: 'Too many changes at once. Try again in an hour.',
   /** ... a business case whose link was stopped, or that isn't the person's company's. */
   PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
   /** ... a review summary whose link was turned off, or that isn't the person's company's. */

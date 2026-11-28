@@ -65,4 +65,14 @@ describe('UNRECORDED_COMMANDS for the view (partner access, part 2)', () => {
       expect(UNRECORDED_COMMANDS).toContain(command);
     }
   });
+
+  it('not the partner’s change of a deal’s next step: a write, recorded with the deal’s id (joint pipeline, decision 12)', async () => {
+    expect(UNRECORDED_COMMANDS).not.toContain('partnerView.nextStep');
+    const deps = makeTestDeps();
+    const lena: Actor = {
+      kind: 'partnerPerson', userId: 'u1', linkId: 'pl_1', companyId: 'co_aaaaaaaaaa', accountId: 'a_1', personId: 'e_1', access: ['sharedDeals'], name: 'Lena',
+    };
+    await record(deps, lena, 'partnerView.nextStep', 'f1', ['d_aaaaaa']);
+    expect(deps.events.events.map((e) => [e.command, e.actorKind, e.entityIds])).toEqual([['partnerView.nextStep', 'partnerPerson', ['d_aaaaaa']]]);
+  });
 });

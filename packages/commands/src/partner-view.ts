@@ -1,7 +1,8 @@
 // The one view of a person at a partner (`/p`, partner access part 2): the menu of what they may open, all shared deals
 // of their company, the business cases the company shared and the review summaries it sent. Every command here is the
-// person's own and only reads: it checks their People row, their address's hash and their link row's tick itself on
-// every call (`viewStanding`), records no event and writes nothing. What the person may read is decided here, field by
+// person's own and only reads (a deal's next step is changed by `changeNextStepInView`, partner-next-step.ts): it checks
+// their People row, their address's hash and their link row's tick itself on every call (`viewStanding`), records no
+// event and writes nothing. What the person may read is decided here, field by
 // field: never a row's `updatedBy`, an address, a token, our side of a case or another partner's anything. A case and a
 // summary are opened by id through `readSharedCase` (cases.ts) and `readSentSummary` (review-links.ts).
 import {
@@ -13,6 +14,7 @@ import { z } from 'zod';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
 import { ownerTimeZone } from './map-shared';
+import { mayChangeNextStep } from './partner-next-step';
 import { myRegistrationOf, type MyRegistration } from './partner-page';
 import { ownType, planLinksOf, viewStanding, viewUnavailable, type Standing } from './partner-standing';
 import { invalid, ok, type CommandResult } from './result';
@@ -34,7 +36,10 @@ export interface PartnerView {
   now: IsoDateTime;
 }
 
-/** A deal as the person at the partner sees it (decision 11): its id only to key a row */
+/**
+ * A deal as the person at the partner sees it (decision 11): its id to key a row and, for its owner at the partner, to
+ * change its next step (joint pipeline, decision 12).
+ */
 export interface SharedDeal {
   id: string;
   partnerId: string;
@@ -51,6 +56,8 @@ export interface SharedDeal {
   /** The People name of the partner's owner when that is a person of the person's own company, else null. */
   partnerOwnerName: string | null;
   nextStep: string;
+  /** Whether this person may change the next step (`mayChangeNextStep`, the rule the write checks): Change beside it. */
+  mayChangeNextStep: boolean;
 }
 
 export interface SharedRegistration extends MyRegistration {
@@ -127,13 +134,14 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
     if (!read.ok) return viewUnavailable(read.error);
     book = read.snapshot.value;
   }
-  const ids = new Set(s.types.map((t) => t.id));
+  const types = new Map(s.types.map((t) => [t.id, t]));
   const nameOf = colleagueName(s);
-  const deals: SharedDeal[] = sortDeals((book?.deals ?? []).filter((d) => ids.has(d.partnerId))).map((d) => ({
+  const deals: SharedDeal[] = sortDeals((book?.deals ?? []).filter((d) => types.has(d.partnerId))).map((d) => ({
     id: d.id, partnerId: d.partnerId, customer: d.customer, name: d.name, value: d.value, status: d.status, stage: openStage(d), closedOn: d.closedOn,
     broughtBy: d.broughtBy, ourOwner: d.ourOwner, partnerOwnerName: nameOf(d.partnerOwnerId), nextStep: d.nextStep,
+    mayChangeNextStep: mayChangeNextStep(d, s.person.id, types.get(d.partnerId)!),
   }));
-  const registrations: SharedRegistration[] = (book?.registrations ?? []).filter((r) => ids.has(r.partnerId))
+  const registrations: SharedRegistration[] = (book?.registrations ?? []).filter((r) => types.has(r.partnerId))
     .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
     // The deal's own row above has the next step: an accepted registration here shows none (plan decision 10).
     .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false }), registeredByName: nameOf(r.registeredById) }));

@@ -277,7 +277,7 @@ describe('readSharedDeals', () => {
     expect(r.deals.map((d) => d.customer)).toEqual(['Northwind', 'Contoso Retail']);
     expect(r.deals[0]).toStrictEqual({
       id: w.ids.northwind, partnerId: 'p_res001', customer: 'Northwind', name: '', value: 12000, status: 'open', stage: 'registered', closedOn: null, broughtBy: 'partner',
-      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday',
+      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false,
     });
     expect(r.deals[1]).toMatchObject({ customer: 'Contoso Retail', status: 'won', stage: null, closedOn: '2026-11-10', broughtBy: 'us', partnerOwnerName: null });
     expect(r.registrations.map((x) => [x.customer, x.registeredByName, x.state])).toEqual([
@@ -311,8 +311,9 @@ describe('readSharedDeals', () => {
     const r = value(await readSharedDeals(w.deps, w.ben, {}));
     expect(r.deals.find((d) => d.customer === 'Northwind')).toMatchObject({ stage: 'demo' });
     expect(r.deals.find((d) => d.customer === 'Fourth Coffee')).toMatchObject({ stage: 'negotiation', nextStep: 'Send the terms' });
+    // No Change in the company's list either: the deal's own row above has it (plan decision 10).
     expect(r.registrations.find((x) => x.customer === 'Fourth Coffee')!.deal)
-      .toStrictEqual({ status: 'open', stage: 'negotiation', closedOn: null, nextStep: null });
+      .toStrictEqual({ id: accepted.dealId, status: 'open', stage: 'negotiation', closedOn: null, nextStep: null, mayChangeNextStep: false });
     expect(JSON.stringify(r)).not.toMatch(/stageSince|updatedBy/);
   });
 
