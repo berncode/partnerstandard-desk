@@ -99,6 +99,7 @@ describe('the How it works guide', () => {
     const pageNames: Record<(typeof GUIDE_PAGES)[number], string> = {
       '/this-week': COPY.NAV_THIS_WEEK,
       '/partners': COPY.NAV_PARTNERS,
+      '/overview': COPY.NAV_OVERVIEW,
       '/markets': COPY.NAV_MARKETS,
       '/programs': COPY.NAV_PROGRAMS,
       '/business-cases': COPY.NAV_BUSINESS_CASES,
@@ -381,6 +382,67 @@ describe('the guide after the one view (partner access, part 2)', () => {
     // A case's control is Stop sharing; a summary's is to turn off its link.
     expect(body).toContain('Stop sharing a case, or turn off a summary’s link, and it leaves their page.');
     expect(text('deals')).toMatch(/won, lost or removed, they can register it again/);
+  });
+});
+
+describe('the guide after the Strategy overview', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const lines = (id: string) => texts(section(id));
+
+  it('puts All partners at once right after Programs, on the Overview page, with its hub page', () => {
+    expect(GUIDE_SECTION_IDS.indexOf('overview')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    expect(GUIDE_PAGES).toContain('/overview');
+    const overview = section('overview');
+    expect(overview.title).toBe('All partners at once');
+    expect(overview.where).toEqual([{ page: '/overview', trail: [COPY.NAV_OVERVIEW] }]);
+    expect(LINKS.partnerActivation).toBe('https://pro.partnerstandard.com/glossary/partner-activation');
+    expect(overview.hub).toBe(LINKS.partnerActivation);
+    expect(overview.why).toBe(`The ${ui(COPY.NAV_OVERVIEW)} shows all your partners at once, so you see whether the program works and which rule may need a change.`);
+    expect(overview.steps).toEqual([
+      `Click ${ui(COPY.NAV_STRATEGY)} at the top of the sidebar, then ${ui(COPY.NAV_OVERVIEW)}.`,
+      `Pick ${ui(COPY.OVERVIEW_PERIOD_CHOICES.quarter)}, ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-quarter'])} or ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-12-months'])}.`,
+      'Click a number to see the partners behind it.',
+      `Work through ${ui(COPY.OVERVIEW_TO_CHECK)} and decide what to change: a market’s partner hypotheses, the bar for signing, onboarding, a business case or a program.`,
+    ]);
+  });
+
+  it('says each check in the owner’s words with its limits, and that a check only advises', () => {
+    expect(section('overview').appDoes).toEqual([
+      `A market where 5 or more partners reached ${ui(STEP_LABELS.qualification)} and none signed.`,
+      'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
+      'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
+      'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      'A check only advises. It changes nothing, and it goes away when the numbers change.',
+    ]);
+  });
+
+  it('tells the two parts of the sidebar in the idea', () => {
+    expect(lines('the-idea')).toContain(
+      `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
+        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)} and ${ui(COPY.NAV_PROGRAMS)}. `
+        + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
+    );
+  });
+
+  it('says in Markets and in Programs, one line each, what To check says about them', () => {
+    const about = (id: string) => lines(id).filter((l) => l.includes(ui(COPY.OVERVIEW_TO_CHECK)));
+    expect(about('markets')).toEqual([
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a market’s partners don’t sign, or reviews say a partner hypothesis doesn’t hold.`,
+    ]);
+    expect(about('programs')).toEqual([
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
+    ]);
+  });
+
+  it('says where the waiting count shows while Strategy shows', () => {
+    expect(lines('this-week')).toContain(
+      `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,
+    );
+  });
+
+  it('tells agents they read the Overview, as they read deals and registrations', () => {
+    const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
+    expect(may.lines).toContain(`On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`);
   });
 });
 

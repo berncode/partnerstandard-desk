@@ -1,45 +1,17 @@
 // What the Markets screens work out, pure: the counts on a card, the step in the address, and the first partners as a
 // batch of changes. The counts come from the Partner book, so no market file is read for a card.
 import {
-  importChanges, MAX_FIRST_CANDIDATES, newMarket, previewImport, sameCompany, viewOf,
+  importChanges, MAX_FIRST_CANDIDATES, newMarket, previewImport, sameCompany,
   type IsoDate, type Market, type PartnerBook, type PartnerChange,
 } from '@partner-desk/core';
-import { PARTNER_TYPE_LABELS, type RecruitmentPartnerType, type RecruitmentStep } from '@partner-desk/method';
+import { PARTNER_TYPE_LABELS, type RecruitmentPartnerType } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { rowNote } from '@/market/import-model';
 
 export { MAX_FIRST_CANDIDATES };
 
-/** What a card shows: partners per Recruitment step, the signed ones, and those closed (turned down or exited). */
-export interface MarketCounts {
-  steps: Record<RecruitmentStep, number>;
-  signed: number;
-  closed: number;
-}
-
-/**
- * Counts the partners linked to one market, each once. A closed or exited partner is counted in `closed` and in no
- * stage column; a signed partner (any stage after Recruitment) is in `signed`.
- */
-export function countsFor(book: PartnerBook, marketId: string): MarketCounts {
-  const counts: MarketCounts = { steps: { researched: 0, discovery_call: 0, qualification: 0, map: 0 }, signed: 0, closed: 0 };
-  const linked = new Set(book.marketLinks.filter((l) => l.marketId === marketId).map((l) => l.partnerId));
-  for (const partner of book.partners) {
-    if (!linked.has(partner.id)) continue;
-    switch (viewOf(partner)) {
-      case 'closed':
-        counts.closed++;
-        break;
-      case 'active':
-        counts.signed++;
-        break;
-      case 'potential':
-        counts.steps[partner.step ?? 'researched']++;
-        break;
-    }
-  }
-  return counts;
-}
+// The counts on a card live in core (the Overview counts markets the same way).
+export { marketCounts as countsFor, type MarketCounts } from '@partner-desk/core';
 
 /** The step in the address (`?step=1..4`) as an index from 0, or null when it is missing or not a step. */
 export function stepFromAddress(value: string | null | undefined, steps: number): number | null {

@@ -23,7 +23,7 @@ export const COMMAND_NAMES = [
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
-  'partnerView.reviewDeals',
+  'partnerView.reviewDeals', 'overview.read',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -32,6 +32,7 @@ export const READ_COMMANDS: readonly CommandName[] = [
   'partners.read', 'markets.read', 'markets.list', 'companyFacts.read', 'programs.list', 'programs.read', 'cases.list', 'cases.read',
   'maps.list', 'maps.read', 'reviews.list', 'reviews.read', 'week.read', 'webhooks.list', 'webhooks.deliveries', 'proposals.list',
   'members.list', 'company.read', 'maps.notifyRead', 'deals.read', 'partnerAccess.read', 'registrations.read',
+  'overview.read',
 ];
 
 /**

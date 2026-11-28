@@ -88,6 +88,7 @@ const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; co
   list_registrations: { input: () => ({}), commands: ['registrations.read'] },
   list_webhooks: { input: () => ({}), commands: ['webhooks.list'] },
   get_review: { input: (f) => ({ mapId: f.mapId, reviewId: f.reviewId }), commands: ['reviews.read'] },
+  get_overview: { input: () => ({}), commands: ['overview.read'] },
 };
 
 describe('the read tools', () => {
@@ -176,6 +177,34 @@ describe('the read tools', () => {
     expect(byId(demo)).toMatchObject({ stage: 'demo', stageSince: '2026-11-20' });
     expect(byId(won)).toMatchObject({ stage: null, stageSince: null });
     expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('stageSince is also null for an open deal saved before deals had a stage');
+  });
+
+  it('get_overview counts the open deals per stage, and says so in its description', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const add = async (values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, ...values } })).entityId!;
+    const first = await add({ customer: 'Kestrel Bakery' });
+    const demo = await add({ customer: 'Birch Co' });
+    await add({ customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const moved = await deps.dealBooks.apply({ fileId: made.fileId }, { kind: 'update', id: demo, patch: { stage: 'demo' } }, { now: '2026-11-20T09:00:00.000Z', actor: 'Test' });
+    if (!moved.ok) throw new Error('setup');
+    type Read = { overview: { deals: { open: string[]; byStage: Array<{ stage: string; ids: string[] }> } } };
+    const read = value(await runTool(ctx, 'get_overview', {})) as Read;
+    expect(read.overview.deals.byStage).toEqual([
+      { stage: 'registered', ids: [first] }, { stage: 'first_call', ids: [] }, { stage: 'demo', ids: [demo] }, { stage: 'negotiation', ids: [] },
+    ]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description).toContain('the open ones per deal stage (byStage');
+  });
+
+  it('get_overview says which numbers are lists of ids and which are plain numbers, and names the Exit stage', () => {
+    const description = AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description;
+    expect(description).not.toContain('Every number is a list of ids');
+    expect(description).toContain('Each count a person can open is a list of partner, review or deal ids');
+    expect(description).toContain("a market's counts, the deal values, the reviews' targets and actuals, waiting and unread are plain numbers");
+    expect(description).toContain('onboarding, growth, expansion and exit');
   });
 
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */

@@ -1,3 +1,4 @@
+import { COPY } from '@partner-desk/copy';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { edition } from './edition';
 
@@ -191,6 +192,24 @@ test('the admin invites a partner manager and a viewer; they share the partners 
   // The guided steps of a new MAP send a viewer to the MAP itself.
   await viewer.goto(`${mapPage}/start`);
   await expect(viewer).toHaveURL(new RegExp(`${mapPage}$`));
+
+  // A viewer reads the Overview (plan strategy overview, Task 7): the switch's Strategy opens it with all its blocks
+  // (To check too: the company has a market and a program now), and nothing on it changes anything. Its one field is
+  // the period, which changes only what is shown; each of its buttons opens the list behind a number.
+  await viewer.waitForLoadState('networkidle');
+  await viewer.getByRole('complementary').getByRole('group', { name: COPY.NAV_PART_LABEL }).getByRole('button', { name: COPY.NAV_STRATEGY }).click();
+  await expect(viewer).toHaveURL(/\/overview$/);
+  await viewer.waitForLoadState('networkidle');
+  await expect(main(viewer).getByRole('heading', { level: 2 })).toHaveText([
+    COPY.OVERVIEW_TO_CHECK, COPY.OVERVIEW_STAGES, COPY.OVERVIEW_MARKETS, COPY.OVERVIEW_PROGRAMS, COPY.OVERVIEW_RESULTS, COPY.OVERVIEW_DEALS,
+  ]);
+  // Visible only: Next.js keeps the MAP page just left in the page, hidden, with its filters.
+  const fields = main(viewer).locator('input:enabled:not([readonly]), select:enabled, textarea:enabled:not([readonly]), [contenteditable="true"]').filter({ visible: true });
+  await expect(fields).toHaveCount(1);
+  await expect(fields).toHaveAccessibleName(COPY.OVERVIEW_PERIOD);
+  await expect(inPlace(viewer).filter({ visible: true })).toHaveCount(0);
+  const changing = await main(viewer).getByRole('button').evaluateAll((buttons) => buttons.filter((b) => !b.hasAttribute('aria-expanded')).map((b) => b.outerHTML.slice(0, 160)));
+  expect(changing).toEqual([]);
 
   await pm.goto('/settings');
   await expect(pm.getByRole('button', { name: 'Add webhook' })).toBeVisible();

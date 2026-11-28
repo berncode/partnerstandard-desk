@@ -11,11 +11,15 @@ const card = (page: Page, name: string) => main(page).getByRole('region', { name
 const status = (page: Page) => main(page).getByRole('status');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('the sidebar has Programs under Ecosystem and Company facts at the bottom; the Programs page lists the programs', async ({ page }) => {
+test('the sidebar has Programs in Strategy and Company facts at the bottom; the Programs page lists the programs', async ({ page }) => {
   await signIn(page, 'Program Lister', '/partners');
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await page.waitForLoadState('networkidle');
+  await sidebar.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'How it works', 'Call guide', 'Company facts', 'Settings']);
 
   await sidebar.getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page).toHaveURL(/\/programs$/);
@@ -143,7 +147,7 @@ test('Company facts has Our figures, marked internal, and saves our gross margin
   await expect(again.getByRole('combobox', { name: 'Every year, line 1 source' })).toHaveValue('finance');
 });
 
-test('at 375 px Company facts fits without sideways scroll, saves, and the phone menu lists Programs', async ({ page }) => {
+test('at 375 px Company facts fits without sideways scroll, saves, and the phone menu reaches Programs in Strategy', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, 'Phone Facts');
   await expect(main(page).getByRole('heading', { level: 1, name: 'Company facts' })).toBeVisible();
@@ -159,6 +163,11 @@ test('at 375 px Company facts fits without sideways scroll, saves, and the phone
 
   await page.getByRole('button', { name: 'Open menu' }).click();
   const panel = page.getByRole('dialog', { name: 'Main menu' });
+  // Company facts is in both parts, so a fresh visit shows Operations: Strategy opens the Overview, with Programs.
+  await expect(panel.getByRole('link', { name: 'Company facts', exact: true })).toBeVisible();
+  await panel.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await page.getByRole('button', { name: 'Open menu' }).click();
   for (const name of ['Company facts', 'Programs']) {
     await expect(panel.getByRole('link', { name, exact: true })).toBeVisible();
   }
