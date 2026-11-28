@@ -5,23 +5,17 @@
 // partner's page, where the ticks of People are set before "Use" on Active sellers. No value of a deal (Method, not a CRM).
 import type { SellerLine } from '@partner-desk/core';
 import { dayLabel } from '@partner-desk/core';
-import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
+import { COPY, DEAL_STAGE_LABELS, type SellerDidWords } from '@partner-desk/copy';
 import { OPERATING_MODELS } from '@partner-desk/method';
 import Link from 'next/link';
 import { useReview } from './review-context';
 
 const LINK = 'font-medium text-brand-strong underline-offset-2 hover:underline';
 
-/** What a seller did, as the parts of the line: the nothing-done line when there is nothing. */
-export function sellerDid(line: SellerLine): string[] {
-  const did = [
-    ...(line.registered > 0 ? [COPY.REVIEW_SELLER_REGISTERED(line.registered)] : []),
-    ...(line.open.length > 0 ? [COPY.REVIEW_SELLER_OPEN(line.open.length, line.open.map((s) => DEAL_STAGE_LABELS[s]))] : []),
-    ...(line.won.length > 0 ? [COPY.REVIEW_SELLER_WON(line.won.length, dayLabel(line.won[0]!))] : []),
-    ...(line.lost.length > 0 ? [COPY.REVIEW_SELLER_LOST(line.lost.length, dayLabel(line.lost[0]!))] : []),
-  ];
-  return did.length > 0 ? did : [COPY.REVIEW_SELLER_NOTHING];
-}
+/** What a seller did, in the screens' words: stage names and days as the page shows them. The copy picks the words. */
+const didWords = (line: SellerLine): SellerDidWords => ({
+  registered: line.registered, open: line.open.map((s) => DEAL_STAGE_LABELS[s]), won: line.won.map((day) => dayLabel(day)), lost: line.lost.map((day) => dayLabel(day)),
+});
 
 export function SellersList() {
   const { read, partnerHref } = useReview();
@@ -40,12 +34,12 @@ export function SellersList() {
       {sellers.lines.length > 0 && (
         <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
           {sellers.lines.map((line) => {
-            // The whole line is one sentence from the copy; the name at its start is set in medium weight.
-            const text = COPY.REVIEW_SELLER_LINE(line.name, line.activeSeller, sellerDid(line));
+            // The whole line comes from the copy in two parts: the name, set in medium weight, and the rest.
+            const { name, rest } = COPY.REVIEW_SELLER_LINE(line.name, line.activeSeller, didWords(line));
             return (
               <li key={line.personId} className="px-3 py-2 text-sm">
-                <span className="font-medium">{line.name}</span>
-                <span className="text-ink-2">{text.slice(line.name.length)}</span>
+                <span className="font-medium">{name}</span>
+                <span className="text-ink-2">{rest}</span>
               </li>
             );
           })}

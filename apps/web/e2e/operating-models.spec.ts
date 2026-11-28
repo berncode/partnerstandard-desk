@@ -239,8 +239,8 @@ test('a channel review asks Channel’s numbers first, works out the rate, asks 
   await expect(notes).toHaveCount(3);
   await expect(main(page).getByRole('heading', { name: COPY.REVIEW_SELLERS_TITLE(TAILSPIN, 1) })).toBeVisible();
   // Ben's line: not ticked as an active seller, so his name, then what the deals list shows he did.
-  const benLine = COPY.REVIEW_SELLER_LINE('Ben Kim', false, [COPY.REVIEW_SELLER_OPEN(1, [DEAL_STAGE_LABELS.registered])]);
-  await expect(main(page).getByRole('listitem').filter({ hasText: benLine })).toHaveCount(1);
+  const benLine = COPY.REVIEW_SELLER_LINE('Ben Kim', false, { registered: 0, open: [DEAL_STAGE_LABELS.registered], won: [], lost: [] });
+  await expect(main(page).getByRole('listitem').filter({ hasText: `${benLine.name}${benLine.rest}` })).toHaveCount(1);
 
   // 4. A summary with the scorecard closes the prep and sends it. The held review keeps the numbers and the rate, not the names.
   const { reviewId, url } = await seed<{ reviewId: string; url: string }>(page, { fixture: 'sentSummary', mapId, includeScorecard: true });

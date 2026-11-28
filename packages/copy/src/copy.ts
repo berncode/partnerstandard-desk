@@ -33,6 +33,12 @@ function inThePeriod(period: OverviewPeriodKey): string {
   return { quarter: 'this quarter', 'last-quarter': 'last quarter', 'last-12-months': 'in the last 12 months' }[period];
 }
 
+/**
+ * What a channel review's seller did in the period, in the screens' words (operating models, decision 10): how many deals
+ * they registered, the stage names of the open deals they own, and the days their deals were won and lost, newest first.
+ */
+export interface SellerDidWords { registered: number; open: readonly string[]; won: readonly string[]; lost: readonly string[] }
+
 /** Every message a user reads from core and commands. One place, so the owner can review the words. */
 export const COPY = {
   ONE_STEP: 'Move one step at a time.',
@@ -1371,7 +1377,20 @@ export const COPY = {
   REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
   // The sellers of a channel review's prep (operating models, task 5). Whole sentences here, never assembled in markup.
   REVIEW_SELLERS_TITLE: (company: string, count: number) => `Sellers at ${company} · ${count} named`,
-  REVIEW_SELLER_LINE: (name: string, active: boolean, did: string[]) => [name, ...(active ? ['Active seller'] : []), did.join(', ')].join(' · '),
+  /**
+   * A seller's line on a channel review, in two parts so the screen sets the name apart: the name, then the rest from
+   * " · " on (final review C8). What they did is each of the four below that applies, in this order, or that nothing did.
+   */
+  REVIEW_SELLER_LINE: (name: string, active: boolean, did: SellerDidWords): { name: string; rest: string } => {
+    const done = [
+      ...(did.registered > 0 ? [COPY.REVIEW_SELLER_REGISTERED(did.registered)] : []),
+      ...(did.open.length > 0 ? [COPY.REVIEW_SELLER_OPEN(did.open.length, did.open)] : []),
+      ...(did.won.length > 0 ? [COPY.REVIEW_SELLER_WON(did.won.length, did.won[0]!)] : []),
+      ...(did.lost.length > 0 ? [COPY.REVIEW_SELLER_LOST(did.lost.length, did.lost[0]!)] : []),
+    ];
+    const rest = [...(active ? ['Active seller'] : []), done.length > 0 ? done.join(', ') : COPY.REVIEW_SELLER_NOTHING];
+    return { name, rest: ` · ${rest.join(' · ')}` };
+  },
   REVIEW_SELLER_REGISTERED: (n: number) => `registered ${n} ${n === 1 ? 'deal' : 'deals'}`,
   REVIEW_SELLER_OPEN: (n: number, stages: readonly string[]) => `owns ${n} open ${n === 1 ? 'deal' : 'deals'} (${stages.join(', ')})`,
   REVIEW_SELLER_WON: (n: number, day: string) => (n === 1 ? `owns 1 deal won on ${day}` : `owns ${n} deals won, the last on ${day}`),
