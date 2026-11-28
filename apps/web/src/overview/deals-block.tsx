@@ -29,7 +29,8 @@ export function DealsBlock({ read }: { read: OverviewRead }) {
   });
   const stages = DEAL_STAGES.filter((stage) => atStage(stage).length > 0);
   const inPeriod = useShortList({ won: { kind: 'deals', ids: deals?.won ?? [] }, lost: { kind: 'deals', ids: deals?.lost ?? [] } });
-  const money = (n: number, value: number) => n > 0 && (
+  // A sum shows only when a deal behind it has a value: deals with none add up to nothing, not to €0.
+  const money = (ids: readonly string[], value: number) => ids.some((id) => (read.deals[id]?.value ?? null) !== null) && (
     <><span className="text-ink-3" aria-hidden> · </span><span>{formatScore('weBill', value, currency)}</span></>
   );
   return (
@@ -40,7 +41,7 @@ export function DealsBlock({ read }: { read: OverviewRead }) {
             <dl className={ROW}>
               <Pair label={COPY.OVERVIEW_OPEN} strong>
                 <CountButton {...openList.opener('open')} label={COPY.OVERVIEW_COUNT(COPY.OVERVIEW_OPEN, deals.open.length)} />
-                {money(deals.open.length, deals.openValue)}
+                {money(deals.open, deals.openValue)}
               </Pair>
               <Pair label={COPY.OVERVIEW_WAITING} strong>
                 <CountLink href={DEALS_ADDRESS} n={deals.waiting} label={COPY.OVERVIEW_COUNT(COPY.OVERVIEW_WAITING, deals.waiting)} />
@@ -62,7 +63,7 @@ export function DealsBlock({ read }: { read: OverviewRead }) {
             {([['won', COPY.OVERVIEW_WON, deals.won, deals.wonValue], ['lost', COPY.OVERVIEW_LOST, deals.lost, deals.lostValue]] as const).map(([key, label, ids, value]) => (
               <Pair key={key} label={label}>
                 <CountButton {...inPeriod.opener(key)} label={COPY.OVERVIEW_COUNT(label, ids.length)} />
-                {money(ids.length, value)}
+                {money(ids, value)}
               </Pair>
             ))}
           </InPeriod>

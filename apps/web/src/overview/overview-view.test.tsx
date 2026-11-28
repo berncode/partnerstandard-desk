@@ -216,6 +216,16 @@ describe('OverviewView', () => {
     expect(block.getByRole('link', { name: 'Waiting for your answer: 1' })).toHaveAttribute('href', '/deals');
   });
 
+  it('shows no sum for deals that have no value', () => {
+    const rows = [signed('t', 'Tailspin')];
+    const deals = dealBook([deal('d_1', 'p_t'), deal('d_2', 'p_t', { status: 'lost', closedOn: '2026-10-20' })]);
+    render(<OverviewView read={build({ rows, deals })} />);
+    const block = within(region('Deals'));
+    expect(block.getByRole('button', { name: 'Open: 1' }).closest('dd')).toHaveTextContent(/^1$/);
+    expect(block.getByRole('button', { name: 'Lost: 1' }).closest('dd')).toHaveTextContent(/^1$/);
+    expect(block.queryByText('€0')).not.toBeInTheDocument();
+  });
+
   it('shows the open deals per stage, each count opening its deals', async () => {
     const user = userEvent.setup();
     const rows = [signed('t', 'Tailspin'), signed('f', 'Fabrikam')];
