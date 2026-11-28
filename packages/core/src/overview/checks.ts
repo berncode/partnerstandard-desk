@@ -66,6 +66,9 @@ function hypothesisChecks(input: OverviewInput, numbers: OverviewNumbers): Overv
 }
 
 // Check 3. Channel and service programs only; runs once the Deals list holds a deal, and never without a readable file.
+// [builder's call] It waits for the first deal on the list, so a company that does not use the list is not told all its
+// partners are idle. Costs if wrong: a company with no deal yet is never told; the other way, every company that has not
+// started the list sees the check, and its row would have to say the list is empty.
 function activationChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
   if (input.deals === null || input.dealsUnread || input.deals.deals.length === 0) return [];
   const out: OverviewCheck[] = [];

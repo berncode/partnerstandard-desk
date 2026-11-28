@@ -48,6 +48,9 @@ export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   const stages = {
     steps, signedStages,
     signed: idsOf((x) => inRange(x.signedDate, range)),
+    // [builder's call] A close without its event (closed before Desk kept events, or by a hand edit of the file) has no
+    // date, as the Partners file keeps none for closing: the partner counts as closed on Partners, never as closed in the
+    // period. Costs if wrong: such a partner is missing from every period's Closed; counting it would need a date we lack.
     closed: idsOf((x) => x.closed !== null && inRange(input.closedOn[x.id] ?? null, range)),
     exited: idsOf((x) => inRange(x.exitedDate, range)),
   };
