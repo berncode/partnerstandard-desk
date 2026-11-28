@@ -518,17 +518,29 @@ describe('Review Focus 1: a person with a link never sees or changes a review', 
     return { reviewId, number, item };
   }
 
-  it('a link holder’s readMap has no reviews, numbers or items', async () => {
+  it('a link holder’s readMap has no reviews, numbers, items or deal lines', async () => {
     const deps = await setup();
     const m = await withMap(deps);
-    await withReviewRows(deps, m);
+    const { reviewId } = await withReviewRows(deps, m);
+    // A deal line, as closing the review keeps one: written into the MAP through the store, as no typed change can.
+    const ref = { fileId: (await deps.directory.map(m.mapId))!.fileId };
+    const record = { partnerName: 'Acme', partnerType: 'reseller', stage: 'onboarding', signedDate: '2026-08-15', closed: null, closedReason: '' } as const;
+    const kept = await deps.maps.apply(ref, {
+      kind: 'add', entity: 'reviewDeal', record, values: {
+        reviewId, dealId: 'd_secret1', customer: 'SECRET customer', name: 'SECRET deal', stage: 'demo', since: '2026-10-20', nextStep: 'SECRET step',
+        ourOwner: 'Ruth', partnerOwner: 'Lena Ortiz',
+      },
+    }, { now: TEST_NOW, actor: 'Ruth' });
+    expect(kept.ok).toBe(true);
+    expect((await stored(deps, m.mapId)).reviewDeals).toHaveLength(1);
     const { actor } = await linkActor(deps, m.mapId, m.lena);
     const read = value(await readMap(deps, actor, { mapId: m.mapId }));
-    expect(read.value).toMatchObject({ reviews: [], reviewNumbers: [], reviewItems: [] });
+    expect(read.value).toMatchObject({ reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [] });
     expect(read.value.activities.length).toBeGreaterThan(0);
     // What a link holder's own change gives back (the page and its undo) holds none either.
     const changed = value(await change(deps, actor, m.mapId, { kind: 'update', entity: 'activity', id: m.partnerActivity, patch: { status: 'done' } }));
-    expect(changed.snapshot.value).toMatchObject({ reviews: [], reviewNumbers: [], reviewItems: [] });
+    expect(changed.snapshot.value).toMatchObject({ reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [] });
+    expect(JSON.stringify([read, changed])).not.toContain('SECRET customer');
     // The owner still sees them.
     expect(value(await readMap(deps, owner, { mapId: m.mapId })).value.reviews).toHaveLength(1);
   });

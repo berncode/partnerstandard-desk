@@ -11,6 +11,7 @@ import {
   CHANGE_ENTITY_LABELS,
   CLOSED_LABELS,
   DEAL_BROUGHT_BY_LABELS,
+  DEAL_STAGE_CHOICE_LABELS,
   DEAL_STAGE_LABELS,
   DEAL_STATUS_LABELS,
   HOW_MARKET_BUYS_LABELS,
@@ -72,6 +73,8 @@ export const ENUM_LABELS = {
   reviewItemKind: REVIEW.itemKind,
   hypothesisAnswer: REVIEW.answer,
   caseSource: REVIEW.source,
+  // A held review's deal line: the row's six choices, four stages and won or lost.
+  reviewDealStage: DEAL_STAGE_CHOICE_LABELS,
   // The Partners file's Proposals tab.
   proposalKind: PROPOSAL.kind,
   proposalField: PROPOSAL.what,

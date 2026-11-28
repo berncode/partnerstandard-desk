@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { reviewItemSchema, reviewNumberSchema, reviewSchema } from './schemas';
-import type { MapReview, ReviewItem, ReviewNumber } from './types';
+import { reviewDealSchema, reviewItemSchema, reviewNumberSchema, reviewSchema } from './schemas';
+import type { MapReview, ReviewDeal, ReviewItem, ReviewNumber } from './types';
 
 const review: MapReview = {
   id: 'rv_abc123', horizon: 1, state: 'prep', heldOn: null, caseId: null, decisions: '', relationshipNote: '',
@@ -54,5 +54,20 @@ describe('reviewItemSchema', () => {
 
   it('a commitment with an empty title is valid as a draft', () => {
     expect(reviewItemSchema.safeParse({ ...item, title: '' }).success).toBe(true);
+  });
+});
+
+describe('reviewDealSchema', () => {
+  it('a deal line takes every field a deal can hold, at its longest', () => {
+    const line: ReviewDeal = {
+      id: 'rd_abc123', reviewId: 'rv_abc123', dealId: 'd_abc123', customer: 'c'.repeat(200), name: 'n'.repeat(120), stage: 'won', since: null,
+      nextStep: 's'.repeat(300), ourOwner: 'o'.repeat(120), partnerOwner: 'p'.repeat(200),
+    };
+    expect(reviewDealSchema.parse(line)).toEqual(line);
+    const open = { ...line, stage: 'demo', since: '2026-12-03' };
+    expect(reviewDealSchema.parse(open)).toEqual(open);
+    const maybe = reviewDealSchema.safeParse({ ...line, stage: 'maybe' });
+    expect(maybe.success).toBe(false);
+    if (!maybe.success) expect(maybe.error.issues.map((issue) => issue.path)).toEqual([['stage']]);
   });
 });

@@ -104,6 +104,17 @@ describe('planDraftSchema bounds', () => {
   it('still accepts the sample plan', () => {
     expect(planDraftSchema.safeParse(plan).success).toBe(true);
   });
+
+  it('holds no deal line, and reads a draft saved without them as having none', () => {
+    const line = {
+      id: 'rd_1', reviewId: 'rv_1', dealId: 'd_1', customer: 'Contoso', name: '', stage: 'demo', since: null, nextStep: '', ourOwner: '', partnerOwner: '',
+    };
+    expect(planDraftSchema.safeParse({ ...plan, reviewDeals: [line] }).success).toBe(false);
+    // A draft an earlier build kept in the tab's storage has no deal lines at all.
+    const saved: Record<string, unknown> = { ...plan };
+    delete saved.reviewDeals;
+    expect(planDraftSchema.parse(saved).reviewDeals).toEqual([]);
+  });
 });
 
 
@@ -184,6 +195,15 @@ describe('review changes (plan 9, task 6)', () => {
     // review is the partnership's record, and the open-twice cleanup in `openReview` writes to the store itself.
     expect(parsePlanChange({ kind: 'add', entity: 'review', values: { decisions: 'x' } })).toBeNull();
     expect(parsePlanChange({ kind: 'delete', entity: 'review', id: 'rv_1' })).toBeNull();
+  });
+
+  it('no typed change names a review’s deal lines: only closing the review writes them', () => {
+    const values = { reviewId: 'rv_1', dealId: 'd_1', customer: 'Contoso', stage: 'demo' };
+    for (const change of [
+      { kind: 'add', entity: 'reviewDeal', values },
+      { kind: 'update', entity: 'reviewDeal', id: 'rd_1', patch: { stage: 'won' } },
+      { kind: 'delete', entity: 'reviewDeal', id: 'rd_1' },
+    ]) expect(parsePlanChange(change), JSON.stringify(change)).toBeNull();
   });
 
   it('checks the values against the row rules', () => {

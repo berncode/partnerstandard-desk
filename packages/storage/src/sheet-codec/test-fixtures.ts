@@ -78,6 +78,13 @@ export function bookWithProposals(): PartnerBook {
   };
 }
 
+/** `wb` without the tab `tab`, as a file made before that tab (an added tab, `addedTabs`) has it. */
+export function withoutTab(wb: Workbook, tab: string): Workbook {
+  const out = structuredClone(wb);
+  delete out[tab];
+  return out;
+}
+
 const setVersion = (wb: Workbook, version: number) => {
   const row = wb['_meta']!.find((r) => r[0] === 'schemaVersion')!;
   row[1] = version;

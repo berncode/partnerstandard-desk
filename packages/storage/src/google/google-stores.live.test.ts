@@ -1,14 +1,17 @@
 // The live Google tests: the token exchange, the skip rule and the timeouts.
 import { describe, expect, it, vi } from 'vitest';
-import type { PartnerChange } from '@partner-desk/core';
+import type { MapPlan, MapRecord, PartnerChange } from '@partner-desk/core';
+import { buildSamplePlan, buildSampleRecord } from '@partner-desk/method';
 import { runMarketStoreContract, runPartnerBookStoreContract } from '../contract';
 import { expectOk } from '../contract-helpers';
 import { withQuery } from '../http/retry';
 import { DEALS_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
+import { MAP_LAYOUT } from '../sheet-codec/map-layout';
 import { cellRange, tabRange } from './a1';
 import { GoogleClient, SHEETS_API } from './client';
 import { createGoogleDealBookStore } from './deal-book-store';
 import { MemoryFolderStore } from './folders';
+import { createGoogleMapStore } from './map-store';
 import { createGoogleMarketStore } from './market-store';
 import { createGooglePartnerBookStore } from './partner-book-store';
 
@@ -28,6 +31,10 @@ import { createGooglePartnerBookStore } from './partner-book-store';
  *
  * Question 6 is the joint pipeline's (part 1): a version 1 Deals file, as staging has them, gets its Stage and In this
  * stage since columns and version 2 on its next save, after a column of the person's own, and reads back.
+ *
+ * Question 7 is the joint pipeline's (part 2): a MAP file as production has them, without the Review deals tab, gets
+ * the tab after Review items and before _meta on its next save, still at version 3, keeps a tab of the person's own, and
+ * reads back.
  */
 const live = process.env.GOOGLE_LIVE_TEST === '1';
 const clientId = process.env.GOOGLE_LIVE_CLIENT_ID;
@@ -332,6 +339,71 @@ if (live) {
         expect(after.issues).toEqual([]);
       } finally {
         await store.discard({ fileId });
+      }
+    });
+  });
+
+  describe('google (live): a held review’s deal lines, the MAP’s Review deals tab (question 7)', () => {
+    const REVIEW_DEALS = MAP_LAYOUT.tabs.reviewDeal;
+    const HEADER = MAP_LAYOUT.columns.reviewDeal.map((col) => col.header);
+
+    it('a MAP file in Drive without its Review deals tab gets it, before _meta, on its next save, at version 3, and reads back (question 7)', async () => {
+      const store = createGoogleMapStore(options());
+      const today = new Date().toISOString().slice(0, 10);
+      const plan = buildSamplePlan(today) as MapPlan;
+      const record = buildSampleRecord(today) as MapRecord;
+      const stamp = () => ({ now: new Date().toISOString(), actor: 'Live check' });
+      const { fileId } = await store.create(OWNER, COMPANY_ID, plan, 'Live check partner');
+      try {
+        // The file as the version in production left it: no Review deals tab (deleted as a person deletes a tab), and a
+        // tab of the person's own at the end.
+        const made = (await tabsOf(fileId)).find((tab) => tab.title === REVIEW_DEALS)!;
+        await batchUpdate(fileId, [{ deleteSheet: { sheetId: made.sheetId } }]);
+        const notes = [['Note', 'When'], ['Ask Northwind about the second site', '2026-11-10']];
+        await batchUpdate(fileId, [{ addSheet: { properties: { title: 'My notes' } } }]);
+        await write(fileId, tabRange('My notes'), notes);
+        expect(await titlesOf(fileId)).not.toContain(REVIEW_DEALS);
+        expect(await schemaVersion(fileId)).toBe(3);
+
+        // Reading it: no deal lines, no issue, and nothing written.
+        const read = expectOk(await store.read({ fileId })).snapshot;
+        expect(read.value.reviewDeals).toEqual([]);
+        expect(read.issues).toEqual([]);
+        expect(await titlesOf(fileId)).not.toContain(REVIEW_DEALS);
+
+        // The next save of any kind (an activity's note) adds the tab with its header row; _meta stays at 3.
+        const start = Date.now();
+        const activity = plan.activities[0]!;
+        expectOk(await store.apply({ fileId }, { kind: 'update', entity: 'activity', id: activity.id, patch: { note: 'Live check' }, record }, stamp()));
+        console.info(`live check 7: the save that added the Review deals tab took ${Date.now() - start} ms`);
+        const titles = await titlesOf(fileId);
+        console.info(`live check 7: the tabs after the save: ${titles.join(', ')}`);
+        const at = titles.indexOf('Review items');
+        expect(titles.slice(at, at + 3)).toEqual(['Review items', REVIEW_DEALS, '_meta']);
+        expect(await rowsOf(fileId, REVIEW_DEALS)).toEqual([HEADER]);
+        expect(await schemaVersion(fileId)).toBe(3);
+        expect(await rowsOf(fileId, 'My notes')).toEqual(notes);
+
+        // It reads back, and a review's deal line goes into the new tab.
+        const after = expectOk(await store.read({ fileId })).snapshot;
+        expect(after.value.activities.find((a) => a.id === activity.id)?.note).toBe('Live check');
+        expect(after.issues).toEqual([]);
+        const reviewId = 'rv_livecheck';
+        expectOk(await store.applyMany({ fileId }, [
+          { kind: 'add', entity: 'review', values: { horizon: 1, nextHorizonDays: 90 }, record, newId: reviewId },
+          {
+            kind: 'add', entity: 'reviewDeal', record, values: {
+              reviewId, dealId: 'd_livecheck', customer: 'Northwind', name: 'Rollout', stage: 'demo', since: today, nextStep: 'Demo on Friday',
+              ourOwner: 'Live check', partnerOwner: '',
+            },
+          },
+        ], stamp()));
+        const withLine = expectOk(await store.read({ fileId })).snapshot;
+        expect(withLine.value.reviewDeals.map((l) => [l.reviewId, l.dealId, l.stage, l.since])).toEqual([[reviewId, 'd_livecheck', 'demo', today]]);
+        expect(withLine.issues).toEqual([]);
+        expect(await rowsOf(fileId, 'My notes')).toEqual(notes);
+      } finally {
+        await store.trash({ fileId });
       }
     });
   });

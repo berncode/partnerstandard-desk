@@ -1,6 +1,6 @@
 // `makePlan` builds the MAP app's plan (the stored MAP joined with the partner record), `makeMapPlan` and `makeRecord`
 // the two halves PartnerStandard Desk keeps.
-import type { MapReview, ReviewItem, ReviewNumber } from '../reviews/types';
+import type { MapReview, ReviewDeal, ReviewItem, ReviewNumber } from '../reviews/types';
 import type { Activity, ExitTrigger, JoinedPlan, MapPerson, MapPlan, MapRecord, Milestone, Objective } from './types';
 
 export const TODAY = '2026-10-16';
@@ -51,6 +51,14 @@ export function makeReviewItem(overrides: Partial<ReviewItem> = {}): ReviewItem 
   };
 }
 
+/** An open deal at Demo, as a held review keeps it. */
+export function makeReviewDeal(overrides: Partial<ReviewDeal> = {}): ReviewDeal {
+  return {
+    id: 'rd_test01', reviewId: 'rv_test01', dealId: 'd_test01', customer: 'Contoso', name: 'Rollout', stage: 'demo', since: '2026-10-12',
+    nextStep: 'Demo on Friday', ourOwner: 'Anna Keller', partnerOwner: 'Lena Ortiz', ...overrides,
+  };
+}
+
 /** The MAP app's plan: what the copied health, change and notification rules read. */
 export function makePlan(overrides: Partial<JoinedPlan> = {}): JoinedPlan {
   return {
@@ -59,7 +67,7 @@ export function makePlan(overrides: Partial<JoinedPlan> = {}): JoinedPlan {
       horizonDays: 90, nextReviewDate: null, pastHorizons: [], closed: null, closedReason: '',
     },
     objectives: [], activities: [], people: [], milestones: [], exitTriggers: [],
-    reviews: [], reviewNumbers: [], reviewItems: [],
+    reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [],
     ...overrides,
   };
 }
@@ -69,7 +77,7 @@ export function makeMapPlan(overrides: Partial<MapPlan> = {}): MapPlan {
   return {
     info: { partnerId: 'p_abc123', partnerType: 'reseller', horizonDays: 90, laterHorizons: [], nextReviewDate: null },
     objectives: [], activities: [], people: [], milestones: [], exitTriggers: [],
-    reviews: [], reviewNumbers: [], reviewItems: [],
+    reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [],
     ...overrides,
   };
 }

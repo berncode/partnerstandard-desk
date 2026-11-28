@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import { applyChange, type JoinedApplyOutcome as ApplyOutcome, type MapChangeStamp as ChangeStamp, type JoinedStartHorizonChange as StartHorizonChange } from './changes';
-import { NOW, makeActivity, makeMilestone, makePerson, makePlan, makeReview, makeReviewItem, makeReviewNumber } from './test-builders';
+import {
+  NOW, makeActivity, makeMilestone, makePerson, makePlan, makeReview, makeReviewDeal, makeReviewItem, makeReviewNumber,
+} from './test-builders';
+import { withoutReviews } from './types';
 
 const stamp: ChangeStamp = { now: NOW, actorName: 'Anna Keller', newId: (entity) => `${entity}_new` };
 
@@ -383,5 +386,40 @@ describe('applyChange: reviews', () => {
     expect(row).not.toHaveProperty('updatedAt');
     expect(row).not.toHaveProperty('completedDate');
     expect(row).not.toHaveProperty('status');
+  });
+
+  it('a review’s deal lines are added for their review, and deleting the review takes them', () => {
+    const other = makeReviewDeal({ id: 'rd_two001', reviewId: 'rv_two001', dealId: 'd_two001', customer: 'Northwind' });
+    const plan = { ...withReviews, reviewDeals: [other] };
+    const values = {
+      reviewId: 'rv_one001', dealId: 'd_one001', customer: 'Contoso', name: 'Rollout', stage: 'won', since: '2026-10-14', nextStep: '',
+      ourOwner: 'Anna Keller', partnerOwner: '',
+    };
+    // A deal line's id is its own kind's, as a review's rows are: rd_.
+    const added = ok(applyChange(plan, { kind: 'add', entity: 'reviewDeal', values }, { now: NOW, actorName: 'Anna Keller' }));
+    const line = added.plan.reviewDeals.at(-1)!;
+    expect(line.id).toMatch(/^rd_[0-9a-z]{6}$/);
+    expect(line).toEqual({ ...values, id: line.id });
+    expect(added.touched).toEqual([{ entity: 'reviewDeal', id: line.id }]);
+    // A line keeps no stamp: it is the deal as it stood when the review closed.
+    expect(line).not.toHaveProperty('updatedAt');
+    expect(applyChange(plan, { kind: 'add', entity: 'reviewDeal', values: { ...values, stage: 'maybe' } }, stamp))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { stage: expect.any(String) } });
+
+    const deleted = ok(applyChange(added.plan, { kind: 'delete', entity: 'review', id: 'rv_one001' }, stamp));
+    expect(deleted.plan.reviewDeals).toEqual([other]);
+    expect(deleted.touched).toEqual([
+      { entity: 'reviewNumber', id: 'rn_one001' }, { entity: 'reviewItem', id: 'ri_one001' }, { entity: 'reviewDeal', id: line.id },
+    ]);
+  });
+});
+
+describe('withoutReviews', () => {
+  it('empties the deal lines, as it empties the reviews, their numbers and their items', () => {
+    const plan = makePlan({
+      activities: [makeActivity()], reviews: [makeReview()], reviewNumbers: [makeReviewNumber()], reviewItems: [makeReviewItem()],
+      reviewDeals: [makeReviewDeal()],
+    });
+    expect(withoutReviews(plan)).toEqual({ ...plan, reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [] });
   });
 });

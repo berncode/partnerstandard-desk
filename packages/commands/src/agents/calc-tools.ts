@@ -96,7 +96,7 @@ export const CALC_TOOLS: readonly AgentTool[] = [
     run: async (_ctx, input): Promise<CommandResult<MapView>> => {
       const plan: JoinedPlan = {
         info: input.info, activities: input.activities, milestones: input.milestones, exitTriggers: input.exitTriggers,
-        objectives: [], people: [], reviews: [], reviewNumbers: [], reviewItems: [],
+        objectives: [], people: [], reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [],
       };
       return ok(summarizeMap(plan, input.today, input.lastProgressAt));
     },

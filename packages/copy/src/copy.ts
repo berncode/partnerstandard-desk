@@ -2892,6 +2892,8 @@ export const SHEET_COPY = {
       reviews: 'Reviews',
       reviewNumbers: 'Review numbers',
       reviewItems: 'Review items',
+      /** A held review's deal lines, as closing kept them (owner, point 8). It came without a new format version. */
+      reviewDeals: 'Review deals',
     },
     HEADERS: {
       side: 'Side',
@@ -2939,6 +2941,12 @@ export const SHEET_COPY = {
       refId: 'Activity or hypothesis ID',
       answer: 'Answer',
       moved: 'Moved to the plan',
+      // The Review deals tab. Its other columns use SHEET_COPY.HEADERS' words (Customer, Deal, Stage, Next step, Our
+      // owner, Partner’s owner), as the Deals file has them.
+      /** The deal's row in the company's Deals file, by its ID. */
+      dealId: 'Deal ID',
+      /** An open deal's day in its stage, or the day a won or lost deal closed. */
+      since: 'Since',
     },
     /**
      * The Review items headers format version 2 wrote, with ids under Owner and Milestone. A version 2 file is read with
@@ -2973,7 +2981,7 @@ export const SHEET_COPY = {
       open: 'Open your plans in PartnerStandard Desk:',
       lists: '• Use the dropdowns for Status, Category, Side and Role.',
       names: '• Write an Owner and a Milestone as they are named on the People and Milestones tabs.',
-      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers and Review items tabs. Leave them as they are.',
+      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers, Review items and Review deals tabs. Leave them as they are.',
     },
   },
   /** Who changed a row, when the sheet leaves "Updated by" empty (a row typed by hand). */

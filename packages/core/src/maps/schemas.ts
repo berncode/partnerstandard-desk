@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { PARTNER_TYPES, STAGES } from '@partner-desk/method';
 import { CLOSED_AS } from '../partners/types';
-import { reviewItemSchema, reviewNumberSchema, reviewSchema } from '../reviews/schemas';
+import { reviewDealSchema, reviewItemSchema, reviewNumberSchema, reviewSchema } from '../reviews/schemas';
 import { idSchema, isoDateSchema } from '../shared/schemas';
 import { ACTIVITY_SIDES, ACTIVITY_STATUSES, CATEGORIES, EXIT_STATUSES, ROLES, SIDES, type EntityKind } from './types';
 
@@ -107,4 +107,5 @@ export const MAP_ENTITY_SCHEMAS: Record<EntityKind, z.ZodType> = {
   review: reviewSchema,
   reviewNumber: reviewNumberSchema,
   reviewItem: reviewItemSchema,
+  reviewDeal: reviewDealSchema,
 };

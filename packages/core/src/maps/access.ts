@@ -48,7 +48,8 @@ function agentMay(level: 'read' | 'change' | 'propose', change: MapChange): Acce
   }
 }
 
-const REVIEW_KINDS = new Set<string>(['review', 'reviewNumber', 'reviewItem']);
+/** A review's rows: the review, its numbers, its items and the deal lines it kept. */
+const REVIEW_KINDS = new Set<string>(['review', 'reviewNumber', 'reviewItem', 'reviewDeal']);
 
 export function canChangeMap(actor: MapActor, change: MapChange, plan: Pick<MapRows, 'people' | 'activities' | 'objectives'>): AccessDecision {
   if (actor.kind === 'owner') return allow;
