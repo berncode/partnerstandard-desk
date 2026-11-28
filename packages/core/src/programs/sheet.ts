@@ -81,8 +81,10 @@ export function programSheet(c: CompanyFacts, p: Program, companyName: string): 
     });
   }
 
+  // A technology or integration program that pays nothing has no cash to protect: no rewards typed means the integration is the value.
+  const noPayProduct = KIND[p.type] === 'product' && m.model === 'none';
   const paid = m.model === 'none'
-    ? `No cash. Rewards: ${m.rewards.trim() || NOT_SET}`
+    ? (noPayProduct && !m.rewards.trim() ? 'No payment, the integration is the value.' : `No cash. Rewards: ${m.rewards.trim() || NOT_SET}`)
     : `Paid ${m.payout === 'customer' ? 'after the customer pays' : m.payout === 'month' ? 'monthly' : 'quarterly'}, within ${num(m.payDays)} days.`;
 
   const costs = formatMoney(r.costReg, cur) === formatMoney(r.costPref ?? r.costReg, cur)
@@ -100,11 +102,11 @@ export function programSheet(c: CompanyFacts, p: Program, companyName: string): 
 
   const rulesList = [
     WHO_INVOICES[KIND[p.type]],
-    `A registered deal is protected for ${num(rules.protect)} days, with one ${num(rules.extend)}-day extension while the partner is working on it. You answer within ${num(rules.answer)} hours.`,
-    rules.conflict === 'first'
-      ? 'When two partners register the same customer, the first to register wins, with proof of work.'
-      : 'When two partners register the same customer, you decide case by case.',
-    ...(rules.paidInFull ? ['If your own team closes a registered deal, the partner is still paid in full.'] : []),
+    ...(noPayProduct ? [] : [`A registered deal is protected for ${num(rules.protect)} days, with one ${num(rules.extend)}-day extension while the partner is working on it. You answer within ${num(rules.answer)} hours.`,
+      rules.conflict === 'first'
+        ? 'When two partners register the same customer, the first to register wins, with proof of work.'
+        : 'When two partners register the same customer, you decide case by case.',
+      ...(rules.paidInFull ? ['If your own team closes a registered deal, the partner is still paid in full.'] : [])]),
     ...(rules.ownerNote ? [rules.ownerNote] : []),
     ...(rules.handover ? [rules.handover] : []),
   ];
