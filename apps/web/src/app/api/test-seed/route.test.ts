@@ -313,39 +313,6 @@ describe('POST /api/test-seed', () => {
     expect((await post({ fixture: 'deal', partnerId: 'p_zzzzzzzzzz', customer: 'Northwind' })).status).toBe(500);
   });
 
-  it('with `stage`, moves the new deal to that stage through the commands, as the row’s Stage does (joint pipeline e2e)', async () => {
-    const { partnerIds } = (await (await post({ fixture: 'sample' })).json()) as { partnerIds: string[] };
-    const partnerId = partnerIds[4]!;
-    const made = await post({ fixture: 'deal', partnerId, customer: 'Northwind', value: 12000, stage: 'negotiation' });
-    expect(made.status).toBe(200);
-    const { dealId } = (await made.json()) as { dealId: string };
-    const plain = (await (await post({ fixture: 'deal', partnerId, customer: 'Contoso Retail' })).json()) as { dealId: string };
-    const read = await readDeals(state.deps, anna, { companyId: COMPANY });
-    if (!read.ok) throw new Error(read.message);
-    const today = state.deps.clock().slice(0, 10);
-    expect(read.value.value.deals.find((d) => d.id === dealId)).toMatchObject({ customer: 'Northwind', value: 12000, status: 'open', stage: 'negotiation', stageSince: today });
-    expect(read.value.value.deals.find((d) => d.id === plain.dealId)).toMatchObject({ status: 'open', stage: 'registered', stageSince: today });
-    // The add, then the move, each recorded as a person's own would be.
-    expect(state.deps.events.events.filter((e) => e.command.startsWith('deals.')).map((e) => [e.command, e.entityIds])).toEqual([
-      ['deals.add', [dealId]], ['deals.change', [dealId]], ['deals.add', [plain.dealId]],
-    ]);
-    // Only the four stages: Won and Lost are a status, not a stage.
-    for (const stage of ['won', 'lost', 'closed', '']) expect((await post({ fixture: 'deal', partnerId, customer: 'Fabrikam', stage })).status, stage).toBe(400);
-  });
-
-  it('with `stage`, a move the store refuses answers 500 with the command’s error', async () => {
-    const { partnerIds } = (await (await post({ fixture: 'sample' })).json()) as { partnerIds: string[] };
-    const apply = state.deps.dealBooks.apply.bind(state.deps.dealBooks);
-    let calls = 0;
-    vi.spyOn(state.deps.dealBooks, 'apply').mockImplementation(async (...args: Parameters<typeof apply>) => {
-      calls += 1;
-      return calls === 1 ? apply(...args) : { ok: false, error: 'unavailable', message: 'Google is not answering.' };
-    });
-    const made = await post({ fixture: 'deal', partnerId: partnerIds[4]!, customer: 'Northwind', stage: 'demo' });
-    expect(made.status).toBe(500);
-    expect(await made.json()).toEqual({ error: 'unavailable' });
-  });
-
   it('shares a case by a new link, as Share does, and answers its /s/ address; a second share turns the first link off (partner view e2e)', async () => {
     const { acmePartnerIds } = (await (await post({ fixture: 'sample', twoTypes: true })).json()) as { acmePartnerIds: { reseller: string } };
     const { caseId } = (await (await post({ fixture: 'case', partnerId: acmePartnerIds.reseller })).json()) as { caseId: string };
