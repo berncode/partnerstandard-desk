@@ -36,9 +36,9 @@ export const REGISTRATION_LIMITS = { perLink: 10, perIp: 30, windowMs: 3_600_000
  * browser only for the person who registered the deal, or for one who already has every shared deal's id as a row key (See
  * all shared deals). The server's checks are the guard (`changeNextStepInView`: the person's company's partner type,
  * running, the person its owner at the partner, the deal open), never the id's secrecy. Costs if wrong: a second way in,
- * by the registration's id. [builder's call] (plan decision
- * 10) The next step is the deal's own only while it is open and only where the page shows it here (the person's own page):
- * `null` once closed, and in the company's list, where the deal's own row above has it. Costs if wrong: one option.
+ * by the registration's id. [builder's call] (plan decision 10) The next step is the deal's own only while it is open and
+ * only where the page shows it here (the person's own page): `null` once closed, and in the company's list, where the
+ * deal's own row above has it. Costs if wrong: one option.
  */
 export interface RegistrationDeal {
   /** The deal's id, for the change of its next step. */
