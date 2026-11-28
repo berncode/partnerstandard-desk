@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HypothesisAnswer, MapChange, ScoreKey } from '@partner-desk/core';
 import { can } from './access';
 import type { Actor } from './actor';
-import { createCase } from './cases';
+import { createCase, shareCase } from './cases';
 import { addDeal } from './deals';
 import { changeMap, startMap } from './maps';
 import { archiveMarket, changeMarket, createMarket } from './markets';
 import { readOverview } from './overview';
 import { changePartner, readPartners } from './partners';
-import { createProgram, readCompanyFacts } from './programs';
+import { createProgram, readCompanyFacts, saveCompanyFacts } from './programs';
 import { closeReview, openReview } from './reviews';
 import { makeTestDeps, TEST_NOW } from './testing';
 
@@ -277,6 +277,31 @@ describe('readOverview', () => {
     expect(overview.results.lines).toEqual([expect.objectContaining({ key: 'weBill', currency: 'EUR', target: 300, actual: 200 })]);
     // Each review's hypothesis answer is read by the hypothesis's id: two say it doesn't hold.
     expect(overview.checks).toEqual([expect.objectContaining({ kind: 'hypothesisDoesntHold', marketId, hypothesisId })]);
+  });
+
+  it('takes a review\'s money in the currency of the case its page uses: its pick, else the newest shared, else the newest', async () => {
+    const deps = await setup();
+    const m = await withMap(deps, 'Contoso');
+    await withProgram(deps, [m.partnerId]);
+    const currency = async (to: 'USD' | 'EUR') => {
+      const facts = value(await readCompanyFacts(deps, owner, { companyId })).value;
+      value(await saveCompanyFacts(deps, owner, { companyId, facts: { ...facts, currency: to }, base: facts, expectedUpdatedAt: facts.updatedAt || null }));
+    };
+    await currency('USD');
+    const shared = value(await createCase(deps, owner, { companyId, partnerId: m.partnerId })).caseId;
+    value(await shareCase(deps, owner, { caseId: shared }));
+    await currency('EUR');
+    // Newer, but not shared: the review page checks against the shared one.
+    const newest = value(await createCase(deps, owner, { companyId, partnerId: m.partnerId })).caseId;
+    // No pick on the review page (`caseId` null).
+    await holdReview(deps, m.mapId, HELD, { numbers: [{ key: 'weBill', target: 1000, actual: 800 }] });
+    const caseRead = vi.spyOn(deps.cases, 'read');
+
+    const { overview } = value(await readOverview(deps, owner, { companyId }));
+
+    expect(overview.results.lines).toEqual([expect.objectContaining({ key: 'weBill', currency: 'USD', target: 1000, actual: 800 })]);
+    expect(caseRead.mock.calls).toEqual([[{ fileId: await caseFile(deps, shared) }]]);
+    expect(caseRead.mock.calls).not.toContainEqual([{ fileId: await caseFile(deps, newest) }]);
   });
 
   it('uses the period asked, and the quarter when none', async () => {

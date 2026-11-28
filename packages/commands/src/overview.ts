@@ -2,8 +2,8 @@
 // the Overview page and for agents (`get_overview`). It only reads: it makes no file, records no event and writes nothing.
 import {
   inRange, joinPlan, levelNames, localTime, OVERVIEW_PERIODS, overviewOf, periodRange,
-  type Currency, type DealBook, type Overview, type OverviewMarket, type OverviewPeriod, type OverviewProgram, type OverviewReview,
-  type PartnerBook, type PeriodRange,
+  type Currency, type DealBook, type IsoDate, type MapReview, type Overview, type OverviewMarket, type OverviewPeriod, type OverviewProgram,
+  type OverviewReview, type PartnerBook, type PeriodRange,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import type { Deps } from './deps';
 import { ownerTimeZone, recordIn, startedOn } from './map-shared';
 import { ownCompanyOnly } from './own-company';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, type CommandResult } from './result';
+import { caseOptionsOf, pickedCase } from './reviews';
 import { factsCurrency, logQuietly } from './shared';
 
 const input = z.object({ companyId: z.string().regex(/^co_[0-9a-z]{10}$/), period: z.enum(OVERVIEW_PERIODS).optional() }).strict();
@@ -38,8 +39,8 @@ const emptyBook = (companyId: string): PartnerBook => ({
 /**
  * The Overview of every partner: how they stand today, what happened in the period, and the checks on it (plan decisions
  * 6 to 18). One read of the Partners file, of the Deals file when there is one, of each market that is not archived, of
- * each program, of each signed partner's MAP and of each case a review held in the period names, once however many
- * reviews name it; Company facts for the currency only when the Deals file holds a deal. A new company with no Partners
+ * each program, of each signed partner's MAP and of each case a review held in the period checks against, once however
+ * many reviews use it; Company facts for the currency only when the Deals file holds a deal. A new company with no Partners
  * file gets the empty Overview, and nothing is made. A file that can't be read is left out and counted, never the whole
  * read's failure, except the Partners file, whose failure is the answer. Records no event (a read, the owner 2026-11-14).
  * Owner, admin, partner manager, viewer and their agents at every level; nobody at a partner. [builder's call] A store
@@ -143,7 +144,7 @@ async function programsOf(deps: Deps, actor: Actor, company: string): Promise<Ov
  * markets, programs and cases are read side by side; costs if wrong, a slower page for a company with many MAPs, or a
  * burst of reads for one with many markets]. A MAP whose partner type is gone
  * from Partners, or whose partner was never signed, is not read. One that can't be read is counted in `unreadMaps`.
- * The cases named by reviews held in the period are read once each, side by side (`caseCurrencies`).
+ * The cases the reviews held in the period check against are read once each, side by side (`caseCurrencies`).
  */
 async function reviewsOf(
   deps: Deps, actor: Actor, company: string, book: PartnerBook, range: PeriodRange,
@@ -162,10 +163,15 @@ async function reviewsOf(
       continue;
     }
     const plan = joinPlan(read.snapshot.value, found.record, startedOn(entry));
-    for (const r of plan.reviews) {
-      if (r.state !== 'held' || r.heldOn === null) continue;
+    const heldHere = plan.reviews.filter((r): r is MapReview & { heldOn: IsoDate } => r.state === 'held' && r.heldOn !== null);
+    // Decided by the controller (decision 12, "as its scorecard shows them"): a held review's case is the one its own page
+    // uses (`pickedCase`): its pick, else the newest shared case, else the newest; none when the partnership has no case.
+    // Only reviews held in the period get one: the numbers count no other review's money, so the rest read as without a
+    // case. The partnership's cases are listed once per MAP (database reads, no Google read), only when it needs them.
+    const options = heldHere.some((r) => inRange(r.heldOn, range)) ? await caseOptionsOf(deps, entry) : [];
+    for (const r of heldHere) {
       held.push({
-        caseId: r.caseId,
+        caseId: inRange(r.heldOn, range) ? pickedCase(options, r)?.caseId ?? null : null,
         review: {
           mapId: listed.mapId, partnerId: listed.partnerId, reviewId: r.id, heldOn: r.heldOn,
           numbers: plan.reviewNumbers.filter((n) => n.reviewId === r.id),
@@ -176,14 +182,9 @@ async function reviewsOf(
       });
     }
   }
-  const inPeriod = (h: (typeof held)[number]) => h.caseId !== null && inRange(h.review.heldOn, range);
-  const currencies = await caseCurrencies(deps, actor, held.filter(inPeriod).map((h) => h.caseId!));
-  // [builder's call] A review is about the case it names (`caseId`, the person's pick on the review page), else none.
-  // Only the cases of reviews held in the period are read: the numbers count no other review's money, so the rest read
-  // as without a case. Costs if wrong: a review that named no case but whose page fell back to the newest case counts
-  // its money in the line with no sign.
+  const currencies = await caseCurrencies(deps, actor, held.flatMap((h) => (h.caseId === null ? [] : [h.caseId])));
   const reviews = held.map(({ review, caseId }): OverviewReview => {
-    if (caseId === null || !inRange(review.heldOn, range)) return { ...review, currency: null, caseUnread: false };
+    if (caseId === null) return { ...review, currency: null, caseUnread: false };
     const currency = currencies.get(caseId) ?? null;
     return { ...review, currency, caseUnread: currency === null };
   });
