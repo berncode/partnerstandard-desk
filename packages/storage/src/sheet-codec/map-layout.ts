@@ -164,9 +164,10 @@ const META_TAB = '_meta';
 /**
  * A MAP's workbook (format version 3), one per MAP. Its company's id is in `_meta`.
  *
- * The Review deals tab came without a new version (owner, point 14), as the Deals file's Registrations tab did: a plan
- * file without it, or with it empty, reads as having no deal lines, and its next save of any kind writes the tab's
- * header row before the change, and no other cell for it: `_meta` stays at 3, Start here is not written again. An
+ * The Review deals tab came without a new version [builder's call: costs if wrong, a MAP version 4 and its upgrade],
+ * as the Deals file's Registrations tab did: a plan file without it, or with it empty, reads as having no deal lines,
+ * and its next save of any kind writes the tab's header row before the change (owner, point 14), and no other cell for
+ * it: `_meta` stays at 3, Start here is not written again. An
  * earlier build of the app leaves the tab alone: it reads and writes only its own layout's tabs. Where the next save
  * makes the tab (pre-flight 6): on Google at its place in `tabOrder` counted from the first tab, after Review items and
  * before `_meta`, unless the person added a tab before Review items, which puts it one place to the left

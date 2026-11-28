@@ -1,5 +1,5 @@
 // A held review's deal lines below its summary on the page of a person at the partner (the joint pipeline, part 2,
-// decision 9): for a person with See all shared deals, the deals the review listed, as they stood when it was held. Read
+// decision 9): for a person with See all shared deals, the deals the review listed, as they stood when it was closed. Read
 // only. Everything shown is a field of `readReviewDealsInView`'s answer, which holds no value; each line has the look of
 // a shared deal's row (`shared-deals.tsx`), and its mark and day are the company's page's words (`dealLineTexts`). The
 // summary's own link never shows these lines. No directive: it renders on the server, below `SummaryPage`.
@@ -12,8 +12,9 @@ const TITLE_ID = 'review-deals-title';
 
 /**
  * One line, from the partner's side: both owners by their company's name, as on the shared deals; a line with nothing to
- * say is left out. The stage on the right, "since" below it; a won or lost line says its day there instead ("Won on …"),
- * as the company's page does.
+ * say is left out. The stage on the right, "since" below it. [builder's call] A won or lost line says its day in the
+ * stage's place instead ("Won on …"), as the company's page does. Costs if wrong: the stage, then the day below it, as
+ * on an open line (one branch).
  */
 function LineItem({ line, companyName, partnerName }: { line: SharedReviewDealLine; companyName: string; partnerName: string }) {
   const { mark, day } = dealLineTexts(line);
@@ -52,7 +53,9 @@ function Lines({ title, lines, empty, companyName, partnerName }: {
 }
 
 /**
- * "Deals at this review" below the summary: the open deals, then those won or lost since the review before. Null (no See
+ * "Deals at this review" below the summary: the open deals, then those won or lost since the review before. [builder's
+ * call] Its heading has the size of the summary's own section headings (`summary-view.tsx`), so it reads as one more part
+ * of the same page. Costs if wrong: one class. Null (no See
  * all shared deals, or no line kept) shows nothing. [builder's call] A review that kept no line shows nothing either,
  * not the company's "No deals were listed at this review." (carried note, Task 4): the summary stands on its own, and
  * under every summary held before lines were kept the line would say nothing the person can use. Costs if wrong: one

@@ -105,7 +105,7 @@ test('a review from prep to close: deals won, a commitment, and the MAP shows ho
   await expect(main(page).getByRole('heading', { name: 'Last quarter’s results' })).toHaveCount(0);
   await main(page).getByRole('button', { name: 'Start the prep' }).click();
 
-  // The prep: the five areas, in order, then Decisions.
+  // The prep: the six areas, in order (the five of the Operating Model, with Deals before Next quarter), then Decisions.
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText([
     'Last quarter’s results', 'Is the partner hypothesis still valid?', 'Deals', 'Next quarter', 'Enablement and blockers', 'The relationship', 'Decisions',
   ]);

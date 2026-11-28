@@ -1,8 +1,9 @@
 'use client';
 
 // The review page (reviews spec 5.2): one partnership's review at the end of a horizon, in the five areas of the
-// Operating Model, then Decisions and the next horizon's length. Saved as you type through the MAP page's editor
-// (`usePlanEditor`), with its undo and its conflict prompt. Before prep it shows the date, to change, and Start the prep.
+// Operating Model with the section Deals before Next quarter, then Decisions and the next horizon's length. Saved as you
+// type through the MAP page's editor (`usePlanEditor`), with its undo and its conflict prompt. Before prep it shows the
+// date, to change, and Start the prep.
 import type { ReviewRead } from '@partner-desk/commands';
 import {
   currentHorizon, HORIZON_LENGTHS, localTime, reviewDateOf, stageSuggestion, type IsoDate, type MapActor, type MapChange,

@@ -93,8 +93,10 @@ export const NEXT_STEP_NEED = ['registerDeals', 'sharedDeals'] as const satisfie
 /**
  * The tick the company gave the person that each of their commands needs, on the session and on the link row both (as
  * `meets` reads it); null: a live link, without a particular tick (the menu, and the plan, which a plan link opens, not
- * a tick); a list: any one of them. A review's deal lines need Review summaries, as the summary they sit below; See all
- * shared deals is checked in the command, which answers no lines without it, so an untick never ends a session there.
+ * a tick); a list: any one of them. [builder's call] (decision 9) A review's deal lines need Review summaries, as the
+ * summary they sit below; See all shared deals is checked in the command, which answers no lines without it, so an
+ * untick never ends a session there. Costs if wrong: an untick of See all shared deals hides the lines on the next read
+ * instead of ending the session, and the check sits in the command, not in this list.
  */
 export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, AccessNeed>>> = {
   'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
