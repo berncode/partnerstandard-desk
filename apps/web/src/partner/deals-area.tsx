@@ -1,7 +1,8 @@
 'use client';
 
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
-// and removed. Shown for a signed partner type, and for one not signed yet that already has a deal.
+// and removed. Shown in full for a signed partner type, and for one not signed yet that already has a deal; one not signed
+// with no deal says deals start at signing.
 import { applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, sharedDealsViewers, sortDeals, type Currency, type Deal, type DealBook, type Registration, type RegistrationRules } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -201,25 +202,25 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     } else sayRefused(answer);
   };
 
-  // [builder's call] An unsigned partner type with no deals shows its section (it is a tab now) with the line that deals
-  // start at signing, also while its first read runs. Costs if wrong: one that had deals sees the line until the read comes back.
-  const notYet = (
-    <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
-      <p className="text-sm text-ink-3">{COPY.DEALS_TAB_EMPTY}</p>
-    </Section>
-  );
   if (preview) return null;
+  // While the list is read, the loading line, on any partner type.
   if (!list) {
-    if (!partner.signedDate) return notYet;
     return (
       <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
         <p aria-busy="true" className="text-sm text-ink-3">{COPY.DEALS_AREA_LOADING}</p>
       </Section>
     );
   }
-  // [builder's call] A list that can't be read is said only where the section shows anyway: on a signed partner type.
-  const shown = partner.signedDate !== null || (list.status === 'ready' && list.hadDeals);
-  if (!shown) return notYet;
+  // [builder's call] An unsigned partner type whose read finds no deal shows its section (it is a tab now) with the line
+  // that deals start at signing. Costs if wrong: one line. A list that can't be read says why, also on an unsigned type
+  // (final review: a failed read must not say deals start later).
+  if (list.status === 'ready' && partner.signedDate === null && !list.hadDeals) {
+    return (
+      <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
+        <p className="text-sm text-ink-3">{COPY.DEALS_TAB_EMPTY}</p>
+      </Section>
+    );
+  }
 
   const people = book.people.filter((p) => p.accountId === account.id);
   // [builder's call] A page that needs a new sign-in (`readOnly`) shows the rows as text with Add disabled, not

@@ -98,17 +98,30 @@ describe('DealsArea: when it shows', () => {
     expect(await rowOf('Northwind')).toBeInTheDocument();
   });
 
-  it('says deals start at signing for an unsigned partner type with no deal: before its read answers and after', async () => {
+  it('on an unsigned partner type: the loading line while the deals are read, then that deals start at signing once the read finds none', async () => {
     const s = server();
     let answer: (value: Awaited<ReturnType<Server['load']>>) => void = () => {};
     s.load.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
     renderPartner(ui(s), unsigned);
-    expect(area()).toHaveTextContent(COPY.DEALS_TAB_EMPTY);
+    expect(area()).toHaveTextContent(COPY.DEALS_AREA_LOADING);
+    expect(area()).not.toHaveTextContent(COPY.DEALS_TAB_EMPTY);
     answer({ ok: true, deals: [], currency: 'EUR' });
-    await waitFor(() => expect(s.load).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(area()).toHaveTextContent(COPY.DEALS_TAB_EMPTY);
+    expect(await within(area()!).findByText(COPY.DEALS_TAB_EMPTY)).toBeInTheDocument();
     expect(area()).not.toHaveTextContent(COPY.DEALS_AREA_LOADING);
+    expect(within(area()!).queryByRole('button', { name: COPY.ADD_DEAL })).toBeNull();
+  });
+
+  it('on an unsigned partner type, deals that can’t be read say why, not that deals start at signing', async () => {
+    const s = server();
+    s.load.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Not now.' } as never);
+    const { unmount } = renderPartner(ui(s), unsigned);
+    expect(await within(area()!).findByRole('alert')).toHaveTextContent('Not now.');
+    expect(area()).not.toHaveTextContent(COPY.DEALS_TAB_EMPTY);
+    unmount();
+    s.load.mockResolvedValueOnce({ ok: false, error: 'file_not_found', message: 'The file is gone.' } as never);
+    renderPartner(ui(s), unsigned);
+    expect(await within(area()!).findByText(COPY.DEALS_PROBLEM_GONE)).toBeInTheDocument();
+    expect(area()).not.toHaveTextContent(COPY.DEALS_TAB_EMPTY);
   });
 
   it('shows nothing and reads nothing in a preview', () => {

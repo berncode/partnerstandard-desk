@@ -140,11 +140,15 @@ export function MapArea() {
   const state = map.status === 'ready' ? map.state : null;
   const hasMap = state !== null && state.kind !== 'none';
   // [builder's call] Before the step MAP, with no MAP, the section stays (it is a tab now) and says when the plan starts,
-  // where it showed nothing before. Costs if wrong: one line.
+  // where it showed nothing before. Costs if wrong: one line. That line shows only once the read finds no MAP: while it
+  // reads, the loading line, and a failed read says why (final review). [builder's call] Until a MAP is known there, the
+  // MAP question waits. Costs if wrong: the question shows a moment later.
   if (!mayStartMap(partner) && !hasMap) {
     return (
       <Section title={COPY.MAP_TITLE} description={COPY.MAP_TEXT}>
-        <p className="text-sm text-ink-3">{COPY.MAP_TAB_EMPTY}</p>
+        {map.status === 'loading' && <p aria-busy="true" className="text-sm text-ink-3">{COPY.MAP_AREA_LOADING}</p>}
+        {map.status === 'failed' && <p role="alert" className="text-sm text-danger">{map.message}</p>}
+        {map.status === 'ready' && <p className="text-sm text-ink-3">{COPY.MAP_TAB_EMPTY}</p>}
       </Section>
     );
   }
