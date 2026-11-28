@@ -81,6 +81,26 @@ describe('the summary page', () => {
     expect(commitments).not.toHaveTextContent(COPY.MAP_NO_OWNER);
   });
 
+  it('with the scorecard: the category’s numbers and its share; without: none', () => {
+    const view = {
+      heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller' as const, ourName: 'Halden', done: [], notDone: [], commitments: [],
+      blockers: [], nextReview: null, category: 'channel' as const, currency: null,
+    };
+    const scorecard = [
+      { key: 'categoryNumber' as const, actual: 2, target: 4 },
+      { key: 'sellersAtPartner' as const, actual: 4, target: 5 },
+      { key: 'dealsWon' as const, actual: 1, target: 1 },
+    ];
+    render(<SummaryPage view={{ ...view, scorecard }} />);
+    const rate = screen.getByRole('row', { name: /^Active seller rate/ });
+    expect(rate).toHaveTextContent(/^Active seller rate50%80%$/);
+    expect(screen.getByRole('row', { name: /^Sellers at the partner/ })).toHaveTextContent(/^Sellers at the partner45/);
+    document.body.innerHTML = '';
+    render(<SummaryPage view={{ ...view, scorecard: null }} />);
+    expect(screen.queryByText('Active seller rate')).not.toBeInTheDocument();
+    expect(screen.queryByText('Active sellers')).not.toBeInTheDocument();
+  });
+
   it('no hypothesis answer, decisions or relationship note in the HTML', async () => {
     for (const includeScorecard of [false, true]) {
       const { share, token } = await heldReviewWithLink({ includeScorecard });

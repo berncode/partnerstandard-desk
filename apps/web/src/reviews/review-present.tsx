@@ -9,7 +9,7 @@ import { formatMapDate, objectivesTitle, ourSideName, sideName, type SideNames }
 import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { CommitmentsTable } from './commitments-table';
 import { DealLinesList } from './deal-lines-list';
-import { CASE_KEYS, formatScore, numberLabel } from './review-model';
+import { CASE_KEYS, formatScore, numberLabel, scoreLines, type ShareRow } from './review-model';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
 export function ReviewPresent({ read, today, ourName, ownerName }: { read: ReviewRead; today: IsoDate; ourName: string; ownerName: string }) {
@@ -105,10 +105,14 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
             </div>
             <h3 className="mt-6 mb-2 text-lg font-semibold">{COPY.REVIEW_SCORECARD}</h3>
             <ScorecardTable readOnly noCase={CASE_KEYS.every((key) => targetOf(key) === null)} currency={read.caseCurrency}
-              rows={scoreKeysOf(read.category).map((key): ScoreRow => ({
-                key, label: numberLabel(key, read.category), actual: number(key)?.actual ?? null, target: targetOf(key),
-                source: number(key)?.source ?? null, note: number(key)?.note ?? '', suggestion: null,
-              }))}
+              rows={scoreLines(read.category, (key) => ({ actual: number(key)?.actual ?? null, target: targetOf(key) })).map((line): ScoreRow | ShareRow => {
+                if (line.kind === 'share') return line;
+                const key = line.key;
+                return {
+                  key, label: numberLabel(key, read.category), actual: number(key)?.actual ?? null, target: targetOf(key),
+                  source: number(key)?.source ?? null, note: number(key)?.note ?? '', suggestion: null,
+                };
+              })}
               map={{ done: read.work.filter((a) => a.status === 'done').length, total: read.work.length, health: read.health.health }} />
           </section>
 

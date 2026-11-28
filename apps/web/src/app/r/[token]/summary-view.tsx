@@ -12,7 +12,7 @@ import { SideDot } from '@/maps/badges';
 import { formatMapDate, sideName, type SideNames } from '@/maps/format';
 import { PrintButton } from '@/maps/present/print-button';
 import { CommitmentsTable } from '@/reviews/commitments-table';
-import { formatScore, numberLabel, scorePercent } from '@/reviews/review-model';
+import { formatScore, numberLabel, scoreLines, scorePercent } from '@/reviews/review-model';
 import { shareDeps } from '@/server/runtime';
 
 /**
@@ -115,16 +115,33 @@ export function SummaryPage({ view }: { view: SummaryView }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {view.scorecard.map((n) => {
+                {scoreLines(view.category, (key) => {
+                  const n = view.scorecard!.find((x) => x.key === key);
+                  return { actual: n?.actual ?? null, target: n?.target ?? null };
+                }).flatMap((line) => {
+                  // [builder's call] A share is worked out here from the numbers this summary carries, never sent as a
+                  // value, and shown plain (its definition is on the owner's screens). Costs if wrong: a line.
+                  if (line.kind === 'share') {
+                    return [(
+                      <tr key={line.key}>
+                        <td className="py-2 pr-4">{line.label}</td>
+                        <td className="py-2 pr-4 text-right tabular-nums">{line.actual === null ? '' : `${line.actual}%`}</td>
+                        <td className="py-2 pr-4 text-right tabular-nums">{line.target === null ? '' : `${line.target}%`}</td>
+                        <td className="py-2" />
+                      </tr>
+                    )];
+                  }
+                  const n = view.scorecard!.find((x) => x.key === line.key);
+                  if (!n) return [];
                   const percent = scorePercent(n.key, n.actual, n.target);
-                  return (
+                  return [(
                     <tr key={n.key}>
                       <td className="py-2 pr-4">{numberLabel(n.key, view.category)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{n.actual === null ? '' : formatScore(n.key, n.actual, view.currency)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{n.target === null ? '' : formatScore(n.key, n.target, view.currency)}</td>
                       <td className="py-2 text-right tabular-nums">{percent === null ? '' : `${percent}%`}</td>
                     </tr>
-                  );
+                  )];
                 })}
               </tbody>
             </table>

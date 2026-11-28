@@ -2,7 +2,7 @@
 import { changePartner, readPartners, startMap, type Actor, type ReviewRead } from '@partner-desk/commands';
 import { makeTestDeps } from '@partner-desk/commands/testing';
 import { liveDealLines } from '@partner-desk/core';
-import { makeMapPlan, makePerson, makeRecord, makeReview, makeReviewItem } from '@partner-desk/core/test-builders';
+import { makeMapPlan, makePerson, makeRecord, makeReview, makeReviewItem, makeReviewNumber } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,6 +20,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), toast) }));
 
 const { ReviewPage } = await import('./review-page');
 const { loadReview } = await import('./review-loader');
+const { ReviewPresent } = await import('./review-present');
 const { StorageProvider } = await import('@/storage-context');
 
 const AREAS = [
@@ -137,6 +138,69 @@ describe('the section Deals on the page', () => {
   it('a viewer sees the lines and cannot pick a stage', () => {
     renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() }, undefined, 'database', true);
     expect(screen.getByRole('combobox', { name: 'Stage' })).toBeDisabled();
+  });
+});
+
+describe('the scorecard by category', () => {
+  /** The scorecard's lines by name: each row's first span. */
+  const scorecardNames = () => {
+    const table = screen.getByRole('heading', { name: COPY.REVIEW_SCORECARD }).parentElement!.querySelector('table')!;
+    return within(table).getAllByRole('rowheader').map((th) => th.querySelector('span')?.textContent ?? th.textContent);
+  };
+  const SHARE = { label: 'Active seller rate', hint: 'Active sellers out of sellers at the partner.' };
+
+  it('a channel review lists its three lines first, then deals and money', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(scorecardNames()).toEqual([
+      'Active sellers', 'Sellers at the partner', SHARE.label, 'Deals won', 'We bill', 'The partner earns', 'Open deals', 'Open deals value',
+      'Would recommend us (0 to 10)', COPY.REVIEW_MAP_DONE,
+    ]);
+    expect(screen.getByText(SHARE.hint)).toBeInTheDocument();
+  });
+
+  it('the rate shows once both actuals are typed and is never saved', async () => {
+    const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }));
+    const rate = () => screen.getByRole('row', { name: new RegExp(`^${SHARE.label}`) });
+    expect(rate()).not.toHaveTextContent('%');
+    await user.type(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Active sellers') }), '2{Enter}');
+    expect(rate()).not.toHaveTextContent('%');
+    await user.type(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Sellers at the partner') }), '4{Enter}');
+    await waitFor(() => expect(rate()).toHaveTextContent('50%'));
+    expect(within(rate()).queryByRole('textbox')).not.toBeInTheDocument();
+    const keys = vi.mocked(actions.change).mock.calls.map(([input]) => (input.change as unknown as { values: { key: string } }).values.key);
+    expect(keys).toEqual(['categoryNumber', 'sellersAtPartner']);
+  });
+
+  it('a product review asks Shared customers and Integration uptime (%)', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: 'product' });
+    expect(scorecardNames().slice(0, 5)).toEqual([
+      'Customers using the integration', 'Shared customers', 'Shared customers using it (%)', 'Integration uptime (%)', 'Deals won',
+    ]);
+    expect(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Integration uptime (%)') })).toBeInTheDocument();
+  });
+
+  it('Next quarter’s targets list the numbers, no share', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(screen.queryAllByRole('textbox', { name: /: next target$/ }).map((f) => f.getAttribute('aria-label'))).toContain(COPY.REVIEW_NEXT_TARGET_OF('Sellers at the partner'));
+    expect(screen.queryByRole('textbox', { name: COPY.REVIEW_NEXT_TARGET_OF(SHARE.label) })).not.toBeInTheDocument();
+    const next = screen.getByRole('heading', { name: COPY.REVIEW_TARGETS_NEXT }).parentElement!;
+    expect(within(next).queryByText(SHARE.label)).not.toBeInTheDocument();
+  });
+
+  it('the present view shows the shares read only', () => {
+    const plan = makeMapPlan({
+      reviews: [PREP],
+      reviewNumbers: [
+        makeReviewNumber({ id: 'rn_1', reviewId: 'rv_1', key: 'categoryNumber', actual: 3, target: 4 }),
+        makeReviewNumber({ id: 'rn_2', reviewId: 'rv_1', key: 'sellersAtPartner', actual: 4, target: 5 }),
+      ],
+    });
+    render(<ReviewPresent read={reviewRead(plan)} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    const rate = screen.getByRole('row', { name: new RegExp(`^${SHARE.label}`) });
+    expect(rate).toHaveTextContent('75%');
+    expect(rate).toHaveTextContent('80%');
+    expect(within(rate).getByText(SHARE.hint)).toBeInTheDocument();
+    expect(within(rate).queryByRole('textbox')).not.toBeInTheDocument();
   });
 });
 

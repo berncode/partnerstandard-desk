@@ -3,7 +3,7 @@
 // Area 1, last quarter's results (reviews spec 5.2, 5.4, 5.5): the horizon's work on both sides, done or not done with a
 // reason, the objectives, milestones, exit triggers and health, the scorecard, and the case against actual.
 import type { CaseAgainstActual, Currency, ScoreKey } from '@partner-desk/core';
-import { milestoneStatus, scoreKeysOf, type Activity } from '@partner-desk/core';
+import { milestoneStatus, type Activity } from '@partner-desk/core';
 import { COPY, MAP_EXIT_STATUS_LABELS } from '@partner-desk/copy';
 import { HealthBadge, MilestoneStatusTag, SideBadge, StatusTag } from '@/maps/badges';
 import { InlineText } from '@/maps/components/inline-text';
@@ -11,7 +11,8 @@ import { formatMapDate, objectivesTitle } from '@/maps/format';
 import { Section } from '@/maps/pieces';
 import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { useReview } from './review-context';
-import { CASE_KEYS, formatDeals, formatScore, numberLabel } from './review-model';
+import { CASE_KEYS, formatDeals, formatScore, numberLabel, scoreLines } from './review-model';
+import type { ShareRow } from './review-model';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
 export function ResultsArea() {
@@ -149,14 +150,17 @@ function Scorecard() {
     if ((key === 'weBill' || key === 'partnerEarns') && read.perDeal && dealsWon !== null) return dealsWon * read.perDeal[key];
     return null;
   };
-  const rows: ScoreRow[] = scoreKeysOf(read.category).map((key) => {
-    const row = number(key);
-    return {
-      key, label: numberLabel(key, read.category), actual: row?.actual ?? null, target: targetOf(key), source: row?.source ?? null,
-      note: row?.note ?? '', suggestion: suggestion(key),
-      hint: key === 'dealsWon' && read.dealsHint ? COPY.REVIEW_DEALS_HINT(read.dealsHint.won, read.dealsHint.wonByPartner) : null,
-    };
-  });
+  const rows: Array<ScoreRow | ShareRow> = scoreLines(read.category, (key) => ({ actual: number(key)?.actual ?? null, target: targetOf(key) }))
+    .map((line) => {
+      if (line.kind === 'share') return line;
+      const key = line.key;
+      const row = number(key);
+      return {
+        key, label: numberLabel(key, read.category), actual: row?.actual ?? null, target: targetOf(key), source: row?.source ?? null,
+        note: row?.note ?? '', suggestion: suggestion(key),
+        hint: key === 'dealsWon' && read.dealsHint ? COPY.REVIEW_DEALS_HINT(read.dealsHint.won, read.dealsHint.wonByPartner) : null,
+      };
+    });
   const live = new Map(plan.activities.map((a) => [a.id, a]));
   const work = read.work.map((a) => live.get(a.id) ?? a);
   return (

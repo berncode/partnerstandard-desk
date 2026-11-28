@@ -1,10 +1,11 @@
 // The review page's model (reviews spec 5.2 to 5.5): its addresses, the actions it calls, and the small rules its
 // screens share. Pure: no React, no I/O.
 import {
-  closeReviewChanges, type Currency, type IsoDate, type JoinedPlan, type MapChange, type ReviewItem, type ReviewItemKind, type ScoreKey,
+  closeReviewChanges, PERCENT_KEYS, scorecardLines, shareOf, type Currency, type IsoDate, type JoinedPlan, type MapChange, type ReviewItem,
+  type ReviewItemKind, type ScoreKey, type ShareKey,
 } from '@partner-desk/core';
 import { formatMoney } from '@/cases/format';
-import { OPERATING_MODELS, type PartnerCategory, type Stage } from '@partner-desk/method';
+import { OPERATING_MODEL_ORDER, OPERATING_MODELS, type PartnerCategory, type Stage } from '@partner-desk/method';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RemoteOutcome } from '@/editor/remote';
 import type { ChangeDeal } from '@/partner/deals-area';
@@ -37,15 +38,49 @@ type AppNumberKey = keyof typeof COPY.REVIEW_NUMBER_LABELS;
 const isAppNumber = (key: ScoreKey): key is AppNumberKey => Object.hasOwn(COPY.REVIEW_NUMBER_LABELS, key);
 
 /**
- * A number's name on screen: the category's operating model names its own ("Active sellers", "Sellers at the partner"),
- * the app the deals, the money and Would recommend us. Another category's number is on no screen (each lists
- * `scoreKeysOf` of its own category). [builder's call] It is named as the file names it, the same words as its own
- * model's. Costs if wrong: none on screen.
+ * A number's name on screen: the method (`OPERATING_MODELS`) names every model number ("Active sellers", "Sellers at the
+ * partner", "Integration uptime (%)"), the app the deals, the money and Would recommend us. The category's own model
+ * answers first (its own number is the only one the models name alike); a number of another category's model is named by
+ * the first model that has it. Only a number no model names (a type of Other's category number, which no screen lists)
+ * falls back to the file's name. [builder's call] Another category's number is on no screen (each lists `scoreKeysOf` of
+ * its own category), so the lookup across models only keeps the name single. Costs if wrong: none on screen.
  */
 export function numberLabel(key: ScoreKey, category: PartnerCategory | null): string {
-  const own = category === null ? undefined : OPERATING_MODELS[category].scorecard.find((line) => line.kind === 'number' && line.key === key);
-  if (own) return own.name;
-  return isAppNumber(key) ? COPY.REVIEW_NUMBER_LABELS[key] : SHEET_COPY.MAP.REVIEW_LABELS.number[key];
+  const named = (c: PartnerCategory) => OPERATING_MODELS[c].scorecard.find((line) => line.kind === 'number' && line.key === key)?.name;
+  const own = category === null ? undefined : named(category);
+  if (own) return own;
+  if (isAppNumber(key)) return COPY.REVIEW_NUMBER_LABELS[key];
+  for (const c of OPERATING_MODEL_ORDER) {
+    const other = named(c);
+    if (other) return other;
+  }
+  return SHEET_COPY.MAP.REVIEW_LABELS.number[key];
+}
+
+/**
+ * A share the scorecard works out from two of its numbers (operating models, decision 7): never typed, never kept, never
+ * sent. Its label and hint are the model's name and definition; its values are `shareOf` of the two numbers' actuals and of
+ * their targets, each only with both.
+ */
+export interface ShareRow { kind: 'share'; key: ShareKey; label: string; hint: string; actual: number | null; target: number | null }
+
+/**
+ * The scorecard's lines in screen order, a share where the model puts it (`scorecardLines`). `valueOf` gives a number's
+ * actual and target as the page shows them (a number without a row has the target the review computes).
+ */
+export function scoreLines(
+  category: PartnerCategory | null, valueOf: (key: ScoreKey) => { actual: number | null; target: number | null },
+): Array<{ kind: 'number'; key: ScoreKey } | ShareRow> {
+  return scorecardLines(category).map((line) => {
+    if (line.kind === 'number') return line;
+    const model = OPERATING_MODELS[category!].scorecard.find((l) => l.kind === 'share' && l.key === line.key)!;
+    const part = valueOf(line.part);
+    const whole = valueOf(line.whole);
+    return {
+      kind: 'share', key: line.key, label: model.name, hint: model.definition,
+      actual: shareOf(part.actual, whole.actual), target: shareOf(part.target, whole.target),
+    };
+  });
 }
 
 /** The numbers whose targets come from the business case: with none of them set, there is no case to compare with. */
@@ -86,6 +121,9 @@ export const shownValue = (key: ScoreKey, value: number): number => (isMoney(key
  * or whole without a sign when there is no case; anything else as `formatAmount`.
  */
 export function formatScore(key: ScoreKey, value: number, currency: Currency | null): string {
+  // [builder's call] The two percent numbers (Customer satisfaction with delivery, Integration uptime) show with "%" and
+  // take no upper limit, as Would recommend us has none (plan decision 7). Costs if wrong: a check on 100.
+  if (PERCENT_KEYS.includes(key)) return `${formatAmount(value)}%`;
   if (!isMoney(key)) return formatAmount(value);
   return currency ? formatMoney(value, currency) : WHOLE.format(Math.round(value));
 }
