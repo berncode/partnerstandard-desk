@@ -87,6 +87,10 @@ describe('check 2: reviews say a hypothesis does not hold', () => {
   it('does not fire for a market file that could not be read', () => {
     expect(run(input(list, { markets: [market('m_1', null)], reviews: two }, links))).toEqual([]);
   });
+  it('lists its reviews by company name, whatever order they were read in', () => {
+    const [c] = run(input(list, { markets: [market('m_1', hyp())], reviews: [two[1]!, two[0]!] }, links));
+    expect((c as { reviews: Array<{ partnerId: string }> }).reviews.map((r) => r.partnerId)).toEqual(['p_1', 'p_2']);
+  });
 });
 
 describe('check 3: signed partners do not start selling', () => {

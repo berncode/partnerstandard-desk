@@ -46,19 +46,22 @@ function marketChecks(input: OverviewInput): OverviewCheck[] {
 // Check 2. [builder's call] A review's hypothesis is found through its partner's market link whose hypothesisId matches;
 // costs one lookup, and a partner linked to two markets with the same hypothesis id is checked in both.
 function hypothesisChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
-  const inPeriod = new Set(numbers.results.reviews.map(key));
-  const reviews = input.reviews.filter((r) => inPeriod.has(key(r)));
-  const refs = new Map(numbers.results.reviews.map((r) => [key(r), r]));
+  // The reviews held in the period in the Overview's order (by company name), each with its answers.
+  const full = new Map(input.reviews.map((r) => [key(r), r]));
+  const reviews = numbers.results.reviews.flatMap((ref) => {
+    const review = full.get(key(ref));
+    return review === undefined ? [] : [{ ref, review }];
+  });
   const out: OverviewCheck[] = [];
   for (const market of input.markets) {
     if (market.hypotheses === null) continue; // an unread market is left out
     for (const h of market.hypotheses) {
       if (h.status === 'dropped') continue;
-      const hits = reviews.filter((r) =>
+      const hits = reviews.filter(({ review: r }) =>
         r.hypothesisAnswers.some((a) => a.hypothesisId === h.id && a.answer === 'doesnt_hold') &&
         input.book.marketLinks.some((l) => l.partnerId === r.partnerId && l.marketId === market.marketId && l.hypothesisId === h.id));
       if (hits.length >= CHECK_LIMITS.hypothesisReviews) {
-        out.push({ kind: 'hypothesisDoesntHold', marketId: market.marketId, hypothesisId: h.id, hypothesisName: h.name, reviews: hits.map((r) => refs.get(key(r))!) });
+        out.push({ kind: 'hypothesisDoesntHold', marketId: market.marketId, hypothesisId: h.id, hypothesisName: h.name, reviews: hits.map((hit) => hit.ref) });
       }
     }
   }
