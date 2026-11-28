@@ -34,7 +34,7 @@ function ResultRow({ line, read }: { line: ResultLine; read: OverviewRead }) {
 
 /**
  * The reviews held in the period, added up: deals won, then the money per currency (the no-case money in a line of its
- * own, with no sign), then how many reached their deals won target; one group per program when two or more have reviews.
+ * own, with no sign), then how many reached their deals won target; one group per program when two or more have lines.
  * [builder's call] The line "Reached the target for deals won" is itself the number that opens the reviews that reached
  * it, as "reviews held" is, rather than a second number with no words of its own. Costs if wrong: one button.
  */
@@ -44,7 +44,9 @@ export function ResultsBlock({ read, titles }: { read: OverviewRead; titles: Rea
   const reachedLine = COPY.OVERVIEW_REACHED(results.reached.reached.length, results.reached.of.length);
   const heldList = useShortList({ held: { kind: 'reviews', refs: results.reviews } });
   const reachedList = useShortList({ reached: { kind: 'reviews', refs: results.reached.reached } });
-  const groups = results.byProgram.filter((g) => g.lines.length > 0);
+  // One group per program only when two or more have lines: a single group left would repeat the total.
+  const withLines = results.byProgram.filter((g) => g.lines.length > 0);
+  const groups = withLines.length >= 2 ? withLines : [];
   return (
     <Block title={COPY.OVERVIEW_RESULTS}
       aside={results.reviews.length > 0 && <CountButton {...heldList.opener('held')} label={held} className="text-sm">{held}</CountButton>}>

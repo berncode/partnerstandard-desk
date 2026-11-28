@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registration } from '@/deals/registration-fixtures';
 import { partnersAddress } from '@/partners/partners-model';
-import { billed, build, company, DACH, deal, dealBook, program, PROGRAM, review, signed, withChecks } from './overview-fixtures';
+import { billed, build, company, DACH, deal, dealBook, program, PROGRAM, review, signed, withChecks, won } from './overview-fixtures';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -188,15 +188,34 @@ describe('OverviewView', () => {
     expect(block.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Number', 'Target', 'Actual']);
   });
 
-  it('adds up deals won and says how many reviews reached their target, per program when there are two', () => {
-    render(<OverviewView read={withChecks()} />);
+  it('adds up deals won and says how many reviews reached their target, per program when two have numbers', () => {
+    const rows = [
+      signed('s1', 'Contoso', { programId: 'pg_1' }), signed('s2', 'Fabrikam', { programId: 'pg_1' }),
+      signed('n1', 'Litware', { programId: 'pg_2', partnerType: 'referral' }),
+    ];
+    const programs = [PROGRAM, program('pg_2', 'Referral · Nordics', 'Nordics resellers', PROGRAM.levels, 'referral')];
+    const reviews = [
+      review('p_s1', '2026-10-15', { numbers: won(4, 5) }), review('p_s2', '2026-10-16', { numbers: won(4, 2) }),
+      review('p_n1', '2026-10-17', { numbers: won(3, 1) }),
+    ];
+    render(<OverviewView read={build({ rows, programs, reviews })} />);
     const block = within(region('Plan against result'));
     const [all, ...rest] = block.getAllByRole('row', { name: /^Deals won/ });
-    expect(within(all!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['16', '11']);
+    expect(within(all!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['11', '8']);
+    expect(block.getByText('Reached the target for deals won: 1 of 3 reviews')).toBeInTheDocument();
+    // Each group's heading, then its own line.
+    expect(block.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Deals won', 'Reseller · DACH', 'Deals won', 'Referral · Nordics', 'Deals won']);
+    expect(rest.map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([['8', '7'], ['3', '1']]);
+  });
+
+  it('shows no group per program when only one has numbers, as it would repeat the total', () => {
+    render(<OverviewView read={withChecks()} />);
+    const block = within(region('Plan against result'));
+    // Reviews of Reseller · DACH, and of the partners in no program, whose reviews have no numbers: one group left.
+    expect(block.getAllByRole('row', { name: /^Deals won/ }).map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([['16', '11']]);
+    expect(block.queryByRole('rowheader', { name: 'Reseller · DACH' })).not.toBeInTheDocument();
+    expect(block.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Deals won']);
     expect(block.getByText('Reached the target for deals won: 1 of 4 reviews')).toBeInTheDocument();
-    // The reviews of Reseller · DACH, and of the partners in no program (their reviews have no numbers).
-    expect(block.getByRole('rowheader', { name: 'Reseller · DACH' })).toBeInTheDocument();
-    expect(rest.map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([['16', '11']]);
   });
 
   it('shows the deals with their values', () => {
