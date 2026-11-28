@@ -195,14 +195,19 @@ export const READ_TOOLS: readonly AgentTool[] = [
       return ok({ reviews, needYou, due, waiting: inRecruitment, registrations, proposalsWaiting: waiting.value.total });
     },
   }),
+  // [builder's call] The wording of which numbers are lists of ids (the counts a person opens) and which are plain
+  // numbers, and of the Exit stage, is ours (final review, A1 and A6). Costs if wrong: an agent that reads a plain number
+  // as a list, or misses the partners at Exit; one sentence to change.
   tool({
     name: 'get_overview', title: 'Get the Overview', level: 'read', rest: { method: 'GET', path: '/overview' },
-    description: 'All partners at once: partners per stage and step, per market and per program and level, the business reviews\' '
+    description: 'All partners at once: partners per stage and step (signedStages holds onboarding, growth, expansion and exit, '
+      + 'exit for a partner at the Exit stage not yet marked exited), per market and per program and level, the business reviews\' '
       + 'targets against actuals, the deals, with the open ones per deal stage (byStage, a deal with no stage at registered), '
       + 'and checks that point out a rule that may need a change (a market whose partners don\'t sign, reviews that say a '
       + 'partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews below their target). period: '
-      + 'quarter (default), last-quarter or last-12-months. Every number is a list of ids; partners and deals name them. A '
-      + 'check advises; a person decides what to change.',
+      + 'quarter (default), last-quarter or last-12-months. Each count a person can open is a list of partner, review or deal '
+      + 'ids, and partners and deals name them; a market\'s counts, the deal values, the reviews\' targets and actuals, '
+      + 'waiting and unread are plain numbers. A check advises; a person decides what to change.',
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),

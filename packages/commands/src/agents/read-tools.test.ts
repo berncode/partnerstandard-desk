@@ -199,6 +199,14 @@ describe('the read tools', () => {
     expect(AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description).toContain('the open ones per deal stage (byStage');
   });
 
+  it('get_overview says which numbers are lists of ids and which are plain numbers, and names the Exit stage', () => {
+    const description = AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description;
+    expect(description).not.toContain('Every number is a list of ids');
+    expect(description).toContain('Each count a person can open is a list of partner, review or deal ids');
+    expect(description).toContain("a market's counts, the deal values, the reviews' targets and actuals, waiting and unread are plain numbers");
+    expect(description).toContain('onboarding, growth, expansion and exit');
+  });
+
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */
   async function withRegistrations(deps: TestDeps) {
     const one = await addPartner(deps, anna, ANNA_CO, 'Litware Group');
