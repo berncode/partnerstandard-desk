@@ -1,7 +1,9 @@
 // Test data for the /p pages: what `readMyRegistrations`, `readPartnerView`, `readSharedDeals`, `listSharedCases`,
-// `readSharedCase`, `listSentSummaries` and `readSentSummary` answer, made up (Litware, Northwind, Contoso).
+// `readSharedCase`, `listSentSummaries`, `readSentSummary` and `readReviewDealsInView` answer, made up (Litware,
+// Northwind, Contoso).
 import type {
-  MyRegistration, PartnerPage, RegistrationDeal, PartnerView, SentSummaryRow, SharedCaseRow, SharedDeal, SharedDeals, SharedRegistration, SummaryView,
+  MyRegistration, PartnerPage, RegistrationDeal, PartnerView, SentSummaryRow, SharedCaseRow, SharedDeal, SharedDeals, SharedRegistration,
+  SharedReviewDealLine, SharedReviewDeals, SummaryView,
 } from '@partner-desk/commands';
 import { EXAMPLES, partnerSide, type PartnerCaseView } from '@partner-desk/core';
 
@@ -57,4 +59,22 @@ export const summaryView = (over: Partial<SummaryView> = {}): SummaryView => ({
   heldOn: '2026-11-20', horizon: 2, partnerName: 'Litware Group', partnerType: 'reseller', ourName: 'Contoso',
   done: [{ title: 'Sign the reseller terms', side: 'partner' }], notDone: [], commitments: [], blockers: [], nextReview: '2027-01-25',
   scorecard: null, categoryNumber: null, currency: null, ...over,
+});
+
+/** A held review's deal line as a person at the partner reads it: open at Demo since 20 Nov 2026, moved from First call. */
+export const reviewDealLine = (over: Partial<SharedReviewDealLine> = {}): SharedReviewDealLine => ({
+  dealId: 'd_aaaaaa', customer: 'Northwind', name: 'Support plan', stage: 'demo', since: '2026-11-20', nextStep: 'Demo on Friday', ourOwner: 'Anna',
+  partnerOwner: 'Lena Ortiz', change: { kind: 'moved', from: 'first_call' }, ...over,
+});
+
+/** Northwind and a new Wingtip open, Fourth Coffee won on 18 Nov 2026. */
+export const reviewDealsOf = (over: Partial<SharedReviewDeals> = {}): SharedReviewDeals => ({
+  open: [
+    reviewDealLine(),
+    reviewDealLine({ dealId: 'd_bbbbbb', customer: 'Wingtip', name: '', stage: 'registered', since: '2026-11-19', nextStep: '', ourOwner: '', partnerOwner: '', change: { kind: 'new' } }),
+  ],
+  closed: [
+    reviewDealLine({ dealId: 'd_cccccc', customer: 'Fourth Coffee', name: '', stage: 'won', since: '2026-11-18', nextStep: '', partnerOwner: '', change: null }),
+  ],
+  ...over,
 });

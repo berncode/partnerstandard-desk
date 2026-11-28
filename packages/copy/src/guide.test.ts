@@ -407,3 +407,32 @@ describe('the guide after the joint pipeline, part 1', () => {
     expect(propose[1]).not.toMatch(/closing,/);
   });
 });
+
+describe('the guide after the joint pipeline, part 2: a review’s deal lines on the partner’s page', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const SD = ui(PARTNER_ACCESS_LABELS.sharedDeals);
+  const OLD_SUMMARY_LINE = 'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. Sending again turns the earlier link off.';
+
+  it('your-partner: with See all shared deals, a summary on their page shows the review’s deal lines below it; its own link never does', () => {
+    const lines = texts(section('your-partner'));
+    const body = lines.join('\n');
+    expect(body).toContain(`With ${SD} as well, a summary on their page shows below it the review’s deal lines, as they stood that day, without values. The summary’s own link never shows them.`);
+    // Right after the line that says what Review summaries opens.
+    const summaries = lines.findIndex((l) => l.includes(`With ${ui(PARTNER_ACCESS_LABELS.reviewSummaries)}, each summary you sent, as its link shows it.`));
+    expect(summaries).toBeGreaterThanOrEqual(0);
+    expect(lines[summaries + 1]?.startsWith(`With ${SD} as well, a summary on their page`), lines[summaries + 1]).toBe(true);
+    // The summary line says of the deals what is true: what stays with you is only ours, and the summary lists none.
+    expect(lines).toContain('The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. Sending again turns the earlier link off.');
+    expect(lines).not.toContain(OLD_SUMMARY_LINE);
+    for (const t of lines) expect(t).not.toMatch(/deals[^.]*stay with you/);
+  });
+
+  it('the Send summary dialog says the same: the summary lists no deals, and who sees them on their own page', () => {
+    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).toBe(
+      'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
+        + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
+        + `A person with ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deals below it, on their own page.`,
+    );
+    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).not.toMatch(/deals[^.]*stay with you/);
+  });
+});

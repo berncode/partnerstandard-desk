@@ -136,7 +136,8 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // `exportFile` takes a database file id and checks the file's company against the actor's own (`companyOf`).
     // `readMyRegistrations` is a person at a partner's own: the company comes from the actor, and it takes no company id.
     // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`,
-    // and its plan (`readPlanInView`, `changePlanInView`), which take a MAP id and check it against the person's company.
+    // its plan (`readPlanInView`, `changePlanInView`) and a held review's deal lines (`readReviewDealsInView`, the joint
+    // pipeline), which take a MAP id and check it against the person's company.
     // `submitRegistration` and `changeNextStepInView` (the joint pipeline) are the person's too, and take a fourth
     // argument, the address their limits count, so neither check below looks at them; neither takes a company id, and
     // `partner-next-step.test.ts` shows the deal id it takes reaches only the person's own company's deals.
@@ -148,7 +149,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       'archiveMarket', 'changeMap', 'changeMarket', 'closeReview', 'copyCase', 'copyMarket', 'createWebhook', 'deleteCase', 'deleteMap',
       'deleteProgram', 'deleteWebhook', 'endMapSession', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
       'listSentSummaries', 'listSharedCases', 'mapSharing', 'openReview', 'readPartnerView', 'readSharedDeals', 'readPlanInView', 'changePlanInView',
-      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'recalculateCase',
+      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'readReviewDealsInView', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
       'saveMapNotifySettings', 'saveProgram', 'saveTimeZone', 'shareCase', 'shareMap', 'shiftMapDates', 'testWebhook', 'timeZoneSetting',
       'turnOffWebhook', 'turnOnWebhook', 'unshareCase',

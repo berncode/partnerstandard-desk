@@ -13,7 +13,7 @@ import type { Deps } from './deps';
  */
 export const UNRECORDED_COMMANDS: readonly CommandName[] = [
   ...READ_COMMANDS, 'files.export', 'registrations.mine', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-  'partnerView.plan',
+  'partnerView.plan', 'partnerView.reviewDeals',
 ];
 
 export type CommandResult<T> =
