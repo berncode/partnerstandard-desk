@@ -192,6 +192,11 @@ export interface RawAccess {
   typeCell(fileId: string, entity: EntityName, id: string, field: string, typed: string | number): Promise<void>;
   /** Deletes one row by hand, as a person deletes a sheet row: the rows below move up. */
   deleteRow(fileId: string, entity: EntityName, id: string): Promise<void>;
+  /**
+   * Deletes one column of an entity's tab by hand, header and cells, as a person deletes a sheet column: the columns
+   * right of it move left.
+   */
+  removeColumn(fileId: string, entity: EntityName, header: string): Promise<void>;
   /** Types a value into one part of a structured field by hand (for example 'desk' and 'capability'). */
   editSubField(fileId: string, entity: EntityName, id: string, field: string, sub: string, value: unknown): Promise<void>;
   /**

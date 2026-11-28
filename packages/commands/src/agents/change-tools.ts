@@ -1,11 +1,11 @@
 // The change tools (spec 5.2): small changes at the level "Read and change", each made through the commands as the
-// screens make it. No tool offers a decision: a stage, a step, signing, closing, exit, 4C scores, an import, a
+// screens make it. No tool offers a decision: a partner's stage or step (a deal's stage is a fact: update_deal sets it), signing, closing, exit, 4C scores, an import, a
 // hypothesis's or a market's status, sharing or deleting (spec 5.3, 13 questions 2 and 3). Their strict schemas refuse
 // those fields, so an agent's input never reaches a command with one, whatever `can` would allow.
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, ACTIVITY_TITLE_MAX, CALL_KINDS, CASE_SOURCES, CATEGORIES, caseSchema, companyFactsSchema,
-  DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STATUSES, DEAL_WEBSITE_MAX,
-  HOW_MARKET_BUYS, isoDateSchema, PERSON_ROLES, SCORE_KEYS, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX,
+  DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STAGES, DEAL_STATUSES, DEAL_WEBSITE_MAX,
+  HOW_MARKET_BUYS, isoDateSchema, PERSON_ROLES, SCORE_KEYS, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX, withShownStage,
   type Activity, type CaseSource, type Call, type Deal, type Hypothesis, type MapChange, type MarketInfo, type Milestone, type PartnerBook,
   type PartnerChange, type ScoreKey,
 } from '@partner-desk/core';
@@ -270,16 +270,17 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
   }),
   tool({
     name: 'update_deal', title: 'Update a deal', level: 'change', rest: { method: 'PATCH', path: '/deals/{dealId}' },
-    description: 'Changes a deal\'s customer, customer website, name, value, status, closing day, who brought it, our owner, the partner\'s '
+    description: 'Changes a deal\'s customer, customer website, name, value, status, stage, closing day, who brought it, our owner, the partner\'s '
       + 'owner or next step. Fields you leave out stay as they are. Get the dealId from list_deals and send its updatedAt as '
       + 'expectedUpdatedAt: if it changed since, the answer is a conflict and nothing is written; read the deals again. '
       + 'Answers the deal. Setting status to won or lost without closedOn uses today\'s date; pass closedOn to give another date. '
-      + 'Setting status to open clears closedOn.',
+      + 'Setting status to open clears closedOn. A stage (registered, first_call, demo or negotiation) moves an open deal; on a won or lost '
+      + 'deal it opens it again at that stage. Setting status to won or lost keeps the stage it had.',
     input: z.object({
       dealId: id, expectedUpdatedAt: z.string().max(64).optional().describe('The updatedAt of the deal, as list_deals gave it.'),
       customer: z.string().min(1).max(DEAL_CUSTOMER_MAX).optional(), customerWebsite: z.string().max(DEAL_WEBSITE_MAX).optional(),
       name: z.string().max(DEAL_NAME_MAX).optional(), value: z.number().min(0).nullable().optional(),
-      status: z.enum(DEAL_STATUSES).optional(), closedOn: date.optional(), broughtBy: z.enum(DEAL_BROUGHT_BY).optional(),
+      status: z.enum(DEAL_STATUSES).optional(), stage: z.enum(DEAL_STAGES).optional(), closedOn: date.optional(), broughtBy: z.enum(DEAL_BROUGHT_BY).optional(),
       ourOwner: z.string().max(DEAL_OWNER_MAX).optional(), partnerOwnerId: id.nullable().optional(),
       nextStep: z.string().max(DEAL_NEXT_STEP_MAX).optional(),
     }).strict().refine(setsSomething(['dealId', 'expectedUpdatedAt']), nothing),
@@ -290,7 +291,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       }));
       if (!out.ok) return out;
       const deal = out.value.snapshot.value.deals.find((d) => d.id === input.dealId);
-      return deal ? ok({ deal }) : NOT_THERE;
+      // The stage and its day as the screens show them (none once won or lost), as list_deals answers them.
+      return deal ? ok({ deal: withShownStage(deal) }) : NOT_THERE;
     },
   }),
   tool({

@@ -31,7 +31,7 @@ function review(n: number, i: number, over: Partial<OverviewReview> = {}): Overv
 }
 const won = (target: number | null, actual: number | null) => [makeReviewNumber({ key: 'dealsWon', target, actual })];
 const deal = (partnerId: string): Deal => ({
-  id: `d_${partnerId}`, partnerId, customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', closedOn: null,
+  id: `d_${partnerId}`, partnerId, customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null, closedOn: null,
   broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: 'Sam',
 });
 const dealBook = (deals: Deal[]) => ({ companyId: 'co_abcdefghij', deals, registrations: [] });

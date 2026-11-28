@@ -15,6 +15,7 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 - **Yes or no:** Partners, market and MAP files write `yes` or leave the cell empty. Program, Company facts and business case files write `Yes` or `No`, and a few case settings `On` or `Off`.
 - **Several values in one cell:** `Value points` holds ids separated by commas; `Must-haves` one item per line.
 - **Tabs for people:** `Start here`, `Program Sheet` and `Public page` are written for people to read. The app never reads them back.
+- **A deal's stage:** in a Deals file, `Stage` is where an open deal stands and `In this stage since` the day it got there. An open deal with an empty `Stage` is at the first stage, `Registered`. A won or lost deal keeps the stage it had.
 
 ## Writing them
 
@@ -123,12 +124,12 @@ Format version 3. The app also reads versions 1 and 2, and brings such a file up
 
 ### Deals (`deals`)
 
-Format version 1.
+Format version 2. The app also reads version 1, and brings such a file up to date on its next save. An older one is not read.
 
 | Tab | Holds |
 | --- | --- |
 | `Start here` | For people to read: the app writes it and never reads it back. |
-| `Deals` | One row each, found by its id, under the columns `ID`, `Partner`, `Customer`, `Customer website`, `Deal`, `Value`, `Status`, `Closed on`, `Brought by`, `Our owner`, `Partner’s owner`, `Next step`, `Updated`, `Updated by`. |
+| `Deals` | One row each, found by its id, under the columns `ID`, `Partner`, `Customer`, `Customer website`, `Deal`, `Value`, `Status`, `Stage`, `In this stage since`, `Closed on`, `Brought by`, `Our owner`, `Partner’s owner`, `Next step`, `Updated`, `Updated by`. |
 | `Registrations` | One row each, found by its id, under the columns `ID`, `Partner`, `Registered by`, `Customer`, `Customer website`, `Deal`, `Value`, `Work so far`, `Registered at`, `Registered on`, `Answer by`, `State`, `Answered on`, `Reason`, `Note`, `Protected until`, `Extended on`, `Deal ID`, `Updated`, `Updated by`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
 | `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
 

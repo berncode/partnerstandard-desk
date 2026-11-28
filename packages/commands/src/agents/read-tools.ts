@@ -1,7 +1,7 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
   DEAL_STATUSES, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook,
-  type ProposalKind, type ProposalStatus, sortDeals, type ThisWeek,
+  type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -260,8 +260,9 @@ export const READ_TOOLS: readonly AgentTool[] = [
   }),
   tool({
     name: 'list_deals', title: 'List deals', level: 'read', rest: { method: 'GET', path: '/deals' },
-    description: 'The deals we work on together with partners, not a sales pipeline: open ones first, then won, then lost, each with its '
-      + 'dealId, partnerId and updatedAt. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
+    description: 'The deals we work on together with partners: open ones first, then won, then lost, each with its dealId, partnerId, '
+      + 'updatedAt, and its stage (registered, first_call, demo or negotiation) and stageSince while it is open; both are null once it is '
+      + 'won or lost, and stageSince is also null for an open deal saved before deals had a stage. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
       + 'Paged: pass nextCursor as cursor. Pass a deal\'s dealId and updatedAt to update_deal. A person adds deals in PartnerStandard Desk.',
     input: z.object({ partnerId: id.optional(), status: z.enum(DEAL_STATUSES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {
@@ -270,18 +271,22 @@ export const READ_TOOLS: readonly AgentTool[] = [
       // An unknown partnerId is an empty list, not an error [builder's call]: the filter is the tool's, after one read.
       const wanted = read.value.value.deals.filter((d) =>
         (input.partnerId === undefined || d.partnerId === input.partnerId) && (input.status === undefined || d.status === input.status));
-      return paged(ok(sortDeals(wanted)), input);
+      return paged(ok(sortDeals(wanted).map(withShownStage)), input);
     },
   }),
   tool({
     name: 'list_registrations', title: 'List deal registrations', level: 'read', rest: { method: 'GET', path: '/registrations' },
     description: 'Deal registrations that people at your partners sent: waiting, accepted or declined, each with its registrationId, '
-      + 'partnerId, the dealId of the deal it became and updatedAt. Give a partnerId or a state to narrow the list. '
+      + 'partnerId, the dealId of the deal it became and updatedAt, and for an accepted one its protectedUntil and extendedOn while that '
+      + 'deal is open; both are null once it is won, lost or removed, as PartnerStandard Desk shows it. Give a partnerId or a state to narrow the list. '
       + 'Paged: pass nextCursor as cursor. A person answers registrations in PartnerStandard Desk; no tool accepts or declines one.',
     input: z.object({ partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {
-      // The command filters and orders (earliest registered first); an unknown partnerId is an empty list, as in list_deals.
-      const read = await readRegistrations(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }) });
+      // The command filters and orders (earliest registered first) and answers the protection as the screens show it; an
+      // unknown partnerId is an empty list, as in list_deals.
+      const read = await readRegistrations(ctx.deps, ctx.actor, {
+        ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }), asShown: true,
+      });
       return paged(read.ok ? ok(read.value.registrations) : read, input);
     },
   }),

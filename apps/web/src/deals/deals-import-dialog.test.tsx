@@ -11,7 +11,8 @@ const PARTNER = 'p_abc123';
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: PARTNER, customer: 'Northwind', customerWebsite: '', name: 'Renewal', value: null, status: 'open',
-    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: 'Anna', ...over,
+    stage: 'registered', stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: null, updatedBy: 'Anna', ...over,
   };
 }
 

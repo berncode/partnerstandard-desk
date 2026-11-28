@@ -5,9 +5,8 @@ import { confirmedRecommendation, deskRecommendation, type Partner, type Partner
 import { PARTNER_TYPE_LABELS, type View } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
 import { Chip, type ChipTone } from '@/ui/chip';
-import { cn } from '@/ui/cn';
+import { BoardColumn, BoardColumns } from '@/ui/board';
 import { SavingName } from '@/ui/pieces';
 import { partnerHref } from '@/partner/partner-model';
 import { columnsFor, companyName, marketNamesOf, type MarketOption } from './partners-model';
@@ -22,31 +21,18 @@ export function PartnersBoard({ view, partners, book, markets, savedIdFor }: {
 }) {
   const columns = columnsFor(partners, view);
   return (
-    <div className="grid gap-3 md:grid-cols-[repeat(4,minmax(10.5rem,1fr))] md:overflow-x-auto md:pb-1">
+    <BoardColumns>
       {columns.map(({ value, title, partners: inColumn }) => (
-        <Column key={value} title={title} count={inColumn.length}>
+        <BoardColumn key={value} title={title} count={inColumn.length}>
           {inColumn.map((p) => {
             // The page opens on this type, so both the company and the type must be saved.
             const id = savedIdFor(p.accountId);
             const href = id === null || savedIdFor(p.id) === null ? null : partnerHref(id, p.partnerType);
             return <Card key={p.id} partner={p} name={companyName(book, p)} names={marketNamesOf(book, markets, p.id)} href={href} view={view} />;
           })}
-        </Column>
+        </BoardColumn>
       ))}
-    </div>
-  );
-}
-
-function Column({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className={cn('min-w-0 rounded-xl bg-surface-2/60 p-2', count === 0 && 'hidden md:block')}>
-      <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
-        <h2 id={id} className="text-xs font-semibold text-ink-2">{title}</h2>
-        <span className="text-xs text-ink-3">{count}</span>
-      </div>
-      {count > 0 ? <ul className="grid gap-2">{children}</ul> : <p className="px-1 pb-1 text-xs text-ink-3">{COPY.BOARD_EMPTY_COLUMN}</p>}
-    </section>
+    </BoardColumns>
   );
 }
 

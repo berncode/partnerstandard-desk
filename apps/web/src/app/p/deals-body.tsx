@@ -5,6 +5,7 @@
 import { readMyRegistrations, readSharedDeals, type CommandResult, type SharedDeals } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { todayIn } from '@/ui/dates';
+import { SHARED_DEALS_HEADING_ID } from './focus-after-read';
 import { RegisterPage } from './register-page';
 import { SharedDealsList, SharedDealsSection } from './shared-deals';
 import { endIfForbidden, guarded, ViewNote, type ViewRead } from './view';
@@ -63,7 +64,8 @@ export async function DealsBody({ read }: { read: Extract<ViewRead, { kind: 'rea
   if (!all || !all.ok) return <ViewNote title={COPY.DEALS_AREA_TITLE} text={COPY.PARTNER_VIEW_UNAVAILABLE} />;
   return (
     <div key={all.value.now}>
-      <h1 className="text-xl font-semibold tracking-tight">{COPY.DEALS_AREA_TITLE}</h1>
+      {/* The shared deals' heading here: focusable for the focus's place after a refusal, when the deal is gone. */}
+      <h1 id={SHARED_DEALS_HEADING_ID} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{COPY.DEALS_AREA_TITLE}</h1>
       <div className="mt-4"><SharedDealsList shared={all.value} companyName={companyName} level={2} /></div>
     </div>
   );

@@ -139,6 +139,9 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // `readMyRegistrations` is a person at a partner's own: the company comes from the actor, and it takes no company id.
     // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`,
     // and its plan (`readPlanInView`, `changePlanInView`), which take a MAP id and check it against the person's company.
+    // `submitRegistration` and `changeNextStepInView` (the joint pipeline) are the person's too, and take a fourth
+    // argument, the address their limits count, so neither check below looks at them; neither takes a company id, and
+    // `partner-next-step.test.ts` shows the deal id it takes reaches only the person's own company's deals.
     // The member and invite commands (plan 15) reach only the actor's own workspace, through `deps.team`.
     const NO_COMPANY_ID = [
       'cancelInvite', 'createInvite', 'listInvites', 'listMembers', 'removeMember', 'setMemberRole',

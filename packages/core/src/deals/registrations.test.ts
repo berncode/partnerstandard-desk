@@ -149,8 +149,14 @@ describe('accept', () => {
     expect(deal).toEqual({
       id: deal.id, updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)',
       partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null, status: 'open',
-      closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '',
+      closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '', stage: 'registered', stageSince: '2026-11-28',
     });
+    // The day it got to its stage is the accept's own day, not the stamp's: late on 27 Nov in UTC is 28 Nov at the company.
+    const late = applyDealChange(
+      book, { kind: 'accept', id: reg.id, expectedUpdatedAt: reg.updatedAt, today: ACCEPT_AT, protectDays: 90, partnerOwnerId: 'e_lena01' },
+      { ...STAMP, now: '2026-11-27T23:30:00.000Z' },
+    );
+    expect(late.ok && late.value.deals[0]).toMatchObject({ status: 'open', stage: 'registered', stageSince: '2026-11-28' });
   });
 
   it('leaves the deal without a partner owner when none is given', () => {

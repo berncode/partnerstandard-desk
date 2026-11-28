@@ -1,12 +1,14 @@
 // The decode cases for the Partners workbook. The market workbook's cases are in decode-market.test.ts.
 import { describe, expect, it } from 'vitest';
-import type { DealBook, PartnerBook } from '@partner-desk/core';
+import type { Deal, DealBook, PartnerBook } from '@partner-desk/core';
 import { anAccount, aPartner } from '@partner-desk/core/test-builders';
 import { decodeDeals, decodePartnerBook } from './decode';
 import { encodeDeals, encodePartnerBook, encodeRow } from './encode';
 import type { Cell, Workbook } from './grid';
 import { DEALS_LAYOUT, PARTNERS_LAYOUT } from './layouts';
-import { asPartnersVersion2, asPartnersVersion3, asPartnersVersion4, bookWithProposals, PARTNERS_META, richBook } from './test-fixtures';
+import {
+  asDealsVersion1, asPartnersVersion2, asPartnersVersion3, asPartnersVersion4, bookWithProposals, PARTNERS_META, richBook,
+} from './test-fixtures';
 
 const T = PARTNERS_LAYOUT.tabs;
 const PROPOSALS_HEADER = [
@@ -28,6 +30,12 @@ function decodeError(wb: Workbook) {
   const result = decodePartnerBook(wb);
   if (result.ok) throw new Error('expected a decode error');
   return result.error;
+}
+
+function decodeDealsOk(wb: Workbook) {
+  const result = decodeDeals(wb);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
 }
 
 /** Sets a cell by header name. `row` is the array index (0 = header). */
@@ -657,7 +665,8 @@ describe('decodeDeals: the Registrations tab', () => {
     companyId: 'co_test000001',
     deals: [{
       id: 'd_acc001', partnerId: 'p_res001', customer: 'Contoso', customerWebsite: 'contoso.example', name: 'Rollout', value: 24000, status: 'open',
-      closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '', updatedAt: at, updatedBy: 'Anna',
+      stage: 'registered', stageSince: '2026-11-28', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '',
+      updatedAt: at, updatedBy: 'Anna',
     }],
     registrations: [
       { ...waiting },
@@ -676,12 +685,6 @@ describe('decodeDeals: the Registrations tab', () => {
     return wb;
   };
 
-  function decodeDealsOk(wb: Workbook) {
-    const result = decodeDeals(wb);
-    if (!result.ok) throw new Error(result.error.message);
-    return result.value;
-  }
-
   it('writes the tab after Deals, with every field and its lists as labels, and reads it back', () => {
     const wb = encodedDeals();
     expect(Object.keys(wb)).toEqual(['Start here', 'Deals', REGISTRATIONS, '_meta']);
@@ -691,7 +694,7 @@ describe('decodeDeals: the Registrations tab', () => {
       '2026-11-29T09:30:00.000Z', 'Accepted', '2026-11-28', '', '', '2027-02-25', '2026-12-01', 'd_acc001', at, 'Anna',
     ]);
     expect(wb[REGISTRATIONS]![3]!.slice(11, 15)).toEqual(['Declined', '2026-11-28', 'Another partner further along', 'Fabrikam is further along.']);
-    expect(wb['_meta']![1]).toEqual(['schemaVersion', 1]);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 2]);
     const decoded = decodeDealsOk(wb);
     expect(decoded.value).toEqual(book());
     expect(decoded.issues).toEqual([]);
@@ -703,7 +706,7 @@ describe('decodeDeals: the Registrations tab', () => {
     const decoded = decodeDealsOk(withoutTab());
     expect(decoded.value).toEqual({ ...book(), registrations: [] });
     expect(decoded.issues).toEqual([]);
-    // No `_meta` cell: the file stays at version 1.
+    // No `_meta` cell: the file stays at its version, 2.
     expect(decoded.upgrade).toEqual(REGISTRATIONS_UPGRADE);
     expect(decoded.columns.registration).toEqual(Object.fromEntries(DEALS_LAYOUT.columns.registration.map((c, i) => [c.key, i])));
     // A tab a save made before its header was written is empty: it gets the header too.
@@ -765,5 +768,80 @@ describe('decodeDeals: the Registrations tab', () => {
     const wb = encodedDeals();
     delete wb['Deals'];
     expect(decodeDeals(wb)).toEqual({ ok: false, error: { kind: 'missing_tab', tab: 'Deals', message: 'The "Deals" tab is missing' } });
+  });
+});
+
+describe('decodeDeals: the stage columns (version 2)', () => {
+  const DEALS = DEALS_LAYOUT.tabs.deal;
+  const at = '2026-12-03T09:30:00.000Z';
+  const deal = (over: Partial<Deal> = {}): Deal => ({
+    id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
+    status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerId: 'e_lena01',
+    nextStep: 'Demo on Friday', updatedAt: at, updatedBy: 'Anna', ...over,
+  });
+  /** An open deal at Demo, a won one that kept its stage, and an open one at Registered. */
+  const book = (): DealBook => ({
+    companyId: 'co_test000001',
+    deals: [
+      deal(),
+      deal({ id: 'd_won001', customer: 'Contoso', status: 'won', closedOn: '2026-11-10', stage: 'negotiation', stageSince: '2026-11-02' }),
+      deal({ id: 'd_reg001', customer: 'Tailspin', stage: 'registered', stageSince: '2026-11-20' }),
+    ],
+    registrations: [],
+  });
+  const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
+  const REGISTRATIONS_UPGRADE = DEALS_LAYOUT.columns.registration.map((c, col) => ({ tab: 'Registrations', row: 1, col, value: c.header, anchorCol: null }));
+
+  it('writes Stage and In this stage since right after Status, as a label and a day, and reads them back', () => {
+    const wb = encodedDeals();
+    const header = wb[DEALS]![0]!;
+    const status = header.indexOf('Status');
+    expect(header.slice(status, status + 3)).toEqual(['Status', 'Stage', 'In this stage since']);
+    expect(wb[DEALS]![1]!.slice(status + 1, status + 3)).toEqual(['Demo', '2026-12-03']);
+    expect(wb[DEALS]![2]!.slice(status, status + 3)).toEqual(['Won', 'Negotiation', '2026-11-02']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 2]);
+    const decoded = decodeDealsOk(wb);
+    expect(decoded.value).toEqual(book());
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.upgrade).toEqual([]);
+  });
+
+  it('reads a version 1 file with no stage, and says how its next save upgrades it', () => {
+    const v1 = asDealsVersion1(encodedDeals());
+    expect(v1['_meta']![1]).toEqual(['schemaVersion', 1]);
+    // A column the person added, after the app's own.
+    const width = v1[DEALS]![0]!.length;
+    v1[DEALS]![0]![width] = 'My notes';
+    v1[DEALS]![2]![width] = 'Call in May';
+    const decoded = decodeDealsOk(v1);
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, stage: null, stageSince: null })) });
+    // The new columns go after every column in use, the person's own included.
+    expect(decoded.columns.deal.stage).toBe(width + 1);
+    expect(decoded.columns.deal.stageSince).toBe(width + 2);
+    const columns = [
+      { tab: DEALS, row: 1, col: width + 1, value: 'Stage', anchorCol: 0 },
+      { tab: DEALS, row: 1, col: width + 2, value: 'In this stage since', anchorCol: 0 },
+    ];
+    const meta = { tab: '_meta', row: 2, col: 1, value: 2, anchorCol: 0 };
+    expect(decoded.upgrade).toEqual([...columns, meta]);
+    // The same file without the Registrations tab: the two column cells, then the tab's header row, then `_meta` last.
+    delete v1['Registrations'];
+    expect(decodeDealsOk(v1).upgrade).toEqual([...columns, ...REGISTRATIONS_UPGRADE, meta]);
+  });
+
+  it('keeps a row whose Stage or In this stage since can’t be read, with that value empty', () => {
+    const wb = encodedDeals();
+    setCell(wb, DEALS, 1, 'Stage', 'Maybe later');
+    setCell(wb, DEALS, 3, 'In this stage since', 'next spring');
+    const decoded = decodeDealsOk(wb);
+    const [demo, won, registered] = book().deals;
+    expect(decoded.value.deals).toEqual([{ ...demo, stage: null }, won, { ...registered, stageSince: null }]);
+    expect(decoded.issues).toEqual([
+      { tab: DEALS, row: 2, message: 'Stage must be one of Registered, First call, Demo, Negotiation' },
+      { tab: DEALS, row: 4, message: 'In this stage since: use a date like 2026-10-21 (YYYY-MM-DD)' },
+    ]);
+    expect(decoded.unreadable).toEqual(new Map([['d_dem001', new Set(['stage'])], ['d_reg001', new Set(['stageSince'])]]));
+    expect([...decoded.locations.keys()]).toEqual(['d_dem001', 'd_won001', 'd_reg001']);
   });
 });

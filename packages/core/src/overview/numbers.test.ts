@@ -36,7 +36,7 @@ const num = (key: 'dealsWon' | 'weBill' | 'partnerEarns', target: number | null,
   makeReviewNumber({ key, target, actual });
 function deal(over: Partial<Deal> = {}): Deal {
   return {
-    id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', closedOn: null,
+    id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null, closedOn: null,
     broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: 'Sam', ...over,
   };
 }

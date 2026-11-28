@@ -29,8 +29,8 @@ const area = () => screen.queryByRole('region', { name: COPY.DEALS_AREA_TITLE })
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
-    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-11-20T09:00:00.000Z',
-    updatedBy: 'Anna', ...over,
+    stage: 'registered', stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 
@@ -233,7 +233,7 @@ describe('DealsArea: the deals', () => {
     expect(s.remove).not.toHaveBeenCalled();
   });
 
-  it('adds a deal with only a customer, and shows the new row with status Open', async () => {
+  it('adds a deal with only a customer, and shows the new row at Registered', async () => {
     const s = server();
     const user = userEvent.setup();
     renderPartner(ui(s), signed);
@@ -242,8 +242,8 @@ describe('DealsArea: the deals', () => {
     await user.click(screen.getByRole('button', { name: COPY.ADD }));
     const row = await rowOf('Kestrel Bakery');
     expect(s.add).toHaveBeenCalledWith({ values: { partnerId: 'p_abc123', customer: 'Kestrel Bakery' } });
-    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveValue('open');
-    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveDisplayValue('Open');
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toHaveValue('registered');
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toHaveDisplayValue('Registered');
     expect(screen.queryByText(COPY.DEALS_AREA_EMPTY)).toBeNull();
   });
 
@@ -263,13 +263,13 @@ describe('DealsArea: the deals', () => {
     renderPartner(ui(s), signed);
     const row = await rowOf('Northwind');
     expect(within(row).queryByText(COPY.DEAL_FIELD_CLOSED_ON)).toBeNull();
-    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'won');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'won');
     expect(await within(row).findByRole('button', { name: `${COPY.DEAL_FIELD_CLOSED_ON}: 27 Nov 2026` })).toBeInTheDocument();
     expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { status: 'won' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
-    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'open');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'registered');
     await waitFor(() => expect(within(row).queryByText(COPY.DEAL_FIELD_CLOSED_ON)).toBeNull());
     // The second change was sent with the time of the first one's answer.
-    expect(s.change).toHaveBeenLastCalledWith({ id: 'd_aaaaaa', patch: { status: 'open' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` });
+    expect(s.change).toHaveBeenLastCalledWith({ id: 'd_aaaaaa', patch: { status: 'open', stage: 'registered' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` });
   });
 
   it('keeps every field in the same place for an open and a won deal, Closed on’s place empty while open', async () => {
@@ -279,7 +279,7 @@ describe('DealsArea: the deals', () => {
     const open = await rowOf('Northwind');
     const won = await rowOf('Moss Cafe');
     const order = [
-      COPY.DEAL_FIELD_NAME, COPY.DEAL_FIELD_VALUE, COPY.DEAL_FIELD_STATUS,
+      COPY.DEAL_FIELD_NAME, COPY.DEAL_FIELD_VALUE, COPY.DEAL_FIELD_STAGE,
       COPY.DEAL_FIELD_WEBSITE, COPY.DEAL_FIELD_BROUGHT_BY, COPY.DEAL_FIELD_CLOSED_ON,
       COPY.DEAL_FIELD_OUR_OWNER, COPY.DEAL_FIELD_PARTNER_OWNER, COPY.DEAL_FIELD_NEXT_STEP,
     ];
@@ -418,10 +418,22 @@ describe('DealsArea: the deals', () => {
     const row = await rowOf('Northwind');
     s.load.mockResolvedValueOnce({ ok: true, deals: [deal({ status: 'lost', closedOn: '2026-11-21', updatedAt: '2026-11-21T09:00:00.000Z' })], currency: 'EUR' });
     s.change.mockResolvedValueOnce({ ok: false, error: 'conflict', message: COPY.CONFLICT } as never);
-    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS }), 'won');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'won');
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CONFLICT));
     expect(s.load).toHaveBeenCalledTimes(2);
-    await waitFor(async () => expect(within(await rowOf('Northwind')).getByRole('combobox', { name: COPY.DEAL_FIELD_STATUS })).toHaveValue('lost'));
+    await waitFor(async () => expect(within(await rowOf('Northwind')).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toHaveValue('lost'));
+  });
+
+  it('after a stage pick the row shows the saved deal’s since', async () => {
+    const s = server([deal()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText('since 20 Nov 2026')).toBeInTheDocument();
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { status: 'open', stage: 'demo' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+    expect(await within(row).findByText('since 27 Nov 2026')).toBeInTheDocument();
+    expect(within(row).queryByText('since 20 Nov 2026')).toBeNull();
   });
 
   it('removes a deal once the person confirms', async () => {
@@ -519,7 +531,7 @@ describe('DealsArea: a deal that came from a registration', () => {
     expect(within(open).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
     expect(within(open).getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
     const won = await rowOf('Moss Cafe');
-    expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+    expect(within(won).queryByText(/Protect/)).toBeNull();
     expect(within(won).queryByRole('button', { name: /Extend/ })).toBeNull();
   });
 
@@ -533,7 +545,7 @@ describe('DealsArea: a deal that came from a registration', () => {
   it('shows no such line on a deal added by hand', async () => {
     renderPartner(ui(server([deal()], 'EUR', [accepted({ dealId: 'd_other1' })])), withLena, { today: '2026-12-01' });
     const row = await rowOf('Northwind');
-    expect(within(row).queryByText(/Registered/)).toBeNull();
+    expect(within(row).queryByText(/Registered (by|on) /)).toBeNull();
     expect(within(row).queryByRole('button', { name: /Extend/ })).toBeNull();
   });
 

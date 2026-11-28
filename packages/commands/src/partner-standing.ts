@@ -1,10 +1,10 @@
 // Who a person at a partner is, right now, for every command they run (partner access, decision 18; part 2's rule): their
 // People row, the hash of its address against their link's, their link on and of them, and the tick the command needs
 // on the link row itself. Not exported from the package: only the commands of the person use it, each on every call.
-import type { Partner, PartnerAccess, PartnerBook, Person } from '@partner-desk/core';
+import type { Partner, PartnerBook, Person } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { PartnerType } from '@partner-desk/method';
-import { ACCESS_NEEDED, can, type CommandName } from './access';
+import { ACCESS_NEEDED, can, meets, type AccessNeed, type CommandName } from './access';
 import type { Actor, PartnerPersonActor } from './actor';
 import type { Deps } from './deps';
 import type { MapLink, PartnerLink } from './directory';
@@ -43,10 +43,10 @@ export const viewUnavailable = (error: Failure['error'] = 'unavailable'): Failur
 /**
  * Checks the actor against our link table and the company's files, on every call. The link row comes first, since it is
  * our own table: it is still on, of this person, owner and company, ticks what `command` needs (`ACCESS_NEEDED`; null:
- * any), and has been used within 90 days (`partnerLinkState`, as the session checks), so a link that is off or idle is
- * refused without a file read, also when the file can't be read. Then the Partners file is the actor's owner's, the
- * person is still in People, still of the account the actor was made for, and their address still hashes as the link's
- * (`holderOf`).
+ * any; a list: one of them), and has been used within 90 days (`partnerLinkState`, as the session checks), so a link
+ * that is off or idle is refused without a file read, also when the file can't be read. Then the Partners file is the
+ * actor's owner's, the person is still in People, still of the account the actor was made for, and their address still
+ * hashes as the link's (`holderOf`).
  * A person gone, moved or changed is `forbidden`: the screen ends the session. `can` runs last, with the account the file
  * says (never the actor's own claim) and the ticks both the session and the link's row hold. A Partners file the store
  * refuses answers as the store says, except that its `forbidden` reads as unavailable: `forbidden` always means the
@@ -85,14 +85,15 @@ export async function viewStanding(deps: Deps, actor: Actor, command: CommandNam
 
 /**
  * The actor's link row now, when it is on, used within 90 days (`partnerLinkState` active, as the session checks), of
- * the actor's person, owner, company and account, and holds `needed` (null: any tick, or none); else null. So every
- * command enforces the idle rule itself, not only the session. [builder's call] The owner, company and account are
- * checked on the row too, though the session was made from it: costs if wrong, nothing a person ever reaches.
+ * the actor's person, owner, company and account, and holds `needed` (`meets`: the tick, one of a list, or for null any
+ * tick or none); else null. So every command enforces the idle rule itself, not only the session. [builder's call] The
+ * owner, company and account are checked on the row too, though the session was made from it: costs if wrong, nothing a
+ * person ever reaches.
  */
-export async function liveLink(deps: Deps, actor: PartnerPersonActor, needed: PartnerAccess | null): Promise<PartnerLink | null> {
+export async function liveLink(deps: Deps, actor: PartnerPersonActor, needed: AccessNeed): Promise<PartnerLink | null> {
   const link = await deps.partnerLinks.get(actor.linkId);
   const live = link && partnerLinkState(link, deps.clock()) === 'active' && link.personId === actor.personId && link.ownerUserId === actor.userId
-    && link.companyId === actor.companyId && link.accountId === actor.accountId && (needed === null || link.access.includes(needed));
+    && link.companyId === actor.companyId && link.accountId === actor.accountId && meets(link.access, needed);
   return live ? link : null;
 }
 

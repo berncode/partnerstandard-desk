@@ -12,6 +12,8 @@ const COMPANY_ID = 'co_contract01';
 const PARTNER_ID = 'p_contract1';
 const PERSON_ID = 'e_contract1';
 const SEEDED_AT = '2026-10-01T09:00:00.000Z';
+/** What an add starts every deal at: the first stage, since the stamp's day. */
+const SEEDED_STAGE = { stage: 'registered', stageSince: SEEDED_AT.slice(0, 10) } as const;
 
 /** Every field a deal has, as an add gives it. */
 const OPEN_DEAL: Record<string, unknown> = {
@@ -22,10 +24,10 @@ const WON_DEAL: Record<string, unknown> = {
   partnerId: PARTNER_ID, customer: 'Sigma AG', customerWebsite: '', name: '', value: null, status: 'won', closedOn: '2026-09-30',
   broughtBy: 'us', ourOwner: '', partnerOwnerId: null, nextStep: '',
 };
-/** Every field but the partner, which stays with the deal. */
+/** Every field but the partner, which stays with the deal, and the day of its stage, which the app sets. */
 const EVERY_FIELD: Record<string, unknown> = {
   customer: 'Omega Holding', customerWebsite: 'omega-holding.example', name: 'Invoice suite, phase 2', value: 12500.5, status: 'lost',
-  closedOn: '2026-10-15', broughtBy: 'us', ourOwner: 'Sam', partnerOwnerId: 'e_contract2', nextStep: 'Ask again in spring',
+  stage: 'demo', closedOn: '2026-10-15', broughtBy: 'us', ourOwner: 'Sam', partnerOwnerId: 'e_contract2', nextStep: 'Ask again in spring',
 };
 
 /** What a person at the partner types when registering a deal: every field the form has. */
@@ -82,7 +84,9 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       const after = snapshotOf(await store.read(ref));
       expect(result.snapshot).toEqual(after);
       expect(after.value).toEqual({
-        companyId: COMPANY_ID, deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [],
+        companyId: COMPANY_ID,
+        deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, stage: 'registered', stageSince: NOW.slice(0, 10), updatedAt: NOW, updatedBy: 'Ruth' }],
+        registrations: [],
       });
       expect(after.issues).toEqual([]);
     });
@@ -91,8 +95,8 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       const { store, ref, open, won } = await seeded();
       const after = snapshotOf(await store.read(ref));
       expect(after.value.deals).toEqual([
-        { ...OPEN_DEAL, id: open.id, updatedAt: SEEDED_AT, updatedBy: 'Ruth' },
-        { ...WON_DEAL, id: won.id, updatedAt: SEEDED_AT, updatedBy: 'Ruth' },
+        { ...OPEN_DEAL, ...SEEDED_STAGE, id: open.id, updatedAt: SEEDED_AT, updatedBy: 'Ruth' },
+        { ...WON_DEAL, ...SEEDED_STAGE, id: won.id, updatedAt: SEEDED_AT, updatedBy: 'Ruth' },
       ]);
       // A Partners id and a People id are not rows of this file: nothing to report.
       expect(after.issues).toEqual([]);
@@ -102,7 +106,8 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       const { store, ref, open, won } = await seeded();
       await apply(store, ref, { kind: 'update', id: open.id, patch: EVERY_FIELD, expectedUpdatedAt: open.updatedAt });
       const after = snapshotOf(await store.read(ref));
-      expect(after.value.deals).toEqual([{ ...open, ...EVERY_FIELD, updatedAt: NOW, updatedBy: 'Ruth' }, won]);
+      // Closed as lost at Demo: the day of its stage does not move.
+      expect(after.value.deals).toEqual([{ ...open, ...EVERY_FIELD, stage: 'demo', stageSince: '2026-10-01', updatedAt: NOW, updatedBy: 'Ruth' }, won]);
       expect(after.issues).toEqual([]);
     });
 
@@ -255,11 +260,93 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
 
       it('does not read a file of a newer format version, and an apply writes nothing', async (ctx) => {
         const { store, ref, raw, open } = await edited(ctx);
-        await raw.setSchemaVersion(ref.fileId, 2);
+        await raw.setSchemaVersion(ref.fileId, 3);
         expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure' });
         const before = await raw.dump(ref.fileId);
         expect(await store.apply(ref, { kind: 'update', id: open.id, patch: { nextStep: 'x' } }, stamp)).toMatchObject({ ok: false, error: 'structure' });
         expect(await raw.dump(ref.fileId)).toEqual(before);
+      });
+
+      /**
+       * The seeded file as a version 1 build left it: no Stage and In this stage since columns, version 1, and a column
+       * of the person's own on the Deals tab. Answers the person's notes.
+       */
+      async function asVersion1({ raw, ref, open }: Awaited<ReturnType<typeof edited>>) {
+        await raw.removeColumn(ref.fileId, 'deal', 'Stage');
+        await raw.removeColumn(ref.fileId, 'deal', 'In this stage since');
+        await raw.setSchemaVersion(ref.fileId, 1);
+        await raw.addUserNotes(ref.fileId, 'deal', 'My notes', { [open.id]: 'keep me' }, 'Call Omega back in May');
+        return raw.userNotes(ref.fileId, 'deal', 'My notes');
+      }
+
+      it('reads a version 1 file made before the stages with every deal at no stage, and its next save adds the two columns after the person’s own and version 2', async (ctx) => {
+        const harness = await edited(ctx);
+        const { store, ref, raw, open, won } = harness;
+        const notes = await asVersion1(harness);
+        const unread = await raw.dump(ref.fileId);
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals).toEqual([{ ...open, stage: null, stageSince: null }, { ...won, stage: null, stageSince: null }]);
+        expect(read.issues).toEqual([]);
+        // Reading writes nothing.
+        expect(await raw.dump(ref.fileId)).toEqual(unread);
+
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
+        const header = (await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
+        expect(header.slice(-3)).toEqual(['My notes', 'Stage', 'In this stage since']);
+        expect((await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 2]);
+        expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
+        const after = snapshotOf(await store.read(ref));
+        expect(after.value.deals).toEqual([
+          { ...open, stage: null, stageSince: null, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }, { ...won, stage: null, stageSince: null },
+        ]);
+        expect(after.issues).toEqual([]);
+
+        // A stage picked now is written in the new column, since the stamp's day.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { stage: 'demo' } });
+        expect(snapshotOf(await store.read(ref)).value.deals[0]).toMatchObject({ stage: 'demo', stageSince: NOW.slice(0, 10) });
+        expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
+
+        // Another old file whose first save is an add: the new deal goes under the new Stage header, at Registered.
+        const other = await edited(ctx);
+        const otherNotes = await asVersion1(other);
+        const added = await apply(other.store, other.ref, { kind: 'add', values: { partnerId: PARTNER_ID, customer: 'Kappa SE' } });
+        const head = (await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
+        expect(head.slice(-3)).toEqual(['My notes', 'Stage', 'In this stage since']);
+        const row = (await other.raw.rowOf(other.ref.fileId, 'deal', added.entityId!)) as unknown[];
+        expect([row[head.indexOf('Stage')], row[head.indexOf('In this stage since')]]).toEqual(['Registered', NOW.slice(0, 10)]);
+        expect((await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((r) => r[0] === 'schemaVersion')).toEqual(['schemaVersion', 2]);
+        const read2 = snapshotOf(await other.store.read(other.ref));
+        expect(read2.value.deals).toEqual([
+          { ...other.open, stage: null, stageSince: null }, { ...other.won, stage: null, stageSince: null },
+          { partnerId: PARTNER_ID, customer: 'Kappa SE', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
+            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+            id: added.entityId, updatedAt: NOW, updatedBy: 'Ruth' },
+        ]);
+        expect(read2.issues).toEqual([]);
+        expect((await other.raw.userNotes(other.ref.fileId, 'deal', 'My notes')).filter((n) => n.id !== added.entityId)).toEqual(otherNotes);
+      });
+
+      it('keeps a deal whose Stage it can’t read, at the first stage with an issue, and a save of its next step leaves the typed cell; picking a stage writes over it', async (ctx) => {
+        const { store, ref, raw, open } = await edited(ctx);
+        await raw.typeCell(ref.fileId, 'deal', open.id, 'stage', 'Maybe later');
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals[0]).toEqual({ ...open, stage: null });
+        expect(read.issues).toHaveLength(1);
+        expect(read.issues[0]).toMatchObject({ tab: 'Deals', row: expect.any(Number) });
+
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
+        expect((await raw.rowOf(ref.fileId, 'deal', open.id)) as unknown[]).toContain('Maybe later');
+        const kept = snapshotOf(await store.read(ref));
+        expect(kept.value.deals[0]).toMatchObject({ stage: null, stageSince: open.stageSince, nextStep: 'Call on Monday' });
+        expect(kept.issues).toEqual(read.issues);
+
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { stage: 'demo' } });
+        const row = (await raw.rowOf(ref.fileId, 'deal', open.id)) as unknown[];
+        expect(row).toContain('Demo');
+        expect(row).not.toContain('Maybe later');
+        const picked = snapshotOf(await store.read(ref));
+        expect(picked.value.deals[0]).toMatchObject({ stage: 'demo', stageSince: NOW.slice(0, 10) });
+        expect(picked.issues).toEqual([]);
       });
 
       it('gives a row typed without an id a real id on the next apply', async (ctx) => {
@@ -330,7 +417,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(read.value.deals).toEqual([{
           id: accepted.entityId, partnerId: PARTNER_ID, customer: 'Northwind GmbH', customerWebsite: 'https://northwind.example',
           name: 'Warehouse rollout', value: 18000.5, status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: PERSON_ID,
-          nextStep: '', updatedAt: LATER, updatedBy: 'Lena Ortiz',
+          nextStep: '', stage: 'registered', stageSince: '2026-10-29', updatedAt: LATER, updatedBy: 'Lena Ortiz',
         }]);
         expect(read.issues).toEqual([]);
 
@@ -386,9 +473,9 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         const schemaVersionOf = async (raw: NonNullable<ContractHarness<DealBookStore>['raw']>, ref: FileRef) =>
           (await raw.tabRows(ref.fileId, '_meta'))?.find((row) => row[0] === 'schemaVersion');
 
-        it('reads a file made before the Registrations tab with its deals and none, and its next save adds the tab at version 1', async (ctx) => {
+        it('reads a file made before the Registrations tab with its deals and none, and its next save adds the tab at the same version', async (ctx) => {
           const { store, ref, raw, deal } = await withDeal(ctx);
-          // The file as the version before this one left it: no Registrations tab, version 1, and a tab of the person's own.
+          // The file without its Registrations tab, and with a tab of the person's own: the tab comes without a new version.
           const { tab } = await raw.removeTab(ref.fileId, 'registration');
           expect(tab).toBe('Registrations');
           await raw.addTab(ref.fileId, 'My notes', [['Note', 'When'], ['Ask Northwind about the second site', '2026-11-10']]);
@@ -401,7 +488,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
 
           await apply(store, ref, { kind: 'update', id: deal.id, patch: { nextStep: 'Call on Monday' }, expectedUpdatedAt: deal.updatedAt });
           expect(await raw.tabRows(ref.fileId, tab)).toEqual([header()]);
-          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 1]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 2]);
           expect(await raw.tabRows(ref.fileId, 'My notes')).toEqual(notes);
           const after = snapshotOf(await store.read(ref));
           expect(after.value).toEqual({
@@ -415,7 +502,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           expect(await raw.tabRows(ref.fileId, 'My notes')).toEqual(notes);
         });
 
-        it('reads an empty Registrations tab (no header) as none, and its next save writes the header', async (ctx) => {
+        it('reads an empty Registrations tab (no header) as none, and its next save writes the header at the same version', async (ctx) => {
           const { store, ref, raw, deal } = await withDeal(ctx);
           // A save that made the tab and stopped before its header.
           const { tab } = await raw.removeTab(ref.fileId, 'registration');
@@ -423,7 +510,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [] }, issues: [] });
           await apply(store, ref, { kind: 'update', id: deal.id, patch: { nextStep: 'Call on Monday' } });
           expect(await raw.tabRows(ref.fileId, tab)).toEqual([header()]);
-          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 1]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 2]);
           expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
         });
 

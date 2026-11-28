@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -156,7 +156,16 @@ describe('the How it works guide', () => {
     const text = texts(deals).join('\n');
     for (const name of [COPY.ADD_DEAL, COPY.DEALS_PASTE, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE, DEAL_STATUS_LABELS.won]) expect(text).toContain(ui(name));
     expect(text).toContain(`Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`);
-    expect(text).toMatch(/no sales stages/);
+    expect(text).toContain('It has no contacts at the customer, no chance of winning and no forecast.');
+    // A deal's stage: the four stages, the Stage control and the board. The partner's owner's Change is told in What your partner sees.
+    for (const name of [...Object.values(DEAL_STAGE_LABELS), COPY.DEAL_FIELD_STAGE, COPY.LAYOUT_BOARD, COPY.LAYOUT_LIST]) {
+      expect(text, name).toContain(ui(name));
+    }
+    // The words of a deal's row, taken from its own copy: “Last updated by” and “(by link)”.
+    expect(text).toContain(`“${COPY.DEAL_LAST_UPDATED_BY('').replace(/\.$/, '').trim()}” says who changed it last.`);
+    expect(text).toContain(`with “${COPY.LINK_ACTOR('x').replace('x ', '')}” after the name.`);
+    expect(text).toContain('a deal saved before deals had a stage');
+    expect(text).toContain(`On a partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, under each deal,`);
     expect(text).toMatch(/without a CRM/);
     expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
     expect(text).not.toMatch(/still counts/);
@@ -234,7 +243,8 @@ describe('the guide after personal links and deal registration', () => {
     const body = text('deals');
     expect(body).not.toContain('never this list');
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
-    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, read only, and the section says who.`);
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
+    expect(body).not.toContain('read only');
   });
 
   it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
@@ -295,6 +305,24 @@ describe('the guide after personal links and deal registration', () => {
   it('Agents: a helper reads registrations at every level, and never answers one or gives access', () => {
     const body = text('agents');
     expect(body).toContain(`On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`);
+  });
+
+  it('your-partner: the stage shows, and the deal’s owner at the partner changes its next step', () => {
+    const body = text('your-partner');
+    expect(body).not.toContain('They can’t change any of it.');
+    expect(body).toContain(`The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(PARTNER_ACCESS_LABELS.registerDeals)} and ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}.`);
+    expect(body).toContain(`In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`);
+    expect(body).toContain('each with its stage and its next step,');
+    expect(body).toContain('while the deal is open and your partnership runs.');
+  });
+
+  it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal', () => {
+    const body = text('agents');
+    expect(body).toContain('move a partner to another stage');
+    expect(body).toContain('its stage too');
+    expect(body).toMatch(/can never add, import or remove a deal/);
+    expect(body).not.toContain('move a stage or');
+    expect(body).toContain('sign, close a partner, move a partner to another stage');
   });
 
   it('names the tick, the person’s page and the declined reason as the screens do', () => {
@@ -408,5 +436,29 @@ describe('the guide after the Strategy overview', () => {
   it('tells agents they read the Overview, as they read deals and registrations', () => {
     const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
     expect(may.lines).toContain(`On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`);
+  });
+});
+
+describe('the guide after the joint pipeline, part 1', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+  const PO = ui(COPY.DEAL_FIELD_PARTNER_OWNER);
+
+  it('your-partner: accepting a registration names who registered it as the deal’s partner’s owner, right before who may change its next step', () => {
+    expect(text('your-partner')).toContain(`Accepting a registration names the person who registered it as the deal’s ${PO}. The person you named as a deal’s ${PO} can change its next step there`);
+  });
+
+  it('deals: the Stage control is on a partner type’s Deals, and the row says since when once that is known', () => {
+    const step = section('deals').steps.find((l) => l.startsWith('As the deal moves'))!;
+    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the partner type’s ${ui(COPY.DEALS_AREA_TITLE)}: `);
+    expect(step).not.toContain('on the partner type, change');
+    // A deal saved before deals had a stage has no "since" until it moves.
+    expect(step).toContain('Beside the stage, the row says since when the deal is in it, once that is known.');
+  });
+
+  it('agents: proposing names closing a partner, never closing alone, now that a helper may close a deal', () => {
+    const propose = section('agents').parts!.flatMap((p) => p.table?.rows ?? []).find((row) => row[0] === ui(COPY.AGENT_LEVEL_PROPOSE))!;
+    expect(propose[1]).toContain('a partner’s step or stage, closing a partner, signing');
+    expect(propose[1]).not.toMatch(/closing,/);
   });
 });

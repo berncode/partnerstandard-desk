@@ -3,7 +3,7 @@
 // never an agent's (`can` refuses an agent; they are owner-only commands). A registration's content lives in the Deals
 // file only: an event holds ids, never a customer, a deal or a note.
 import {
-  REGISTRATION_STATES, registrationConflicts, waitingForAnswer,
+  REGISTRATION_STATES, registrationConflicts, waitingForAnswer, withShownProtection,
   type DealBook, type Registration, type RegistrationChange, type RegistrationConflicts,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
@@ -25,9 +25,14 @@ const expected = z.string().max(64).nullable();
  * `withConflicts` adds the answer view: for each registration returned, every other deal and registration of the same
  * customer. [builder's call] It is opt-in, so the plain read keeps the shape the brief fixed. Costs if wrong: the screen
  * computes the same view from `readDeals` with `registrationConflicts`.
+ * `asShown` answers each registration as the screens show it (core's `withShownProtection`): its `protectedUntil` and
+ * `extendedOn` only while the deal it became is open (owner, 2026-11-27, point 6), for agents and the REST API.
+ * [builder's call] Opt-in too, so the answer email still names the protection the accept gave, whatever became of the
+ * deal since. Costs if wrong: one input.
  */
 const readInput = z.object({
   companyId, partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), withConflicts: z.literal(true).optional(),
+  asShown: z.literal(true).optional(),
 }).strict();
 const acceptInput = z.object({ companyId, id, expectedUpdatedAt: expected }).strict();
 /** The reason is core's to judge ('maybe' is refused there with the shared message); this keeps a hostile body small. */
@@ -48,7 +53,7 @@ export const readRegistrations = ownCompanyOnly(async function readRegistrations
 ): Promise<CommandResult<RegistrationsRead>> {
   const parsed = readInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, partnerId, state, withConflicts } = parsed.data;
+  const { companyId: company, partnerId, state, withConflicts, asShown } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'registrations.read');
   if (!target.ok) return target;
   if (!target.entry) return ok({ registrations: [], issues: [] });
@@ -58,7 +63,7 @@ export const readRegistrations = ownCompanyOnly(async function readRegistrations
   const rows = book.registrations
     .filter((row) => (partnerId === undefined || row.partnerId === partnerId) && (state === undefined || row.state === state))
     .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
-  const value: RegistrationsRead = { registrations: rows, issues: read.snapshot.issues };
+  const value: RegistrationsRead = { registrations: asShown ? rows.map((row) => withShownProtection(row, book.deals)) : rows, issues: read.snapshot.issues };
   if (withConflicts) {
     value.conflicts = Object.fromEntries(rows.map((row) => [row.id, registrationConflicts(book, row.id) ?? { deals: [], registrations: [] }]));
   }

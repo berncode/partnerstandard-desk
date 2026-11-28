@@ -1,6 +1,6 @@
 import {
-  AGENT_TOOLS, agentContext, changeMap, changeMarket, changePartner, createMarket, findTool, readMarket, readPartners, rejectProposal, startMap,
-  type Actor, type AgentLevel,
+  acceptRegistration, addDeal, AGENT_TOOLS, agentContext, changeDeal, changeMap, changeMarket, changePartner, createMarket, extendRegistration, findTool,
+  readMarket, readPartners, rejectProposal, removeDeal, startMap, type Actor, type AgentLevel,
 } from '@partner-desk/commands';
 import { makeTestDeps } from '@partner-desk/commands/testing';
 import { COPY } from '@partner-desk/copy';
@@ -496,6 +496,42 @@ describe('proposals through REST', () => {
     expect(await book()).toEqual(before);
     expect(value(await readMarket(s.deps, anna, { marketId: t.marketId })).value).toEqual(market);
     expect(s.deps.events.events.filter((e) => e.actorKind === 'agent')).toEqual([]);
+  });
+});
+
+describe('registrations through REST', () => {
+  it('GET /registrations answers the protection and its extension only while the deal it became is open, as the screens show it', async () => {
+    const { ctx, deps } = await setup('read');
+    const partnerId = value(await readPartners(deps, anna, { companyId: ANNA_CO })).value.partners[0]!.id;
+    // The first deal makes the Deals file.
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId, customer: 'Birch Co' } }));
+    const { fileId } = (await deps.directory.dealBook(ANNA_CO))!;
+    const registered = await deps.dealBooks.apply({ fileId }, {
+      kind: 'register', registeredOn: '2026-11-28', answerHours: 48,
+      values: { partnerId, registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example', workDone: 'Calls.' },
+    }, { now: '2026-11-28T09:30:00.000Z', actor: 'Test' });
+    if (!registered.ok) throw new Error('setup');
+    const id = registered.entityId!;
+    const stored = async () => {
+      const read = await deps.dealBooks.read({ fileId });
+      if (!read.ok) throw new Error('book');
+      return read.snapshot.value.registrations.find((r) => r.id === id)!;
+    };
+    const { dealId } = value(await acceptRegistration(deps, anna, { companyId: ANNA_CO, id, expectedUpdatedAt: (await stored()).updatedAt }));
+    value(await extendRegistration(deps, anna, { companyId: ANNA_CO, id, expectedUpdatedAt: (await stored()).updatedAt }));
+    const { protectedUntil, extendedOn } = await stored();
+    expect(protectedUntil).not.toBeNull();
+    expect(extendedOn).not.toBeNull();
+    const listed = async () => {
+      const { response, json } = await call(ctx, 'GET', '/registrations');
+      expect(response.status).toBe(200);
+      return json.items;
+    };
+    expect(await listed()).toEqual([expect.objectContaining({ id, dealId, protectedUntil, extendedOn })]);
+    value(await changeDeal(deps, anna, { companyId: ANNA_CO, id: dealId, patch: { status: 'lost' } }));
+    expect(await listed()).toEqual([expect.objectContaining({ id, dealId, protectedUntil: null, extendedOn: null })]);
+    value(await removeDeal(deps, anna, { companyId: ANNA_CO, id: dealId }));
+    expect(await listed()).toEqual([expect.objectContaining({ id, dealId, protectedUntil: null, extendedOn: null })]);
   });
 });
 

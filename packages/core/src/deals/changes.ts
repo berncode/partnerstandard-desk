@@ -1,4 +1,5 @@
-// The deals' changes: add, update and delete one deal, alone or in a batch.
+// The deals' changes: add, update and delete one deal, alone or in a batch, and the next step the deal's owner at the
+// partner sets from their own page. A deal's stage and the day it got there follow the rules here, beside its status.
 import { COPY } from '@partner-desk/copy';
 import { newId } from '../ids';
 import type { IsoDateTime } from '../partners/types';
@@ -8,12 +9,31 @@ import { toFieldErrors } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
 import { DEAL_MANAGED, dealSchema } from './schemas';
 import { applyRegistrationChange, type RegistrationChange } from './registrations';
-import type { Deal, DealBook } from './types';
+import { DEAL_STAGES, type Deal, type DealBook } from './types';
 
 export type DealChange =
   | { kind: 'add'; values: Record<string, unknown> }
   | { kind: 'update'; id: string; patch: Record<string, unknown>; expectedUpdatedAt?: IsoDateTime | null }
-  | { kind: 'delete'; id: string };
+  | { kind: 'delete'; id: string }
+  /**
+   * The deal's owner at the partner changes its next step from their own page (joint pipeline, decision 12): only a deal
+   * of `partnerIds` (their company's partner types) whose partner's owner is `partnerOwnerId`, while it is open, and only
+   * while its next step is still `expectedNextStep`. Nothing else of the deal changes.
+   */
+  | { kind: 'setNextStep'; id: string; nextStep: string; expectedNextStep: string; partnerOwnerId: string; partnerIds: readonly string[] };
+
+/** Why the partner's owner may not change a deal's next step: it isn't theirs, or it is won or lost. */
+export type PartnerNextStepBlock = 'notYours' | 'closed';
+
+/**
+ * Why the person `partnerOwnerId` at the partner may not change this deal's next step, or null: they may. Not theirs
+ * comes first, so a closed deal of someone else reads as not theirs. The rule a write checks on the file as it saves,
+ * and the one the person's page reads for its Change button (with the partner type running, in the commands).
+ */
+export function partnerNextStepBlock(deal: Pick<Deal, 'partnerOwnerId' | 'status'>, partnerOwnerId: string): PartnerNextStepBlock | null {
+  if (deal.partnerOwnerId !== partnerOwnerId) return 'notYours';
+  return deal.status === 'open' ? null : 'closed';
+}
 
 /** What the Deals file takes: a deal's change or a registration's. */
 export type DealBookChange = DealChange | RegistrationChange;
@@ -27,6 +47,17 @@ const CONFLICT: ApplyFailure = { ok: false, error: 'conflict', message: COPY.CON
 /** A deal stays with the partner it was added to. */
 const PARTNER_FIXED: ApplyFailure = {
   ok: false, error: 'invalid', message: COPY.DEAL_PARTNER_FIXED, fieldErrors: { partnerId: COPY.DEAL_PARTNER_FIXED },
+};
+/**
+ * [builder's call] A deal's stage is moved, never emptied (ruled after the review of the stages' first task): an update's
+ * stage is one of the four. A deal at no stage is only an old row or a cell the codec could not read, and reads as the
+ * first. Costs if wrong: one refusal.
+ */
+const STAGE_PICK: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
+/** The partner's owner's change refused, in the words their page shows: not at a field, since the deal itself is the cause. */
+const NEXT_STEP_BLOCKED: Readonly<Record<PartnerNextStepBlock, ApplyFailure>> = {
+  notYours: { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS },
+  closed: { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_CLOSED },
 };
 
 /** What a new deal starts with. */
@@ -64,8 +95,12 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
 
     case 'add': {
       const id = (stamp.newId ?? newId)('deal');
-      const values = omitKeys(change.values, DEAL_MANAGED);
-      const row: Record<string, unknown> = { ...DEFAULTS, ...values, id, updatedAt: stamp.now, updatedBy: stamp.actor };
+      // [builder's call] A new deal starts at the first stage, since the stamp's day, whatever stage it was given (a
+      // pasted one included), won or lost too. Costs if wrong: one key taken from the values.
+      const values = omitKeys(change.values, [...DEAL_MANAGED, 'stage']);
+      const row: Record<string, unknown> = {
+        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), updatedAt: stamp.now, updatedBy: stamp.actor,
+      };
       row.closedOn = closedOnFor(row, stamp);
       return write(book, -1, row);
     }
@@ -77,10 +112,17 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if (change.expectedUpdatedAt !== undefined && current.updatedAt !== change.expectedUpdatedAt) return CONFLICT;
       if ('partnerId' in change.patch) return PARTNER_FIXED;
       const patch = omitKeys(change.patch, DEAL_MANAGED);
+      // Checked before anything else of the patch, so a refused stage never opens, closes or dates the deal.
+      if (patch.stage !== undefined && !(DEAL_STAGES as readonly unknown[]).includes(patch.stage)) return STAGE_PICK;
       const row: Record<string, unknown> = { ...current, ...patch, id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor };
+      // [builder's call] A stage sent without a status opens a won or lost deal at that stage, as the row's Stage control
+      // does. Costs if wrong: one rule.
+      const reopened = patch.stage !== undefined && patch.status === undefined && current.status !== 'open';
+      if (reopened) row.status = 'open';
       // [builder's call] Moving to won or lost without a date sets today's date; going back to open clears it.
       // A date sent with the patch is kept. An update that leaves the status alone keeps the date it had.
-      row.closedOn = 'closedOn' in patch || patch.status !== undefined ? closedOnFor(row, stamp) : current.closedOn;
+      row.closedOn = 'closedOn' in patch || patch.status !== undefined || reopened ? closedOnFor(row, stamp) : current.closedOn;
+      row.stageSince = stageSinceFor(current, row, stamp);
       return write(book, index, row);
     }
 
@@ -88,19 +130,47 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if (!book.deals.some((deal) => deal.id === change.id)) return GONE;
       return { ok: true, value: { ...book, deals: book.deals.filter((deal) => deal.id !== change.id) }, entityId: null };
     }
+
+    case 'setNextStep': {
+      // Found by its id among the partner types of the person's company only: another company's deal is not there.
+      const index = book.deals.findIndex((deal) => deal.id === change.id && change.partnerIds.includes(deal.partnerId));
+      if (index === -1) return GONE;
+      const current = book.deals[index]!;
+      const block = partnerNextStepBlock(current, change.partnerOwnerId);
+      if (block !== null) return NEXT_STEP_BLOCKED[block];
+      // [builder's call] (plan decision 12) The conflict is judged on the text itself, as the file has it now: a stage
+      // moved meanwhile is no conflict. Costs if wrong: an expectedUpdatedAt, which would show the person the row's time.
+      if (current.nextStep !== change.expectedNextStep) return CONFLICT;
+      return write(book, index, { ...current, nextStep: change.nextStep.trim(), updatedAt: stamp.now, updatedBy: stamp.actor });
+    }
   }
 }
+
+/** The stamp's day, as a deal's Closed on and the day of its stage are set. */
+const dayOf = (stamp: ChangeStamp) => stamp.now.slice(0, 10);
 
 /** The close date a row should have: none while open, the given one, or else the stamp's day, once won or lost. */
 function closedOnFor(row: Record<string, unknown>, stamp: ChangeStamp): unknown {
   if (row.status === 'open') return null;
-  if (row.status === 'won' || row.status === 'lost') return row.closedOn ?? stamp.now.slice(0, 10);
+  if (row.status === 'won' || row.status === 'lost') return row.closedOn ?? dayOf(stamp);
   return row.closedOn; // An unknown status fails validation.
+}
+
+/**
+ * The day an updated deal got to its stage: the stamp's day when the deal is open after the change and either was won
+ * or lost before it or its stage changed; else the day it had. So a deal closed keeps its stage and day, unshown, and
+ * one opened again returns to that stage since the day it opened; a deal saved before stages keeps no day until a stage
+ * is picked.
+ */
+function stageSinceFor(current: Deal, row: Record<string, unknown>, stamp: ChangeStamp): unknown {
+  if (row.status !== 'open') return current.stageSince;
+  return current.status !== 'open' || row.stage !== current.stage ? dayOf(stamp) : current.stageSince;
 }
 
 /** Rewrites the id a change targets when `ids` replaces it. A deal's provisional id is only its own. */
 export function remapDealChange<C extends DealBookChange>(change: C, ids: Record<string, string>): C {
-  // Only a deal's update and delete name a deal that a batch may have added under a provisional id.
+  // Only a deal's update and delete name a deal that a batch may have added under a provisional id. A next step set from
+  // the partner's page names a deal already in the file, and comes alone.
   if (change.kind !== 'update' && change.kind !== 'delete') return change;
   return { ...change, id: ids[change.id] ?? change.id };
 }

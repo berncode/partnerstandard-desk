@@ -2,7 +2,7 @@
 import type { PartnerBook } from '@partner-desk/core';
 import { anAccount, aPartner, call, marketLink, person, proposalItem, qualification, sampleBook } from '@partner-desk/core/test-builders';
 import type { Workbook } from './grid';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT } from './layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from './layouts';
 import { MAP_LAYOUT } from './map-layout';
 
 export const PARTNERS_META = { appUrl: 'https://desk.test/partners' };
@@ -115,6 +115,20 @@ export function asMarketVersion1(wb: Workbook): Workbook {
   const out = structuredClone(wb);
   const tab = MARKET_LAYOUT.tabs.info;
   out[tab] = out[tab]!.filter((row) => row[0] !== 'Feeds program');
+  setVersion(out, 1);
+  return out;
+}
+
+/**
+ * `wb` (a Deals file as this app writes it) as a format version 1 file held it: the Deals tab without the Stage and
+ * In this stage since columns. Its Registrations tab stays: that tab came without a new version.
+ */
+export function asDealsVersion1(wb: Workbook): Workbook {
+  const out = structuredClone(wb);
+  const tab = DEALS_LAYOUT.tabs.deal;
+  const header = out[tab]![0]!;
+  const dropped = new Set(['Stage', 'In this stage since'].map((h) => header.indexOf(h)));
+  out[tab] = out[tab]!.map((row) => row.filter((_, i) => !dropped.has(i)));
   setVersion(out, 1);
   return out;
 }
