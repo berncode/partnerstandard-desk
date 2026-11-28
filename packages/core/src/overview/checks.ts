@@ -2,6 +2,7 @@
 // already hold. A check advises and changes nothing; it never fires from a file that could not be read.
 import { categoryOf } from '@partner-desk/method';
 import type { Partner } from '../partners/types';
+import { dealsWonOf, programOfReview } from './review-lookups';
 import type { OverviewNumbers, OverviewInput, ReviewRef } from './types';
 
 export const CHECK_LIMITS = {
@@ -80,21 +81,22 @@ function activationChecks(input: OverviewInput, numbers: OverviewNumbers): Overv
   return out;
 }
 
-// Check 4. Only reviews in `input.reviews` count (a MAP that was not read has none there). [builder's call] A review counts
-// under its partner's program as the Partners file says today, as the numbers do; costs one lookup.
+// Check 4. Only reviews in `input.reviews` count (a MAP that was not read has none there). "Of" is every review of the
+// program held in the period with a target for deals won, whatever its actual (the owner's words); "below" is those whose
+// actual is a number under the target.
 function targetChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
-  const programOf = new Map(input.book.partners.map((p) => [p.id, p.programId]));
   const full = new Map(input.reviews.map((r) => [key(r), r]));
   const out: OverviewCheck[] = [];
   for (const program of input.programs) {
     const of: ReviewRef[] = [];
     const below: ReviewRef[] = [];
     for (const ref of numbers.results.reviews) {
-      if (programOf.get(ref.partnerId) !== program.programId) continue;
-      const n = full.get(key(ref))?.numbers.find((x) => x.key === 'dealsWon');
-      if (n === undefined || n.target === null || n.actual === null) continue;
+      const review = full.get(key(ref))!;
+      if (programOfReview(input, review) !== program.programId) continue;
+      const n = dealsWonOf(review);
+      if (n === null || n.target === null) continue;
       of.push(ref);
-      if (n.actual < n.target) below.push(ref);
+      if (n.actual !== null && n.actual < n.target) below.push(ref);
     }
     if (of.length >= CHECK_LIMITS.targetReviews && below.length > of.length * CHECK_LIMITS.targetShare) {
       out.push({ kind: 'belowTarget', programId: program.programId, below, of });

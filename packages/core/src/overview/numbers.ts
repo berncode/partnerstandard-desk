@@ -8,6 +8,7 @@ import { viewOf } from '../partners/views';
 import { PROGRAM_TYPES } from '../programs/catalog';
 import type { Currency } from '../programs/types';
 import { CHECK_LIMITS } from './checks';
+import { dealsWonOf, programOfReview } from './review-lookups';
 import { marketCounts } from './market-counts';
 import { inRange, periodRange, type PeriodRange } from './period';
 import type { OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef } from './types';
@@ -102,11 +103,7 @@ function resultsOf(
     .filter((r) => inRange(r.heldOn, range))
     .sort((a, b) => byPartnerId(a.partnerId, b.partnerId) || a.reviewId.localeCompare(b.reviewId));
   const ref = (r: OverviewReview): ReviewRef => ({ mapId: r.mapId, reviewId: r.reviewId, partnerId: r.partnerId, heldOn: r.heldOn });
-  const programOf = (r: OverviewReview): string | null => {
-    // [builder's call] A review counts under its partner's program as the Partners file says today; one lookup.
-    const id = partnerById.get(r.partnerId)?.programId ?? null;
-    return id !== null && input.programs.some((p) => p.programId === id) ? id : null;
-  };
+  const programOf = (r: OverviewReview) => programOfReview(input, r);
 
   const linesOf = (reviews: OverviewReview[]): ResultLine[] => {
     const lines: ResultLine[] = [];
@@ -130,11 +127,11 @@ function resultsOf(
   };
 
   const reachable = inPeriod.filter((r) => {
-    const n = r.numbers.find((x) => x.key === 'dealsWon');
-    return n !== undefined && n.target !== null && n.actual !== null;
+    const n = dealsWonOf(r);
+    return n !== null && n.target !== null && n.actual !== null;
   });
   const reached = reachable.filter((r) => {
-    const n = r.numbers.find((x) => x.key === 'dealsWon')!;
+    const n = dealsWonOf(r)!;
     return n.actual! >= n.target!;
   });
 

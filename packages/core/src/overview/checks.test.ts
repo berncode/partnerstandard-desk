@@ -133,6 +133,15 @@ describe('check 4: results fall short of the target', () => {
     expect(run(mk([[5, 1], [5, 6], [5, 7]]))).toEqual([]);
     expect(run(mk([[5, 1], [5, 2]]))).toEqual([]);
   });
+  it('does not fire at exactly half below', () => {
+    expect(run(mk([[5, 1], [5, 2], [5, 6], [5, 7]]))).toEqual([]);
+  });
+  it('counts a review with a target but no actual in "of", not in "below"', () => {
+    expect(run(mk([[5, 1], [5, 2], [5, 5], [5, null]]))).toEqual([]);
+    const [c] = run(mk([[5, 1], [5, 2], [5, 3], [5, null]]));
+    expect((c as { below: unknown[] }).below).toHaveLength(3);
+    expect((c as { of: unknown[] }).of).toHaveLength(4);
+  });
   it('leaves out a review with no target', () => {
     expect(run(mk([[5, 1], [5, 2], [null, 0]]))).toEqual([]);
   });
@@ -159,11 +168,13 @@ describe('order and join', () => {
     ];
     const i = input(list, {
       markets: [market('m_b', hyp), market('m_a', hyp)], programs: [program('pg_b'), program('pg_a')],
-      deals: dealBook([deal('p_6')]), reviews: [review(1, 1, no), review(2, 1, no)],
+      deals: dealBook([deal('p_6')]),
+      reviews: [review(1, 1, no), review(2, 1, no), ...range(6, 8).map((n) => review(n, 1, { numbers: won(5, 1) })), ...range(9, 11).map((n) => review(n, 1, { numbers: won(5, 1) }))],
     }, links);
     const kinds = run(i).map((c) => `${c.kind}:${'marketId' in c ? c.marketId : c.programId}`);
     expect(kinds).toEqual([
       'marketNoSigned:m_b', 'marketNoSigned:m_a', 'hypothesisDoesntHold:m_b', 'hypothesisDoesntHold:m_a', 'signedNoDeal:pg_b', 'signedNoDeal:pg_a',
+      'belowTarget:pg_b', 'belowTarget:pg_a',
     ]);
   });
   it('overviewOf joins the numbers and the checks', () => {
