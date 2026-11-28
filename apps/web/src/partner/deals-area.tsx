@@ -66,13 +66,20 @@ const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.A
 const STALE = new Set(['conflict', 'not_found']);
 
 /**
- * What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. The
- * business review's section Deals checks its lines' changes with it too.
+ * What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent, and
+ * a patch that can is answered with the deal as core makes it (a stage move clears the deal's own lead, Won sets Closed
+ * on), for the screen to show until the server answers (final review C5). [builder's call] That deal keeps its Updated
+ * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
-export function checkDealPatch(deal: Deal, patch: DealPatch): CommitOutcome {
+export function checkDealPatch(deal: Deal, patch: DealPatch): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
   const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
-  return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+  if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+  return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
+
+/** The fields of `next` that differ from `deal`'s: what a change touched, the ones core changed with it included. */
+const changedFields = (deal: Deal, next: Deal): Array<keyof Deal> =>
+  (Object.keys(next) as Array<keyof Deal>).filter((field) => next[field] !== deal[field]);
 
 /** Runs a write, answering a failure when the server can't be reached. */
 const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Promise<RemoteOutcome<V>> => write().catch(() => FAILED);
@@ -176,7 +183,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     const checked = checkDealPatch(before, patch);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
-    replace(id, (d) => ({ ...d, ...patch }));
+    // On screen as core makes it, not the patch laid over the deal, so a stage move never shows the old lead as changed.
+    const touched = [...new Set([...fields as Array<keyof Deal>, ...changedFields(before, checked.deal)])];
+    replace(id, (d) => ({ ...d, ...Object.fromEntries(touched.map((field) => [field, checked.deal[field]])) }));
     setFieldErrors(id, null, fields);
     // A step that fails here never stops the saves after it: it says something went wrong, and the list is read again
     // so the screen shows what was saved [builder's call: costs if wrong, one read].
@@ -193,8 +202,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
         takeFlow(answer.snapshot);
         return;
       }
-      // Refused: the fields go back to what was saved, and the field says why (or a toast, for no field of the row).
-      replace(id, (d) => ({ ...d, ...Object.fromEntries(fields.map((field) => [field, before[field as keyof Deal]])) }));
+      // Refused: the fields go back to what was saved, those core changed with them too, and the field says why (or a
+      // toast, for no field of the row).
+      replace(id, (d) => ({ ...d, ...Object.fromEntries(touched.map((field) => [field, before[field]])) }));
       const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([field]) => field in before));
       if (Object.keys(own).length > 0 && !STALE.has(answer.error)) setFieldErrors(id, own);
       else sayRefused(answer);

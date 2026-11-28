@@ -555,6 +555,37 @@ describe('DealsArea: the deal-flow agreement', () => {
     expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { status: 'open', stage: 'demo' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
   });
 
+  it('a stage picked on a changed row shows the agreement at once, while the save is on its way (final review C5)', async () => {
+    const s = server([deal({ stage: 'registered', lead: 'us' })], 'EUR', [], [flow()]);
+    const real = s.change.getMockImplementation()!;
+    let answer: () => void = () => {};
+    s.change.mockImplementationOnce((input) => new Promise((resolve) => { answer = () => resolve(real(input)); }));
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    expect(s.change).toHaveBeenCalledTimes(1);
+    // Core's outcome, not the patch laid over the deal: the move clears the deal's own lead, so no flash of "changed".
+    expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)');
+    expect(within(row).queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull();
+    answer();
+    await waitFor(() => expect(within(row).getByText('since 27 Nov 2026')).toBeInTheDocument());
+    expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)');
+  });
+
+  it('a refused stage pick puts back what core changed with it, the deal’s own lead too', async () => {
+    const s = server([deal({ stage: 'registered', lead: 'us' })], 'EUR', [], [flow()]);
+    s.change.mockResolvedValueOnce({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { stage: 'Not that stage.' } });
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    expect(await within(row).findByText('Not that stage.')).toBeInTheDocument();
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toHaveValue('registered');
+    expect(leadOf(row)).toHaveDisplayValue('We lead');
+    expect(within(row).getByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+  });
+
   // Carried from Task 7's review, as the coordinator ruled: an unreadable cell shows once, in the section's note.
   it('an unreadable Who leads cell: its issue in the note, kept after a save; the row reads As agreed and nothing says it was cleared', async () => {
     const s = server([AT_DEMO], 'EUR', [], [flow()]);
