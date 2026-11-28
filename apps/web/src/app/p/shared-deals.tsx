@@ -10,6 +10,8 @@ import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy'
 import type { ReactNode } from 'react';
 import { todayIn } from '@/ui/dates';
 import { ByType } from './by-type';
+import { DealRowAnchor } from './deal-row-anchor';
+import { SHARED_DEALS_HEADING_ID } from './focus-after-read';
 import { RegistrationRow } from './my-registrations';
 import { NextStepLine } from './next-step';
 
@@ -19,12 +21,12 @@ const valueOf = (value: number, currency: Currency | null): string => (currency 
 /**
  * One deal, from the partner's side: "Brought by" and the two owners name the companies, never "Us" or "The partner"
  * [builder's call] (decision 11): the partner reads the page from their side. Costs if wrong: three strings. A line with
- * nothing to say is left out.
+ * nothing to say is left out. The row takes the focus after a refusal of its next step, whatever the deal now shows.
  */
 function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: SharedDeals; companyName: string }) {
   const broughtBy = deal.broughtBy === 'us' ? companyName : shared.partnerName;
   return (
-    <li className="grid gap-0.5 px-3 py-2">
+    <DealRowAnchor dealId={deal.id} className="grid gap-0.5 px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <p className="min-w-0 text-sm break-words">
           <span className="font-medium">{deal.customer}</span>
@@ -39,8 +41,8 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
       </div>
       {deal.ourOwner && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(companyName, deal.ourOwner)}</p>}
       {deal.partnerOwnerName && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(shared.partnerName, deal.partnerOwnerName)}</p>}
-      <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} />
-    </li>
+      <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} listHeadingId={SHARED_DEALS_HEADING_ID} />
+    </DealRowAnchor>
   );
 }
 
@@ -82,8 +84,9 @@ export function SharedDealsList({ shared, companyName, level }: { shared: Shared
  */
 export function SharedDealsSection({ children }: { children: ReactNode }) {
   return (
-    <section aria-labelledby="shared-deals-title" className="mt-8">
-      <h2 id="shared-deals-title" className="text-base font-semibold">{COPY.DEALS_AREA_TITLE}</h2>
+    <section aria-labelledby={SHARED_DEALS_HEADING_ID} className="mt-8">
+      {/* Focusable for the focus's place after a refusal, when the deal is gone from the fresh read. */}
+      <h2 id={SHARED_DEALS_HEADING_ID} tabIndex={-1} className="text-base font-semibold outline-none">{COPY.DEALS_AREA_TITLE}</h2>
       {children}
     </section>
   );

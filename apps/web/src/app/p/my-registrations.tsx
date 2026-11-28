@@ -3,6 +3,8 @@ import { dayLabel, formatMoney } from '@partner-desk/core';
 import { COPY, DEAL_STAGE_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { timeWithZoneIn } from '@/ui/dates';
+import { DealRowAnchor } from './deal-row-anchor';
+import { MY_REGISTRATIONS_HEADING_ID } from './focus-after-read';
 import { NextStepLine } from './next-step';
 
 /** What a row needs of its read besides itself: the currency, the owner's zone and the read's own clock. */
@@ -43,8 +45,11 @@ function Standing({ row, page, today }: { row: MyRegistration; page: Registratio
           // The last day is still protected: it ended once today is past it.
           <p className="text-xs text-ink-3">{until < today ? COPY.PROTECTION_ENDED(dayLabel(until), row.extended) : COPY.PROTECTED_UNTIL(dayLabel(until), row.extended)}</p>
         )}
-        {/* Null where the page doesn't show it (the company's list: the deal's own row has it). */}
-        {deal && deal.nextStep !== null && <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} />}
+        {/* Null where the page doesn't show it (the company's list: the deal's own row has it), so the line is only ever in
+            the person's own list, under its heading. */}
+        {deal && deal.nextStep !== null && (
+          <NextStepLine dealId={deal.id} nextStep={deal.nextStep} mayChange={deal.mayChangeNextStep} listHeadingId={MY_REGISTRATIONS_HEADING_ID} />
+        )}
       </>
     );
   }
@@ -61,11 +66,13 @@ function Standing({ row, page, today }: { row: MyRegistration; page: Registratio
 
 /**
  * One registration as a row: the customer, the deal and the value, its state, when it was registered and where it stands.
- * `who` takes the place of the "Registered" line where the row names who registered it (all shared deals).
+ * `who` takes the place of the "Registered" line where the row names who registered it (all shared deals). In the
+ * person's own list (no `who`) the row of an accepted registration with its deal is that deal's row, which takes the
+ * focus after a refusal of its next step, whatever the deal now shows.
  */
 export function RegistrationRow({ row, page, today, who }: { row: MyRegistration; page: RegistrationContext; today: string; who?: string }) {
-  return (
-    <li className="grid gap-0.5 px-3 py-2">
+  const content = (
+    <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <p className="text-sm">
           <span className="font-medium">{row.customer}</span>
@@ -77,8 +84,12 @@ export function RegistrationRow({ row, page, today, who }: { row: MyRegistration
       </div>
       <p className="text-xs text-ink-3">{who ?? COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
       <Standing row={row} page={page} today={today} />
-    </li>
+    </>
   );
+  const ROW = 'grid gap-0.5 px-3 py-2';
+  return row.deal && who === undefined
+    ? <DealRowAnchor dealId={row.deal.id} className={ROW}>{content}</DealRowAnchor>
+    : <li className={ROW}>{content}</li>;
 }
 
 function List({ rows, page, today }: { rows: MyRegistration[]; page: PartnerPage; today: string }) {
@@ -100,7 +111,8 @@ export function MyRegistrations({ page, registrations, today }: { page: PartnerP
   const shown = page.partnerTypes.filter((type) => type.block === null || registrations.some((row) => row.partnerId === type.partnerId));
   return (
     <section className="mt-8">
-      <h2 className="text-sm font-semibold">{COPY.MY_REGISTRATIONS}</h2>
+      {/* Focusable for the focus's place after a refusal, when the deal is gone from the fresh read. */}
+      <h2 id={MY_REGISTRATIONS_HEADING_ID} tabIndex={-1} className="text-sm font-semibold outline-none">{COPY.MY_REGISTRATIONS}</h2>
       {shown.length < 2 ? (
         <List rows={registrations} page={page} today={today} />
       ) : (

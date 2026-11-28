@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 // A deal's next step on the page of a person at the partner (plan decision 12): a line for everyone, and Change for the
 // deal's partner's owner. After a save the line shows the stored text the answer carries; a refusal says why and reads
-// the page again; a field's own error stays at the field.
+// the page again, after which the focus is on the deal's row, or on the list's heading once the deal is gone; a field's
+// own error stays at the field.
+import type { RegistrationDeal, SharedDeal } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangeNextStepResult } from './actions';
+import { pageOf, registration, registrationDeal, sharedDeal, sharedOf } from './fixtures';
 
 type Change = (input: unknown) => Promise<ChangeNextStepResult>;
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), toastError: vi.fn(), serverChange: vi.fn<Change>() }));
@@ -16,6 +19,8 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastErr
 vi.mock('./actions', () => ({ changeNextStep: mocks.serverChange }));
 
 const { NextStepLine } = await import('./next-step');
+const { MyRegistrations } = await import('./my-registrations');
+const { SharedDealsList, SharedDealsSection } = await import('./shared-deals');
 
 // The line saves through the view's server function, mocked here: the line takes no function of its own.
 const change = mocks.serverChange;
@@ -25,13 +30,8 @@ beforeEach(() => {
 });
 
 const show = (over: { nextStep?: string; mayChange?: boolean } = {}) =>
-  render(<NextStepLine dealId="d_aaaaaa" nextStep={over.nextStep ?? 'Demo on Friday'} mayChange={over.mayChange ?? true} />);
+  render(<NextStepLine dealId="d_aaaaaa" nextStep={over.nextStep ?? 'Demo on Friday'} mayChange={over.mayChange ?? true} listHeadingId="my-registrations-title" />);
 const changeButton = () => screen.getByRole('button', { name: 'Change' });
-/**
- * The page read again: the /p lists are keyed by the read's clock, so every line of the fresh read mounts anew, the
- * line that had the focus with them. `lines` are the fresh read's lines, in the list's order.
- */
-const freshRead = (rerender: (ui: ReactElement) => void, read: string, lines: ReactElement[]) => rerender(<ul key={read}>{lines}</ul>);
 const box = () => screen.getByRole('textbox', { name: 'Next step' });
 /** Opens the editor and puts `text` in place of what it holds. */
 async function edit(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -45,7 +45,7 @@ describe('NextStepLine', () => {
     const { container, rerender } = show({ mayChange: false });
     expect(screen.getByText('Next step: Demo on Friday')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
-    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="" mayChange={false} />);
+    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="" mayChange={false} listHeadingId="my-registrations-title" />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -53,7 +53,7 @@ describe('NextStepLine', () => {
     const { rerender } = show();
     expect(screen.getByText('Next step: Demo on Friday')).toBeInTheDocument();
     expect(changeButton()).toBeInTheDocument();
-    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="" mayChange />);
+    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="" mayChange listHeadingId="my-registrations-title" />);
     expect(screen.getByText(COPY.PARTNER_NEXT_STEP_NONE)).toBeInTheDocument();
     expect(screen.getByText('No next step yet.')).toBeInTheDocument();
     expect(changeButton()).toBeInTheDocument();
@@ -110,9 +110,9 @@ describe('NextStepLine', () => {
     await edit(user, 'Call on Monday');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Next step: Call on Monday');
-    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange />);
+    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange listHeadingId="my-registrations-title" />);
     expect(screen.getByText('Next step: Demo moved to Tuesday')).toBeInTheDocument();
-    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange={false} />);
+    rerender(<NextStepLine dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange={false} listHeadingId="my-registrations-title" />);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -141,10 +141,10 @@ describe('NextStepLine', () => {
     ['not_found', COPY.PARTNER_DEAL_GONE],
     ['nothing_shared', COPY.PARTNER_NOTHING_SHARED],
     ['session_ended', COPY.PARTNER_SESSION_ENDED],
-  ])('a %s says why and reads the page again, and the fresh read gives the focus back to the deal: %s', async (error, message) => {
+  ])('a %s says why and reads the page again: %s', async (error, message) => {
     const user = userEvent.setup();
     change.mockResolvedValue({ ok: false, error, message });
-    const { rerender } = show();
+    show();
     await edit(user, 'Call on Monday');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
@@ -153,9 +153,6 @@ describe('NextStepLine', () => {
     expect(screen.getByText('Next step: Demo on Friday')).toBeInTheDocument();
     expect(screen.queryByText(/Call on Monday/)).toBeNull();
     expect(mocks.replace).not.toHaveBeenCalled();
-    // Once it does, the focus is on the deal's Change again, not on the page's body.
-    freshRead(rerender, 'read-2', [<NextStepLine key="d_aaaaaa" dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange />]);
-    expect(changeButton()).toHaveFocus();
   });
 
   it.each([
@@ -170,36 +167,6 @@ describe('NextStepLine', () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(message));
     expect(box()).toHaveValue('Call on Monday');
     expect(mocks.refresh).not.toHaveBeenCalled();
-  });
-
-  it('the fresh read after a refusal gives the focus to the deal’s line once it has no Change, and to no other deal’s', async () => {
-    const user = userEvent.setup();
-    change.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS });
-    const { rerender } = render(<ul key="read-1"><NextStepLine dealId="d_aaaaaa" nextStep="Demo on Friday" mayChange /></ul>);
-    await edit(user, 'Call on Monday');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
-    freshRead(rerender, 'read-2', [
-      <NextStepLine key="d_bbbbbb" dealId="d_bbbbbb" nextStep="Send the terms" mayChange />,
-      <NextStepLine key="d_aaaaaa" dealId="d_aaaaaa" nextStep="Demo on Friday" mayChange={false} />,
-    ]);
-    expect(screen.getByText('Next step: Demo on Friday')).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Change', description: 'Next step: Send the terms' })).not.toHaveFocus();
-    // Only once: the read after that takes the focus nowhere.
-    freshRead(rerender, 'read-3', [<NextStepLine key="d_aaaaaa" dealId="d_aaaaaa" nextStep="Demo on Friday" mayChange={false} />]);
-    expect(document.body).toHaveFocus();
-  });
-
-  it('a fresh read takes no focus from where the person has moved it meanwhile', async () => {
-    const user = userEvent.setup();
-    change.mockResolvedValue({ ok: false, error: 'conflict', message: COPY.PARTNER_NEXT_STEP_CHANGED });
-    const { rerender } = render(<div><input aria-label="Customer" /><ul key="read-1"><NextStepLine dealId="d_aaaaaa" nextStep="Demo on Friday" mayChange /></ul></div>);
-    await edit(user, 'Call on Monday');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole('textbox', { name: 'Customer' }));
-    rerender(<div><input aria-label="Customer" /><ul key="read-2"><NextStepLine dealId="d_aaaaaa" nextStep="Demo moved to Tuesday" mayChange /></ul></div>);
-    expect(screen.getByRole('textbox', { name: 'Customer' })).toHaveFocus();
   });
 
   it('forbidden takes the person to /p?access=off', async () => {
@@ -249,11 +216,111 @@ describe('NextStepLine', () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it('never writes the deal’s id into the page', async () => {
+  it('never shows the deal’s id in the line’s markup', async () => {
     const user = userEvent.setup();
     const { container } = show();
     expect(container.innerHTML).not.toContain('d_aaaaaa');
     await user.click(changeButton());
     expect(container.innerHTML).not.toContain('d_aaaaaa');
+  });
+});
+
+describe('the focus after a refusal that reads the page again', () => {
+  /**
+   * The fresh read, as the page does it: every /p list is keyed by its read's clock, so the whole list mounts anew (the
+   * line that was refused with it), and then whatever waited for that commit runs.
+   */
+  async function freshRead(rerender: (ui: ReactElement) => void, ui: ReactElement) {
+    rerender(ui);
+    await act(async () => {});
+  }
+  /** Lena opens Fourth Coffee's next step, types, and saves; the server refuses with `error` and `message`. */
+  async function refused(user: ReturnType<typeof userEvent.setup>, error: string, message: string) {
+    change.mockResolvedValue({ ok: false, error, message });
+    await user.click(screen.getByRole('button', { name: 'Change', description: /^Next step: Call on Monday$/ }));
+    await user.clear(box());
+    await user.type(box(), 'Call on Tuesday');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    expect(mocks.toastError).toHaveBeenCalledWith(message);
+  }
+  const rowOf = (customer: string) => screen.getByText(customer).closest('li')!;
+
+  /** Lena's own registrations, as one read answers them: Fourth Coffee, accepted, with `deal`; Wingtip Toys waiting. */
+  function own(read: string, deal: RegistrationDeal | null) {
+    const page = pageOf({
+      registrations: [
+        registration({ id: 'dr_fourth', customer: 'Fourth Coffee', state: 'accepted', protectedUntil: deal?.status === 'open' ? '2027-02-25' : null, deal }),
+        registration({ id: 'dr_wingtip', customer: 'Wingtip Toys' }),
+      ],
+    });
+    return <div key={read}><MyRegistrations page={page} registrations={page.registrations} today="2026-11-27" /></div>;
+  }
+  const hers = (over: Partial<RegistrationDeal> = {}) => registrationDeal({ id: 'd_fourth', nextStep: 'Call on Monday', mayChangeNextStep: true, ...over });
+
+  it.each([
+    ['conflict', COPY.PARTNER_NEXT_STEP_CHANGED, 'its new next step, with Change', 'the deal’s row', hers({ nextStep: 'Send the terms' })],
+    ['invalid', COPY.PARTNER_NEXT_STEP_NOT_YOURS, 'no next step and no Change', 'the deal’s row', hers({ nextStep: '', mayChangeNextStep: false })],
+    ['invalid', COPY.PARTNER_NEXT_STEP_CLOSED, '“Lost on” alone', 'the deal’s row',
+      hers({ status: 'lost', stage: null, closedOn: '2026-11-27', nextStep: null, mayChangeNextStep: false })],
+    ['invalid', COPY.PARTNER_NEXT_STEP_NOT_RUNNING, 'its next step without Change', 'the deal’s row', hers({ mayChangeNextStep: false })],
+    ['not_found', COPY.PARTNER_DEAL_GONE, '“Accepted” alone, its deal gone', 'the list’s heading', null],
+  ])('your registrations, a %s (%s): the fresh read shows %s, and the focus is on %s', async (error, message, _, where, deal) => {
+    const user = userEvent.setup();
+    const { rerender } = render(own('read-1', hers()));
+    await refused(user, error, message);
+    await freshRead(rerender, own('read-2', deal));
+    if (where === 'the deal’s row') expect(rowOf('Fourth Coffee')).toHaveFocus();
+    else expect(screen.getByRole('heading', { name: COPY.MY_REGISTRATIONS })).toHaveFocus();
+    // Once: the read after that takes the focus nowhere, the deal's row back or not.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await freshRead(rerender, own('read-3', hers()));
+    expect(document.body).toHaveFocus();
+  });
+
+  it.each([
+    ['nothing_shared', COPY.PARTNER_NOTHING_SHARED],
+    ['session_ended', COPY.PARTNER_SESSION_ENDED],
+  ])('a %s: the fresh read is another page with no list, and nothing waits for a later read of the list', async (error, message) => {
+    const user = userEvent.setup();
+    const { rerender } = render(own('read-1', hers()));
+    await refused(user, error, message);
+    await freshRead(rerender, <div key="read-2"><p>{message}</p></div>);
+    expect(document.body).toHaveFocus();
+    await freshRead(rerender, own('read-3', hers()));
+    expect(document.body).toHaveFocus();
+  });
+
+  it('all shared deals: a closed deal keeps its row, which takes the focus, and no other deal’s does; a deal gone leaves it to the list’s heading', async () => {
+    const user = userEvent.setup();
+    const fourth = (over: Partial<SharedDeal> = {}) => sharedDeal({ id: 'd_fourth', customer: 'Fourth Coffee', name: '', nextStep: 'Call on Monday', mayChangeNextStep: true, ...over });
+    const northwind = sharedDeal({ id: 'd_north', customer: 'Northwind', nextStep: 'Send the terms' });
+    const list = (read: string, deals: SharedDeal[]) => (
+      <div key={read}><SharedDealsSection><SharedDealsList shared={sharedOf({ deals, registrations: [] })} companyName="Contoso" level={3} /></SharedDealsSection></div>
+    );
+    const { rerender } = render(list('read-1', [northwind, fourth()]));
+    await refused(user, 'invalid', COPY.PARTNER_NEXT_STEP_CLOSED);
+    await freshRead(rerender, list('read-2', [northwind, fourth({ status: 'won', stage: null, closedOn: '2026-11-27', mayChangeNextStep: false })]));
+    expect(rowOf('Fourth Coffee')).toHaveFocus();
+    expect(rowOf('Northwind')).not.toHaveFocus();
+
+    mocks.refresh.mockClear();
+    await freshRead(rerender, list('read-3', [northwind, fourth()]));
+    await refused(user, 'not_found', COPY.PARTNER_DEAL_GONE);
+    await freshRead(rerender, list('read-4', [northwind]));
+    expect(screen.getByRole('heading', { name: COPY.DEALS_AREA_TITLE })).toHaveFocus();
+  });
+
+  it('a fresh read takes no focus from where the person moved it meanwhile, and nothing waits after it', async () => {
+    const user = userEvent.setup();
+    const page = (read: string, deal: RegistrationDeal | null) => <div><input aria-label="Customer" />{own(read, deal)}</div>;
+    const { rerender } = render(page('read-1', hers()));
+    await refused(user, 'conflict', COPY.PARTNER_NEXT_STEP_CHANGED);
+    await user.click(screen.getByRole('textbox', { name: 'Customer' }));
+    await freshRead(rerender, page('read-2', hers({ nextStep: 'Send the terms' })));
+    expect(screen.getByRole('textbox', { name: 'Customer' })).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+    await freshRead(rerender, page('read-3', hers()));
+    expect(document.body).toHaveFocus();
   });
 });
