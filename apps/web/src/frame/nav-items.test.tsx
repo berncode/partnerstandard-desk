@@ -21,7 +21,7 @@ describe('isCurrent', () => {
 
 describe('partOfPath', () => {
   it('finds the part of a page and of the pages under it, and none for a page in both', () => {
-    for (const path of ['/overview', '/markets/m_1/pipeline', '/programs/new']) expect(partOfPath(path), path).toBe('strategy');
+    for (const path of ['/overview', '/markets/m_1/pipeline', '/programs/new', '/operating-models/channel']) expect(partOfPath(path), path).toBe('strategy');
     for (const path of ['/this-week', '/partners/a_1', '/plans/map_1/review', '/deals']) expect(partOfPath(path), path).toBe('operations');
     for (const path of ['/guide', '/settings', '/company-facts', '/call-guide']) expect(partOfPath(path), path).toBeNull();
   });
@@ -43,7 +43,7 @@ describe('NavLinks', () => {
     mocks.pathname = '/markets/m_aaaaaaaaaa';
     render(<NavLinks />);
     expect(Array.from(screen.getByRole('navigation', { name: 'Main menu' }).querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/overview', '/markets', '/programs', '/guide', '/call-guide', '/company-facts', '/settings',
+      '/overview', '/markets', '/programs', '/operating-models', '/guide', '/call-guide', '/company-facts', '/settings',
     ]);
   });
 
@@ -59,6 +59,16 @@ describe('NavLinks', () => {
       mocks.pathname = path;
       const { unmount } = render(<NavLinks />);
       expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('aria-current', 'page');
+      unmount();
+    }
+  });
+
+  it('marks Operating models on the list and on a model’s page, and not Programs', () => {
+    for (const path of ['/operating-models', '/operating-models/channel']) {
+      mocks.pathname = path;
+      const { unmount } = render(<NavLinks />);
+      expect(screen.getByRole('link', { name: 'Operating models' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('link', { name: 'Programs' })).not.toHaveAttribute('aria-current');
       unmount();
     }
   });

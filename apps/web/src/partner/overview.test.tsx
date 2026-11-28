@@ -65,6 +65,34 @@ describe('Overview', () => {
     expect(screen.getByRole('link', { name: 'Go to Markets' })).toHaveAttribute('href', '/markets');
   });
 
+  it('says markets are for channel and service partners, with no link, for a technology, a content and an Other partner', () => {
+    for (const partnerType of ['technology', 'content', 'other'] as const) {
+      const { unmount } = renderPartner(<Overview />, book({ partnerType }), { markets });
+      expect(screen.getByText('Markets are for channel and service partners.')).toBeInTheDocument();
+      expect(screen.queryByText(/^No other market for/)).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Go to Markets' })).toBeNull();
+      expect(screen.queryByLabelText('Add to a market')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('keeps today’s line and link for a reseller with no market left', () => {
+    renderPartner(<Overview />, book({}, { marketLinks: [marketLink({ marketId: 'm_a' }), marketLink({ id: 'l_b', marketId: 'm_b' })] }), { markets });
+    expect(screen.getByText('No other market for Reseller yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Markets' })).toHaveAttribute('href', '/markets');
+    expect(screen.queryByText('Markets are for channel and service partners.')).toBeNull();
+  });
+
+  it('shows neither line when read only', () => {
+    for (const partnerType of ['technology', 'reseller'] as const) {
+      const { unmount } = renderPartner(<Overview />, book({ partnerType }), { markets, readOnly: true });
+      expect(screen.queryByText('Markets are for channel and service partners.')).toBeNull();
+      expect(screen.queryByText(/^No other market for/)).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Go to Markets' })).toBeNull();
+      unmount();
+    }
+  });
+
   it('says plainly when the partner is in no market', () => {
     renderPartner(<Overview />, book(), { markets: [] });
     expect(screen.getByText('Not in a market yet. A market holds the partner hypotheses a partner can match.')).toBeInTheDocument();

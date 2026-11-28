@@ -2,7 +2,7 @@
 
 // New for PartnerStandard Desk: one partner, several markets (spec §3.2). Each market link names the partner hypothesis it
 // matches in that market; the hypotheses themselves live in the market.
-import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { PARTNER_TYPE_LABELS, RECRUITMENT_PARTNER_TYPES } from '@partner-desk/method';
 import { COPY, HYPOTHESIS_STATUS_LABELS } from '@partner-desk/copy';
 import Link from 'next/link';
 import { useId, useState } from 'react';
@@ -39,6 +39,11 @@ function AddToMarket() {
   const selectId = useId();
   const offered = marketsToAdd(book, markets, partner);
 
+  // [builder's call] (decision 11, ruled): the line shows for every type no market can have, Other too, not only product
+  // and marketing: Other showed the same dead end before (RECRUITMENT_PARTNER_TYPES leaves it out). Costs: a condition.
+  if (!(RECRUITMENT_PARTNER_TYPES as readonly string[]).includes(partner.partnerType)) {
+    return <p className="mt-3 text-sm text-ink-3">{COPY.MARKETS_FOR_CHANNEL_SERVICE}</p>;
+  }
   if (offered.length === 0) {
     return (
       <p className="mt-3 text-sm text-ink-3">

@@ -4,6 +4,8 @@
 // program"), plus its name when another program has the same label (`programCrumb`).
 import type { CompanyFacts, Program } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
+import { operatingModelOf } from '@partner-desk/method';
+import Link from 'next/link';
 import type { ComponentType } from 'react';
 import { ClosedForViewer } from '@/viewer-read-only';
 import { AtAGlance } from './at-a-glance';
@@ -41,11 +43,21 @@ export function ProgramStep({ step }: { step: Step }) {
   const Body = BODY[step];
   const Aside = ASIDE[step];
   const crumb = programCrumb(p, editor.others);
+  // Every program type has a category, so a model; a type without one would show no line.
+  const model = operatingModelOf(p.type);
   const head = (
     <>
       <div className="mb-1">
         <p className="truncate text-sm text-ink-3" title={crumb}>{COPY.PROG_STEP_OF(crumb, STEPS.indexOf(step) + 1, STEPS.length)}</p>
         <h1 className="text-xl font-semibold tracking-tight break-words">{stepName(p, step)}</h1>
+        {model && (
+          <p className="mt-0.5 text-sm">
+            <Link href={`/operating-models/${model.category}`}
+              className="rounded font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
+              {COPY.PROGRAM_FOLLOWS_MODEL(model.title)}
+            </Link>
+          </p>
+        )}
       </div>
       <SaveStatusLine className="mb-2" status={status} retry={editor.retry} reload={editor.reload} />
     </>

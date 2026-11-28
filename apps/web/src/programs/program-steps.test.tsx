@@ -6,7 +6,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoveProgram, SaveProgram } from './program-editor';
-import { LATER, NORTHWIND, RESELLER, rewritten, saved, showProgram, STAMP, stubOutputs } from './test-harness';
+import { CONSULTING, LATER, NORTHWIND, RESELLER, rewritten, saved, showProgram, STAMP, stubOutputs } from './test-harness';
 import { Activity } from 'react';
 import type { Step } from './steps';
 
@@ -57,6 +57,16 @@ describe('program steps', () => {
     expect(within(tabs()).getByRole('link', { name: 'Member' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabs()).getByRole('link', { name: 'Why join' })).toHaveAttribute('href', '/programs/pg_resellerdd/why');
     expect(within(tabs()).getByRole('link', { name: 'Program Sheet' })).toHaveAttribute('href', '/programs/pg_resellerdd/sheet');
+  });
+
+  it('says a reseller program’s partners follow the Channel operating model, as a link to its page', () => {
+    show('why');
+    expect(screen.getByRole('link', { name: COPY.PROGRAM_FOLLOWS_MODEL('Channel') })).toHaveAttribute('href', '/operating-models/channel');
+  });
+
+  it('says a service program’s partners follow the Service operating model', () => {
+    show('why', { program: CONSULTING });
+    expect(screen.getByRole('link', { name: COPY.PROGRAM_FOLLOWS_MODEL('Service') })).toHaveAttribute('href', '/operating-models/service');
   });
 
   it('adds the program’s name to the crumb when another program has the same type and focus', () => {

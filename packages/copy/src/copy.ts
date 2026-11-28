@@ -2075,6 +2075,30 @@ export const COPY = {
   NAV_PROGRAMS: 'Programs',
   NAV_COMPANY_FACTS: 'Company facts',
   NAV_ADD_PROGRAM: 'Add a program',
+  /** Strategy's Operating models (plan operating-models, Task 6): the sidebar link, the list's and a model's page. */
+  NAV_OPERATING_MODELS: 'Operating models',
+  OPERATING_MODELS_SUBTITLE: 'How each kind of partner works with you, from PartnerStandard’s method. Each plan and review of a partner starts from its model.',
+  OPERATING_MODEL_NAME: (title: string) => `${title} operating model`,
+  OPERATING_MODEL_TOP: (shortName: string) =>
+    `This is PartnerStandard’s operating model for ${shortName}s. Each plan and review of a ${shortName.toLowerCase()} starts from it. You change a plan or a review on the partner.`,
+  OM_ALL: 'All operating models',
+  OM_TYPES: 'Partner types',
+  OM_PURPOSE: 'What it is for',
+  OM_WHO: 'Who does what',
+  OM_OUR_SIDE: 'Our side',
+  OM_PARTNER_SIDE: 'The partner’s side',
+  OM_STARTERS: 'The starter plan',
+  OM_STARTERS_TEXT: 'Suggested on the partner’s MAP, by stage. One click adds one. Expansion and Exit use the starters every partner gets.',
+  OM_MILESTONES: 'First milestones',
+  OM_SCORECARD_TEXT: 'Shown first in each review of these partners, before the deal and money numbers every review has.',
+  OM_SHARE: 'Worked out from the two numbers. Not typed.',
+  OM_REVIEW_ASKS: 'What the review asks',
+  OM_DEAL_FLOW: 'Who leads each deal stage',
+  OM_DEAL_FLOW_TEXT: 'You agree it with each partner on its Deals.',
+  /** A program step's line under its heading: the program's partners follow the model of their category. */
+  PROGRAM_FOLLOWS_MODEL: (title: string) => `Partners in this program follow the ${title} operating model.`,
+  /** A partner's Markets card, for a type no market can have (technology, data, integration, marketing and Other). */
+  MARKETS_FOR_CHANNEL_SERVICE: 'Markets are for channel and service partners.',
   /** Business cases (plan 7, spec 5.1, 5.5, 6): the sidebar group and link, and the Business cases page's title. */
   NAV_BUSINESS_CASES: 'Business cases',
   /** A partner type named the way a case's header and card name it: "Acme as reseller", "Acme as OEM partner". */
