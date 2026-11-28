@@ -1,6 +1,7 @@
 import { COPY } from '@partner-desk/copy';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { edition } from './edition';
+import { openPartnerTab } from './partner-tabs';
 
 // A company server's team (plan 15, task 7): the first admin invites a partner manager and a viewer by email; each signs
 // in from the invite; they share one company's partners, each within their role; a removed member is signed out.
@@ -122,9 +123,12 @@ test('the admin invites a partner manager and a viewer; they share the partners 
     await expect(viewer).toHaveURL(new RegExp(`${list}$`));
   }
   await pm.goto(partnerPage);
+  await openPartnerTab(pm, 'cases');
   await expect(main(pm).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' })).toBeVisible();
   await viewer.goto(partnerPage);
+  await openPartnerTab(viewer, 'plan');
   await expect(main(viewer).getByRole('region', { name: 'Mutual Action Plan' }).getByRole('link', { name: 'Open the MAP' })).toBeVisible();
+  await openPartnerTab(viewer, 'cases');
   await expect(main(viewer).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' })).toHaveCount(0);
 
   const mapButtons = ['Share', 'Notifications', 'Delete MAP'];
@@ -138,6 +142,7 @@ test('the admin invites a partner manager and a viewer; they share the partners 
   // A viewer is not an editor (owner, 2026-11-14): every page that saves as you type shows a viewer its fields closed,
   // with the viewer line and no Add or Remove; the partner manager types there as before.
   await pm.goto(partnerPage);
+  await openPartnerTab(pm, 'cases');
   await main(pm).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' }).click();
   await expect(pm).toHaveURL(/\/business-cases\/case_[0-9a-z]{12}\/offer$/);
   const casePage = new URL(pm.url()).pathname.replace(/\/offer$/, '');

@@ -36,7 +36,7 @@ export async function CaseLoader({ params, children }: { params: Promise<{ caseI
   const label = PARTNER_TYPE_LABELS[c.partnerType];
   const company = account?.company.trim() || c.partner.trim();
   const back = account
-    ? { href: partnerHref(account.id, c.partnerType), label: COPY.CASE_BACK_TO(company) }
+    ? { href: partnerHref(account.id, c.partnerType, 'cases'), label: COPY.CASE_BACK_TO(company) }
     : { href: '/business-cases', label: COPY.CASE_BACK_TO_CASES };
   return (
     <CaseHost

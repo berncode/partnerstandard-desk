@@ -17,6 +17,7 @@ import { formatMapDate } from '@/maps/format';
 import { sonnerNotify } from '@/maps/notify';
 import { mapPath } from '@/maps/plan-card';
 import type { RemoteResult } from '@/maps/remote';
+import { partnerHref } from '@/partner/partner-model';
 import { isMarketKind, refusalText } from '@/proposals/proposal-model';
 import { noteAnswered } from '@/proposals/waiting-store';
 import { reviewPath } from '@/reviews/review-model';
@@ -126,7 +127,7 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
     <ul className="divide-y divide-line">
       {lines.slice(0, limit).map((line) => (
         <li key={line.partnerId}>
-          <AppLink href={`/partners/${line.accountId}`} className={LINE}>
+          <AppLink href={partnerHref(line.accountId, line.partnerType, line.reason === 'mapNotAgreed' ? 'plan' : 'recruitment')} className={LINE}>
             <span className="min-w-0 font-medium break-words">{line.name}</span>
             <span className="text-sm text-ink-3">
               {PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // Plan 6, task 7: markets feed programs, partners join them (spec 4.1 to 4.4), and Review Focus 1 and 2 on screen.
@@ -73,6 +74,7 @@ test('Start from a market fills the four fields and links the market; its Feeds 
 test('Mark signed proposes the program the partner’s market feeds; Program and Level on the tab; moving down asks first', async ({ page }) => {
   const { accountIds, programId, marketIds } = await signInWithSample(page, 'Program Joiner', { feedingProgram: true });
   await page.goto(`/partners/${accountIds[SAMPLE.northwind]}`);
+  await openPartnerTab(page, 'program');
   await expect(programCard(page).getByLabel('Program')).toHaveValue('');
   await markSigned(page, async (dialog) => {
     await expect(dialog.getByLabel('Program')).toHaveValue(programId!);
@@ -105,10 +107,12 @@ test('Mark signed proposes the program the partner’s market feeds; Program and
   await programCard(page).getByRole('link', { name: 'Open program' }).click();
   await expect(members(page)).toContainText('Registered: 1 · Preferred: 0');
   await expect(members(page).getByRole('link', { name: 'Northwind Consulting' }))
-    .toHaveAttribute('href', `/partners/${accountIds[SAMPLE.northwind]}?type=reseller`);
+    .toHaveAttribute('href', `/partners/${accountIds[SAMPLE.northwind]}?type=reseller&tab=program`);
   await expect(members(page).getByRole('link', { name: 'Austria · Reseller' })).toHaveAttribute('href', `/markets/${marketIds[0]}`);
   await members(page).getByRole('link', { name: 'Northwind Consulting' }).click();
-  await expect(page).toHaveURL(new RegExp(`/partners/${accountIds[SAMPLE.northwind]}\\?type=reseller$`));
+  // The program's partner link lands on the Program tab.
+  await expect(page).toHaveURL(new RegExp(`/partners/${accountIds[SAMPLE.northwind]}\\?type=reseller&tab=program$`));
+  await expect(programCard(page).getByLabel('Level')).toHaveValue('reg');
 });
 
 test('the proposal can be cleared, and a market set to feed a program proposes it', async ({ page }) => {
@@ -120,6 +124,7 @@ test('the proposal can be cleared, and a market set to feed a program proposes i
   await saved;
 
   await page.goto(`/partners/${accountIds[SAMPLE.fabrikam]}`);
+  await openPartnerTab(page, 'program');
   await markSigned(page, async (dialog) => {
     await expect(dialog.getByLabel('Program')).toHaveValue(programId!);
     await expect(dialog).toContainText('Proposed because Germany · Reseller feeds it.');
@@ -155,6 +160,7 @@ test('Review Focus 1 and 2: a used program can’t be deleted, and Preferred can
   const { accountIds, programId } = await signInWithSample(page, 'Program Keeper', { feedingProgram: true, joinProgram: true });
   // Tailspin moves up to Preferred: the wait is for the level's own save, since the page's reads may answer first.
   await page.goto(`/partners/${accountIds[SAMPLE.tailspin]}`);
+  await openPartnerTab(page, 'program');
   const saved = actionAnswer(page, '"level":"pref"');
   await programCard(page).getByLabel('Level').selectOption({ label: 'Preferred' });
   await saved;
@@ -180,6 +186,7 @@ test('a program whose file was trashed by hand shows as gone on the partner and 
   expect(trashed.ok()).toBe(true);
 
   await page.goto(`/partners/${accountIds[SAMPLE.tailspin]}`);
+  await openPartnerTab(page, 'program');
   await expect(programCard(page).getByLabel('Program').locator('option:checked')).toHaveText('A deleted program');
   await expect(programCard(page)).toContainText('That program is gone. Pick another one, or No program.');
   await expect(programCard(page).getByLabel('Level')).toHaveCount(0);
@@ -212,6 +219,7 @@ test('at 375 px the partner tab, the market and the program page fit without sid
   await page.setViewportSize({ width: 375, height: 800 });
   const { accountIds, marketIds, programId } = await signInWithSample(page, 'Phone Joiner', { feedingProgram: true, joinProgram: true });
   await page.goto(`/partners/${accountIds[SAMPLE.tailspin]}`);
+  await openPartnerTab(page, 'program');
   await expect(programCard(page).getByLabel('Level')).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await page.goto(`/markets/${marketIds[0]}?tab=hypothesis`);

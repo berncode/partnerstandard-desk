@@ -2,6 +2,7 @@
 import type { Market, Partner, PartnerBook } from '@partner-desk/core';
 import { aPartner as partner, marketInfo, marketLink, sampleBook, sampleMarket } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -142,6 +143,16 @@ describe('Program and Level on a partner type', () => {
   it('is left out for a partner type no program covers', () => {
     show(<ProgramCard />, book({ partnerType: 'technology' }));
     expect(screen.queryByRole('region', { name: 'Program' })).not.toBeInTheDocument();
+  });
+
+  it('stays once shown when No program is picked on a type no program covers, offering no program to add', async () => {
+    const user = userEvent.setup();
+    show(<ProgramCard />, book({ partnerType: 'technology', programId: 'pg_old000001', level: 'reg' }));
+    expect(program()).toHaveDisplayValue(COPY.PROGRAM_GONE);
+    await user.selectOptions(program(), COPY.NO_PROGRAM);
+    expect(program()).toHaveValue('');
+    expect(card()).not.toHaveTextContent(COPY.NO_PROGRAM_OF_TYPE(PARTNER_TYPE_LABELS.technology));
+    expect(within(card()).queryByRole('link', { name: COPY.NAV_ADD_PROGRAM })).toBeNull();
   });
 });
 

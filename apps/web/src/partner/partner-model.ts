@@ -1,6 +1,6 @@
 // What the partner page shows, worked out from the Partner book around the Partner record's steps and stages. Pure: no React, no I/O.
 import {
-  checkStage, checkStep, confirmedRecommendation, deskRecommendation,
+  checkStage, checkStep, confirmedRecommendation, deskRecommendation, PROGRAM_TYPES,
   type Call, type CallKind, type Hypothesis, type Market, type Partner, type PartnerBook, type Recommendation,
 } from '@partner-desk/core';
 import { RECRUITMENT_STEPS, STAGES, STAGE_LABELS, STEP_LABELS, TOPIC_TITLES, type RecruitmentStep, type Stage, type Topic } from '@partner-desk/method';
@@ -8,9 +8,50 @@ import { COPY } from '@partner-desk/copy';
 import { marketsForType, type MarketOption } from '@/partners/partners-model';
 
 /** The partner page for a company, or for one of its partner types. */
-export function partnerHref(accountId: string, partnerType?: string): string {
+export function partnerHref(accountId: string, partnerType?: string, tab?: PartnerTab): string {
   const path = `/partners/${encodeURIComponent(accountId)}`;
-  return partnerType ? `${path}?type=${encodeURIComponent(partnerType)}` : path;
+  if (!partnerType) return path;
+  const withType = `${path}?type=${encodeURIComponent(partnerType)}`;
+  return tab ? `${withType}&tab=${tab}` : withType;
+}
+
+/** The parts of a partner's page, in order. Read from `?tab=`, beside `?type=`. */
+export const PARTNER_TABS = ['recruitment', 'plan', 'cases', 'program', 'deals', 'reviews'] as const;
+export type PartnerTab = (typeof PARTNER_TABS)[number];
+
+/** Each tab's name is the sidebar's word for the same thing. */
+export const PARTNER_TAB_LABELS: Record<PartnerTab, string> = {
+  recruitment: STAGE_LABELS.recruitment,
+  plan: COPY.MAP_TITLE,
+  cases: COPY.NAV_BUSINESS_CASES,
+  program: COPY.PROGRAM_TITLE,
+  deals: COPY.NAV_DEALS,
+  reviews: COPY.NAV_REVIEWS,
+};
+
+/**
+ * The tabs a partner type has: all six, except Program when no program covers the type and it is in no program (the rule the
+ * program card hides by). Uses `PROGRAM_TYPES` directly, as `coversType` does, since program-model imports this file.
+ */
+export function tabsFor(p: Pick<Partner, 'partnerType' | 'programId'>): PartnerTab[] {
+  const hasProgram = (PROGRAM_TYPES as readonly string[]).includes(p.partnerType) || p.programId !== null;
+  return PARTNER_TABS.filter((tab) => tab !== 'program' || hasProgram);
+}
+
+/**
+ * The tab that opens first: the work the partner is at. Exited: reviews. Closed before signing: recruitment. In recruitment
+ * the plan from the step MAP, else recruitment. Onboarding: the plan. Growth, expansion and exit: deals.
+ */
+export function firstTab(p: Pick<Partner, 'stage' | 'step' | 'closed' | 'signedDate' | 'exitedDate'>): PartnerTab {
+  if (p.exitedDate !== null) return 'reviews';
+  if (p.closed !== null && p.signedDate === null) return 'recruitment';
+  if (p.stage === 'recruitment') return p.step === 'map' ? 'plan' : 'recruitment';
+  return p.stage === 'onboarding' ? 'plan' : 'deals';
+}
+
+/** The tab named in the address, when this partner type has it; otherwise null (the first tab opens). */
+export function tabOf(p: Partner, value: string | null): PartnerTab | null {
+  return tabsFor(p).find((tab) => tab === value) ?? null;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 async function signIn(page: Page, name = 'Anna') {
@@ -317,6 +318,7 @@ test('adding a closed reseller says how it was closed, with no date, and offers 
 test('the Source list offers Existing partner', async ({ page }) => {
   await signInWithSample(page);
   await page.getByRole('link', { name: 'Tailspin Solutions' }).click();
+  await openPartnerTab(page, 'recruitment');
   await expect(page.getByRole('combobox', { name: 'Source' }).locator('option')).toHaveText([
     'Research', 'AI search', 'Competitor of', 'Existing partner',
   ]);

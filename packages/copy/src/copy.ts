@@ -10,6 +10,7 @@ const OTHER_LABEL = 'Other';
 /** The People section on a partner's page, and its Access button: named again where a line points at them. */
 const PEOPLE_TITLE = 'People';
 const ACCESS_BUTTON = 'Access';
+const CHANGE_PEOPLE_BUTTON = 'Change';
 
 /** The type as a noun after "your": "reseller", "OEM partner"; "partner" for Other. */
 function typeNoun(typeLabel: string): string {
@@ -922,6 +923,19 @@ export const COPY = {
   ADD_PARTNER_TYPE: 'Add partner type',
   ADD_PARTNER_TYPE_TEXT: 'Another way you work with this company. The type stays as you choose it.',
   TYPE_TABS: 'Partner types',
+  // The tabs of one partner type's page, the lines for its company and people, and the words of a tab with nothing yet.
+  PARTNER_PARTS: 'Parts of this partner type',
+  PARTNER_TAB_WAITING: (count: number) => `${count} ${count === 1 ? 'proposal' : 'proposals'} waiting`,
+  MAP_TAB_EMPTY: 'No Mutual Action Plan yet. You can start one after Qualification, with Proceed to MAP.',
+  DEALS_TAB_EMPTY: 'Deals start when the partner signs.',
+  COMPANY_DETAILS_EMPTY: 'No company details yet',
+  EDIT_COMPANY_DETAILS: 'Edit company details',
+  SHOW_ALL: 'Show all',
+  /** The names of Show all, read only, on the company line and the People line. */
+  SHOW_ALL_COMPANY_DETAILS: 'Show all company details',
+  SHOW_ALL_PEOPLE: 'Show all people',
+  CHANGE_PEOPLE_BUTTON,
+  CHANGE_PEOPLE: 'Change people',
   REMOVE_PARTNER_TYPE: (type: string) => `Remove ${type}`,
   PARTNER_TYPE_REMOVED: 'Partner type removed',
   /** The confirm dialog before a partner type goes. `typeLabel` is the type's label, as PARTNER_TYPE_LABELS has it. */
@@ -2135,7 +2149,7 @@ export const COPY = {
     return `${listed} can see this list on their own pages.`;
   },
   /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
-  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${ACCESS_BUTTON}.`,
+  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${CHANGE_PEOPLE_BUTTON} and ${ACCESS_BUTTON}.`,
   /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
   DEALS_PROBLEM_GONE: 'Your deals file is missing',
   DEALS_PROBLEM_GONE_TEXT:

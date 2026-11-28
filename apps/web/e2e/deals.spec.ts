@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The deals list end to end (deals list, task 13): add a deal on a signed partner, set it to Won, see it on the Deals
@@ -50,6 +51,7 @@ async function signedPartner(page: Page, name: string): Promise<{ mapId: string;
 test('deals on a signed partner: add, set to Won, the Deals page, a pasted table, and the review offers the deals won', async ({ page }) => {
   const { mapId, accountId } = await signedPartner(page, 'Deals Holder');
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const area = main(page).getByRole('region', { name: 'Deals we work on together' });
   await expect(area).toContainText('No deals yet. Add the first one you work on together.');
 
@@ -137,6 +139,7 @@ const START = 'Start a new Deals file';
 async function withLostDeals(page: Page, name: string): Promise<{ accountId: string }> {
   const { accountId } = await signedPartner(page, name);
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const area = main(page).getByRole('region', { name: 'Deals we work on together' });
   await area.getByRole('button', { name: 'Add deal' }).click();
   const form = area.getByRole('form', { name: 'Add deal' });
@@ -152,6 +155,7 @@ async function withLostDeals(page: Page, name: string): Promise<{ accountId: str
 test('a Deals file that is gone: a partner’s page starts a new list, and the next deal is saved', async ({ page }) => {
   const { accountId } = await withLostDeals(page, 'Deals Loser');
   await page.goto(`/partners/${accountId}`);
+  await openPartnerTab(page, 'deals');
   const area = main(page).getByRole('region', { name: 'Deals we work on together' });
   await expect(area.getByText(GONE)).toBeVisible();
   await area.getByRole('button', { name: START }).click();

@@ -48,7 +48,7 @@ export async function MapLoader({ params }: { params: Promise<{ mapId: string }>
   const label = PARTNER_TYPE_LABELS[record.partnerType];
   const partner = book.ok ? book.value.value.partners.find((p) => p.id === read.value.value.info.partnerId) : undefined;
   const back = partner
-    ? { href: partnerHref(partner.accountId, partner.partnerType), label: COPY.MAP_BACK_TO(record.partnerName || label) }
+    ? { href: partnerHref(partner.accountId, partner.partnerType, 'plan'), label: COPY.MAP_BACK_TO(record.partnerName || label) }
     : { href: '/plans', label: COPY.MAP_BACK_TO_PLANS };
   const datesMove = datesMoveFailed && record.signedDate ? { days: daysBetween(plannedStart, record.signedDate) } : null;
   return (
@@ -86,5 +86,5 @@ async function stillListed(deps: Deps, actor: Actor, companyId: string, mapId: s
   if (!item) return null;
   const book = await readPartners(deps, actor, { companyId });
   const partner = book.ok ? book.value.value.partners.find((p) => p.id === item.partnerId && p.partnerType === item.partnerType) : undefined;
-  return { displayName: item.displayName, goTo: partner ? partnerHref(partner.accountId, partner.partnerType) : '/plans' };
+  return { displayName: item.displayName, goTo: partner ? partnerHref(partner.accountId, partner.partnerType, 'plan') : '/plans' };
 }

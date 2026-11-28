@@ -52,7 +52,7 @@ export function ProgramMembersView({ members }: { members: MembersRead }) {
       {levels.filter((level) => at(level).length > 0).map((level) => (
         <div key={level} className="min-w-0">
           <span className="text-ink-3">{names[level]}: </span>
-          <LinkList label={names[level]} items={at(level).map((p) => ({ key: p.partnerId, href: partnerHref(p.accountId, p.partnerType), text: p.company }))} />
+          <LinkList label={names[level]} items={at(level).map((p) => ({ key: p.partnerId, href: partnerHref(p.accountId, p.partnerType, 'program'), text: p.company }))} />
         </div>
       ))}
       {markets.length === 0 ? <p className="text-ink-3">{COPY.PROG_NO_MARKETS}</p> : (

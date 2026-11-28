@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The review page (task 8), with the test sign-in and the test user's files in memory, as maps.spec.ts.
@@ -55,8 +56,8 @@ async function onScreenSideways(page: Page, text: ReturnType<Page['getByText']>)
 async function dueIn(page: Page, days: number) {
   const commitment = main(page).getByTestId(/^commitment-/).filter({ visible: true });
   await commitment.getByRole('button', { name: /^Due date:/ }).click();
-  await commitment.getByLabel('Due date').fill(iso(days));
-  await commitment.getByLabel('Due date').press('Enter');
+  await commitment.getByLabel('Due date', { exact: true }).fill(iso(days));
+  await commitment.getByLabel('Due date', { exact: true }).press('Enter');
   await expect(commitment.getByRole('button', { name: `Due date: ${shown(days)}` })).toBeVisible();
 }
 
@@ -220,7 +221,11 @@ test('the Reviews page lists the MAP’s review, and the partner’s page shows 
   await expect(line).toContainText(`Review on ${shown(84)}`);
   expect(await noSidewaysScroll(page)).toBe(true);
 
-  await page.goto(`/partners/${accountId}`);
+  // The review's way back to the partner lands on its tab Business reviews.
+  await line.click();
+  await main(page).getByRole('link', { name: 'Back to Litware Group' }).click();
+  await expect(page).toHaveURL(new RegExp(`/partners/${accountId}\\?.*tab=reviews`));
+  await openPartnerTab(page, 'reviews');
   const area = main(page).getByRole('region', { name: 'Business reviews' });
   await expect(area).toContainText(`Review on ${shown(84)}`);
   await expect(area).toContainText('No review has been held yet.');

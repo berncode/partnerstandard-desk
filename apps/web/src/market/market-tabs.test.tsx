@@ -166,7 +166,7 @@ describe('the Partner hypotheses tab', () => {
     const user = userEvent.setup();
     const { log } = renderMarket(<PartnerHypothesesTab />, { market: sampleMarket(), book: book() });
     const card = screen.getByRole('article', { name: 'Mid-size IT firms' });
-    expect(within(card).getByRole('link', { name: 'Gamma' })).toHaveAttribute('href', '/partners/a_p_3?type=reseller');
+    expect(within(card).getByRole('link', { name: 'Gamma' })).toHaveAttribute('href', '/partners/a_p_3?type=reseller&tab=recruitment');
     expect(card).toHaveTextContent('Evidence: Acme call');
     expect(card).toHaveTextContent('No evidence yet: an assumption to test with the partner.');
 

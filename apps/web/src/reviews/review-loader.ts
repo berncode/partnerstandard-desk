@@ -29,6 +29,6 @@ export async function loadReview(
   const partner = book.ok ? book.value.value.partners.find((p) => p.id === map.value.value.info.partnerId) : undefined;
   return {
     kind: 'ok', read: read.value, snapshot: snapshotOf(map.value), fileUrl: map.value.fileUrl,
-    partnerHref: partner ? partnerHref(partner.accountId, partner.partnerType) : null,
+    partnerHref: partner ? partnerHref(partner.accountId, partner.partnerType, 'reviews') : null,
   };
 }

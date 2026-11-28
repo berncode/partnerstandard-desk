@@ -157,14 +157,27 @@ describe('MapArea', () => {
     expect(within(area()).queryByRole('button', { name: 'Delete MAP' })).toBeNull();
   });
 
-  it('shows nothing before the MAP step without a MAP, and the area once the partner type has one', async () => {
-    const load = loaded({ kind: 'none' });
+  it('before the MAP step: the loading line while the MAP is read, then when the plan starts once the read finds none; with a MAP the area', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const load = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
     const { unmount } = renderPartner(withMap(<MapArea />, { load }), book({ step: 'qualification' }));
     await waitFor(() => expect(load).toHaveBeenCalled());
-    expect(screen.queryByRole('region', { name: 'Mutual Action Plan' })).toBeNull();
+    expect(area()).toHaveTextContent(COPY.MAP_AREA_LOADING);
+    expect(area()).not.toHaveTextContent(COPY.MAP_TAB_EMPTY);
+    answer({ ok: true, state: { kind: 'none' } });
+    expect(await within(area()).findByText('No Mutual Action Plan yet. You can start one after Qualification, with Proceed to MAP.')).toBeInTheDocument();
+    expect(area()).not.toHaveTextContent(COPY.MAP_AREA_LOADING);
+    expect(within(area()).queryByRole('button', { name: 'Start the MAP' })).toBeNull();
     unmount();
     renderPartner(withMap(<MapArea />, { load: loaded(ready()) }), book({ step: 'qualification' }));
     expect(await screen.findByRole('region', { name: 'Mutual Action Plan' })).toHaveTextContent('At risk');
+  });
+
+  it('before the MAP step, a MAP that can’t be read says why, not when the plan starts', async () => {
+    const failing = vi.fn().mockResolvedValue({ ok: false, error: 'unavailable', message: 'Not now.' });
+    renderPartner(withMap(<MapArea />, { load: failing }), book({ step: 'qualification' }));
+    expect(await within(area()).findByRole('alert')).toHaveTextContent('Not now.');
+    expect(area()).not.toHaveTextContent(COPY.MAP_TAB_EMPTY);
   });
 
   it('says why a MAP can’t be started or read, and offers no start read-only', async () => {

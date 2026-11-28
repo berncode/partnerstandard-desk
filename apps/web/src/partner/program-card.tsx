@@ -25,6 +25,9 @@ type Pending = { kind: 'down' } | { kind: 'program'; programId: string | null };
  * Program and Level of the open partner type. Joining a program starts at its starting level; a partner at
  * Preferred that moves to another program (or out) starts again there, after a confirmation. A program that is
  * gone shows as such until another is picked. Left out for a partner type no program covers, unless one is set.
+ * [builder's call] Once shown, the card stays while it is mounted: No program picked on a type no program covers leaves
+ * it on its tab, which stays open too, with No program chosen and no line about adding a program. Costs if wrong: the
+ * card shows No program until its tab is left.
  */
 export function ProgramCard() {
   const { account, partner, programs, programsListed, levelsOf, readOnly } = usePartner();
@@ -34,11 +37,15 @@ export function ProgramCard() {
   // A company server's viewer can't make a program: the line says there is none, with no link to add one (owner, 2026-11-14).
   const viewer = useViewer();
   const [pending, setPending] = useState<Pending | null>(null);
+  const [shown, setShown] = useState(false);
   const membership = membershipOf(partner, programs, levelsOf, programsListed);
   // A listed program whose file is gone is offered only as gone.
   const offered = programsFor(programs, partner.partnerType)
     .filter((p) => membership.status !== 'gone' || p.programId !== membership.programId);
-  if (!coversType(partner.partnerType) && membership.status === 'none') return null;
+  const covered = coversType(partner.partnerType);
+  const shows = covered || membership.status !== 'none';
+  if (shows && !shown) setShown(true);
+  if (!shows && !shown) return null;
 
   const level: Level | null = membership.status === 'none' ? null : partner.level ?? 'reg';
   const levels = membership.status === 'in' && membership.levels.status === 'ready' ? membership.levels : null;
@@ -84,7 +91,7 @@ export function ProgramCard() {
                 {COPY.OPEN_PROGRAM}
               </Link>
             )}
-            {offered.length === 0 && membership.status === 'none' && programsListed && (
+            {offered.length === 0 && membership.status === 'none' && programsListed && covered && (
               <p className="text-xs text-ink-3">
                 {COPY.NO_PROGRAM_OF_TYPE(PARTNER_TYPE_LABELS[partner.partnerType])}
                 {!viewer && <>{' '}<Link href="/programs/new" className={linkClass}>{COPY.NAV_ADD_PROGRAM}</Link></>}

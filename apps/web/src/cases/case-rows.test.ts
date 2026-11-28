@@ -48,7 +48,7 @@ describe('caseCards', () => {
   it('names the partner and type, and links to the partner type’s tab', () => {
     expect(caseCards([reseller], book)).toEqual([{
       caseId: 'case_1', title: 'Case of 30 Oct 2026', createdAt: reseller.createdAt, partnerType: 'reseller',
-      heading: 'Acme GmbH as reseller', partner: { company: 'Acme GmbH', href: '/partners/a_abc123?type=reseller' }, typeGone: false,
+      heading: 'Acme GmbH as reseller', partner: { company: 'Acme GmbH', href: '/partners/a_abc123?type=reseller&tab=cases' }, typeGone: false,
     }]);
   });
 
