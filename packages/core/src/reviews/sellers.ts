@@ -42,9 +42,9 @@ const newestFirst = (a: IsoDate, b: IsoDate) => b.localeCompare(a);
  * they own that got to their stage in the period [builder's call: the scorecard asks who took a selling step in the
  * period, so an open deal that has sat at its stage since before it is not a step; one whose day is not known counts,
  * since hiding it would be a guess; costs if wrong: an old deal shows or hides]; deals they won or lost in the period.
- * A person who is not a Seller is listed only when something of those three shows, so no line stands empty [builder's
- * call: a contact who only registered a deal, owning none, is left out, as decision 10 names owners; costs if wrong: a
- * registrant who is no seller is missing]. A registration counts in any state [builder's call: it was registered
+ * A person who is not a Seller is listed when they own one of the deals (see the end); a contact who only
+ * registered a deal, owning none, is left out [builder's call, as decision 10 names owners; costs if wrong: a registrant
+ * who is no seller is missing]. A registration counts in any state [builder's call: it was registered
  * whatever the answer; costs if wrong: a declined one counts].
  */
 export function sellerLines(input: SellerLinesInput): SellerLine[] {
@@ -65,7 +65,11 @@ export function sellerLines(input: SellerLinesInput): SellerLine[] {
       won: closedOn('won'), lost: closedOn('lost'),
     };
   });
+  // [builder's call, decision 10] Anyone else is listed when they own a deal of this type that is open now (whatever day it
+  // reached its stage) or won or lost in the period, so a stalled owner shows with "no deal in this period". Costs if wrong:
+  // an owner of an old open deal stands on the list with nothing done.
+  const owners = new Set(deals.filter((d) => d.partnerOwnerId !== null
+    && (d.status === 'open' || inPeriod(d.closedOn, from, until))).map((d) => d.partnerOwnerId));
   const isSeller = new Set(input.people.filter((p) => p.role === 'seller').map((p) => p.id));
-  const shows = (l: SellerLine) => l.open.length > 0 || l.won.length > 0 || l.lost.length > 0;
-  return [...lines.filter((l) => isSeller.has(l.personId)), ...lines.filter((l) => !isSeller.has(l.personId) && shows(l))];
+  return [...lines.filter((l) => isSeller.has(l.personId)), ...lines.filter((l) => !isSeller.has(l.personId) && owners.has(l.personId))];
 }

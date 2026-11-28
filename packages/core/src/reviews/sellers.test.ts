@@ -47,6 +47,17 @@ describe('sellerLines', () => {
     expect(lines.map((l) => l.activeSeller)).toEqual([true, true, false]);
   });
 
+  it('a contact owning only an old open deal is listed with nothing done; one who only registered, owning none, is not', () => {
+    const idle = person('e_idle01', 'Ida Lund', { role: 'contact' });
+    const lines = sellerLines(input({
+      people: [LENA, SAM, idle],
+      deals: [deal('d_old0001', { partnerOwnerId: SAM.id, stage: 'registered', stageSince: '2026-08-01' })],
+      registrations: [registration('dr_idle01', idle.id, '2026-09-01')],
+    }));
+    expect(lines.map((l) => l.name)).toEqual(['Lena Ortiz', 'Sam Lee']);
+    expect(lines[1]).toEqual({ personId: SAM.id, name: 'Sam Lee', activeSeller: false, registered: 0, open: [], won: [], lost: [] });
+  });
+
   it('a deal of another partner type does not put its owner on the list', () => {
     const lines = sellerLines(input({ deals: [deal('d_oth001', { partnerId: 'p_ref001', partnerOwnerId: SAM.id, status: 'won', closedOn: '2026-10-10' })] }));
     expect(lines.map((l) => l.name)).toEqual(['Lena Ortiz', 'Ben Kim']);
