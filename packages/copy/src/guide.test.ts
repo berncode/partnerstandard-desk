@@ -165,7 +165,7 @@ describe('the How it works guide', () => {
     expect(text).toContain(`“${COPY.DEAL_LAST_UPDATED_BY('').replace(/\.$/, '').trim()}” says who changed it last.`);
     expect(text).toContain(`with “${COPY.LINK_ACTOR('x').replace('x ', '')}” after the name.`);
     expect(text).toContain('a deal saved before deals had a stage');
-    expect(text).toContain(`In the tab ${ui(COPY.NAV_DEALS)}, under each deal,`);
+    expect(text).toContain(`On the ${ui(COPY.NAV_DEALS)} tab, under each deal,`);
     expect(text).toMatch(/without a CRM/);
     expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
     expect(text).not.toMatch(/still counts/);
@@ -455,9 +455,9 @@ describe('the guide after the joint pipeline, part 1', () => {
     expect(text('your-partner')).toContain(`Accepting a registration names the person who registered it as the deal’s ${PO}. The person you named as a deal’s ${PO} can change its next step there`);
   });
 
-  it('deals: the Stage control is in the tab Deals, and the row says since when once that is known', () => {
+  it('deals: the Stage control is on the Deals tab, and the row says since when once that is known', () => {
     const step = section('deals').steps.find((l) => l.startsWith('As the deal moves'))!;
-    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row in the tab ${ui(COPY.NAV_DEALS)}: `);
+    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab: `);
     expect(step).not.toContain('on the partner type, change');
     // A deal saved before deals had a stage has no "since" until it moves.
     expect(step).toContain('Beside the stage, the row says since when the deal is in it, once that is known.');
@@ -525,22 +525,30 @@ describe('the guide names the tab of the partner page where each step is', () =>
       expect(where(id, '/partners')[0]!.trail, id).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, button]);
     }
   });
-  it('names the tab in the steps that change a level, a deal’s stage and a market, and Change before Access', () => {
+  it('names the tab, on the X tab, in every step that sends the reader into one, and Change before Access', () => {
     const text = (id: string) => texts(GUIDE_SECTIONS.find((s) => s.id === id)!).join('\n');
-    expect(text('signing')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} in the tab ${ui(COPY.PROGRAM_TITLE)}`);
-    expect(text('expansion')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} in the tab ${ui(COPY.PROGRAM_TITLE)}`);
-    expect(text('deals')).toContain(`change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row in the tab ${ui(COPY.NAV_DEALS)}`);
-    expect(text('expansion')).toContain(`in the tab ${ui(STAGE_LABELS.recruitment)}, under ${ui(COPY.MARKETS_TITLE)}, pick it in ${ui(COPY.ADD_TO_MARKET)}`);
+    expect(text('signing')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab`);
+    expect(text('expansion')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab`);
+    expect(text('deals')).toContain(`change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab`);
+    expect(text('expansion')).toContain(`on the ${ui(STAGE_LABELS.recruitment)} tab, under ${ui(COPY.MARKETS_TITLE)}, pick it in ${ui(COPY.ADD_TO_MARKET)}`);
     const rec = ui(STAGE_LABELS.recruitment);
-    expect(text('discovery-call')).toContain(`add it in the tab ${rec}, under ${ui(COPY.MARKETS_TITLE)}, with ${ui(COPY.ADD_TO_MARKET)}`);
-    expect(text('researched')).toContain(`in the tab ${rec}, score what you can see from outside in the ${ui(COPY.DESK_TITLE)}`);
-    expect(text('discovery-call')).toContain(`in the tab ${rec}, under ${ui(COPY.CALLS_TITLE)}, click ${ui(COPY.LOG_CALL)}`);
-    expect(text('qualification')).toContain(`waits in the desk check, in the tab ${rec}:`);
-    expect(text('map')).toContain(`answer ${ui(COPY.YES)} in the tab ${ui(COPY.MAP_TITLE)}`);
-    expect(text('business-cases')).toContain(`in the tab ${ui(COPY.NAV_BUSINESS_CASES)}, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}`);
-    expect(text('deals')).toContain(`In the tab ${ui(COPY.NAV_DEALS)}, that row then says who`);
-    expect(text('reviews')).toContain(`Click ${ui(COPY.MAP_PREPARE_REVIEW)} in the tab ${ui(COPY.NAV_REVIEWS)}, under ${ui(COPY.REVIEW_AREA_TITLE)}`);
-    expect(text('reviews')).toContain(`In the tab ${ui(COPY.NAV_REVIEWS)}, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held`);
+    expect(text('discovery-call')).toContain(`add it on the ${rec} tab, under ${ui(COPY.MARKETS_TITLE)}, with ${ui(COPY.ADD_TO_MARKET)}`);
+    expect(text('researched')).toContain(`On the partner’s ${rec} tab, score what you can see from outside in the ${ui(COPY.DESK_TITLE)}`);
+    expect(text('discovery-call')).toContain(`On the partner’s ${rec} tab, under ${ui(COPY.CALLS_TITLE)}, click ${ui(COPY.LOG_CALL)}`);
+    expect(text('qualification')).toContain(`waits in the desk check, on the ${rec} tab:`);
+    expect(text('map')).toContain(`answer ${ui(COPY.YES)} on the partner’s ${ui(COPY.MAP_TITLE)} tab`);
+    expect(text('business-cases')).toContain(`On the partner’s ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}`);
+    expect(text('deals')).toContain(`On the ${ui(COPY.NAV_DEALS)} tab, that row then says who`);
+    expect(text('reviews')).toContain(`Click ${ui(COPY.MAP_PREPARE_REVIEW)} on the ${ui(COPY.NAV_REVIEWS)} tab, under ${ui(COPY.REVIEW_AREA_TITLE)}`);
+    expect(text('reviews')).toContain(`On the ${ui(COPY.NAV_REVIEWS)} tab, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held`);
+    // The steps that send the reader into a work tab name it too (final review).
+    expect(text('deals')).toContain(`Open the partner type of a signed partner. On the ${ui(COPY.NAV_DEALS)} tab, under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`);
+    expect(text('expansion')).toContain(`Make a business case for the idea: on the ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}.`);
+    expect(text('qualification')).toContain(`On the ${rec} tab, under ${ui(COPY.QUALIFICATION_TITLE)}, score the four Cs again`);
+    expect(text('onboarding')).toContain(`On the partner type’s ${ui(COPY.MAP_TITLE)} tab, click ${ui(COPY.OPEN_MAP)}.`);
+    expect(text('map')).toContain(`click ${ui(COPY.START_MAP)} on the ${ui(COPY.MAP_TITLE)} tab.`);
+    // One way of saying it: "on the X tab", as "on the market’s Hypotheses tab".
+    for (const section of GUIDE_SECTIONS) expect(texts(section).join('\n'), section.id).not.toMatch(/in the tab /i);
     const yours = text('your-partner');
     expect(yours).toContain(`under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.CHANGE_PEOPLE_BUTTON)}, then click ${ui(COPY.ACCESS_BUTTON)}`);
   });
