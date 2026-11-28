@@ -53,11 +53,11 @@ const area = (page: Page) => main(page).getByRole('region', { name: 'Business ca
 const cards = (page: Page) => main(page).getByRole('article');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('the sidebar has Business cases first under Operations, and the empty page says what a case is for', async ({ page }) => {
+test('the sidebar has Business cases after Partners in Operations, and the empty page says what a case is for', async ({ page }) => {
   await signInWithSample(page, 'Case Starter', {});
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
   await sidebar.getByRole('link', { name: 'Business cases', exact: true }).click();
   await expect(page).toHaveURL(/\/business-cases$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Business cases' })).toBeVisible();

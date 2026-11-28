@@ -65,7 +65,7 @@ test('the sidebar has Mutual Action Plans after Business cases, and the empty pa
   await signInWithSample(page, 'Plan Finder');
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
   await sidebar.getByRole('link', { name: 'Mutual Action Plans', exact: true }).click();
   await expect(page).toHaveURL(/\/plans$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Mutual Action Plans' })).toBeVisible();

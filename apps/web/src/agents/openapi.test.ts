@@ -140,6 +140,7 @@ describe('buildOpenApi', () => {
         "get_company_facts GET /company-facts",
         "get_map GET /maps/{mapId}",
         "get_market GET /markets/{marketId}",
+        "get_overview GET /overview",
         "get_partner GET /partners/{accountId}",
         "get_program GET /programs/{programId}",
         "get_review GET /reviews/{mapId}",

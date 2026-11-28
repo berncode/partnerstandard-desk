@@ -25,6 +25,13 @@ export function typeWithArticle(typeLabel: string): string {
 /** Why a partner type of Other has no program (shown grayed out, in Program Designer's style for the other types). */
 export const PROGRAM_OTHER_REASON = 'Not covered: a partnership that fits none of the types has no standard program.';
 
+/** The Overview's three periods, as core names them (`OVERVIEW_PERIODS`). */
+type OverviewPeriodKey = 'quarter' | 'last-quarter' | 'last-12-months';
+/** An Overview period inside a sentence: "2 reviews this quarter", "in the last 12 months". */
+function inThePeriod(period: OverviewPeriodKey): string {
+  return { quarter: 'this quarter', 'last-quarter': 'last quarter', 'last-12-months': 'in the last 12 months' }[period];
+}
+
 /** Every message a user reads from core and commands. One place, so the owner can review the words. */
 export const COPY = {
   ONE_STEP: 'Move one step at a time.',
@@ -673,10 +680,99 @@ export const COPY = {
   COMPANY_UNNAMED: 'Your company',
   NAV_LABEL: 'Main menu',
   NAV_PARTNERS: 'Partners',
-  /** The sidebar's headings (owner, 2026-11-01): Partners, Markets and Programs; the three documents kept per partner; guides. */
-  NAV_ECOSYSTEM: 'Ecosystem',
-  NAV_OPERATIONS: 'Operations',
+  /** The sidebar's heading over the guides (owner, 2026-11-01). */
   NAV_GUIDES: 'Guides',
+  /** The switch at the top of the sidebar (owner, 2026-11-26): its name for screen readers, and the app's two parts. */
+  NAV_PART_LABEL: 'Part of the app',
+  NAV_OPERATIONS: 'Operations',
+  NAV_STRATEGY: 'Strategy',
+  /** The Overview, Strategy's first page: its sidebar link and title, and the line under the title. */
+  NAV_OVERVIEW: 'Overview',
+  OVERVIEW_SUBTITLE: 'All your partners at once. Every number opens the partners behind it.',
+
+  // The Overview's page (plan strategy overview, Task 5): the period, the six blocks, the four checks and their lines.
+  /** The choice at the top right, kept in the address. */
+  OVERVIEW_PERIOD: 'Period',
+  OVERVIEW_PERIOD_CHOICES: { quarter: 'This quarter', 'last-quarter': 'Last quarter', 'last-12-months': 'Last 12 months' },
+  /** Before the numbers that count what happened in the period: Signed, Closed, Exited; Won, Lost. */
+  OVERVIEW_IN_PERIOD: { quarter: 'This quarter', 'last-quarter': 'Last quarter', 'last-12-months': 'In the last 12 months' },
+  OVERVIEW_TO_CHECK: 'To check',
+  OVERVIEW_STAGES: 'Stages',
+  OVERVIEW_MARKETS: 'Markets',
+  OVERVIEW_PROGRAMS: 'Programs',
+  OVERVIEW_RESULTS: 'Plan against result',
+  OVERVIEW_DEALS: 'Deals',
+  /** The columns and labels of the blocks. The first column of each table is named for screen readers only. */
+  OVERVIEW_MARKET: 'Market',
+  OVERVIEW_PROGRAM: 'Program',
+  OVERVIEW_NUMBER: 'Number',
+  OVERVIEW_SIGNED: 'Signed',
+  OVERVIEW_CLOSED: 'Closed',
+  OVERVIEW_EXITED: 'Exited',
+  /** [builder's call] The Programs table's column for its partners at each level, each under the program's own level name. */
+  OVERVIEW_LEVELS: 'Partners per level',
+  OVERVIEW_SIGNED_90: 'Signed 90+ days',
+  OVERVIEW_WITH_DEAL: 'With a deal',
+  OVERVIEW_NO_PROGRAM: 'No program',
+  OVERVIEW_TARGET: 'Target',
+  OVERVIEW_ACTUAL: 'Actual',
+  OVERVIEW_RESULT_LABELS: { dealsWon: 'Deals won', weBill: 'What we bill', partnerEarns: 'What the partner earns' },
+  OVERVIEW_OPEN: 'Open',
+  OVERVIEW_WON: 'Won',
+  OVERVIEW_LOST: 'Lost',
+  OVERVIEW_WAITING: 'Waiting for your answer',
+  /** Beside Plan against result's title: the reviews held in the period, a button that opens them. */
+  OVERVIEW_REVIEWS_HELD: (period: OverviewPeriodKey, n: number) => `reviews held ${inThePeriod(period)}: ${n}`,
+  OVERVIEW_REACHED: (reached: number, of: number) => `Reached the target for deals won: ${reached} of ${of} ${of === 1 ? 'review' : 'reviews'}`,
+  /** A number's name for a screen reader: what it counts, then the number shown. */
+  OVERVIEW_COUNT: (label: string, n: number | string) => `${label}: ${n}`,
+  /** A number in a table, named by its row and its column. */
+  OVERVIEW_CELL: (row: string, column: string, n: number | string) => `${row}, ${column}: ${n}`,
+  /** The number at the end of a check's row: the partners or the reviews behind it. */
+  OVERVIEW_CHECK_PARTNERS: (n: number) => `${n} ${n === 1 ? 'partner' : 'partners'}`,
+  OVERVIEW_CHECK_REVIEWS: (n: number) => `${n} ${n === 1 ? 'review' : 'reviews'}`,
+  /** The four checks (owner, points 1 to 4): what Desk sees, then what to check. */
+  OVERVIEW_CHECK_MARKET: (market: string, n: number) => `${market}: ${n} ${n === 1 ? 'partner' : 'partners'} reached Qualification, none signed.`,
+  OVERVIEW_CHECK_MARKET_TODO: "Check the market's partner hypotheses.",
+  OVERVIEW_CHECK_HYPOTHESIS: (market: string, hypothesis: string, n: number, period: OverviewPeriodKey) =>
+    `${market}, hypothesis '${hypothesis}': ${n} ${n === 1 ? 'review' : 'reviews'} ${inThePeriod(period)} ${n === 1 ? 'says' : 'say'} it doesn't hold.`,
+  OVERVIEW_CHECK_HYPOTHESIS_TODO: 'Check the hypothesis.',
+  OVERVIEW_CHECK_SIGNED: (program: string, withDeal: number, signed: number, days: number) =>
+    `${program}: ${withDeal} of ${signed} ${signed === 1 ? 'partner' : 'partners'} signed over ${days} days ago ${signed === 1 ? 'has' : 'have'} a deal.`,
+  OVERVIEW_CHECK_SIGNED_TODO: 'Check the bar for signing and what onboarding asks for.',
+  OVERVIEW_CHECK_TARGET: (program: string, below: number, of: number, period: OverviewPeriodKey) =>
+    `${program}: ${below} of ${of} ${of === 1 ? 'review' : 'reviews'} ${inThePeriod(period)} won fewer deals than ${of === 1 ? 'its' : 'their'} target.`,
+  OVERVIEW_CHECK_TARGET_TODO: "Check the business case's assumptions or the program's offer.",
+  OVERVIEW_NOTHING_TO_CHECK: 'Nothing to check right now.',
+  /** The link at the end of a check's row, shown as the market's or program's name: its name for a screen reader. */
+  OVERVIEW_CHECK_OPEN: (name: string) => `Open ${name}`,
+  /** A file the Overview could not read: the block says what is left out. */
+  OVERVIEW_UNREAD_MAPS: (n: number) => (n === 1 ? '1 plan could not be read. Its reviews are not counted.' : `${n} plans could not be read. Their reviews are not counted.`),
+  OVERVIEW_UNREAD_MARKETS: (n: number) => (n === 1
+    ? '1 market could not be read. Its partner hypotheses are not checked.'
+    : `${n} markets could not be read. Their partner hypotheses are not checked.`),
+  /** `reg`, `pref`: the usual level names (`levelNames({})`). */
+  OVERVIEW_UNREAD_PROGRAMS: (n: number, reg: string, pref: string) => (n === 1
+    ? `1 program could not be read. Its levels show as ${reg} and ${pref}.`
+    : `${n} programs could not be read. Their levels show as ${reg} and ${pref}.`),
+  /** `n`: the reviews in the period whose business case could not be read; they still count for deals won. */
+  OVERVIEW_UNREAD_CASES: (n: number) => (n === 1
+    ? 'The business case of 1 review could not be read. Its money is not counted.'
+    : `The business cases of ${n} reviews could not be read. Their money is not counted.`),
+  OVERVIEW_UNREAD_DEALS: 'The deals list could not be read. Its deals are not counted.',
+  /** A block with nothing in it. */
+  OVERVIEW_NO_MARKETS: 'No markets yet.',
+  OVERVIEW_NO_PROGRAMS: 'No programs yet.',
+  OVERVIEW_NO_REVIEWS: 'No business review was held in this period.',
+  OVERVIEW_NO_DEALS: 'No deals on the list yet.',
+  /** Without a Partners file (nothing counted at all), above the blocks, with Go to Partners. */
+  OVERVIEW_NOTHING_YET: 'Nothing here yet. Add your partners, and the Overview counts them.',
+  /** The short list a number opens right below its row (Task 6): its name, by what it lists. */
+  OVERVIEW_LIST_LABELS: { partners: 'Partners behind this number', reviews: 'Reviews behind this number', deals: 'Deals behind this number' },
+  /** A sum in Plan against result, named by its row and column and by the reviews it opens. */
+  OVERVIEW_SUM: (row: string, column: string, value: string, reviews: number) =>
+    `${row}, ${column}: ${value}, from ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
+
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',
   NAV_MARKETS: 'Markets',

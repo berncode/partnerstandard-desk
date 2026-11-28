@@ -16,7 +16,10 @@ export interface SidebarSlots {
   company: ReactNode;
   /** The account menu, at the foot. */
   account: ReactNode;
-  /** How many proposals wait, beside This week (`ProposalsWaiting`, read from the session, so wrapped in Suspense). */
+  /**
+   * How many proposals wait (`ProposalsWaiting`, read from the session, so wrapped in Suspense): beside This week, or on
+   * the switch's Operations while Strategy shows.
+   */
   proposalsWaiting?: ReactNode;
 }
 
@@ -45,7 +48,10 @@ function Brand({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Brand, company, links and account: the same in the desktop column and in the phone panel. */
+/**
+ * Brand, company, links and account: the same in the desktop column and in the phone panel. The links start with the
+ * switch between Operations and Strategy, under the company's name (NavLinks).
+ */
 function SidebarBody({ company, account, proposalsWaiting, onNavigate, toggle }: SidebarSlots & { onNavigate?: () => void; toggle: ReactNode }) {
   return (
     <>

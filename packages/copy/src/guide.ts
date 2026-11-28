@@ -10,7 +10,7 @@ import {
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
-  '/this-week', '/partners', '/markets', '/programs', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings',
+  '/this-week', '/partners', '/overview', '/markets', '/programs', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings',
 ] as const;
 export type GuidePage = (typeof GUIDE_PAGES)[number];
 
@@ -77,7 +77,7 @@ export const partLines = (part: GuidePart): string[] => [
 
 /** The sections, in the spec's order (section 5, 1 to 18), with Agents and the API before the questions (plan 10 built them). */
 export const GUIDE_SECTION_IDS = [
-  'the-idea', 'set-up', 'markets', 'programs', 'researched', 'discovery-call', 'qualification', 'map', 'business-cases',
+  'the-idea', 'set-up', 'markets', 'programs', 'overview', 'researched', 'discovery-call', 'qualification', 'map', 'business-cases',
   'signing', 'closing', 'onboarding', 'deals', 'reviews', 'expansion', 'exit', 'this-week', 'your-partner', 'agents', 'questions',
 ] as const;
 export type GuideSectionId = (typeof GUIDE_SECTION_IDS)[number];
@@ -119,6 +119,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'You decide every move. The app gives advice before a step and offers the next move, but it never makes one for you.',
       'Your work lives in your own Google Drive, in the folder PartnerStandard / PartnerStandard Desk. Those files are the app’s database: '
         + 'work in the app, share through its links, and don’t edit, move or delete them in Drive.',
+      `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
+        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)} and ${ui(COPY.NAV_PROGRAMS)}. `
+        + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
     ],
     diagram: 'account',
   },
@@ -169,6 +172,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'The search prompt lists your partners of this type and the market’s exclusions, so the AI leaves them out.',
       `Each partner hypothesis on ${ui(COPY.TAB_HYPOTHESES)} has its own search prompt, with its linked partners as examples, to find more companies like them.`,
       `An agent may propose new partners, or the status of the market or a partner hypothesis. A proposal of new partners waits on ${ui(COPY.TAB_PIPELINE)}: ${ui(COPY.PROPOSAL_REVIEW_COMPANIES)} opens the import preview with duplicates and exclusions marked. A status waits at the top of the market, or on its hypothesis on ${ui(COPY.TAB_HYPOTHESES)}.`,
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a market’s partners don’t sign, or reviews say a partner hypothesis doesn’t hold.`,
     ],
   },
   {
@@ -191,8 +195,33 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'A box at the top of every program page shows how many partners are at each level and which markets feed it.',
       'When you mark a partner signed, the app proposes the program its market feeds. The partner joins at the starting level.',
       `Each program is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk. The ${ui(COPY.PROG_SHEET_TITLE)} and the public page are tabs in it.`,
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
     ],
     diagram: 'marketsFeedProgram',
+  },
+  {
+    // The Overview (strategy overview, Task 6). The checks' limits are written out, as copy knows no core: a test in
+    // apps/web (guide-pages.test.ts) keeps them CHECK_LIMITS'.
+    id: 'overview',
+    title: 'All partners at once',
+    why: `The ${ui(COPY.NAV_OVERVIEW)} shows all your partners at once, so you see whether the program works and which rule may need a change.`,
+    hub: hub(LINKS.partnerActivation),
+    // [builder's call] The Where line starts with the page it opens, as every other one does (and the guide's test
+    // asks), so Strategy is named in the first step. Costs if wrong: "Strategy ›" before Overview, and that test.
+    where: [{ page: '/overview', trail: [COPY.NAV_OVERVIEW] }],
+    steps: [
+      `Click ${ui(COPY.NAV_STRATEGY)} at the top of the sidebar, then ${ui(COPY.NAV_OVERVIEW)}.`,
+      `Pick ${ui(COPY.OVERVIEW_PERIOD_CHOICES.quarter)}, ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-quarter'])} or ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-12-months'])}.`,
+      'Click a number to see the partners behind it.',
+      `Work through ${ui(COPY.OVERVIEW_TO_CHECK)} and decide what to change: a market’s partner hypotheses, the bar for signing, onboarding, a business case or a program.`,
+    ],
+    appDoes: [
+      `A market where 5 or more partners reached ${ui(T.qualification)} and none signed.`,
+      'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
+      'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
+      'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      'A check only advises. It changes nothing, and it goes away when the numbers change.',
+    ],
   },
   {
     id: 'researched',
@@ -496,6 +525,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
       `${ui(COPY.WEEK_REGISTRATIONS)} come first when any wait: each one with the time you promised to answer by.`,
       `${ui(COPY.WEEK_PROPOSALS)} come next: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes. The sidebar shows how many registrations and proposals wait, beside ${ui(COPY.NAV_THIS_WEEK)}.`,
+      `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,
     ],
   },
   {
@@ -594,6 +624,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'You choose one of three levels when you connect it. People always decide: no helper can sign, close a partner, move a partner to another stage or send anything to a partner.',
           `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. It can never add, import or remove a deal.`,
           `On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`,
+          `On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`,
         ],
         table: {
           head: ['Level', 'It can', 'For example'],

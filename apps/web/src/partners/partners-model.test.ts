@@ -3,7 +3,7 @@ import { anAccount, marketLink, partner, sampleBook, stamp } from '@partner-desk
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   columnsFor, duplicateOf, formatDate, newPartnerChanges, otherTypeMessage, sameTypeMessage, today, marketNamesOf, marketPartnerType, marketsForType, parseQuery, partnersFor, placementChanges,
-  programText, queryString, stageText, stageValueOf, switchView, viewCounts, hasFilters, mapHealthOf, showsMapHealth, withoutFilters, HEALTH_CHOICES,
+  partnersAddress, programText, queryString, stageText, stageValueOf, switchView, viewCounts, hasFilters, mapHealthOf, showsMapHealth, withoutFilters, HEALTH_CHOICES,
   type MarketOption, type PartnerQuery,
 } from './partners-model';
 
@@ -66,6 +66,15 @@ describe('parseQuery and queryString', () => {
     expect(queryString(byHealth)).toBe('?view=active&health=none&sort=health');
     expect(parseQuery(new URLSearchParams(queryString(byHealth)), book.partners)).toEqual(byHealth);
     expect(queryString(query())).toBe('?view=potential');
+  });
+
+  it('gives the address of the partners behind a number on the Overview', () => {
+    expect(partnersAddress({ view: 'potential', stage: 'qualification', market: 'm_1' })).toBe('/partners?view=potential&market=m_1&stage=qualification');
+    expect(partnersAddress({ view: 'active', program: 'pg_1' })).toBe('/partners?view=active&program=pg_1');
+    expect(partnersAddress({ view: 'closed' })).toBe('/partners?view=closed');
+    // The address opens what it says: read again, it is that query with no other filter.
+    expect(parseQuery(new URLSearchParams(partnersAddress({ view: 'active', stage: 'growth', market: 'm_a' }).split('?')[1]), book.partners))
+      .toEqual(query({ view: 'active', stage: 'growth', market: 'm_a' }));
   });
 
   it('switching view keeps type, market and layout and clears the stage', () => {
