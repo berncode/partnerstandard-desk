@@ -87,6 +87,21 @@ describe('the section Deals on the page', () => {
     expect(screen.getByRole('dialog', { name: 'Close the review' })).toHaveTextContent('The deal lines are kept as they stand now.');
   });
 
+  it('while the section says the deals can’t be shown, the close dialog doesn’t say they are kept', async () => {
+    const { user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: { kind: 'unavailable' } });
+    expect(screen.getByRole('region', { name: COPY.REVIEW_AREA_DEALS })).toHaveTextContent(COPY.REVIEW_DEALS_UNAVAILABLE);
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    const dialog = screen.getByRole('dialog', { name: 'Close the review' });
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'The review is marked held on the date below.',
+      'Horizon 2 starts that day and runs 90 days.',
+      'Each commitment becomes an activity in the MAP, not started.',
+      'The next review is set to the last day of the new horizon.',
+      'The scorecard, the targets and everything typed are kept as they are.',
+    ]);
+    expect(dialog).not.toHaveTextContent('deal lines');
+  });
+
   it('a close whose Deals file couldn’t be read says so, after the closed toast', async () => {
     const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
     vi.mocked(actions.close).mockResolvedValueOnce({ ok: true, suggestion: null, dealLines: 'unread' });

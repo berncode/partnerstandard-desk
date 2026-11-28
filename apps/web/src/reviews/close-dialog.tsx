@@ -123,7 +123,7 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
       {open && (
         <DialogContent title={COPY.REVIEW_CLOSE} description={COPY.REVIEW_CLOSE_TEXT}>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-2">
-            {COPY.REVIEW_CLOSE_STEPS(nextHorizon, review.nextHorizonDays).map((step) => <li key={step}>{step}</li>)}
+            {COPY.REVIEW_CLOSE_STEPS(nextHorizon, review.nextHorizonDays, read.deals.kind !== 'unavailable').map((step) => <li key={step}>{step}</li>)}
           </ol>
           <p className="mt-2 text-sm text-ink-2">{COPY.REVIEW_CLOSE_STAGE}</p>
           <form className="mt-4 space-y-4" noValidate onSubmit={submit}>

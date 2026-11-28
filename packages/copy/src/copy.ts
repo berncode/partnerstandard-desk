@@ -1331,11 +1331,12 @@ export const COPY = {
   REVIEW_NEXT_HORIZON_LENGTH: 'Next horizon length',
   REVIEW_CLOSE: 'Close the review',
   REVIEW_CLOSE_TEXT: 'Closing the review does this, in one step:',
-  REVIEW_CLOSE_STEPS: (horizon: number, days: number) => [
+  /** `dealLines`: false while the section Deals says the deals can't be shown, so no step says they are kept. */
+  REVIEW_CLOSE_STEPS: (horizon: number, days: number, dealLines: boolean) => [
     'The review is marked held on the date below.',
     `Horizon ${horizon} starts that day and runs ${days} days.`,
     'Each commitment becomes an activity in the MAP, not started.',
-    'The deal lines are kept as they stand now.',
+    ...(dealLines ? ['The deal lines are kept as they stand now.'] : []),
     'The next review is set to the last day of the new horizon.',
     'The scorecard, the targets and everything typed are kept as they are.',
   ],
