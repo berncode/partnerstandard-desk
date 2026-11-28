@@ -3,7 +3,7 @@
 // Area 3, next quarter (reviews spec 5.2): a target per scorecard number for the next review to check, and the
 // commitments, each with a side, an owner from the MAP's people, a due date and optionally a milestone. Closing the
 // review turns each one into a MAP activity; after that it shows "Now in the MAP" and is edited there.
-import { ACTIVITY_SIDES, PERCENT_KEYS, scoreKeysOf, type ActivitySide, type MapApplyOutcome, type ReviewItem } from '@partner-desk/core';
+import { ACTIVITY_SIDES, scoreKeysOf, type ActivitySide, type MapApplyOutcome, type ReviewItem } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { Trash2, User } from 'lucide-react';
 import { Button } from '@/ui/button';
@@ -13,8 +13,7 @@ import { formatMapDate, sideName } from '@/maps/format';
 import { AddInline, DateField, PillSelect, Section } from '@/maps/pieces';
 import { eligibleOwners, personName, sortMilestones } from '@/maps/view-model';
 import { useReview } from './review-context';
-import { CURRENCY_SIGN } from '@/cases/format';
-import { isMoney, numberLabel } from './review-model';
+import { fieldUnit, numberLabel } from './review-model';
 import { ReviewQuestion } from './review-question';
 import { NumberField } from './scorecard-table';
 
@@ -56,7 +55,7 @@ function NextTargets() {
             <li key={key} className="flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0 break-words">{label}</span>
               <NumberField value={number(key)?.nextTarget ?? null} label={COPY.REVIEW_NEXT_TARGET_OF(label)}
-                money={isMoney(key) ? { sign: read.caseCurrency ? CURRENCY_SIGN[read.caseCurrency] : null } : PERCENT_KEYS.includes(key) ? { sign: null, suffix: '%' } : undefined}
+                unit={fieldUnit(key, read.caseCurrency)}
                 onCommit={(nextTarget) => setNumber(key, { nextTarget })} />
             </li>
           );

@@ -2,15 +2,14 @@
 
 // The review's scorecard (reviews spec 5.4): each number with its actual, its target and how far it got, in a percent.
 // Typed by hand, each with a source and a note. No traffic lights: the MAP's health is the only one (builder's call).
-import { CASE_SOURCES, PERCENT_KEYS, type CaseSource, type Currency, type MapApplyOutcome, type MapHealth, type ScoreKey } from '@partner-desk/core';
+import { CASE_SOURCES, type CaseSource, type Currency, type MapApplyOutcome, type MapHealth, type ScoreKey } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { useState } from 'react';
 import { cn } from '@/ui/cn';
 import { HealthBadge } from '@/maps/badges';
 import { InlineText } from '@/maps/components/inline-text';
 import { fieldControl, PillSelect } from '@/maps/pieces';
-import { CURRENCY_SIGN } from '@/cases/format';
-import { fieldAmount, formatScore, isMoney, parseAmount, scorePercent, type ShareRow } from './review-model';
+import { fieldAmount, fieldUnit, formatScore, formatShare, isMoney, parseAmount, scorePercent, type FieldUnit, type ShareRow } from './review-model';
 
 export interface ScoreRow {
   key: ScoreKey;
@@ -92,8 +91,8 @@ function ShareLine({ row }: { row: ShareRow }) {
         <span className="block font-medium break-words">{row.label}</span>
         <span className="mt-0.5 block text-xs text-ink-3 break-words">{row.hint}</span>
       </th>
-      <td className="py-2 pr-3 tabular-nums">{row.actual === null ? '' : `${row.actual}%`}</td>
-      <td className="py-2 pr-3 tabular-nums">{row.target === null ? '' : `${row.target}%`}</td>
+      <td className="py-2 pr-3 tabular-nums">{formatShare(row.actual)}</td>
+      <td className="py-2 pr-3 tabular-nums">{formatShare(row.target)}</td>
       <td className="py-2" />
     </tr>
   );
@@ -107,8 +106,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
   const money = isMoney(row.key);
   // Money is whole: the prefill offered is saved as shown.
   const suggestion = row.suggestion === null ? null : money ? Math.round(row.suggestion) : row.suggestion;
-  const percentKey = PERCENT_KEYS.includes(row.key);
-  const field = money ? { sign: currency ? CURRENCY_SIGN[currency] : null } : percentKey ? { sign: null, suffix: '%' } : undefined;
+  const unit = fieldUnit(row.key, currency);
   return (
     <tr className="align-top">
       <th scope="row" className="py-2 pr-3 font-normal">
@@ -132,7 +130,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
       <td className="py-2 pr-3">
         {editable ? (
           <>
-            <NumberField value={row.actual} label={COPY.REVIEW_ACTUAL_OF(row.label)} money={field} onCommit={(actual) => onChange({ actual })} />
+            <NumberField value={row.actual} label={COPY.REVIEW_ACTUAL_OF(row.label)} unit={unit} onCommit={(actual) => onChange({ actual })} />
             {row.hint && <p className="mt-1 text-xs text-ink-3">{row.hint}</p>}
             {row.actual === null && suggestion !== null && (
               <button type="button" onClick={() => onChange({ actual: suggestion })}
@@ -147,7 +145,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
       </td>
       <td className="py-2 pr-3">
         {editable
-          ? <NumberField value={row.target} label={COPY.REVIEW_TARGET_OF(row.label)} money={field} onCommit={(target) => onChange({ target })} />
+          ? <NumberField value={row.target} label={COPY.REVIEW_TARGET_OF(row.label)} unit={unit} onCommit={(target) => onChange({ target })} />
           : <span className="tabular-nums">{row.target === null ? '' : show(row.target)}</span>}
       </td>
       <td className="py-2 tabular-nums text-ink-2">{percent === null ? '' : `${percent}%`}</td>
@@ -156,11 +154,12 @@ function ScoreLine({ row, currency, editable, onChange }: {
 }
 
 /**
- * A number typed by hand: saved on Enter or when the field is left; text such as "12k" is refused with why. Money
- * (`money`) shows whole, with the currency's sign before it when there is one.
+ * A number typed by hand: saved on Enter or when the field is left; text such as "12k" is refused with why. Its `unit`
+ * (`fieldUnit`): money shows whole, with the currency's sign before it when there is one; a percent number shows "%"
+ * after it and keeps its decimals, as typed.
  */
-export function NumberField({ value, label, money, onCommit, className }: {
-  value: number | null; label: string; money?: { sign: string | null; suffix?: string } | undefined; onCommit: (value: number | null) => MapApplyOutcome;
+export function NumberField({ value, label, unit, onCommit, className }: {
+  value: number | null; label: string; unit?: FieldUnit | undefined; onCommit: (value: number | null) => MapApplyOutcome;
   className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -178,12 +177,11 @@ export function NumberField({ value, label, money, onCommit, className }: {
     const out = onCommit(parsed);
     if (!out.ok) setError(Object.values(out.fieldErrors ?? {})[0] ?? out.message);
   };
-  // Money shows whole; a percent number (`suffix`) keeps its decimals, as typed.
-  const shown = value !== null && money && !money.suffix ? Math.round(value) : value;
+  const shown = value !== null && unit?.kind === 'money' ? Math.round(value) : value;
   return (
     <div className={cn('w-28', className)}>
       <div className="flex items-center gap-1">
-        {money?.sign && <span aria-hidden className="shrink-0 text-xs text-ink-3">{money.sign}</span>}
+        {unit?.kind === 'money' && unit.sign && <span aria-hidden className="shrink-0 text-xs text-ink-3">{unit.sign}</span>}
         <input type="text" inputMode="decimal" aria-label={label} aria-invalid={error ? true : undefined}
           value={draft ?? fieldAmount(shown)}
           onChange={(e) => { setDraft(e.target.value); setError(null); }}
@@ -199,7 +197,7 @@ export function NumberField({ value, label, money, onCommit, className }: {
             }
           }}
           className={cn(fieldControl, 'h-8 min-w-0 text-right tabular-nums')} />
-        {money?.suffix && <span aria-hidden className="shrink-0 text-xs text-ink-3">{money.suffix}</span>}
+        {unit?.kind === 'percent' && <span aria-hidden className="shrink-0 text-xs text-ink-3">%</span>}
       </div>
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>

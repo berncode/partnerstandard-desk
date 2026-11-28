@@ -12,7 +12,7 @@ import { SideDot } from '@/maps/badges';
 import { formatMapDate, sideName, type SideNames } from '@/maps/format';
 import { PrintButton } from '@/maps/present/print-button';
 import { CommitmentsTable } from '@/reviews/commitments-table';
-import { formatScore, numberLabel, scoreLines, scorePercent } from '@/reviews/review-model';
+import { formatScore, formatShare, numberLabel, scoreLines, scorePercent } from '@/reviews/review-model';
 import { shareDeps } from '@/server/runtime';
 
 /**
@@ -125,8 +125,8 @@ export function SummaryPage({ view }: { view: SummaryView }) {
                     return [(
                       <tr key={line.key}>
                         <td className="py-2 pr-4">{line.label}</td>
-                        <td className="py-2 pr-4 text-right tabular-nums">{line.actual === null ? '' : `${line.actual}%`}</td>
-                        <td className="py-2 pr-4 text-right tabular-nums">{line.target === null ? '' : `${line.target}%`}</td>
+                        <td className="py-2 pr-4 text-right tabular-nums">{formatShare(line.actual)}</td>
+                        <td className="py-2 pr-4 text-right tabular-nums">{formatShare(line.target)}</td>
                         <td className="py-2" />
                       </tr>
                     )];

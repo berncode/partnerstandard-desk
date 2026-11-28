@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numberLabel, scoreLines } from './review-model';
+import { fieldUnit, formatShare, numberLabel, scoreLines } from './review-model';
 
 describe('numberLabel', () => {
   it('names a model number by the method, whatever the category asking', () => {
@@ -47,5 +47,18 @@ describe('scoreLines', () => {
 
   it('Other has no share', () => {
     expect(scoreLines(null, valueOf as never).some((l) => l.kind === 'share')).toBe(false);
+  });
+});
+
+describe('a number field’s unit and a share’s words', () => {
+  it('money with the case’s sign (none without a case), a percent number, or none; a share whole with "%", empty without one', () => {
+    expect(fieldUnit('weBill', 'EUR')).toEqual({ kind: 'money', sign: '€' });
+    expect(fieldUnit('openValue', null)).toEqual({ kind: 'money', sign: null });
+    expect(fieldUnit('integrationUptime', 'EUR')).toEqual({ kind: 'percent' });
+    expect(fieldUnit('deliverySatisfaction', null)).toEqual({ kind: 'percent' });
+    expect(fieldUnit('dealsWon', 'EUR')).toBeUndefined();
+    expect(formatShare(50)).toBe('50%');
+    expect(formatShare(0)).toBe('0%');
+    expect(formatShare(null)).toBe('');
   });
 });

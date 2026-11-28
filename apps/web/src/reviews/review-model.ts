@@ -4,7 +4,7 @@ import {
   closeReviewChanges, PERCENT_KEYS, scorecardLines, shareOf, type Currency, type IsoDate, type JoinedPlan, type MapChange, type ReviewItem,
   type ReviewItemKind, type ScoreKey, type ShareKey,
 } from '@partner-desk/core';
-import { formatMoney } from '@/cases/format';
+import { CURRENCY_SIGN, formatMoney } from '@/cases/format';
 import { OPERATING_MODEL_ORDER, OPERATING_MODELS, type PartnerCategory, type Stage } from '@partner-desk/method';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RemoteOutcome } from '@/editor/remote';
@@ -127,6 +127,22 @@ export function formatScore(key: ScoreKey, value: number, currency: Currency | n
   if (!isMoney(key)) return formatAmount(value);
   return currency ? formatMoney(value, currency) : WHOLE.format(Math.round(value));
 }
+
+/**
+ * How a number's field shows its unit: money with the business case's sign before it (none without a case) and whole, a
+ * percent number with "%" after it and its decimals as typed.
+ */
+export type FieldUnit = { kind: 'money'; sign: string | null } | { kind: 'percent' };
+
+/** A scorecard number's field unit, the same on the scorecard and the next targets: money, a percent number, or none. */
+export function fieldUnit(key: ScoreKey, currency: Currency | null): FieldUnit | undefined {
+  if (isMoney(key)) return { kind: 'money', sign: currency ? CURRENCY_SIGN[currency] : null };
+  if (PERCENT_KEYS.includes(key)) return { kind: 'percent' };
+  return undefined;
+}
+
+/** A share (operating models, decision 7) as the screens and the summary show it: a whole percent, or nothing. */
+export const formatShare = (value: number | null): string => (value === null ? '' : `${value}%`);
 
 /** Actual against target in a percent, counted from the numbers as shown, so the three agree on screen. */
 export const scorePercent = (key: ScoreKey, actual: number | null, target: number | null): number | null =>
