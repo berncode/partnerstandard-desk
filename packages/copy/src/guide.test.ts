@@ -150,7 +150,7 @@ describe('the How it works guide', () => {
     const deals = GUIDE_SECTIONS.find((s) => s.id === 'deals')!;
     expect(deals.title).toBe('Deals you work on together');
     expect(deals.where).toEqual([
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, GUIDE_PLACES.partnerType, COPY.DEALS_AREA_TITLE] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, GUIDE_PLACES.partnerType, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE] },
       { page: '/deals', trail: [COPY.NAV_DEALS] },
     ]);
     const text = texts(deals).join('\n');
@@ -227,7 +227,7 @@ describe('the guide after personal links and deal registration', () => {
 
   it('What your partner sees starts with People, then Access, and is told around access per person', () => {
     const where = section('your-partner').where;
-    expect(where[0]).toEqual({ page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, COPY.PEOPLE_TITLE, COPY.ACCESS_BUTTON] });
+    expect(where[0]).toEqual({ page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, COPY.PEOPLE_TITLE, COPY.CHANGE_PEOPLE_BUTTON, COPY.ACCESS_BUTTON] });
     const body = text('your-partner');
     for (const name of [COPY.ACCESS_BUTTON, PARTNER_ACCESS_LABELS.registerDeals, COPY.MAP_SEND_LINK, COPY.MAP_COPY_LINK, COPY.ACCESS_TURN_OFF, COPY.MY_REGISTRATIONS]) {
       expect(body, name).toContain(ui(name));
@@ -455,9 +455,9 @@ describe('the guide after the joint pipeline, part 1', () => {
     expect(text('your-partner')).toContain(`Accepting a registration names the person who registered it as the deal’s ${PO}. The person you named as a deal’s ${PO} can change its next step there`);
   });
 
-  it('deals: the Stage control is on a partner type’s Deals, and the row says since when once that is known', () => {
+  it('deals: the Stage control is in the tab Deals, and the row says since when once that is known', () => {
     const step = section('deals').steps.find((l) => l.startsWith('As the deal moves'))!;
-    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the partner type’s ${ui(COPY.DEALS_AREA_TITLE)}: `);
+    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row in the tab ${ui(COPY.NAV_DEALS)}: `);
     expect(step).not.toContain('on the partner type, change');
     // A deal saved before deals had a stage has no "since" until it moves.
     expect(step).toContain('Beside the stage, the row says since when the deal is in it, once that is known.');
@@ -505,5 +505,33 @@ describe('the guide after the joint pipeline, part 2: a review’s deal lines on
         + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
     );
     expect(COPY.REVIEW_SUMMARY_SEND_TEXT).not.toMatch(/deals[^.]*stay with you/i);
+  });
+});
+
+describe('the guide names the tab of the partner page where each step is', () => {
+  const where = (id: string, page: string) => GUIDE_SECTIONS.find((s) => s.id === id)!.where.filter((w) => w.page === page);
+  const T = GUIDE_PLACES;
+  it('puts the tab label after the partner type in each trail', () => {
+    expect(where('discovery-call', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, STAGE_LABELS.recruitment, COPY.LOG_CALL]);
+    expect(where('qualification', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, STAGE_LABELS.recruitment, COPY.QUALIFICATION_TITLE]);
+    expect(where('map', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.MAP_TITLE, COPY.START_MAP]);
+    expect(where('onboarding', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.MAP_TITLE, COPY.OPEN_MAP]);
+    expect(where('business-cases', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE]);
+    expect(where('expansion', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE]);
+    expect(where('reviews', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_REVIEWS, COPY.MAP_PREPARE_REVIEW]);
+  });
+  it('leaves signing, closing and exit in the header', () => {
+    for (const [id, button] of [['signing', COPY.MARK_SIGNED], ['closing', COPY.CLOSE_PARTNER], ['exit', COPY.MARK_EXITED]] as const) {
+      expect(where(id, '/partners')[0]!.trail, id).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, button]);
+    }
+  });
+  it('names the tab in the steps that change a level, a deal’s stage and a market, and Change before Access', () => {
+    const text = (id: string) => texts(GUIDE_SECTIONS.find((s) => s.id === id)!).join('\n');
+    expect(text('signing')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} in the tab ${ui(COPY.PROGRAM_TITLE)}`);
+    expect(text('expansion')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} in the tab ${ui(COPY.PROGRAM_TITLE)}`);
+    expect(text('deals')).toContain(`change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row in the tab ${ui(COPY.NAV_DEALS)}`);
+    expect(text('expansion')).toContain(`in the tab ${ui(STAGE_LABELS.recruitment)}, under ${ui(COPY.MARKETS_TITLE)}, pick it in ${ui(COPY.ADD_TO_MARKET)}`);
+    const yours = text('your-partner');
+    expect(yours).toContain(`under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.CHANGE_PEOPLE_BUTTON)}, then click ${ui(COPY.ACCESS_BUTTON)}`);
   });
 });

@@ -10,6 +10,7 @@ const OTHER_LABEL = 'Other';
 /** The People section on a partner's page, and its Access button: named again where a line points at them. */
 const PEOPLE_TITLE = 'People';
 const ACCESS_BUTTON = 'Access';
+const CHANGE_PEOPLE_BUTTON = 'Change';
 
 /** The type as a noun after "your": "reseller", "OEM partner"; "partner" for Other. */
 function typeNoun(typeLabel: string): string {
@@ -928,7 +929,7 @@ export const COPY = {
   COMPANY_DETAILS_EMPTY: 'No company details yet',
   EDIT_COMPANY_DETAILS: 'Edit company details',
   SHOW_ALL: 'Show all',
-  CHANGE_PEOPLE_BUTTON: 'Change',
+  CHANGE_PEOPLE_BUTTON,
   CHANGE_PEOPLE: 'Change people',
   REMOVE_PARTNER_TYPE: (type: string) => `Remove ${type}`,
   PARTNER_TYPE_REMOVED: 'Partner type removed',
@@ -2104,7 +2105,7 @@ export const COPY = {
     return `${listed} can see this list on their own pages.`;
   },
   /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
-  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${ACCESS_BUTTON}.`,
+  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${CHANGE_PEOPLE_BUTTON} and ${ACCESS_BUTTON}.`,
   /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
   DEALS_PROBLEM_GONE: 'Your deals file is missing',
   DEALS_PROBLEM_GONE_TEXT:
