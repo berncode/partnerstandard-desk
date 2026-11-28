@@ -15,7 +15,7 @@ import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
 import { readRegistrations } from '../registrations';
 import { ok, type CommandResult } from '../result';
-import { listReviews, readReview, type ReviewDeals, type ReviewLine } from '../reviews';
+import { listReviews, readReview, type ReviewDeals, type ReviewLine, type ReviewRead } from '../reviews';
 import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
@@ -28,6 +28,11 @@ import type { AgentTool } from './tools';
  */
 function shownDeals(deals: ReviewDeals): { kind: ReviewDeals['kind']; lines?: DealLines } {
   return deals.kind === 'live' || deals.kind === 'kept' ? { kind: deals.kind, lines: deals.lines } : { kind: deals.kind };
+}
+
+/** A review as an agent reads it (`get_review`, `prepare_review`): the section Deals in its shown form. */
+export function reviewForAgent(read: ReviewRead) {
+  return { ...read, deals: shownDeals(read.deals) };
 }
 
 /** The commands' id pattern. */
@@ -358,11 +363,13 @@ export const READ_TOOLS: readonly AgentTool[] = [
     description: 'One business review of a MAP by mapId: its status, prep, scorecard numbers, blockers and commitments, and the '
       + 'horizon\'s work. Leave out reviewId for the coming review (review is null before its prep starts); give a reviewId '
       + 'from list_reviews for a held one. It also has the review\'s deal lines: the open deals by stage and those won or lost since '
-      + 'the last review, as the prep shows them or as a held review kept them.',
+      + 'the last review, as the prep shows them or as a held review kept them. Its deals.kind says which: live (the prep), kept (the copy a held review '
+      + 'kept), noLines (a held review with no lines: the partner type had nothing to list, it was held before lines were kept, or '
+      + 'the Deals file could not be read when it closed), unavailable (the prep could not read the Deals file) or none (no review yet).',
     input: z.object({ mapId: id, reviewId: id.optional() }).strict(),
     run: async (ctx, input) => {
       const read = await readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input);
-      return read.ok ? ok({ ...read.value, deals: shownDeals(read.value.deals) }) : read;
+      return read.ok ? ok(reviewForAgent(read.value)) : read;
     },
   }),
   tool({

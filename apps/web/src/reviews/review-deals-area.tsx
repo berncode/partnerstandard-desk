@@ -126,7 +126,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
       <div ref={root}>
         {lines && <DealLinesList lines={lines} renderOpen={open} />}
         {section.kind === 'kept' && <DealLinesList lines={section.lines} />}
-        {section.kind === 'notKept' && <p className="text-sm text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
+        {section.kind === 'noLines' && <p className="text-sm text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
         {section.kind === 'unavailable' && <p className="text-sm text-ink-3">{COPY.REVIEW_DEALS_UNAVAILABLE}</p>}
       </div>
     </Section>

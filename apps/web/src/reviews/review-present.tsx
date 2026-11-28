@@ -132,7 +132,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
               <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_DEALS}</h2>
               <div className="mt-3">
                 {(read.deals.kind === 'live' || read.deals.kind === 'kept') && <DealLinesList lines={read.deals.lines} large />}
-                {read.deals.kind === 'notKept' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
+                {read.deals.kind === 'noLines' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
                 {read.deals.kind === 'unavailable' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_UNAVAILABLE}</p>}
               </div>
             </section>

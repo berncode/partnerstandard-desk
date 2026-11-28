@@ -178,7 +178,7 @@ describe('the region Deals', () => {
   });
 
   it('a held review that kept no lines says so; a prep that could not read the deals says so', () => {
-    setup({ held: true, deals: { kind: 'notKept' } });
+    setup({ held: true, deals: { kind: 'noLines' } });
     expect(region()).toHaveTextContent(COPY.REVIEW_DEALS_NOT_KEPT);
     cleanup();
     setup({ deals: { kind: 'unavailable' } });

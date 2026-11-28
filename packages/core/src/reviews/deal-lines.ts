@@ -38,7 +38,11 @@ export interface LiveDealLinesInput {
 
 const isClosedStage = (stage: StageChoice): boolean => stage === 'won' || stage === 'lost';
 
-/** The mark of an open line: no copy before it, no mark; a deal not in it, New; at another stage there, Moved from it. */
+/**
+ * The mark of an open line: a deal not in the copy before it is New; at another stage there, Moved from it. No copy
+ * before it, no mark [builder's call, decision 6: with nothing to compare against, a mark would be a guess. Costs if
+ * wrong: the deals new after a review with an empty list carry no New].
+ */
 function changeOf(dealId: string, stage: StageChoice, previous: readonly ReviewDeal[]): DealLineChange | null {
   if (previous.length === 0) return null;
   const before = previous.find((p) => p.dealId === dealId);
@@ -58,7 +62,9 @@ const line = (kept: KeptLine, change: DealLineChange | null): DealLine => ({
  * day, and a last day in the owner's day would drop a deal won in the meeting for an owner west of UTC. Costs if wrong:
  * a deal closed after the review's day shows in this review too]. A deal the last review listed as won or lost, the
  * same, is left out, so one won in the meeting shows in that review and not again in the next [builder's call, costs
- * one filter]. The partner's owner is the People name, else empty.
+ * one filter]. The order within a stage is the board's (newest update first); closed lines go newest day first, then by
+ * customer [builder's call; costs if wrong: a different order on one list]. The partner's owner is the People name, else
+ * empty [builder's call; costs if wrong: a deal whose owner left the account shows no partner owner].
  */
 export function liveDealLines(input: LiveDealLinesInput): DealLines {
   const { partnerId, from, partnerOwners, previous } = input;
@@ -71,7 +77,8 @@ export function liveDealLines(input: LiveDealLinesInput): DealLines {
     const stage = openStage(d)!;
     return line({ ...base(d), stage, since: stageSinceOf(d) }, changeOf(d.id, stage, previous));
   });
-  const listedBefore = (d: Deal, stage: StageChoice) => previous.some((p) => p.dealId === d.id && p.stage === stage);
+  // Listed before: the same stage on the same day, so a deal reopened and won again on a later day is listed again.
+  const listedBefore = (d: Deal, stage: StageChoice) => previous.some((p) => p.dealId === d.id && p.stage === stage && p.since === d.closedOn);
   const closed = deals
     .filter((d) => d.status !== 'open' && d.closedOn !== null && d.closedOn >= from && !listedBefore(d, stageChoiceOf(d)))
     .sort((a, b) => b.closedOn!.localeCompare(a.closedOn!) || a.customer.localeCompare(b.customer))

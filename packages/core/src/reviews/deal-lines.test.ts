@@ -5,7 +5,6 @@ import { dealLineRows, keptDealLines, liveDealLines, previousKept } from './deal
 
 const PARTNER = 'p_res001';
 const FROM = '2026-08-15';
-const UNTIL = '2026-11-12';
 
 const deal = (id: string, over: Partial<Deal> = {}): Deal => ({
   id, partnerId: PARTNER, customer: `Customer ${id}`, customerWebsite: '', name: `Deal ${id}`, value: 1000, status: 'open', stage: 'registered',
@@ -14,7 +13,7 @@ const deal = (id: string, over: Partial<Deal> = {}): Deal => ({
 });
 
 const input = (deals: Deal[], over: Partial<Parameters<typeof liveDealLines>[0]> = {}) => ({
-  deals, partnerId: PARTNER, from: FROM, until: UNTIL, partnerOwners: {}, previous: [], ...over,
+  deals, partnerId: PARTNER, from: FROM, partnerOwners: {}, previous: [], ...over,
 });
 
 describe('liveDealLines', () => {
@@ -93,6 +92,16 @@ describe('liveDealLines', () => {
       deal('d_new001', { status: 'lost', closedOn: '2026-10-06' }),
     ], { previous }));
     expect(lines.closed.map((l) => l.dealId)).toEqual(['d_new001', 'd_lost01']);
+  });
+});
+
+describe('liveDealLines, a deal won again', () => {
+  it('a deal the last review listed as won, then reopened and won again on a later day, is listed again', () => {
+    const previous = [makeReviewDeal({ dealId: 'd_won001', stage: 'won', since: '2026-10-01' })];
+    const lines = liveDealLines(input([
+      deal('d_won001', { status: 'won', closedOn: '2026-11-03' }), deal('d_same001', { status: 'won', closedOn: '2026-10-01' }),
+    ], { previous: [...previous, makeReviewDeal({ id: 'rd_s', dealId: 'd_same001', stage: 'won', since: '2026-10-01' })] }));
+    expect(lines.closed.map((l) => [l.dealId, l.since])).toEqual([['d_won001', '2026-11-03']]);
   });
 });
 

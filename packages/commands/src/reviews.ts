@@ -45,15 +45,16 @@ const YEAR_DAYS = 365;
 
 /**
  * The section "Deals" of a review. `none`: no review yet, or the quiet read. `live`: a prep, the partner type's deals and
- * what `liveDealLines` needs to count the lines again after a deal is saved. `kept`: a held review's copy. `notKept`: a
- * held review that kept none (held before the copy, or with no deal to keep). `unavailable`: a prep whose Deals file
+ * what `liveDealLines` needs to count the lines again after a deal is saved. `kept`: a held review's copy. `noLines`: a
+ * held review with no lines, for any of three causes the page can't tell apart: the partner type had nothing to list,
+ * it was held before lines were kept, or the Deals file could not be read when it closed. `unavailable`: a prep whose Deals file
  * can't be read now.
  */
 export type ReviewDeals =
   | { kind: 'none' }
   | ({ kind: 'live'; lines: DealLines } & LiveDealLinesInput & { deals: Deal[] })
   | { kind: 'kept'; lines: DealLines }
-  | { kind: 'notKept' }
+  | { kind: 'noLines' }
   | { kind: 'unavailable' };
 
 export interface ReviewRead {
@@ -252,8 +253,8 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, book: Deal
 /**
  * The section "Deals" of a review that exists. A prep: the lines of the partner type's deals as of now, or `unavailable`
  * when the Deals file can't be read. A held review: the copy its closing kept, marked against the review before it, or
- * `notKept` when it kept none (a review held before the copy existed looks the same: [builder's call] one reading for
- * both, which costs that the page can't tell "nothing to keep" from "held before the copy").
+ * `noLines` when it kept none, whatever the cause [builder's call: one reading for all three (nothing to list, held
+ * before lines were kept, Deals file unreadable at close). Costs if wrong: the page can't tell them apart].
  */
 function dealsSection(
   at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead,
@@ -261,7 +262,7 @@ function dealsSection(
   const previous = previousKept(joined, review);
   if (review.state === 'held') {
     const kept = joined.reviewDeals.filter((d) => d.reviewId === review.id);
-    return kept.length === 0 ? { kind: 'notKept' } : { kind: 'kept', lines: keptDealLines(kept, previous) };
+    return kept.length === 0 ? { kind: 'noLines' } : { kind: 'kept', lines: keptDealLines(kept, previous) };
   }
   if (!book.ok) return { kind: 'unavailable' };
   const { entry, facts } = at;
@@ -459,7 +460,8 @@ export async function openReview(deps: Deps, actor: Actor, input: unknown): Prom
 
 /**
  * Closes a review (spec 5.3), a person's decision: the next horizon starts on the day it was held, each commitment
- * becomes a MAP activity, and the review is marked held, all in one write to the MAP, made against the MAP as read now.
+ * becomes a MAP activity, the targets and the section's deal lines are kept, and the review is marked held, all in one
+ * write to the MAP, made against the MAP as read now. The pure checks run first: a refused close reads no Deals file.
  * When the write fails nothing is held and the person gets the store's answer. A review held already, or a horizon
  * moved on since, is refused, so a second close (a double click, a retry) changes nothing (Review Focus 2). Never moves
  * the stage: the answer suggests one when it fits.
@@ -481,6 +483,12 @@ export async function closeReview(
   const asked = joined.reviews.find((r) => r.id === reviewId) ?? null;
   const scored = asked ? await scoreTargetsOf(deps, entry, joined, facts.record.signedDate, asked) : null;
   const targets = scored?.targets ?? {};
+  // Not `changeMap`: it would start the horizon on the owner's today, and a review held late starts it on its day.
+  // The pure check first, so a refused close reads no Deals file; the changes are built again with the lines.
+  const checked = closeReviewChanges(joined, { reviewId, heldOn, today, targets });
+  if (!checked.ok) {
+    return { ok: false, error: 'invalid', message: checked.fieldErrors.reviewId ?? COPY.FIX_FIELDS, fieldErrors: checked.fieldErrors };
+  }
   // The section's lines as the prep shows them, from one read of the Deals file. A file that can't be read: the review
   // still closes, with no line, and the answer says so [builder's call: the spec's "a review still closes when the Deals
   // file cannot be read"; costs if wrong: a person must fix the file first and cannot close meanwhile].
@@ -493,7 +501,6 @@ export async function closeReview(
     if (section.kind === 'live') deals = dealLineRows(section.lines);
     else dealLines = 'unread';
   }
-  // Not `changeMap`: it would start the horizon on the owner's today, and a review held late starts it on its day.
   const closing = closeReviewChanges(joined, { reviewId, heldOn, today, targets, deals });
   if (!closing.ok) {
     return { ok: false, error: 'invalid', message: closing.fieldErrors.reviewId ?? COPY.FIX_FIELDS, fieldErrors: closing.fieldErrors };

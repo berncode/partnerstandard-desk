@@ -1060,15 +1060,26 @@ describe('the section Deals', () => {
     const plan = await stored(deps, m.mapId);
     expect(plan.reviews[0]).toMatchObject({ state: 'held' });
     expect(plan.reviewDeals).toEqual([]);
+    vi.restoreAllMocks();
+    expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).deals).toEqual({ kind: 'noLines' });
   });
 
-  it('a review held without a copy shows notKept, and the next review no mark', async () => {
+  it('a refused close makes no Deals read', async () => {
+    const { deps, m } = await withLines();
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    const reads = vi.spyOn(deps.dealBooks, 'read');
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-12-31' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-01-01' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('a review held without a copy shows noLines, and the next review no mark', async () => {
     const deps = await setup();
     const m = await withMap(deps);
     const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
     const out = value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
     expect(out.dealLines).toBe('kept');
-    expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).deals).toEqual({ kind: 'notKept' });
+    expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).deals).toEqual({ kind: 'noLines' });
     value(await addDeal(deps, owner, { companyId, values: { partnerId: m.partnerId, customer: 'Tailspin' } }));
     const next = value(await openReview(deps, owner, { mapId: m.mapId }));
     expect(linesOf(next).open.map((l) => [l.customer, l.change])).toEqual([['Tailspin', null]]);
