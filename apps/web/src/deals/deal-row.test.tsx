@@ -47,10 +47,22 @@ describe('DealRow: who registered it and until when it is protected', () => {
 
   it('a closed deal’s registration line has no protection and no Extend (through registrationOfRow, with a lost deal)', () => {
     const lost: Deal = { ...DEAL, id: 'd_lost01', status: 'lost', closedOn: '2026-12-01' };
-    const accepted = registrationRow({ state: 'accepted', dealId: lost.id, protectedUntil: '2027-02-25' });
+    const accepted = registrationRow({ state: 'accepted', dealId: lost.id, protectedUntil: '2027-02-25', partnerId: DEAL.partnerId });
     const line = registrationOfRow(lost, [accepted], [{ id: 'e_lena01', name: 'Lena Ortiz' }], '2027-03-01', 30, vi.fn());
     row({ deal: lost, registration: line });
     expect(screen.getByText('Registered by Lena Ortiz on 27 Nov 2026.')).toBeInTheDocument();
+    expect(screen.queryByText(/Protect/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Extend/ })).toBeNull();
+  });
+
+  it('a registration whose deal id was edited by hand to another partner’s deal says nothing on that deal’s row (through registrationOfRow)', () => {
+    // Litware's registration, its deal id typed over with the id of this deal of another partner type.
+    const edited = registrationRow({ state: 'accepted', dealId: DEAL.id, protectedUntil: '2027-02-25' });
+    expect(edited.partnerId).not.toBe(DEAL.partnerId);
+    const line = registrationOfRow(DEAL, [edited], [{ id: 'e_lena01', name: 'Lena Ortiz' }], '2027-01-01', 30, vi.fn());
+    expect(line).toBeUndefined();
+    row({ registration: line });
+    expect(screen.queryByText(/Registered (by|on) /)).toBeNull();
     expect(screen.queryByText(/Protect/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Extend/ })).toBeNull();
   });

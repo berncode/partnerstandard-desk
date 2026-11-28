@@ -3,8 +3,9 @@ import type { DealRegistration } from './deal-row';
 
 /**
  * What a deal's row says about the registration it came from, or undefined when it did not come from one (a deal added by
- * hand). `by` is null when the person who registered is gone from People. `onExtend` is left out for a person who may not
- * extend.
+ * hand, or one a registration's deal id was edited by hand to name: core's `registrationOfDeal` takes only a registration
+ * of the deal's own partner type). The protection is core's `protectionOf`, only while the deal is open. `by` is null when
+ * the person who registered is gone from People. `onExtend` is left out for a person who may not extend.
  */
 export function registrationOfRow(
   deal: Deal, registrations: readonly Registration[], people: readonly { id: string; name: string }[],

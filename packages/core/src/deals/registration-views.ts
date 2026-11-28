@@ -51,9 +51,19 @@ export function registrationConflicts(book: DealBook, registrationId: string): R
   };
 }
 
-/** The registration a deal came from; null when it did not come from one. */
+/**
+ * The deal an accepted registration became: the one its own `dealId` names, of its own partner type. A `dealId` edited by
+ * hand to another partner's deal names no deal of it, on every side: the company's row, the person's page and agents.
+ * Null when the row is not accepted, or when that deal is not in `deals` (removed, or a row the store could not read).
+ */
+export function dealOfRegistration(registration: Registration, deals: readonly Deal[]): Deal | null {
+  if (registration.state !== 'accepted' || registration.dealId === null) return null;
+  return deals.find((deal) => deal.id === registration.dealId && deal.partnerId === registration.partnerId) ?? null;
+}
+
+/** The registration a deal came from (the one whose deal it is, `dealOfRegistration`); null when it did not come from one. */
 export function registrationOfDeal(book: DealBook, dealId: string): Registration | null {
-  return book.registrations.find((row) => row.dealId === dealId) ?? null;
+  return book.registrations.find((row) => dealOfRegistration(row, book.deals)?.id === dealId) ?? null;
 }
 
 /** Waiting ones, earliest answerBy first. */
@@ -78,17 +88,30 @@ export function waitingForAnswer(
 export interface Protection { until: IsoDate; ended: boolean; extended: boolean; canExtend: boolean }
 
 /**
- * The protection of an accepted registration; null when it is not accepted, and once its deal is won, lost or gone
- * (owner, 2026-11-27: "Protected until" only while the deal is open). It lasts through the day `until` names.
+ * Whether an accepted registration still protects the deal it became: that deal (`dealOfRegistration`) is open. The one
+ * rule for "Protected until" and its extension, on the company's row, the person's page and to agents and the REST API
+ * (owner, 2026-11-27, point 6: once the deal is won, lost or removed there is no protection).
+ */
+function protectsItsDeal(registration: Registration, deals: readonly Deal[]): boolean {
+  return registration.protectedUntil !== null && dealOfRegistration(registration, deals)?.status === 'open';
+}
+
+/**
+ * The protection of an accepted registration on `deal`, the deal it became; null when it is not accepted, when `deal`
+ * is not that deal, and once it is won, lost or gone (`protectsItsDeal`). It lasts through the day `until` names.
  */
 export function protectionOf(registration: Registration, deal: Deal | null, today: IsoDate): Protection | null {
-  if (registration.state !== 'accepted' || registration.protectedUntil === null) return null;
-  if (deal === null || deal.status !== 'open') return null;
+  const until = registration.protectedUntil;
+  if (until === null || deal === null || !protectsItsDeal(registration, [deal])) return null;
   const extended = registration.extendedOn !== null;
-  return {
-    until: registration.protectedUntil,
-    ended: today > registration.protectedUntil,
-    extended,
-    canExtend: !extended,
-  };
+  return { until, ended: today > until, extended, canExtend: !extended };
+}
+
+/**
+ * A registration as the screens show it, for a reader that answers its fields (agents and the REST API): its
+ * `protectedUntil` and `extendedOn` only while it protects the deal it became (`protectsItsDeal`), else null.
+ */
+export function withShownProtection(registration: Registration, deals: readonly Deal[]): Registration {
+  if (protectsItsDeal(registration, deals) || (registration.protectedUntil === null && registration.extendedOn === null)) return registration;
+  return { ...registration, protectedUntil: null, extendedOn: null };
 }

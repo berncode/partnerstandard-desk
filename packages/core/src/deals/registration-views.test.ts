@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  earlierRegistration, protectionOf, registrationConflicts, registrationOfDeal, sameCustomer, waitingForAnswer, waitingRegistrations,
+  dealOfRegistration, earlierRegistration, protectionOf, registrationConflicts, registrationOfDeal, sameCustomer, waitingForAnswer,
+  waitingRegistrations, withShownProtection,
 } from './registration-views';
 import type { Registration } from './registrations';
 import type { Deal, DealBook } from './types';
@@ -115,6 +116,42 @@ describe('registrationOfDeal', () => {
     expect(registrationOfDeal(full, 'd_own001')).toBe(a);
     expect(registrationOfDeal(full, 'd_tal001')).toBeNull();
   });
+  it('a registration whose deal id was edited by hand to another partner’s deal is not that deal’s', () => {
+    const edited = reg({ id: 'dr_e00001', state: 'accepted', dealId: 'd_fab001', protectedUntil: '2027-02-25' });
+    const theirs = deal({ id: 'd_fab001', partnerId: 'p_fab001' });
+    expect(registrationOfDeal({ companyId: 'co_test000001', deals: [theirs], registrations: [edited] }, 'd_fab001')).toBeNull();
+  });
+});
+
+describe('dealOfRegistration', () => {
+  const accepted = reg({ state: 'accepted', dealId: 'd_own001', protectedUntil: '2027-02-25' });
+  it('is the deal its own deal id names, of its own partner type', () => {
+    const own = deal({});
+    expect(dealOfRegistration(accepted, [deal({ id: 'd_tal001' }), own])).toBe(own);
+  });
+  it('is none for a deal id edited by hand to another partner’s deal, a deal removed, or a row not accepted', () => {
+    expect(dealOfRegistration(accepted, [deal({ partnerId: 'p_fab001' })])).toBeNull();
+    expect(dealOfRegistration(accepted, [])).toBeNull();
+    expect(dealOfRegistration(reg({ dealId: 'd_own001' }), [deal({})])).toBeNull();
+  });
+});
+
+describe('withShownProtection', () => {
+  const accepted = reg({ state: 'accepted', dealId: 'd_own001', protectedUntil: '2027-02-25', extendedOn: '2027-01-10' });
+  it('keeps the protection and its extension while the deal it became is open', () => {
+    expect(withShownProtection(accepted, [deal({})])).toEqual(accepted);
+  });
+  it('answers none once that deal is won, lost or removed, or is another partner’s', () => {
+    const none = { ...accepted, protectedUntil: null, extendedOn: null };
+    expect(withShownProtection(accepted, [deal({ status: 'won', closedOn: '2027-01-05' })])).toEqual(none);
+    expect(withShownProtection(accepted, [deal({ status: 'lost', closedOn: '2027-01-05' })])).toEqual(none);
+    expect(withShownProtection(accepted, [])).toEqual(none);
+    expect(withShownProtection(accepted, [deal({ partnerId: 'p_fab001' })])).toEqual(none);
+  });
+  it('leaves a waiting or declined registration as it is', () => {
+    const waiting = reg({});
+    expect(withShownProtection(waiting, [])).toEqual(waiting);
+  });
 });
 
 describe('waitingRegistrations', () => {
@@ -157,5 +194,9 @@ describe('protectionOf', () => {
   });
   it('is null for a registration that is not accepted', () => {
     expect(protectionOf(reg({}), null, '2027-02-01')).toBeNull();
+  });
+  it('no protection on a deal that is not the one it became: another partner’s (a deal id edited by hand), or another id', () => {
+    expect(protectionOf(accepted, deal({ partnerId: 'p_fab001' }), '2027-02-01')).toBeNull();
+    expect(protectionOf(accepted, deal({ id: 'd_tal001' }), '2027-02-01')).toBeNull();
   });
 });

@@ -6,7 +6,7 @@
 // row.
 // Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
 import {
-  openStage, registerBlock, type Currency, type Deal, type DealStage, type DealStatus, type DeclineReason, type IsoDate,
+  dealOfRegistration, openStage, registerBlock, withShownProtection, type Currency, type Deal, type DealStage, type DealStatus, type DeclineReason, type IsoDate,
   type IsoDateTime, type RegisterBlock, type Registration, type RegistrationChange, type RegistrationRules, type RegistrationState,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
@@ -107,21 +107,19 @@ const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({
 const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found'].includes(error);
 
 /**
- * A registration as the person at the partner sees it: never its work notes or who changed it. The deal it became is found
- * by the row's own `dealId` in `deals` and answered only as `RegistrationDeal` says. [builder's call] (plan decision 10)
- * The protection and its extension are answered only while that deal is open. `options.nextStep` is false for the company's
- * list, where the deal's own row has the next step. `options.mayChange` says whether the reader may change a deal's next
- * step (`mayChangeNextStep`); asked only where the next step shows, and false without it.
+ * A registration as the person at the partner sees it: never its work notes or who changed it. The deal it became is
+ * core's `dealOfRegistration` (the row's own `dealId`, of the row's own partner type: a `dealId` edited by hand to another
+ * partner's deal reads as no deal) and is answered only as `RegistrationDeal` says. The protection and its extension are
+ * answered only while that deal is open (owner, 2026-11-27, point 6), by core's `withShownProtection`, the rule the
+ * company's row and agents follow too. `options.nextStep` is false for the company's list, where the deal's own row has
+ * the next step. `options.mayChange` says whether the reader may change a deal's next step (`mayChangeNextStep`); asked
+ * only where the next step shows, and false without it.
  */
 export const myRegistrationOf = (
   row: Registration, deals: readonly Deal[], options: { nextStep: boolean; mayChange?: (deal: Deal) => boolean },
 ): MyRegistration => {
-  // The deal of the row's own partner only, as the shared list filters: a `dealId` edited by hand to another partner's deal
-  // reads as no deal.
-  const found = row.state === 'accepted' && row.dealId !== null
-    ? deals.find((d) => d.id === row.dealId && d.partnerId === row.partnerId) : undefined;
-  const open = found?.status === 'open';
-  const shown = open && options.nextStep;
+  const found = dealOfRegistration(row, deals);
+  const shown = found?.status === 'open' && options.nextStep;
   const deal: RegistrationDeal | null = found
     ? {
       id: found.id, status: found.status, stage: openStage(found), closedOn: found.closedOn,
@@ -129,10 +127,10 @@ export const myRegistrationOf = (
       mayChangeNextStep: shown && (options.mayChange?.(found) ?? false),
     }
     : null;
+  const { protectedUntil, extendedOn } = withShownProtection(row, deals);
   return {
     id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
-    registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: open ? row.protectedUntil : null,
-    extended: open && row.extendedOn !== null,
+    registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil, extended: extendedOn !== null,
     reason: row.reason, note: row.note, deal,
   };
 };
