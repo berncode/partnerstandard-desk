@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, CASE_SOURCES, CATEGORIES, EXIT_STATUSES, HYPOTHESIS_ANSWERS, REVIEW_ITEM_KINDS, REVIEW_STATES, ROLES,
   SCORE_KEYS, SIDES,
-  CALL_KINDS, CASO_ANSWERS, CHANGE_ENTITIES, CLOSED_AS, DEAL_BROUGHT_BY, DEAL_STATUSES, DECLINE_REASONS, REGISTRATION_STATES, HOW_MARKET_BUYS, HYPOTHESIS_STATUSES, LEVELS, MAP_HEALTHS,
+  CALL_KINDS, CASO_ANSWERS, CHANGE_ENTITIES, CLOSED_AS, DEAL_BROUGHT_BY, DEAL_STAGES, DEAL_STATUSES, DECLINE_REASONS, REGISTRATION_STATES, HOW_MARKET_BUYS, HYPOTHESIS_STATUSES, LEVELS, MAP_HEALTHS,
   MARKET_STATUSES,
   PERSON_ROLES, PROPOSAL_FIELDS, PROPOSAL_ITEM_STATUSES, PROPOSAL_KINDS, SOURCES, TARGET_CUSTOMER_TYPES, VALUE_KINDS, VALUE_STATES,
 } from '@partner-desk/core';
@@ -29,7 +29,8 @@ describe('labels', () => {
       mapRole: ROLES, mapExitStatus: EXIT_STATUSES, reviewState: REVIEW_STATES, scoreKey: SCORE_KEYS, reviewItemKind: REVIEW_ITEM_KINDS,
       hypothesisAnswer: HYPOTHESIS_ANSWERS, caseSource: CASE_SOURCES,
       proposalKind: PROPOSAL_KINDS, proposalField: PROPOSAL_FIELDS, proposalStatus: PROPOSAL_ITEM_STATUSES,
-      dealStatus: DEAL_STATUSES, dealBroughtBy: DEAL_BROUGHT_BY, registrationState: REGISTRATION_STATES, declineReason: DECLINE_REASONS,
+      dealStatus: DEAL_STATUSES, dealStage: DEAL_STAGES, dealBroughtBy: DEAL_BROUGHT_BY, registrationState: REGISTRATION_STATES,
+      declineReason: DECLINE_REASONS,
     };
     expect(Object.keys(ENUM_LABELS).sort()).toEqual(Object.keys(domain).sort());
     for (const name of Object.keys(domain) as EnumName[]) expect(Object.keys(ENUM_LABELS[name]), name).toEqual([...domain[name]]);
@@ -51,6 +52,7 @@ describe('labels', () => {
       'Close as', 'Signed date', 'New partner', 'Hypothesis status', 'Market status',
     ]);
     expect(labelsOf('proposalStatus')).toEqual(['Waiting', 'Accepted', 'Rejected', 'Withdrawn', 'Replaced', 'Expired', 'Not sent']);
+    expect(labelsOf('dealStage')).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);
     expect(labelsOf('registrationState')).toEqual(['Waiting', 'Accepted', 'Declined']);
     expect(labelsOf('declineReason')).toEqual(['Already known', 'Details missing', 'Another partner further along']);
   });

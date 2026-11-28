@@ -8,8 +8,8 @@
 // declined ones are under the filter Declined, and `?registration={id}` opens the answer to one. They never join the rows.
 // Next.js keeps a visited page alive (cache components): coming back by a link, the page is the one from before. So the
 // open answer is the address's on every render, and the lists take the loader's new read (`readAt`) when it reads again.
-import { dayLabel, sortDeals, type Currency, type Deal, type DealBook, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
-import { COPY, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { dayLabel, sortDeals, stageChoiceOf, type Currency, type Deal, type DealBook, type DealStatus, type IsoDate, type Registration, type RegistrationRules } from '@partner-desk/core';
+import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS, type PartnerType } from '@partner-desk/method';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import Link from 'next/link';
@@ -17,6 +17,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { dealValue, RegistrationLine } from '@/deals/deal-row';
+import { DealsBoard } from '@/deals/deals-board';
 import { DEALS_HEADING_ID } from '@/deals/deals-heading';
 import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
 import { registrationOfRow } from '@/deals/registration-of-deal';
@@ -25,6 +26,7 @@ import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteOutcome } from '@/editor/remote';
 import { partnerHref } from '@/partner/partner-model';
 import { useViewer } from '@/storage-context';
+import { LayoutSwitch, type Layout } from '@/ui/board';
 import { Button } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
@@ -44,6 +46,15 @@ const filterLabel = (f: Filter): string => (f === 'all' ? COPY.ALL : f === 'decl
 
 /** The filter named in the address (`?status=won`); anything else is All. */
 const filterOf = (value: string | null): Filter => FILTERS.find((f) => f !== 'all' && f === value) ?? 'all';
+
+/** The layout named in the address (`?layout=board`); anything else is the list. */
+const layoutOf = (value: string | null): Layout => (value === 'board' ? 'board' : 'list');
+
+/** The pill: an open deal's stage, else its status. The tone still goes by the status. */
+const choiceLabel = (deal: Deal): string => {
+  const choice = stageChoiceOf(deal);
+  return choice === 'won' || choice === 'lost' ? DEAL_STATUS_LABELS[choice] : DEAL_STAGE_LABELS[choice];
+};
 
 const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
 
@@ -74,6 +85,8 @@ export function DealsPage({
   // Costs if wrong: Back leaves the page instead of the last filter.
   const given = search.get('status');
   const [filter, setFilter] = useState<Filter>(() => filterOf(given));
+  // The layout is local state in the same way: read from the address on each new read, written with replaceState.
+  const [layout, setLayout] = useState<Layout>(() => layoutOf(search.get('layout')));
   // The loader read again (a move back to this page kept alive, or a refresh): its lists, and the filter the address says.
   const [shownRead, setShownRead] = useState(readAt);
   if (shownRead !== readAt) {
@@ -82,6 +95,7 @@ export function DealsPage({
     setRegistrations(initialRegistrations);
     setRules(initialRules);
     setFilter(filterOf(given));
+    setLayout(layoutOf(search.get('layout')));
   }
   // The answer in view: the one the address names (`?registration=`), when this company has it; any other id shows nothing.
   const answering = search.get('registration');
@@ -103,6 +117,12 @@ export function DealsPage({
   const choose = (next: Filter) => {
     setFilter(next);
     window.history.replaceState(null, '', next === 'all' ? window.location.pathname : `?status=${next}`);
+  };
+  // [builder's call] On the board the address holds `?layout=board` and no `?status=`: the board has no status filter, so
+  // the filter stays in state, and List again writes it back. Costs if wrong: one parameter kept in the address.
+  const chooseLayout = (next: Layout) => {
+    setLayout(next);
+    window.history.replaceState(null, '', next === 'board' ? '?layout=board' : filter === 'all' ? window.location.pathname : `?status=${filter}`);
   };
   // The answer opens and closes in the address. [builder's call] With replaceState, which Next.js follows in
   // useSearchParams (node_modules/next/dist/docs/01-app/01-getting-started/04-linking-and-navigating.md), not
@@ -186,27 +206,38 @@ export function DealsPage({
     );
   }
   const shown = filter === 'declined' ? [] : sortDeals(deals).filter((d) => filter === 'all' || d.status === filter);
+  const board = layout === 'board';
   const waiting = registrations.filter((r) => r.state === 'waiting');
   const open = registrations.find((r) => r.id === answering) ?? null;
   return (
     <div className="grid gap-3">
       {notes}
       <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
-      <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
-        {FILTERS.map((f) => (
-          <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => choose(f)}
-            className={cn(
-              'shrink-0 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-brand',
-              filter === f ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
-            )}>
-            {filterLabel(f)}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {!board && (
+          <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
+            {FILTERS.map((f) => (
+              <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => choose(f)}
+                className={cn(
+                  'shrink-0 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-brand',
+                  filter === f ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
+                )}>
+                {filterLabel(f)}
+              </button>
+            ))}
+          </div>
+        )}
+        <LayoutSwitch layout={layout} onChange={chooseLayout} />
       </div>
-      {filter !== 'declined' && (
+      {(board || filter !== 'declined') && (
         <WaitingRegistrations rows={waiting} partners={partners} people={people} currency={currency} canAnswer={!viewer} onAnswer={openAnswer} headingRef={waitingHeading} />
       )}
-      {filter === 'declined' ? (
+      {/* [builder's call] No open deal: the board says so with the Open filter's empty line, not four empty columns. Costs if wrong: one line of copy. */}
+      {board ? (
+        deals.some((d) => d.status === 'open')
+          ? <DealsBoard deals={deals} partners={partners} currency={currency} today={today} />
+          : <p className="text-sm text-ink-3">{COPY.DEALS_FILTER_EMPTY(DEAL_STATUS_LABELS.open)}</p>
+      ) : filter === 'declined' ? (
         <DeclinedRegistrations rows={registrations.filter((r) => r.state === 'declined')} partners={partners} people={people} currency={currency} />
       ) : shown.length === 0 ? (
         <p className="text-sm text-ink-3">{filter === 'all' ? COPY.DEALS_EMPTY : COPY.DEALS_FILTER_EMPTY(filterLabel(filter))}</p>
@@ -233,7 +264,7 @@ export function DealsPage({
                 </div>
                 <div className="flex items-center gap-2 sm:justify-end">
                   {deal.value !== null && <span className="tabular-nums">{dealValue(deal.value, currency)}</span>}
-                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[deal.status])}>{DEAL_STATUS_LABELS[deal.status]}</span>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[deal.status])}>{choiceLabel(deal)}</span>
                 </div>
                 <div className="flex min-w-0 items-start gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>

@@ -1,11 +1,13 @@
 // The page of a person at the partner (`/p`): what it shows (the company's registration rules, the person's own
 // registrations) and registering a deal. Every command here is the person's own: it reads the People row and the address
 // hash itself on every call (decision 18), so a hand edit of the sheet ends access before the sweep runs, and a person
-// sees only their own registrations of their own company: never a deal id, never who changed a row, never another
-// person's row. Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
+// sees only their own registrations of their own company: a deal's facts only as `RegistrationDeal` says (its id, for
+// the change of its next step, but never who changed it or when), never who changed a row, never another person's
+// row.
+// Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
 import {
-  registerBlock, type Currency, type DeclineReason, type IsoDate, type IsoDateTime, type RegisterBlock, type Registration,
-  type RegistrationChange, type RegistrationRules, type RegistrationState,
+  dealOfRegistration, openStage, registerBlock, withShownProtection, type Currency, type Deal, type DealStage, type DealStatus, type DeclineReason, type IsoDate,
+  type IsoDateTime, type RegisterBlock, type Registration, type RegistrationChange, type RegistrationRules, type RegistrationState,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { PartnerType } from '@partner-desk/method';
@@ -14,6 +16,7 @@ import { actorLabel, type Actor } from './actor';
 import type { Deps } from './deps';
 import { withinLimits } from './link-times';
 import { ownerTimeZone, ownerToday } from './map-shared';
+import { mayChangeNextStep } from './partner-next-step';
 import { liveLink, standing } from './partner-standing';
 import { FORBIDDEN, fromStore, invalid, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken } from './share-tokens';
@@ -22,7 +25,33 @@ import { factsRules, refused } from './shared';
 /** [builder's call] Ten registrations per link and thirty per IP an hour. Costs if wrong: two constants. */
 export const REGISTRATION_LIMITS = { perLink: 10, perIp: 30, windowMs: 3_600_000 } as const;
 
-/** What the person sees of one of their registrations: never its deal id or who changed it. */
+/**
+ * The deal an accepted registration became, as its registrant sees it, field by field: its id, the status, the stage while
+ * open (as every screen shows it: none reads as the first), the day it closed, its next step, and whether they may change
+ * it. Never who changed it, when, a value or an owner. Safe to answer the registrant because the deal is found by the row's
+ * own `dealId` in their own company's book, they registered it, and everything here is what the company shares with a
+ * partner already. [builder's call] (plan decision 11) The id is answered for the change of its next step (one input for
+ * the person's own page and the company's list). It is never shown on screen; as the page's props (`RegisterPage`'s
+ * `page`, every accepted registration with a deal, closed ones too; `NextStepLine`'s; `DealRowAnchor`'s) it reaches the
+ * browser only for the person who registered the deal, or for one who already has every shared deal's id as a row key (See
+ * all shared deals). The server's checks are the guard (`changeNextStepInView`: the person's company's partner type,
+ * running, the person its owner at the partner, the deal open), never the id's secrecy. Costs if wrong: a second way in,
+ * by the registration's id. [builder's call] (plan decision 10) The next step is the deal's own only while it is open and
+ * only where the page shows it here (the person's own page): `null` once closed, and in the company's list, where the
+ * deal's own row above has it. Costs if wrong: one option.
+ */
+export interface RegistrationDeal {
+  /** The deal's id, for the change of its next step. */
+  id: string;
+  status: DealStatus;
+  stage: DealStage | null;
+  closedOn: IsoDate | null;
+  nextStep: string | null;
+  /** Where the next step shows: whether this person may change it (`mayChangeNextStep`, the rule the write checks). */
+  mayChangeNextStep: boolean;
+}
+
+/** What the person sees of one of their registrations: never who changed it, and its deal only as `RegistrationDeal`. */
 export interface MyRegistration {
   id: string;
   partnerId: string;
@@ -34,10 +63,13 @@ export interface MyRegistration {
   /** When the company promised to answer by. */
   answerBy: IsoDateTime;
   state: RegistrationState;
+  /** Only while its deal is open: protection ends with a deal won, lost or removed (owner, 2026-11-27, point 6). */
   protectedUntil: IsoDate | null;
   extended: boolean;
   reason: DeclineReason | null;
   note: string;
+  /** An accepted registration whose deal is in the book; else null (waiting, declined, or the deal removed). */
+  deal: RegistrationDeal | null;
 }
 
 export interface PartnerTypeOption { partnerId: string; partnerType: PartnerType; block: RegisterBlock | null }
@@ -77,12 +109,34 @@ const unavailable = (error: Failure['error'] = 'file_not_found'): Failure => ({
 });
 const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'conflict', 'not_found'].includes(error);
 
-/** A registration as the person at the partner sees it: never its deal id, its work notes or who changed it. */
-export const myRegistrationOf = (row: Registration): MyRegistration => ({
-  id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
-  registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: row.protectedUntil, extended: row.extendedOn !== null,
-  reason: row.reason, note: row.note,
-});
+/**
+ * A registration as the person at the partner sees it: never its work notes or who changed it. The deal it became is
+ * core's `dealOfRegistration` (the row's own `dealId`, of the row's own partner type: a `dealId` edited by hand to another
+ * partner's deal reads as no deal) and is answered only as `RegistrationDeal` says. The protection and its extension are
+ * answered only while that deal is open (owner, 2026-11-27, point 6), by core's `withShownProtection`, the rule the
+ * company's row and agents follow too. `options.nextStep` is false for the company's list, where the deal's own row has
+ * the next step. `options.mayChange` says whether the reader may change a deal's next step (`mayChangeNextStep`); asked
+ * only where the next step shows, and false without it.
+ */
+export const myRegistrationOf = (
+  row: Registration, deals: readonly Deal[], options: { nextStep: boolean; mayChange?: (deal: Deal) => boolean },
+): MyRegistration => {
+  const found = dealOfRegistration(row, deals);
+  const shown = found?.status === 'open' && options.nextStep;
+  const deal: RegistrationDeal | null = found
+    ? {
+      id: found.id, status: found.status, stage: openStage(found), closedOn: found.closedOn,
+      nextStep: shown ? found.nextStep : null,
+      mayChangeNextStep: shown && (options.mayChange?.(found) ?? false),
+    }
+    : null;
+  const { protectedUntil, extendedOn } = withShownProtection(row, deals);
+  return {
+    id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
+    registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil, extended: extendedOn !== null,
+    reason: row.reason, note: row.note, deal,
+  };
+};
 
 /**
  * What the person's page shows: the company's rules and currency (their defaults without a Company facts file, which is
@@ -97,6 +151,8 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   const facts = factsRules(deps, who.standing.named.companyId, (found) => found.ownerUserId === entry.ownerUserId);
   const deals = await deps.directory.dealBook(who.standing.named.companyId);
   let rows: Registration[] = [];
+  // Without a Deals file there are no rows, so no deal is looked for.
+  let dealsOf: Deal[] = [];
   if (deals) {
     // A file the person can't use is unavailable, as for a write, also when the store refuses it: `forbidden` always means
     // their access is gone.
@@ -104,13 +160,21 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
     const read = await deps.dealBooks.read({ fileId: deals.fileId });
     if (!read.ok) return isUnavailable(read.error) ? unavailable(read.error) : fromStore(read);
     // Their own rows of their own company's partner types: a type removed from Partners takes its registrations out of view.
+    dealsOf = read.snapshot.value.deals;
     rows = read.snapshot.value.registrations.filter((r) => r.registeredById === person.id && mine.some((p) => p.id === r.partnerId));
   }
   const { rules, currency } = await facts;
+  // Change beside the next step of their own registration's deal: the rule the write checks, with the deal's own type.
+  const mayChange = (deal: Deal) => {
+    const type = mine.find((p) => p.id === deal.partnerId);
+    return type !== undefined && mayChangeNextStep(deal, person.id, type);
+  };
   return ok({
-    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
+    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency,
+    timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
-    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map(myRegistrationOf),
+    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+      .map((r) => myRegistrationOf(r, dealsOf, { nextStep: true, mayChange })),
   });
 }
 
@@ -161,5 +225,6 @@ export async function submitRegistration(
   // A register always names the row it made.
   if (!row) throw new Error('registration_without_id');
   await record(deps, named, 'registrations.submit', deals.fileId, [row.id]);
-  return ok({ registration: myRegistrationOf(row) });
+  // A new registration waits, so it has no deal; the book's deals are passed all the same, as every other caller does.
+  return ok({ registration: myRegistrationOf(row, out.snapshot.value.deals, { nextStep: true }) });
 }

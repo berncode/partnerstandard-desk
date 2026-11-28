@@ -14,7 +14,7 @@ describe('AllowForm', () => {
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read and change/ })).not.toBeChecked();
     expect(screen.getByText('It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.')).toBeInTheDocument();
-    expect(screen.getByText('It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.')).toBeInTheDocument();
+    expect(screen.getByText('It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.')).toBeInTheDocument();
   });
 
   it('says where the app sends the person back, the address set apart so a look-alike stands out', () => {
@@ -64,7 +64,7 @@ describe('AllowForm', () => {
     expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['read', 'change', 'propose']);
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read, change and propose/ })).not.toBeChecked();
-    expect(screen.getByText('It can also propose 4C scores, moving a stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.')).toBeInTheDocument();
+    expect(screen.getByText('It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.')).toBeInTheDocument();
   });
 
   it('sends Allow with the third level when the person picks it', async () => {

@@ -8,13 +8,14 @@ import { COPY } from '@partner-desk/copy';
 import type { MapStore, PartnerBookStore } from '@partner-desk/storage';
 import type { Actor, PartnerPersonActor } from './actor';
 import { createCase, openSharedCase, readSharedCase, shareCase, unshareCase, type ShareDeps } from './cases';
-import { addDeal, ensureDealBook } from './deals';
+import { addDeal, changeDeal, ensureDealBook } from './deals';
 import { emailHash, revokeMapLinks, shareMap } from './map-links';
 import { changeMap, startMap } from './maps';
 import { readPartnerAccess, setPartnerAccess, turnOffPartnerAccess } from './partner-access';
 import { openPartnerLink, requestNewPartnerLink, resolvePartnerSession, type PartnerRelinkDeps } from './partner-links';
 import { listSentSummaries, listSharedCases, readPartnerView, readSharedDeals } from './partner-view';
 import { changePartner, readPartners } from './partners';
+import { acceptRegistration } from './registrations';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
 import { openSharedSummary, readSentSummary, revokeSummary, shareSummary, type SummaryMail } from './review-links';
 import { closeReview, openReview } from './reviews';
@@ -275,17 +276,17 @@ describe('readSharedDeals', () => {
     const r = value(await readSharedDeals(w.deps, w.ben, {}));
     expect(r.deals.map((d) => d.customer)).toEqual(['Northwind', 'Contoso Retail']);
     expect(r.deals[0]).toStrictEqual({
-      id: w.ids.northwind, partnerId: 'p_res001', customer: 'Northwind', name: '', value: 12000, status: 'open', closedOn: null, broughtBy: 'partner',
-      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday',
+      id: w.ids.northwind, partnerId: 'p_res001', customer: 'Northwind', name: '', value: 12000, status: 'open', stage: 'registered', closedOn: null, broughtBy: 'partner',
+      ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false,
     });
-    expect(r.deals[1]).toMatchObject({ customer: 'Contoso Retail', status: 'won', closedOn: '2026-11-10', broughtBy: 'us', partnerOwnerName: null });
+    expect(r.deals[1]).toMatchObject({ customer: 'Contoso Retail', status: 'won', stage: null, closedOn: '2026-11-10', broughtBy: 'us', partnerOwnerName: null });
     expect(r.registrations.map((x) => [x.customer, x.registeredByName, x.state])).toEqual([
       ['Fourth Coffee', 'Lena Ortiz', 'waiting'], ['Wingtip', 'Ben Kim', 'declined'],
     ]);
     expect(r.registrations[1]).toMatchObject({ reason: 'known', note: 'We sell to them already.' });
     for (const row of r.registrations) {
       expect(Object.keys(row).sort()).toEqual([
-        'answerBy', 'customer', 'customerWebsite', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredByName',
+        'answerBy', 'customer', 'customerWebsite', 'deal', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredByName',
         'registeredOn', 'state', 'value',
       ].sort());
     }
@@ -297,6 +298,23 @@ describe('readSharedDeals', () => {
     const json = JSON.stringify(r);
     expect(json).not.toMatch(/@|updatedBy|updatedAt|dealId|partnerOwnerId|registeredById|workDone|e_lena01|e_benk01|Test/);
     expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('a deal shows its stage as it moves, and an accepted registration in the company’s list shows no next step', async () => {
+    const w = await setup();
+    const book = (await w.deps.dealBooks.read({ fileId: w.dealsFile.fileId }));
+    if (!book.ok) throw new Error('book');
+    const row = book.snapshot.value.registrations.find((x) => x.customer === 'Fourth Coffee')!;
+    const accepted = value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: row.id, expectedUpdatedAt: row.updatedAt }));
+    value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: w.ids.northwind, patch: { stage: 'demo' } }));
+    value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: accepted.dealId, patch: { stage: 'negotiation', nextStep: 'Send the terms' } }));
+    const r = value(await readSharedDeals(w.deps, w.ben, {}));
+    expect(r.deals.find((d) => d.customer === 'Northwind')).toMatchObject({ stage: 'demo' });
+    expect(r.deals.find((d) => d.customer === 'Fourth Coffee')).toMatchObject({ stage: 'negotiation', nextStep: 'Send the terms' });
+    // No Change in the company's list either: the deal's own row above has it (plan decision 10).
+    expect(r.registrations.find((x) => x.customer === 'Fourth Coffee')!.deal)
+      .toStrictEqual({ id: accepted.dealId, status: 'open', stage: 'negotiation', closedOn: null, nextStep: null, mayChangeNextStep: false });
+    expect(JSON.stringify(r)).not.toMatch(/stageSince|updatedBy/);
   });
 
   it('a partner’s owner of another company reads as no name, and so does a registrant gone from People', async () => {

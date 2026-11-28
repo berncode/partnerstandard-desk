@@ -40,8 +40,9 @@ const partners = [
 
 function deal(over: Partial<Deal> = {}): Deal {
   return {
-    id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', closedOn: null,
-    broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
+    stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+    updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 const DEALS = [
@@ -102,7 +103,7 @@ describe('DealsPage', () => {
     expect(list[0]).toHaveTextContent('Reseller');
     expect(list[0]).toHaveTextContent('Rollout');
     expect(list[0]).toHaveTextContent('Send the quote');
-    expect(list[0]).toHaveTextContent('Open');
+    expect(list[0]).toHaveTextContent('Registered');
     expect(list[1]).toHaveTextContent('Fabrikam');
     expect(list[1]).toHaveTextContent('Southfield Tech');
     expect(list[1]).toHaveTextContent('Technology');
@@ -345,7 +346,7 @@ describe('registrations', () => {
     expect(answered).toHaveBeenCalledWith('dr_a00001');
     expect(within(group()).getAllByRole('listitem')).toHaveLength(1);
     expect(rows()).toHaveLength(5);
-    expect(rows().some((r) => r.textContent?.includes('Litware Group') && r.textContent.includes('Open'))).toBe(true);
+    expect(rows().some((r) => r.textContent?.includes('Litware Group') && r.textContent.includes('Registered'))).toBe(true);
   });
 
   it('Decline: the row leaves the group and shows under Declined', async () => {
@@ -469,13 +470,13 @@ describe('registrations', () => {
       expect(toast.success).toHaveBeenCalledWith(COPY.REGISTRATION_EXTENDED('27 Mar 2027'));
     });
 
-    it('says the protection ended, with Extend while the deal is open and none once it is won', () => {
+    it('says the protection ended, with Extend while the deal is open and no protection at all once it is won', () => {
       const wonGiven = registration({ id: 'dr_a00009', state: 'accepted', protectedUntil: '2027-02-25', dealId: 'd_won001', partnerId: SOUTH });
       setup({ ...book(), registrations: [GIVEN, wonGiven], today: '2027-03-01' });
       expect(within(row()).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
       expect(within(row()).getByRole('button', { name: 'Extend by 30 days' })).toBeInTheDocument();
       const won = rows().find((item) => item.textContent?.includes('Fabrikam'))!;
-      expect(within(won).getByText(/Protection ended on 25 Feb 2027/)).toBeInTheDocument();
+      expect(within(won).queryByText(/Protect/)).not.toBeInTheDocument();
       expect(within(won).queryByRole('button', { name: /Extend/ })).not.toBeInTheDocument();
     });
 
@@ -525,5 +526,74 @@ describe('registrations', () => {
     at('registration=dr_a00001');
     setup({ ...book(), mail: false });
     expect(screen.getByRole('dialog')).toHaveTextContent('Email isn’t set up, so Lena Ortiz sees your answer only on their page.');
+  });
+});
+
+describe('the stage as the pill, and the board', () => {
+  const STAGED = [
+    deal({ id: 'd_demo01', customer: 'Contoso', stage: 'demo', stageSince: '2026-11-20' }),
+    deal({ id: 'd_none01', customer: 'Litware', stage: null, stageSince: null }),
+    deal({ id: 'd_won001', customer: 'Fabrikam', partnerId: SOUTH, status: 'won', stage: 'demo', closedOn: '2026-10-02' }),
+    deal({ id: 'd_lost01', customer: 'Tailspin', status: 'lost', stage: 'negotiation', closedOn: '2026-10-03' }),
+  ];
+  const regions = () => screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
+
+  it('an open deal’s pill says its stage, Registered for none; a won one says Won', () => {
+    setup({ deals: STAGED });
+    const byCustomer = (name: string) => rows().find((r) => r.textContent?.includes(name))!;
+    expect(byCustomer('Contoso')).toHaveTextContent('Demo');
+    expect(byCustomer('Litware')).toHaveTextContent('Registered');
+    expect(byCustomer('Fabrikam')).toHaveTextContent('Won');
+    expect(byCustomer('Tailspin')).toHaveTextContent('Lost');
+  });
+
+  it('Board: hides the status filter, shows the four columns, keeps the waiting group above, and writes the address', async () => {
+    const { user } = setup({ deals: STAGED, registrations: [registration()], known: [...partners, ...REGISTRATION_PARTNERS] });
+    await user.click(screen.getByRole('button', { name: COPY.LAYOUT_BOARD }));
+    expect(screen.queryByRole('radiogroup', { name: COPY.DEALS_FILTER })).not.toBeInTheDocument();
+    expect(regions()).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);
+    expect(window.location.search).toBe('?layout=board');
+    const waiting = screen.getByRole('heading', { name: COPY.REGISTRATIONS_WAITING });
+    expect(waiting.compareDocumentPosition(screen.getAllByRole('region')[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const text = screen.getAllByRole('region').map((r) => r.textContent).join(' ');
+    expect(text).toContain('Contoso');
+    expect(text).toContain('Litware');
+    expect(text).not.toContain('Fabrikam');
+    expect(text).not.toContain('Tailspin');
+  });
+
+  it('opens on the board when the address names it', () => {
+    at('layout=board');
+    setup({ deals: STAGED });
+    expect(regions()).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);
+    expect(screen.getByRole('button', { name: COPY.LAYOUT_BOARD })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('List again shows the filter it had', async () => {
+    const { user } = setup({ deals: STAGED });
+    await user.click(screen.getByRole('radio', { name: 'Won' }));
+    await user.click(screen.getByRole('button', { name: COPY.LAYOUT_BOARD }));
+    await user.click(screen.getByRole('button', { name: COPY.LAYOUT_LIST }));
+    expect(screen.getByRole('radio', { name: 'Won' })).toBeChecked();
+    expect(window.location.search).toBe('?status=won');
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('a page kept alive follows the address’s layout on a new read', () => {
+    const { readAgain } = setup({ deals: STAGED });
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
+    at('layout=board');
+    readAgain({ readAt: '2026-12-01T09:00:00.000Z' });
+    expect(regions()).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);
+    at('');
+    readAgain({ readAt: '2026-12-01T10:00:00.000Z' });
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
+  });
+
+  it('with no open deal the board says No open deals.', async () => {
+    const { user } = setup({ deals: STAGED.filter((d) => d.status !== 'open') });
+    await user.click(screen.getByRole('button', { name: COPY.LAYOUT_BOARD }));
+    expect(screen.getByText(COPY.DEALS_FILTER_EMPTY('Open'))).toBeInTheDocument();
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
   });
 });

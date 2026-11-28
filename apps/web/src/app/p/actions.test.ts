@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   pending: [] as Array<() => Promise<void>>,
   person: { kind: 'none' } as Record<string, unknown>,
   submit: vi.fn(),
+  nextStep: vi.fn(),
   sendIn: vi.fn(),
   after: [] as Array<() => unknown>,
   logged: [] as unknown[],
@@ -23,7 +24,9 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { state.redirected = to; throw new Error('NEXT_REDIRECT'); } }));
 vi.mock('next/server', () => ({ after: (work: () => unknown) => { state.after.push(work); } }));
-vi.mock('@partner-desk/commands', async (importOriginal) => ({ ...(await importOriginal<typeof import('@partner-desk/commands')>()), submitRegistration: state.submit }));
+vi.mock('@partner-desk/commands', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@partner-desk/commands')>()), submitRegistration: state.submit, changeNextStepInView: state.nextStep,
+}));
 vi.mock('@/server/runtime', () => ({
   currentPartnerPerson: async () => state.person,
   sendRegistrationIn: state.sendIn,
@@ -38,7 +41,7 @@ vi.mock('@/server/runtime', () => ({
   }),
 }));
 
-const { leavePartnerPage, registerDeal, requestPartnerLink } = await import('./actions');
+const { changeNextStep, leavePartnerPage, registerDeal, requestPartnerLink } = await import('./actions');
 const COMPANY = 'co_aaaaaaaaaa';
 const link = async (over: { id: string; email: string; person: string }) => {
   const token = newToken();
@@ -60,6 +63,7 @@ beforeEach(() => {
   state.pending = [];
   state.person = { kind: 'none' };
   state.submit.mockReset();
+  state.nextStep.mockReset();
   state.sendIn.mockReset();
   state.after = [];
   state.logged = [];
@@ -194,6 +198,29 @@ describe('registerDeal', () => {
     expect(state.after).toEqual([]);
   });
 
+  it('unticked between the action’s check and the command’s: the link is still on, so nothing is shared and the session stays', async () => {
+    const token = await activeLena();
+    state.submit.mockImplementation(async () => {
+      await state.deps.partnerLinks.setAccess(lena.linkId, []);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
+    expect(state.after).toEqual([]);
+  });
+
+  it('turned off between the action’s check and the command’s: the session and the cookie end', async () => {
+    await activeLena();
+    state.submit.mockImplementation(async () => {
+      await state.deps.partnerLinks.turnOff('u1', 'e_lena01', TEST_NOW);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
   it('unticking Register deals while the page is open is not Turn off: it says nothing is shared, calls no command and ends nothing', async () => {
     const token = await activeLena();
     state.person = { ...state.person, actor: { ...lena, access: [] } };
@@ -210,5 +237,115 @@ describe('registerDeal', () => {
     expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
     expect(state.submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('changeNextStep', () => {
+  const lena = {
+    kind: 'partnerPerson', userId: 'u1', linkId: 'pl_lena000000000001', companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', access: ['sharedDeals'], name: 'Lena Ortiz',
+  };
+  const input = { dealId: 'd_aaaaaa', nextStep: 'Call on Monday', expectedNextStep: 'Demo on Friday' };
+  const activeLena = async (access: readonly string[] = ['sharedDeals']) => {
+    const token = await link({ id: 'pl_lena000000000001', email: 'lena@example.com', person: 'e_lena01' });
+    const session = await openPartnerLink(state.deps, token);
+    if (session.kind !== 'session') throw new Error('setup');
+    state.cookie = session.sessionToken;
+    state.person = { kind: 'active', actor: { ...lena, access }, deps: { marker: 'owner deps' }, ourName: 'Contoso', ownerName: 'Anna', sessionToken: session.sessionToken };
+    return session.sessionToken;
+  };
+
+  it('runs the command with the session’s actor and deps, the input whole and the first x-forwarded-for address, and answers the stored text', async () => {
+    await activeLena();
+    state.forwarded = '203.0.113.7, 10.0.0.1';
+    state.nextStep.mockResolvedValue({ ok: true, value: { nextStep: 'Call on Monday' } });
+    expect(await changeNextStep(input)).toEqual({ ok: true, nextStep: 'Call on Monday' });
+    expect(state.nextStep).toHaveBeenCalledWith({ marker: 'owner deps' }, { ...lena, access: ['sharedDeals'] }, input, { ip: '203.0.113.7' });
+    const smuggled = { ...input, companyId: 'co_other', partnerOwnerId: 'e_benk01' };
+    await changeNextStep(smuggled);
+    expect(state.nextStep.mock.calls[1]![2]).toBe(smuggled);
+  });
+
+  it('either deal tick lets it through; without both it says nothing is shared, calls no command and keeps the session', async () => {
+    const token = await activeLena(['registerDeals']);
+    state.nextStep.mockResolvedValue({ ok: true, value: { nextStep: 'Call on Monday' } });
+    expect((await changeNextStep(input)).ok).toBe(true);
+    state.nextStep.mockReset();
+    // The company unticks while the page is open: not Turn off (decision 5), so the person stays signed in.
+    for (const access of [[], ['businessCase', 'reviewSummaries']]) {
+      state.person = { ...state.person, actor: { ...lena, access } };
+      expect(await changeNextStep(input)).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    }
+    expect(state.nextStep).not.toHaveBeenCalled();
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
+  });
+
+  it('without a session it says so; an off link answers forbidden and deletes the cookie; neither calls the command', async () => {
+    expect(await changeNextStep(input)).toEqual({ ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED });
+    expect(state.deleted).toEqual([]);
+    state.person = { kind: 'off' };
+    expect(await changeNextStep(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+    expect(state.nextStep).not.toHaveBeenCalled();
+  });
+
+  it('the command’s forbidden ends the session and the cookie and answers that the access was turned off', async () => {
+    await activeLena();
+    state.nextStep.mockResolvedValue({ ok: false, error: 'forbidden', message: 'x' });
+    expect(await changeNextStep(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
+  it('both deal ticks taken off between the action’s check and the command’s: the link is still on, so nothing is shared and the session stays', async () => {
+    for (const access of [[], ['businessCase', 'reviewSummaries']] as const) {
+      state.deps = makeTestDeps({ companies: { u1: COMPANY } });
+      state.deps.directory.books.set(COMPANY, { fileId: 'f_partners', ownerUserId: 'u1' });
+      state.deleted = [];
+      const token = await activeLena();
+      state.nextStep.mockImplementation(async () => {
+        await state.deps.partnerLinks.setAccess(lena.linkId, access);
+        return { ok: false, error: 'forbidden', message: 'x' };
+      });
+      expect(await changeNextStep(input), access.join()).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+      expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+      expect(state.deleted).toEqual([]);
+    }
+  });
+
+  it('turned off between the action’s check and the command’s: the session and the cookie end', async () => {
+    await activeLena();
+    state.nextStep.mockImplementation(async () => {
+      await state.deps.partnerLinks.turnOff('u1', 'e_lena01', TEST_NOW);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
+    expect(await changeNextStep(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
+  it('passes on invalid, conflict and not_found with the message and the field errors', async () => {
+    await activeLena();
+    const answers = [
+      { ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { nextStep: COPY.DEAL_TOO_LONG(300) } },
+      { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS },
+      { ok: false, error: 'conflict', message: COPY.PARTNER_NEXT_STEP_CHANGED },
+      { ok: false, error: 'not_found', message: COPY.PARTNER_DEAL_GONE },
+    ];
+    for (const answer of answers) {
+      state.nextStep.mockResolvedValue(answer);
+      expect(await changeNextStep(input)).toEqual(answer);
+    }
+    expect(state.deleted).toEqual([]);
+  });
+
+  it('any other refusal answers that saving doesn’t work right now, never the owner’s storage words, and keeps the session', async () => {
+    const token = await activeLena();
+    for (const error of ['auth_expired', 'file_not_found', 'rate_limited', 'unavailable', 'auth']) {
+      state.nextStep.mockResolvedValue({ ok: false, error, message: 'Google says anna@owner.example is revoked' });
+      expect(await changeNextStep(input)).toEqual({ ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE });
+    }
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
   });
 });

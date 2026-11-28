@@ -32,7 +32,7 @@ export type Actor =
    * A person at a partner, through their personal link (partner access, decision 1) [builder's call]: its own kind, not an
    * extended `link`, which is one MAP's holder and may be one of ours. `userId` is the owner (hosted) or the workspace key
    * (company server), whose files the commands reach; `accountId` is the one company the person belongs to; `access` is
-   * what the company ticked for them. They run `registrations.submit` and `registrations.mine` and nothing else.
+   * what the company ticked for them. They run `PARTNER_PERSON_COMMANDS` and nothing else.
    */
   | {
     kind: 'partnerPerson'; userId: string; linkId: string; companyId: string; accountId: string; personId: string;

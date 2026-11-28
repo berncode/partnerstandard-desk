@@ -207,6 +207,43 @@ describe('update_deal', () => {
     expect(await closedOn({ status: 'open' })).toBeNull();
   });
 
+  it('moves a stage at level change and answers the deal with its stage and day', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    deps.events.events.length = 0;
+    type Answer = { deal: { stage: string | null; stageSince: string | null; status: string; closedOn: string | null; updatedBy: string } };
+    const update = async (input: Record<string, unknown>) => value(await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input })) as Answer;
+    const moved = await update({ stage: 'demo' });
+    expect(moved.deal).toMatchObject({ stage: 'demo', stageSince: TEST_NOW.slice(0, 10), updatedBy: 'Desk Agent for Anna' });
+    expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+    // Won: the answer shows no stage, while the store keeps the one it had.
+    const won = await update({ status: 'won' });
+    expect(won.deal).toMatchObject({ stage: null, stageSince: null, status: 'won' });
+    expect((await dealsOf(deps))[0]).toMatchObject({ stage: 'demo', status: 'won' });
+    // A stage on the won deal opens it again at that stage.
+    const reopened = await update({ stage: 'negotiation' });
+    expect(reopened.deal).toMatchObject({ status: 'open', stage: 'negotiation', closedOn: null });
+  });
+
+  it('refuses a stage it doesn\'t know, none, and a since, and writes nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    for (const input of [{ stage: 'won' }, { stage: null }, { stageSince: '2026-01-01' }]) {
+      const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input });
+      expect({ input, error: result.ok ? 'ok' : result.error }).toEqual({ input, error: 'invalid' });
+    }
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('is refused at level read for a stage and writes nothing', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    expect(await runTool(ctx, 'update_deal', { dealId: f.dealId, stage: 'demo' })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
   it('is refused at level read and writes nothing', async () => {
     const { deps, ctx } = await setup('read');
     const f = await withEverything(deps, anna, ANNA_CO);

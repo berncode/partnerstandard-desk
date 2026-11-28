@@ -22,11 +22,12 @@ export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
  * version 2 the "Feeds program" row, Partners version 5 the Proposals tab (spec 7.1): older files are upgraded on read and
  * written on their next save. Company facts
  * version 2 added our figures and the Our cost lines tab, MAP version 2 the three review tabs and MAP version 3 a review
- * item's Owner and Milestone by name and the review's "Sent to" (owner, 2026-11-01), upgraded the same way. Deals stays at
- * version 1 with its Registrations tab: that tab is one of DEALS_LAYOUT's `addedTabs`, which a file without it gets on
- * its next save (decode.ts), so the version before it still reads every Deals file.
+ * item's Owner and Milestone by name and the review's "Sent to" (owner, 2026-11-01), upgraded the same way. Deals
+ * version 2 added a deal's Stage and In this stage since columns (the joint pipeline, part 1), upgraded the same way: a
+ * version 1 file reads with every deal at no stage. The Deals file's Registrations tab came without a new version: it
+ * is one of DEALS_LAYOUT's `addedTabs`, which a file without it gets on its next save (decode.ts), at either version.
  */
-export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3, deals: 1 };
+export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3, deals: 2 };
 
 /** The oldest version of each kind this app reads. An older file is "old": not read, not upgraded. */
 export const OLDEST_READABLE_VERSIONS: Record<WorkbookKind, number> = { partners: 2, market: 1, program: 1, companyFacts: 1, businessCase: 1, map: 1, deals: 1 };
@@ -89,6 +90,15 @@ function addColumns(wb: Workbook, tab: string, headers: string[]): UpgradeCell[]
 const addProgramColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.partners, [H.program, H.level]);
 /** Partners 3 → 4: the MAP health and Next milestone columns (spec 5.7). */
 const addMapColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.partners, [H.mapHealth, H.mapNextMilestone]);
+
+/**
+ * Deals 1 → 2: a deal's Stage and In this stage since columns; every deal reads them as empty, at no stage.
+ * [builder's call] On Google an upgraded file's Stage column gets no dropdown: the store adds dropdowns to new columns
+ * only when a save grows the tab past its columns, and a Deals tab is made with 26. A new file has one. Nothing is built
+ * for it: the file is the app's, and a person types in it only by hand. Costs if wrong: someone typing a stage in an
+ * old file picks it from no list.
+ */
+const addStageColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.stage, H.stageSince]);
 
 /** Market 1 → 2: the "Feeds program" row, below the last row in use on the Market tab, its value empty. */
 function addFeedsProgramRow(wb: Workbook): UpgradeCell[] {
@@ -176,7 +186,7 @@ function reviewNames(wb: Workbook): UpgradeCell[] {
 // MIGRATIONS[kind][n] upgrades a workbook of that kind from schema version OLDEST + n to OLDEST + n + 1.
 const MIGRATIONS: Record<WorkbookKind, Array<(wb: Workbook) => UpgradeCell[]>> = {
   partners: [addProgramColumns, addMapColumns, addProposalsTab], market: [addFeedsProgramRow], program: [], companyFacts: [addOurFigures], businessCase: [],
-  map: [addReviewTabs, reviewNames], deals: [],
+  map: [addReviewTabs, reviewNames], deals: [addStageColumns],
 };
 
 /** `wb` with `cells` set, without changing `wb`. */

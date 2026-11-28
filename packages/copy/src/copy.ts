@@ -1,3 +1,5 @@
+import { REGISTRATION_STATE_LABELS } from './option-labels';
+
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
   return typeLabel.replace(/\p{L}+/gu, (word) => (/^\p{Lu}\p{Ll}*$/u.test(word) ? word.toLowerCase() : word));
@@ -74,6 +76,8 @@ export const COPY = {
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
+  /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
+  DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
   /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
@@ -112,6 +116,11 @@ export const COPY = {
   MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
   /** ... once that time has passed. */
   MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
+  /** "Accepted · Demo": an accepted registration whose deal is open, with the deal's stage. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_ACCEPTED_AT: (stage: string) => `${REGISTRATION_STATE_LABELS.accepted} · ${stage}`,
+  /** Where "Protected until" stood, once the deal is won or lost. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_WON_ON: (day: string) => `Won on ${day}`,
+  MY_REGISTRATION_LOST_ON: (day: string) => `Lost on ${day}`,
   PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
   PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
   /** A person at a partner whose link has no tick left. */
@@ -315,6 +324,26 @@ export const COPY = {
   SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
   /** A registration whose registering person isn't one of the reader's company any more. */
   SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
+  /**
+   * ... the deal's owner at the partner changes its next step (joint pipeline, decision 12): the button beside it, and the
+   * line for a deal with none yet [builder's call].
+   */
+  PARTNER_NEXT_STEP_CHANGE: 'Change',
+  PARTNER_NEXT_STEP_NONE: 'No next step yet.',
+  /** ... the text was changed since the page read it (by the company, or a colleague named owner meanwhile). */
+  PARTNER_NEXT_STEP_CHANGED: 'Someone changed this next step meanwhile. The page now shows it as it is.',
+  /** ... the person is no longer the deal's owner at the partner. */
+  PARTNER_NEXT_STEP_NOT_YOURS: 'You can’t change this next step any more. Ask your contact if you think you should.',
+  /** ... the deal was won or lost. */
+  PARTNER_NEXT_STEP_CLOSED: 'This deal is closed, so its next step can’t change.',
+  /** ... the partner type isn't signed, or has ended. */
+  PARTNER_NEXT_STEP_NOT_RUNNING: 'You can change next steps here while your partnership runs.',
+  /** ... the deal was removed, or isn't the person's company's. */
+  PARTNER_DEAL_GONE: 'This deal is no longer shared with you.',
+  /** ... too many changes from one link or one place in an hour. */
+  PARTNER_NEXT_STEP_LIMITED: 'Too many changes at once. Try again in an hour.',
+  /** ... a file the save needs can't be used now (as `REGISTER_UNAVAILABLE` says it for registering). */
+  PARTNER_NEXT_STEP_UNAVAILABLE: 'Saving doesn’t work right now. Try again later, or tell your contact.',
   /** ... a business case whose link was stopped, or that isn't the person's company's. */
   PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
   /** ... a review summary whose link was turned off, or that isn't the person's company's. */
@@ -415,10 +444,11 @@ export const COPY = {
   AGENT_LEVEL_READ: 'Read only',
   AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.',
   AGENT_LEVEL_CHANGE: 'Read and change',
-  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals, and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
+  // [builder's call] "(a deal’s stage too)": a deal's stage is a fact an agent may set at this level, a partner's stage is a decision. Costs if wrong: one phrase, here and in the guide's table.
+  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
-  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
+  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
   AGENT_ALLOW: 'Allow',
   /** The allow page's address is old, changed, or names an app that isn't registered. */
   AGENT_ALLOW_INVALID_TITLE: 'This request has run out',
@@ -1954,6 +1984,11 @@ export const COPY = {
   DEAL_FIELD_NAME: 'Deal',
   DEAL_FIELD_VALUE: 'Value',
   DEAL_FIELD_STATUS: 'Status',
+  /** The row's one control for where a deal stands: its four stages, then Won and Lost. */
+  DEAL_FIELD_STAGE: 'Stage',
+  /** Beside an open deal's stage; the day is "3 Dec 2026". */
+  DEAL_STAGE_SINCE: (day: string) => `since ${day}`,
+  DEAL_LAST_UPDATED_BY: (name: string) => `Last updated by ${name}.`,
   DEAL_FIELD_CLOSED_ON: 'Closed on',
   DEAL_FIELD_BROUGHT_BY: 'Brought by',
   DEAL_FIELD_OUR_OWNER: 'Our owner',
@@ -2688,11 +2723,13 @@ export const SHEET_COPY = {
     aboutId: 'About ID',
     what: 'What changed and why',
     call: 'Call',
-    // The Deals tab. Its other columns use ID, Partner, Status, Updated and Updated by.
+    // The Deals tab. Its other columns use ID, Partner, Status, Stage, Updated and Updated by.
     customer: 'Customer',
     customerWebsite: 'Customer website',
     deal: 'Deal',
     value: 'Value',
+    /** On the Deals tab (format version 2): the day an open deal got to its Stage. */
+    stageSince: 'In this stage since',
     closedOn: 'Closed on',
     broughtBy: 'Brought by',
     ourOwner: 'Our owner',
@@ -2745,7 +2782,7 @@ export const SHEET_COPY = {
     openDeals: 'Open your deals in PartnerStandard Desk:',
     // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
-    dealLists: '• Use the dropdowns for Status and Brought by.',
+    dealLists: '• Use the dropdowns for Status, Stage and Brought by.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
     // [builder's call] A bullet, as the lines above it have, before the line about dates.
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',

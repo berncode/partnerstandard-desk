@@ -49,6 +49,11 @@ export const MAP_EXIT_STATUS_LABELS = { ok: 'OK', watch: 'Watch', triggered: 'Tr
 // A deal's lists, as the Deals file writes them and a pasted table reads them. Keys are core's values, in core's order
 // (packages/core/src/deals/types.ts).
 export const DEAL_STATUS_LABELS = { open: 'Open', won: 'Won', lost: 'Lost' } as const;
+/**
+ * Where an open deal stands (owner, 2026-11-27), beside its status. [builder's call] Here with the status's labels, not
+ * in packages/method: the labels of a fixed field. Costs if wrong: one constant moved to the CC BY package.
+ */
+export const DEAL_STAGE_LABELS = { registered: 'Registered', first_call: 'First call', demo: 'Demo', negotiation: 'Negotiation' } as const;
 /** What a registration's state reads on the person's page (the Deals tab's own cells use SHEET_COPY). */
 export const REGISTRATION_STATE_LABELS = { waiting: 'Waiting for an answer', accepted: 'Accepted', declined: 'Declined' } as const;
 /** The reason of a declined registration, as a sentence: on the person's page and in the answer email, one wording. */

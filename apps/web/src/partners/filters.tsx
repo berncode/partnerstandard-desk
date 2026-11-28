@@ -17,10 +17,11 @@ import {
 import { Tabs } from 'radix-ui';
 import { mapHealthLabel } from '@/maps/badges';
 import { cn } from '@/ui/cn';
+import { LayoutSwitch } from '@/ui/board';
 import { controlClass } from '@/ui/control';
 import type { ProgramOption } from '@/programs/title';
 import {
-  HEALTH_CHOICES, hasBoard, NO_PROGRAM, STAGE_CHOICES, type HealthChoice, type Layout, type MarketOption, type PartnerQuery,
+  HEALTH_CHOICES, hasBoard, NO_PROGRAM, STAGE_CHOICES, type HealthChoice, type MarketOption, type PartnerQuery,
 } from './partners-model';
 
 /** Every partner type, grouped by its category, as the options of a select. */
@@ -117,19 +118,6 @@ export function FilterBar({ query, markets, programs = [], programsListed = true
         </>
       )}
       {hasBoard(query.view) && <LayoutSwitch layout={query.layout} onChange={(layout) => onChange({ layout })} />}
-    </div>
-  );
-}
-
-function LayoutSwitch({ layout, onChange }: { layout: Layout; onChange: (layout: Layout) => void }) {
-  return (
-    <div role="group" aria-label={COPY.LAYOUT_LABEL} className="ml-auto inline-flex gap-0.5 rounded-lg bg-surface-2 p-0.5">
-      {([['list', COPY.LAYOUT_LIST], ['board', COPY.LAYOUT_BOARD]] as const).map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={layout === value} onClick={() => onChange(value)}
-          className="rounded-md px-3 py-1 text-sm font-medium text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm">
-          {label}
-        </button>
-      ))}
     </div>
   );
 }

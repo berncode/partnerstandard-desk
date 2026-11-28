@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor, PartnerPersonActor } from './actor';
-import { changeDeal, ensureDealBook, removeDeal } from './deals';
+import { addDeal, changeDeal, ensureDealBook, removeDeal } from './deals';
 import { emailHash } from './map-links';
 import { readMyRegistrations, REGISTRATION_LIMITS, submitRegistration, type MyRegistration } from './partner-page';
 import { changePartner, readPartners } from './partners';
-import { acceptRegistration } from './registrations';
+import { acceptRegistration, extendRegistration } from './registrations';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps } from './testing';
@@ -99,7 +99,7 @@ describe('readMyRegistrations', () => {
     expect(r.registrations.map((x) => x.customer)).toEqual(['Fabrikam Foods', 'Northwind']);
     for (const row of r.registrations) {
       expect(Object.keys(row).sort()).toEqual([
-        'answerBy', 'customer', 'customerWebsite', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'value',
+        'answerBy', 'customer', 'customerWebsite', 'deal', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'value',
       ].sort());
     }
     // The time the company promised to answer by (registered at + the answer hours) and the zone it is shown in.
@@ -110,6 +110,91 @@ describe('readMyRegistrations', () => {
     expect(JSON.stringify(r)).not.toContain('Tailspin');
     expect(JSON.stringify(r)).not.toMatch(/dealId|updatedBy|e_benk01|Test/);
     expect(w.deps.events.events).toEqual([]);
+  });
+
+  describe('an accepted registration and the deal it became', () => {
+    /** Lena registers Northwind and the owner accepts it: the deal is open, at the first stage. */
+    const accepted = async () => {
+      const w = await setup();
+      const first = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
+      const row = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
+      const out = value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: first.id, expectedUpdatedAt: row.updatedAt }));
+      const mine = async () => value(await readMyRegistrations(w.deps, w.lena, {})).registrations.find((x) => x.id === first.id)!;
+      /** The owner extends the protection once: `extended` is true while the deal is open. */
+      const extend = async () => {
+        const current = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
+        value(await extendRegistration(w.deps, owner, { companyId: COMPANY, id: first.id, expectedUpdatedAt: current.updatedAt }));
+      };
+      return { w, dealId: out.dealId, mine, extend, first };
+    };
+
+    it('answers the deal it became, as its registrant sees it: the status, the stage, the day and the next step', async () => {
+      const { w, dealId, mine } = await accepted();
+      value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { stage: 'demo', nextStep: 'Demo on Friday' } }));
+      const row = await mine();
+      // Its id, for the change (plan decision 11), and Change: Lena registered it, so she is its partner's owner.
+      expect(row.deal).toStrictEqual({ id: dealId, status: 'open', stage: 'demo', closedOn: null, nextStep: 'Demo on Friday', mayChangeNextStep: true });
+      expect(row.protectedUntil).not.toBeNull();
+      expect(JSON.stringify(row)).not.toMatch(/updatedBy|stageSince|partnerOwnerId|ourOwner/);
+    });
+
+    it('an accepted deal starts at the first stage with no next step', async () => {
+      const { dealId, mine } = await accepted();
+      expect((await mine()).deal).toStrictEqual({ id: dealId, status: 'open', stage: 'registered', closedOn: null, nextStep: '', mayChangeNextStep: true });
+    });
+
+    it.each(['won', 'lost'] as const)('once %s: no protection, no next step, no stage, the day', async (status) => {
+      const { w, dealId, mine, extend } = await accepted();
+      value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { stage: 'demo', nextStep: 'Demo on Friday' } }));
+      await extend();
+      expect(await mine()).toMatchObject({ extended: true });
+      value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { status, closedOn: '2026-12-10' } }));
+      const row = await mine();
+      expect(row.deal).toStrictEqual({ id: dealId, status, stage: null, closedOn: '2026-12-10', nextStep: null, mayChangeNextStep: false });
+      expect(row.protectedUntil).toBeNull();
+      expect(row.extended).toBe(false);
+    });
+
+    it('once removed: no deal and no protection', async () => {
+      const { w, dealId, mine, extend } = await accepted();
+      await extend();
+      expect(await mine()).toMatchObject({ extended: true });
+      value(await removeDeal(w.deps, owner, { companyId: COMPANY, id: dealId }));
+      const row = await mine();
+      expect(row.state).toBe('accepted');
+      expect(row.deal).toBeNull();
+      expect(row.protectedUntil).toBeNull();
+      expect(row.extended).toBe(false);
+    });
+
+    it('a deal id edited by hand to point at another partner’s deal reads as no deal', async () => {
+      const { w, first, dealId } = await accepted();
+      const other = value(await addDeal(w.deps, owner, { companyId: COMPANY, values: { partnerId: 'p_fab001', customer: 'Tailspin Toys', status: 'open', broughtBy: 'us' } })).entityId!;
+      const read = w.deps.dealBooks.read.bind(w.deps.dealBooks);
+      w.deps.dealBooks.read = async (target) => {
+        const out = await read(target);
+        if (!out.ok) return out;
+        const value = { ...out.snapshot.value, registrations: out.snapshot.value.registrations.map((r) => (r.id === first.id ? { ...r, dealId: other } : r)) };
+        return { ...out, snapshot: { ...out.snapshot, value } };
+      };
+      const row = value(await readMyRegistrations(w.deps, w.lena, {})).registrations.find((x) => x.id === first.id)!;
+      expect(other).not.toBe(dealId);
+      expect(row).toMatchObject({ state: 'accepted', deal: null, protectedUntil: null, extended: false });
+      expect(JSON.stringify(row)).not.toContain('Tailspin Toys');
+    });
+
+    it('a waiting and a declined row have no deal', async () => {
+      const w = await setup();
+      const first = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
+      expect(first.deal).toBeNull();
+      expect(value(await readMyRegistrations(w.deps, w.lena, {})).registrations[0]!.deal).toBeNull();
+      const row = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
+      const declined = await w.deps.dealBooks.apply({ fileId: w.deals.fileId }, {
+        kind: 'decline', id: first.id, expectedUpdatedAt: row.updatedAt, today: '2026-11-27', reason: 'known', note: '',
+      }, { now: NOW, actor: 'Anna' });
+      expect(declined.ok).toBe(true);
+      expect(value(await readMyRegistrations(w.deps, w.lena, {})).registrations[0]).toMatchObject({ state: 'declined', deal: null });
+    });
   });
 
   it('reads the rules and the currency from Company facts, and makes no file', async () => {

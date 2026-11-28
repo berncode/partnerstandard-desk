@@ -5,8 +5,8 @@
 // sign-in. Every field has its own place, the same in every row at every width: on a wide screen three columns, Deal,
 // Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. On a phone they
 // stack in that order.
-import { dayLabel, DEAL_BROUGHT_BY, DEAL_STATUSES, isUnclearNumber, parseNumber, type Currency, type Deal, type DealBroughtBy, type DealStatus, type IsoDate, type Person, type Protection } from '@partner-desk/core';
-import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { dayLabel, DEAL_BROUGHT_BY, isUnclearNumber, parseNumber, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf, type Currency, type Deal, type DealBroughtBy, type IsoDate, type Person, type Protection, type StageChoice } from '@partner-desk/core';
+import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { DateField, PillSelect } from '@/maps/pieces';
 import { formatDate } from '@/partners/partners-model';
@@ -16,7 +16,7 @@ import { Button } from '@/ui/button';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
 
 /** A change to one deal's fields, as the row asks for it. */
-export type DealPatch = Partial<Omit<Deal, 'id' | 'partnerId' | 'updatedAt' | 'updatedBy'>>;
+export type DealPatch = Partial<Omit<Deal, 'id' | 'partnerId' | 'updatedAt' | 'updatedBy' | 'stageSince'>>;
 
 /** What a deal that came from a registration says about it: who registered it and when, and its protection. */
 export interface DealRegistration {
@@ -50,7 +50,9 @@ export interface DealRowProps {
   registration?: DealRegistration;
 }
 
-const STATUS_OPTIONS = DEAL_STATUSES.map((status) => [status, DEAL_STATUS_LABELS[status]] as const);
+/** The Stage control's six choices: the four stages, then Won and Lost. */
+const STAGE_LABELS: Record<StageChoice, string> = { ...DEAL_STAGE_LABELS, won: DEAL_STATUS_LABELS.won, lost: DEAL_STATUS_LABELS.lost };
+const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, STAGE_LABELS[choice]] as const);
 const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
 
 /** A deal's value as the row shows it: in the currency when known, else a plain number. */
@@ -80,6 +82,13 @@ export function RegistrationLine({ registration: { by, on, protection, extendDay
   );
 }
 
+/** Who changed the deal last, under the fields as on a MAP activity; nothing when no one is named. */
+function LastUpdatedBy({ deal }: { deal: Deal }) {
+  // Read tolerantly: a row a test or a stale answer hands over without the name shows no line, and never throws.
+  const name = deal.updatedBy?.trim() ?? '';
+  return name === '' ? null : <p className="text-xs break-words text-ink-3">{COPY.DEAL_LAST_UPDATED_BY(name)}</p>;
+}
+
 /** A field's place kept empty, so every other field stays where it is in every row; a phone's stack needs none. */
 const EmptyPlace = () => <div aria-hidden className="hidden sm:block" />;
 
@@ -99,6 +108,8 @@ function Pair({ label, error, children }: { label: string; error?: string; child
 export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration }: DealRowProps) {
   const save = (patch: DealPatch): CommitOutcome => onChange?.(patch) ?? { ok: true };
   const owner = people.find((p) => p.id === deal.partnerOwnerId) ?? null;
+  // Shown while the deal is open only; the stored day stays, unshown, once it is won or lost.
+  const since = stageSinceOf(deal);
 
   if (readOnly) {
     // Text only. [builder's call] A field with nothing to say leaves its place empty, as Closed on does on an open deal,
@@ -106,7 +117,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
     const facts: Array<[string, string]> = [
       [COPY.DEAL_FIELD_NAME, deal.name],
       [COPY.DEAL_FIELD_VALUE, deal.value === null ? '' : dealValue(deal.value, currency)],
-      [COPY.DEAL_FIELD_STATUS, DEAL_STATUS_LABELS[deal.status]],
+      [COPY.DEAL_FIELD_STAGE, STAGE_LABELS[stageChoiceOf(deal)]],
       [COPY.DEAL_FIELD_WEBSITE, deal.customerWebsite],
       [COPY.DEAL_FIELD_BROUGHT_BY, DEAL_BROUGHT_BY_LABELS[deal.broughtBy]],
       [COPY.DEAL_FIELD_CLOSED_ON, showsClosedOn(deal) && deal.closedOn !== null ? formatDate(deal.closedOn) : ''],
@@ -121,8 +132,14 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
           {facts.map(([label, value]) => (value === ''
             ? <EmptyPlace key={label} />
-            : <Pair key={label} label={label}><span className="block pt-0.5 break-words">{value}</span></Pair>))}
+            : (
+              <Pair key={label} label={label}>
+                <span className="block pt-0.5 break-words">{value}</span>
+                {label === COPY.DEAL_FIELD_STAGE && since !== null && <span className="block text-xs text-ink-3">{COPY.DEAL_STAGE_SINCE(dayLabel(since))}</span>}
+              </Pair>
+            )))}
         </dl>
+        <LastUpdatedBy deal={deal} />
       </li>
     );
   }
@@ -149,9 +166,12 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
       <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
         {text('name', COPY.DEAL_FIELD_NAME)}
         <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />
-        <Pair label={COPY.DEAL_FIELD_STATUS} error={errors.status}>
-          <PillSelect label={COPY.DEAL_FIELD_STATUS} value={deal.status} options={STATUS_OPTIONS} className="h-7"
-            onChange={(status) => save({ status: status as DealStatus })} />
+        <Pair label={COPY.DEAL_FIELD_STAGE} error={errors.status ?? errors.stage}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <PillSelect label={COPY.DEAL_FIELD_STAGE} value={stageChoiceOf(deal)} options={STAGE_OPTIONS} className="h-7"
+              onChange={(choice) => save(stageChoicePatch(choice as StageChoice))} />
+            {since !== null && <span className="text-xs text-ink-3">{COPY.DEAL_STAGE_SINCE(dayLabel(since))}</span>}
+          </div>
         </Pair>
         {text('customerWebsite', COPY.DEAL_FIELD_WEBSITE)}
         <Pair label={COPY.DEAL_FIELD_BROUGHT_BY} error={errors.broughtBy}>
@@ -174,6 +194,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         </Pair>
         {text('nextStep', COPY.DEAL_FIELD_NEXT_STEP)}
       </dl>
+      <LastUpdatedBy deal={deal} />
     </li>
   );
 }

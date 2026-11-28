@@ -37,8 +37,8 @@ Never decide these alone; ask, and record the answer in the issue or pull reques
 ## Product rules
 
 - **Your work stays yours.** Hosted, the work lives in the user's Google Drive and our database holds only accounts, encrypted tokens, file ids, a few display names, links, events (ids only), locks and grants. Never plan, case or market content in our database or in logs. Self-hosted, everything lives in the company's database.
-- **Method, not a CRM.** Every field earns its place. PartnerStandard Desk works without a CRM and never copies one: accounts, contacts, the sales pipeline and the forecast stay there. It keeps only the deals you work on together with a partner, with fixed fields, and when a CRM is connected the CRM is their home. No claims on marketing funds, no commission payouts and no partner content library.
-- **People decide.** The tool and agents advise. Stage moves, closing a partner, signing and exit need a person.
+- **Method, not a CRM.** Every field earns its place. PartnerStandard Desk works without a CRM and never copies one: accounts, contacts, the chance of winning and the forecast stay there. It keeps only the deals you work on together with a partner, with fixed fields and four fixed stages, and when a CRM is connected the CRM is their home. No claims on marketing funds, no commission payouts and no partner content library.
+- **People decide.** The tool and agents advise. A partner's stage moves, closing a partner, signing and exit need a person.
 - **No candidates.** Every company is a partner from the day you add it; only its stage and step change (decided 2026-10-28). Don't write "candidate" in screens, docs or plans, except when describing PartnerStandard's Recruitment app.
 - **Both sides.** Plans and cases show what the partner gets and what we get.
 - **One page.** Alignment, not paperwork.

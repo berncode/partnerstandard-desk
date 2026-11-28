@@ -5,7 +5,7 @@
 import { COPY, copyFor } from './copy';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
 import {
-  CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
+  CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
 } from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
@@ -91,11 +91,15 @@ function hub(url: string | undefined): string {
 const P = GUIDE_PLACES;
 /** The ticks of a personal link, and the menu of the person's page, as the Access panel and the page name them. */
 const A = PARTNER_ACCESS_LABELS;
+const DS = DEAL_STAGE_LABELS;
 const V = PARTNER_VIEW_LABELS;
 const S = STAGE_LABELS;
 const T = STEP_LABELS;
 /** The words on the deal row's extend button before its days, which come from Company facts (never a fixed number here). */
 const EXTEND_BY = COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '');
+/** “Last updated by” and “(by link)”, as a deal's row words them, taken from the row's own copy. */
+const LAST_UPDATED_BY = COPY.DEAL_LAST_UPDATED_BY('').trim().replace(/\.$/, '').trim();
+const BY_LINK = COPY.LINK_ACTOR('x').replace('x ', '');
 
 export const GUIDE_INTRO =
   'PartnerStandard Desk is one place to run each partner, from the first idea to exit. Every company is a partner from the day you add it, and only its stage and step change after that.';
@@ -383,18 +387,22 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       `Open the partner type of a signed partner. Under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`,
       `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
-      `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STATUS)} to ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} and set ${ui(COPY.DEAL_FIELD_CLOSED_ON)}. Change a deal right in its row.`,
+      `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the partner type’s ${ui(COPY.DEALS_AREA_TITLE)}: ${ui(DS.registered)}, ${ui(DS.first_call)}, ${ui(DS.demo)}, ${ui(DS.negotiation)}, then ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)}. A deal may skip a stage or go back. Beside the stage, the row says since when the deal is in it, once that is known. ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} sets ${ui(COPY.DEAL_FIELD_CLOSED_ON)} to today; change it there if it was another day.`,
       `Have the deals in a table already? Click ${ui(COPY.DEALS_PASTE)}, paste the rows or pick a file, and check the preview. Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`,
       `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter. A row opens its partner.`,
+      `Click ${ui(COPY.LAYOUT_BOARD)} to see the open deals by stage, one column each with how many are in it. A card opens its partner. Won and lost deals are under ${ui(COPY.LAYOUT_LIST)}.`,
       `A person at your partner with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} registers a deal on their own page. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on top of ${ui(COPY.NAV_DEALS)}, under ${ui(COPY.REGISTRATIONS_WAITING)}.`,
       `Open it, check the other deals and registrations with the same customer, then click ${ui(COPY.REGISTRATION_ACCEPT)} or ${ui(COPY.REGISTRATION_DECLINE)}. Declining asks for one of the three reasons in ${ui(COPY.NAV_COMPANY_FACTS)}, and you may add a line.`,
-      `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
+      // [builder's call] "while the deal is open": owner point 6 ends the protection with the deal. Costs if wrong: five words.
+      `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected, while the deal is open. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
     ],
     appDoes: [
-      'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no sales stages and no forecast.',
+      'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no chance of winning and no forecast.',
+      `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On a partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
+      `The deal’s owner on the partner’s side can change its next step on their own page. On the partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, that row then says who, with “${BY_LINK}” after the name.`,
       'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
-      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, read only, and the section says who.`,
+      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers. A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, and the section says who.`,
       'A person can’t register the same customer twice while their first registration waits, or while the deal it became is still open. Once that deal is won, lost or removed, they can register it again.',
     ],
   },
@@ -519,7 +527,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(V.deals)} and ${ui(V.plan)}.`,
       `When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`,
       `With ${ui(A.registerDeals)}, the person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
-      `With ${ui(A.sharedDeals)}, they see every deal you work on together with their company, as you see it, and every registration from their company, also the ones that wait or were declined. They can’t change any of it.`,
+      `In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`,
+      `With ${ui(A.sharedDeals)}, they see every deal you work on together with their company, each with its stage and its next step, and every registration from their company, also the ones that wait or were declined.`,
+      `Accepting a registration names the person who registered it as the deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)}. The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(A.registerDeals)} and ${ui(A.sharedDeals)}.`,
       'A person in a MAP’s People who has a link to it sees the MAP on their page too, and edits only their own side. Their MAP link opens only the MAP, as before.',
       `With ${ui(A.businessCase)}, they see their side of each case you shared with a link. With ${ui(A.reviewSummaries)}, each summary you sent, as its link shows it. Stop sharing a case, or turn off a summary’s link, and it leaves their page. Each opens from a list, also when there is only one.`,
       `A value typed as “12.000” is refused as unclear, on the registration form and in your own ${ui(COPY.DEAL_FIELD_VALUE)} field. Write it without the dot, like 12000.`,
@@ -581,16 +591,18 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: 'What a helper may do',
         lines: [
-          'You choose one of three levels when you connect it. People always decide: no helper can sign, close, move a stage or send anything to a partner.',
-          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list. It can never add, import or remove a deal.`,
+          'You choose one of three levels when you connect it. People always decide: no helper can sign, close a partner, move a partner to another stage or send anything to a partner.',
+          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. It can never add, import or remove a deal.`,
           `On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`,
         ],
         table: {
           head: ['Level', 'It can', 'For example'],
           rows: [
             [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.', '“Summarize where Tallis Cloud stands.”'],
-            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and deals, and fill in reviews.', '“Mark the webinar plan done.”'],
-            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a step or stage, closing, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
+            [ui(COPY.AGENT_LEVEL_CHANGE), // [builder's call] "(a deal’s stage too)" says what level change adds, in the words of the allow page. Costs if wrong: one phrase, here and in AGENT_LEVEL_CHANGE_TEXT.
+            'Also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews.', '“Mark the webinar plan done.”'],
+            // [builder's call] "a partner’s" keeps a partner's step and stage apart from a deal's stage. Costs if wrong: one word.
+            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
       },
@@ -864,7 +876,7 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
   [
-    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_BROUGHT_BY_LABELS,
+    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_STAGE_LABELS, DEAL_BROUGHT_BY_LABELS,
     GUIDE_PLACES, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
   ].forEach(collect);
   return names;

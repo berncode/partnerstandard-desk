@@ -150,6 +150,34 @@ describe('the read tools', () => {
     expect(deps.events.events).toEqual([]);
   });
 
+  it('list_deals answers each deal\'s stage as shown', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const add = async (values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, ...values } })).entityId!;
+    const none = await add({ customer: 'Kestrel Bakery' });
+    const demo = await add({ customer: 'Birch Co' });
+    const won = await add({ customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const moved = await deps.dealBooks.apply({ fileId: made.fileId }, { kind: 'update', id: demo, patch: { stage: 'demo' } }, { now: '2026-11-20T09:00:00.000Z', actor: 'Test' });
+    if (!moved.ok) throw new Error('setup');
+    // A deal saved before the stages: no stage and no day, written straight into the store.
+    const files = (deps.dealBooks as unknown as { files: Map<string, { deals: Array<{ id: string; stage: string | null; stageSince: string | null }> }> }).files;
+    const row = files.get(made.fileId)!.deals.find((d) => d.id === none)!;
+    row.stage = null;
+    row.stageSince = null;
+    // Even a won deal that kept a stage in the store shows none.
+    files.get(made.fileId)!.deals.find((d) => d.id === won)!.stage = 'negotiation';
+    type Listed = { items: Array<{ id: string; stage: string | null; stageSince: string | null }> };
+    const items = (value(await runTool(ctx, 'list_deals', {})) as Listed).items;
+    const byId = (id: string) => items.find((d) => d.id === id);
+    expect(byId(none)).toMatchObject({ stage: 'registered', stageSince: null });
+    expect(byId(demo)).toMatchObject({ stage: 'demo', stageSince: '2026-11-20' });
+    expect(byId(won)).toMatchObject({ stage: null, stageSince: null });
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('stageSince is also null for an open deal saved before deals had a stage');
+  });
+
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */
   async function withRegistrations(deps: TestDeps) {
     const one = await addPartner(deps, anna, ANNA_CO, 'Litware Group');
@@ -196,6 +224,54 @@ describe('the read tools', () => {
     const rest = await ask({ limit: 2, cursor: first.nextCursor });
     expect(rest.items.map((r) => r.id)).toEqual([w.northwind]);
     expect(rest.nextCursor).toBeNull();
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_registrations answers the protection and its extension only while the deal it became is open, as the screens show it', async () => {
+    const { deps, ctx } = await setup('read');
+    const w = await withRegistrations(deps);
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const fileId = made.fileId;
+    const stored = async () => {
+      const read = await deps.dealBooks.read({ fileId });
+      if (!read.ok) throw new Error('book');
+      return read.snapshot.value.registrations.find((r) => r.id === w.northwind)!;
+    };
+    const step = async (change: Parameters<TestDeps['dealBooks']['apply']>[1]) => {
+      const out = await deps.dealBooks.apply({ fileId }, change, { now: '2026-11-28T09:30:00.000Z', actor: 'Test' });
+      if (!out.ok) throw new Error(`setup ${JSON.stringify(out)}`);
+      return out;
+    };
+    const dealId = (await step({
+      kind: 'accept', id: w.northwind, expectedUpdatedAt: (await stored()).updatedAt, today: '2026-11-28', protectDays: 90, partnerOwnerId: null,
+    })).entityId!;
+    await step({ kind: 'extend', id: w.northwind, expectedUpdatedAt: (await stored()).updatedAt, today: '2026-11-28', extendDays: 30 });
+    const { protectedUntil, extendedOn } = await stored();
+    expect(protectedUntil).not.toBeNull();
+    expect(extendedOn).toBe('2026-11-28');
+    type Listed = { items: Array<{ id: string; dealId: string | null; protectedUntil: string | null; extendedOn: string | null }> };
+    const northwind = async () => (value(await runTool(ctx, 'list_registrations', {})) as Listed).items.find((r) => r.id === w.northwind)!;
+    expect(await northwind()).toMatchObject({ dealId, protectedUntil, extendedOn });
+    for (const status of ['won', 'lost'] as const) {
+      await step({ kind: 'update', id: dealId, patch: { status } });
+      expect(await northwind()).toMatchObject({ dealId, protectedUntil: null, extendedOn: null });
+    }
+    // Opened again, it is protected again, as the company's row shows it.
+    await step({ kind: 'update', id: dealId, patch: { status: 'open' } });
+    expect(await northwind()).toMatchObject({ protectedUntil, extendedOn });
+    // A deal id typed over by hand with another partner's open deal: no deal of it, so no protection.
+    const other = (await step({ kind: 'add', values: { partnerId: w.two.partnerId, customer: 'Birch Co' } })).entityId!;
+    const files = (deps.dealBooks as unknown as { files: Map<string, { registrations: Array<{ id: string; dealId: string | null }> }> }).files;
+    files.get(fileId)!.registrations.find((r) => r.id === w.northwind)!.dealId = other;
+    expect(await northwind()).toMatchObject({ dealId: other, protectedUntil: null, extendedOn: null });
+    files.get(fileId)!.registrations.find((r) => r.id === w.northwind)!.dealId = dealId;
+    await step({ kind: 'delete', id: dealId });
+    expect(await northwind()).toMatchObject({ dealId, protectedUntil: null, extendedOn: null });
+    // The stored row keeps them: only the answer leaves them out.
+    expect(await stored()).toMatchObject({ protectedUntil, extendedOn });
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_registrations')!.description)
+      .toContain('protectedUntil and extendedOn while that deal is open; both are null once it is won, lost or removed');
     expect(deps.events.events).toEqual([]);
   });
 

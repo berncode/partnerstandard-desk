@@ -21,8 +21,10 @@ import {
   COPY,
 } from '@partner-desk/copy';
 import type { ProgramOption } from '@/programs/title';
+import type { Layout } from '@/ui/board';
 
-export type Layout = 'list' | 'board';
+// [builder's call] The type lives with the shared switch; it stays exported here so Partners' users keep their import.
+export type { Layout };
 
 /** What the address says: the view, the filters and the layout. */
 export interface PartnerQuery {

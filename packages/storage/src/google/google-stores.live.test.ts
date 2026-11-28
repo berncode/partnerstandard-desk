@@ -4,9 +4,10 @@ import type { PartnerChange } from '@partner-desk/core';
 import { runMarketStoreContract, runPartnerBookStoreContract } from '../contract';
 import { expectOk } from '../contract-helpers';
 import { withQuery } from '../http/retry';
-import { PARTNERS_LAYOUT } from '../sheet-codec/layouts';
+import { DEALS_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { cellRange, tabRange } from './a1';
 import { GoogleClient, SHEETS_API } from './client';
+import { createGoogleDealBookStore } from './deal-book-store';
 import { MemoryFolderStore } from './folders';
 import { createGoogleMarketStore } from './market-store';
 import { createGooglePartnerBookStore } from './partner-book-store';
@@ -24,6 +25,9 @@ import { createGooglePartnerBookStore } from './partner-book-store';
  * Questions 4 and 5 are the agent proposals plan's (spec 12, step 1): a version 4 Partners file upgrades to 5 on its
  * next save, and what Google answers when the upgrade adds its Proposals tab next to a person's own "proposals" tab
  * (Google may treat tab names that differ only in case as the same name).
+ *
+ * Question 6 is the joint pipeline's (part 1): a version 1 Deals file, as staging has them, gets its Stage and In this
+ * stage since columns and version 2 on its next save, after a column of the person's own, and reads back.
  */
 const live = process.env.GOOGLE_LIVE_TEST === '1';
 const clientId = process.env.GOOGLE_LIVE_CLIENT_ID;
@@ -138,28 +142,29 @@ if (live) {
     });
   });
 
+  // The Sheets API calls the format checks make by hand, as a person editing the file in Google Sheets would.
+  const client = new GoogleClient({ getAccessToken });
+  type Tab = { sheetId: number; title: string; gridProperties?: { columnCount?: number } };
+  const tabsOf = async (fileId: string): Promise<Tab[]> =>
+    ((await client.get<{ sheets?: Array<{ properties: Tab }> }>(withQuery(`${SHEETS_API}/${fileId}`, {
+      fields: 'sheets.properties(sheetId,title,gridProperties.columnCount)',
+    }))).sheets ?? []).map((sheet) => sheet.properties);
+  const titlesOf = async (fileId: string) => (await tabsOf(fileId)).map((tab) => tab.title);
+  const rowsOf = async (fileId: string, title: string): Promise<unknown[][]> =>
+    (await client.get<{ valueRanges?: Array<{ values?: unknown[][] }> }>(withQuery(`${SHEETS_API}/${fileId}/values:batchGet`, {
+      ranges: [tabRange(title)], majorDimension: 'ROWS', valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER',
+    }))).valueRanges?.[0]?.values ?? [];
+  const batchUpdate = (fileId: string, requests: unknown[]) => client.post(`${SHEETS_API}/${fileId}:batchUpdate`, { requests });
+  const write = (fileId: string, range: string, values: unknown[][]) =>
+    client.post(`${SHEETS_API}/${fileId}/values:batchUpdate`, { valueInputOption: 'RAW', data: [{ range, values }] }, { idempotent: true });
+  const schemaVersion = async (fileId: string) => (await rowsOf(fileId, '_meta')).find((row) => row[0] === 'schemaVersion')?.[1];
+
   describe('google (live): agent proposals, Partners format 4 to 5 (questions 4 and 5)', () => {
     const stamp = (now = new Date().toISOString()) => ({ now, actor: 'Live check' });
-    const client = new GoogleClient({ getAccessToken });
     const PROPOSALS = PARTNERS_LAYOUT.tabs.proposalItem;
     const META = PARTNERS_LAYOUT.tabs.meta;
     const PARTNERS = PARTNERS_LAYOUT.tabs.partner;
     const PROPOSAL_HEADERS = PARTNERS_LAYOUT.columns.proposalItem.map((col) => col.header);
-
-    type Tab = { sheetId: number; title: string; gridProperties?: { columnCount?: number } };
-    const tabsOf = async (fileId: string): Promise<Tab[]> =>
-      ((await client.get<{ sheets?: Array<{ properties: Tab }> }>(withQuery(`${SHEETS_API}/${fileId}`, {
-        fields: 'sheets.properties(sheetId,title,gridProperties.columnCount)',
-      }))).sheets ?? []).map((sheet) => sheet.properties);
-    const titlesOf = async (fileId: string) => (await tabsOf(fileId)).map((tab) => tab.title);
-    const rowsOf = async (fileId: string, title: string): Promise<unknown[][]> =>
-      (await client.get<{ valueRanges?: Array<{ values?: unknown[][] }> }>(withQuery(`${SHEETS_API}/${fileId}/values:batchGet`, {
-        ranges: [tabRange(title)], majorDimension: 'ROWS', valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER',
-      }))).valueRanges?.[0]?.values ?? [];
-    const batchUpdate = (fileId: string, requests: unknown[]) => client.post(`${SHEETS_API}/${fileId}:batchUpdate`, { requests });
-    const write = (fileId: string, range: string, values: unknown[][]) =>
-      client.post(`${SHEETS_API}/${fileId}/values:batchUpdate`, { valueInputOption: 'RAW', data: [{ range, values }] }, { idempotent: true });
-    const schemaVersion = async (fileId: string) => (await rowsOf(fileId, META)).find((row) => row[0] === 'schemaVersion')?.[1];
 
     /** A Partners file with one reseller, as a version 4 build left it: no Proposals tab, version 4 in _meta. */
     async function version4File(store: ReturnType<typeof createGooglePartnerBookStore>) {
@@ -257,6 +262,74 @@ if (live) {
           result.ok ? 'ok' : `${result.error} ("${result.message}")`}`);
         // Either way the person's own tab keeps its rows.
         expect(await rowsOf(fileId, 'proposals')).toEqual(own);
+      } finally {
+        await store.discard({ fileId });
+      }
+    });
+  });
+
+  describe('google (live): a deal’s stage, Deals format 1 to 2 (question 6)', () => {
+    const stamp = (now = new Date().toISOString()) => ({ now, actor: 'Live check' });
+    const DEALS = DEALS_LAYOUT.tabs.deal;
+    const META = DEALS_LAYOUT.tabs.meta;
+
+    it('a version 1 Deals file in Drive gets its two columns and version 2 on its next save and reads back (question 6)', async () => {
+      const store = createGoogleDealBookStore(options());
+      const { fileId } = await store.create(OWNER, COMPANY_ID);
+      try {
+        const added = expectOk(await store.applyMany({ fileId }, [
+          { kind: 'add', values: { partnerId: 'p_livecheck', customer: 'Northwind' } },
+          { kind: 'add', values: { partnerId: 'p_livecheck', customer: 'Contoso', status: 'won' } },
+        ], stamp()));
+        const [first, second] = added.entityIds as [string, string];
+        // The file as a version 1 build left it: no Stage and In this stage since columns (deleted as a person deletes
+        // sheet columns), and version 1 in _meta.
+        const dealsTab = (await tabsOf(fileId)).find((tab) => tab.title === DEALS)!;
+        const made = (await rowsOf(fileId, DEALS))[0] ?? [];
+        const stageCol = made.indexOf('Stage');
+        expect(made[stageCol + 1]).toBe('In this stage since');
+        await batchUpdate(fileId, [{
+          deleteDimension: { range: { sheetId: dealsTab.sheetId, dimension: 'COLUMNS', startIndex: stageCol, endIndex: stageCol + 2 } },
+        }]);
+        const versionRow = (await rowsOf(fileId, META)).findIndex((row) => row[0] === 'schemaVersion');
+        await write(fileId, cellRange(META, versionRow + 1, 1), [[1]]);
+        expect(await schemaVersion(fileId)).toBe(1);
+        // The person's own column, after every column in use.
+        const header = (await rowsOf(fileId, DEALS))[0] ?? [];
+        expect(header).not.toContain('Stage');
+        await write(fileId, `${cellRange(DEALS, 1, header.length)}:${cellRange(DEALS, 2, header.length).split('!')[1]}`, [['My notes'], ['keep me']]);
+
+        // Reading a version 1 file: every deal at no stage, no issue, and nothing written.
+        const read = expectOk(await store.read({ fileId })).snapshot;
+        expect(read.value.deals.map((d) => [d.id, d.stage, d.stageSince])).toEqual([[first, null, null], [second, null, null]]);
+        expect(read.issues).toEqual([]);
+        expect(await schemaVersion(fileId)).toBe(1);
+
+        // The next save writes the two headers after the person's column, and version 2; the person's column stays.
+        const start = Date.now();
+        expectOk(await store.apply({ fileId }, { kind: 'update', id: first, patch: { nextStep: 'Call on Monday' } }, stamp()));
+        console.info(`live check 6: the save that upgraded the Deals file from 1 to 2 took ${Date.now() - start} ms`);
+        const rows = await rowsOf(fileId, DEALS);
+        expect(rows[0]?.slice(header.length)).toEqual(['My notes', 'Stage', 'In this stage since']);
+        expect(rows.slice(0, 2).map((row) => row[header.length])).toEqual(['My notes', 'keep me']);
+        expect(await schemaVersion(fileId)).toBe(2);
+        // What the upgraded Stage column holds as a dropdown: the builder's call says none (version.ts, addStageColumns).
+        const stageAt = header.length + 1;
+        const validation = await client.get<{ sheets?: Array<{ data?: Array<{ rowData?: Array<{ values?: Array<{ dataValidation?: unknown }> }> }> }> }>(
+          withQuery(`${SHEETS_API}/${fileId}`, {
+            ranges: [`${cellRange(DEALS, 2, stageAt)}:${cellRange(DEALS, 3, stageAt).split('!')[1]}`], fields: 'sheets.data.rowData.values.dataValidation',
+          }));
+        const dropdowns = (validation.sheets?.[0]?.data?.[0]?.rowData ?? []).filter((r) => r.values?.[0]?.dataValidation !== undefined).length;
+        console.info(`live check 6: the upgraded Stage column has ${dropdowns > 0 ? 'a dropdown' : 'no dropdown'} on its deals' rows (${dropdowns} of 2)`);
+
+        // It reads back, and a stage picked now is written in the new column with its day.
+        const now = new Date().toISOString();
+        expectOk(await store.apply({ fileId }, { kind: 'update', id: first, patch: { stage: 'demo' } }, stamp(now)));
+        const after = expectOk(await store.read({ fileId })).snapshot;
+        expect(after.value.deals.map((d) => [d.id, d.stage, d.stageSince, d.nextStep])).toEqual([
+          [first, 'demo', now.slice(0, 10), 'Call on Monday'], [second, null, null, ''],
+        ]);
+        expect(after.issues).toEqual([]);
       } finally {
         await store.discard({ fileId });
       }

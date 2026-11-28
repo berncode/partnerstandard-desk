@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { COPY } from '@partner-desk/copy';
+import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
 import { newId } from '../ids';
 import { EARLIER, NOW, stamp } from '../test-builders';
-import { applyDealChange, applyDealChanges, remapDealChange, type DealChange } from './changes';
+import { applyDealChange, applyDealChanges, partnerNextStepBlock, remapDealChange, type DealChange } from './changes';
 import type { Deal, DealBook } from './types';
 
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: EARLIER, updatedBy: 'Sam',
-    ...over,
+    stage: 'registered', stageSince: '2026-11-01', ...over,
   };
 }
 const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
@@ -26,6 +26,7 @@ describe('applyDealChange', () => {
     expect(out.value.deals).toEqual([{
       id: 'deal_new', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
       closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: NOW, updatedBy: 'Ruth',
+      stage: 'registered', stageSince: NOW.slice(0, 10),
     }]);
     expect(out.entityId).toBe('deal_new');
   });
@@ -103,6 +104,177 @@ describe('applyDealChange', () => {
   it('deletes a deal', () => {
     const out = ok(book(deal(), deal({ id: 'd_bbbbbb' })), { kind: 'delete', id: 'd_aaaaaa' });
     expect(out.value.deals.map((d) => d.id)).toEqual(['d_bbbbbb']);
+  });
+});
+
+describe('applyDealChange: a deal’s stage', () => {
+  /** A stamp late in the day (UTC), so its day is the stamp's own, not a time zone's. */
+  const at = (day: string) => stamp({ now: `${day}T22:30:00.000Z` });
+  /** Open at Registered since 1 Nov. */
+  const START = deal();
+  /** `from` after `patch` on `day`. */
+  function moved(from: Deal, patch: Record<string, unknown>, day = '2026-12-03'): Deal {
+    const out = applyDealChange(book(from), { kind: 'update', id: from.id, patch }, at(day));
+    if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+    return out.value.deals[0]!;
+  }
+
+  it('an add starts at Registered, since the stamp’s day, whatever it was given', () => {
+    const add = (values: Record<string, unknown>) => {
+      const out = applyDealChange(book(), { kind: 'add', values: { partnerId: 'p_1', customer: 'Northwind', ...values } }, at('2026-12-03'));
+      if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+      return out.value.deals[0]!;
+    };
+    expect(add({ stage: 'demo', stageSince: '2020-01-01' })).toMatchObject({ status: 'open', stage: 'registered', stageSince: '2026-12-03' });
+    expect(add({ status: 'won', closedOn: '2026-11-30' })).toMatchObject({
+      status: 'won', closedOn: '2026-11-30', stage: 'registered', stageSince: '2026-12-03',
+    });
+  });
+
+  it('a new stage sets since to that day; the same stage, or another field, keeps it', () => {
+    const demo = moved(START, { stage: 'demo' });
+    expect(demo).toMatchObject({ status: 'open', stage: 'demo', stageSince: '2026-12-03' });
+    expect(moved(demo, { stage: 'demo' }, '2026-12-05')).toMatchObject({ stage: 'demo', stageSince: '2026-12-03' });
+    expect(moved(demo, { nextStep: 'x' }, '2026-12-05')).toMatchObject({ stage: 'demo', stageSince: '2026-12-03', nextStep: 'x' });
+    // A stage may be skipped, and a deal moved back.
+    const negotiation = moved(START, { stage: 'negotiation' }, '2026-12-05');
+    expect(negotiation).toMatchObject({ status: 'open', stage: 'negotiation', stageSince: '2026-12-05' });
+    expect(moved(negotiation, { stage: 'first_call' }, '2026-12-07')).toMatchObject({ status: 'open', stage: 'first_call', stageSince: '2026-12-07' });
+  });
+
+  it('won or lost keeps the stage and its day; back to open returns to it, since that day', () => {
+    const demo = moved(START, { stage: 'demo' });
+    const won = moved(demo, { status: 'won' }, '2026-12-10');
+    expect(won).toMatchObject({ status: 'won', stage: 'demo', stageSince: '2026-12-03', closedOn: '2026-12-10' });
+    expect(moved(won, { status: 'open' }, '2026-12-12')).toMatchObject({ status: 'open', stage: 'demo', stageSince: '2026-12-12', closedOn: null });
+  });
+
+  it('a stage without a status opens a won or lost deal at that stage', () => {
+    const lost = deal({ status: 'lost', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    expect(moved(lost, { stage: 'first_call' }, '2026-12-12')).toMatchObject({
+      status: 'open', stage: 'first_call', stageSince: '2026-12-12', closedOn: null,
+    });
+  });
+
+  it('a stage and Won together close it at that stage, and its day does not move', () => {
+    expect(moved(START, { status: 'won', stage: 'negotiation' })).toMatchObject({
+      status: 'won', stage: 'negotiation', stageSince: '2026-11-01', closedOn: '2026-12-03',
+    });
+  });
+
+  it('a deal from before the stages keeps no stage and no day until one is picked', () => {
+    const old = deal({ stage: null, stageSince: null });
+    expect(moved(old, { nextStep: 'x' })).toMatchObject({ stage: null, stageSince: null, nextStep: 'x' });
+    expect(moved(old, { stage: 'registered' })).toMatchObject({ stage: 'registered', stageSince: '2026-12-03' });
+  });
+
+  it('since is the app’s: a patch that sends one changes nothing', () => {
+    expect(moved(START, { stageSince: '2020-01-01' })).toEqual({ ...START, updatedAt: '2026-12-03T22:30:00.000Z', updatedBy: 'Ruth' });
+  });
+
+  /** The refusal of an update whose stage is not one of the four. */
+  const PICK = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
+
+  it('an unknown stage is refused at its field, and a lost deal stays lost', () => {
+    expect(applyDealChange(book(START), { kind: 'update', id: START.id, patch: { stage: 'won' } }, at('2026-12-03'))).toEqual(PICK);
+    const lost = deal({ status: 'lost', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    const b = book(lost);
+    expect(applyDealChange(b, { kind: 'update', id: lost.id, patch: { stage: 'Demo' } }, at('2026-12-03'))).toEqual(PICK);
+    expect(b.deals).toEqual([lost]);
+  });
+
+  it('a stage of null is refused, and a won deal stays won with its Closed on', () => {
+    const won = deal({ status: 'won', closedOn: '2026-12-01', stage: 'demo', stageSince: '2026-11-20' });
+    // Nothing clears a stage: on an open deal, on a closed one, and with a status beside it.
+    for (const [from, patch] of [[START, { stage: null }], [won, { stage: null }], [won, { status: 'won', stage: null }]] as const) {
+      const b = book(from);
+      expect(applyDealChange(b, { kind: 'update', id: from.id, patch }, at('2026-12-03')), JSON.stringify(patch)).toEqual(PICK);
+      expect(b.deals).toEqual([from]);
+    }
+    // A batch with it writes nothing either.
+    expect(applyDealChanges(book(won), [{ kind: 'update', id: won.id, patch: { nextStep: 'x' } }, { kind: 'update', id: won.id, patch: { stage: null } }], at('2026-12-03')))
+      .toMatchObject({ ok: false, error: 'invalid', valid: 1, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } });
+    // The sentence names every stage.
+    for (const label of Object.values(DEAL_STAGE_LABELS)) expect(COPY.DEAL_STAGE_PICK).toContain(label);
+  });
+});
+
+describe('applyDealChange: setNextStep (the partner’s owner, from their own page)', () => {
+  /** Lena's open deal at Demo, of the reseller type p_res001. */
+  const NORTHWIND = deal({
+    partnerId: 'p_res001', partnerOwnerId: 'e_lena01', nextStep: 'Demo on Friday', value: 12000, ourOwner: 'Anna', stage: 'demo', stageSince: '2026-11-20',
+  });
+  const TAILSPIN = deal({ id: 'd_bbbbbb', customer: 'Tailspin', partnerId: 'p_fab001', partnerOwnerId: 'e_sara01' });
+  const by = stamp({ actor: 'Lena Ortiz (by link)' });
+  const change = (over: Partial<Extract<DealChange, { kind: 'setNextStep' }>> = {}): DealChange => ({
+    kind: 'setNextStep', id: NORTHWIND.id, nextStep: '  Call on Monday ', expectedNextStep: 'Demo on Friday', partnerOwnerId: 'e_lena01',
+    partnerIds: ['p_res001'], ...over,
+  });
+
+  it('writes the next step of the owner’s open deal and nothing else', () => {
+    const out = applyDealChange(book(NORTHWIND, TAILSPIN), change(), by);
+    expect(out).toMatchObject({ ok: true, entityId: NORTHWIND.id });
+    if (!out.ok) return;
+    expect(out.value.deals).toEqual([{ ...NORTHWIND, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Lena Ortiz (by link)' }, TAILSPIN]);
+  });
+
+  it('refuses, writing nothing', () => {
+    const won = { ...NORTHWIND, status: 'won', closedOn: '2026-11-20' } as const;
+    const refusals: Array<[string, Deal, DealChange, Record<string, unknown>]> = [
+      ['another owner', NORTHWIND, change({ partnerOwnerId: 'e_benk01' }), { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS }],
+      ['no owner', { ...NORTHWIND, partnerOwnerId: null }, change(), { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS }],
+      ['a won deal', won, change(), { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_CLOSED }],
+      ['a lost deal', { ...won, status: 'lost' }, change(), { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_CLOSED }],
+      ['another partner type', NORTHWIND, change({ partnerIds: ['p_ref001'] }), { ok: false, error: 'not_found', message: COPY.GONE }],
+      ['no partner type', NORTHWIND, change({ partnerIds: [] }), { ok: false, error: 'not_found', message: COPY.GONE }],
+      ['an unknown id', NORTHWIND, change({ id: 'd_zzzzzz' }), { ok: false, error: 'not_found', message: COPY.GONE }],
+      ['a next step changed since', NORTHWIND, change({ expectedNextStep: 'Old' }), { ok: false, error: 'conflict', message: COPY.CONFLICT }],
+      ['a next step changed since, by its spaces', NORTHWIND, change({ expectedNextStep: 'Demo on Friday ' }), { ok: false, error: 'conflict', message: COPY.CONFLICT }],
+    ];
+    for (const [name, from, c, expected] of refusals) {
+      const b = book(from, TAILSPIN);
+      expect(applyDealChange(b, c, by), name).toEqual(expected);
+      expect(b.deals, name).toEqual([from, TAILSPIN]);
+    }
+    // Another company's deal in the same file: a person of Litware never reaches Fabrikam's, even by its id.
+    expect(applyDealChange(book(NORTHWIND, TAILSPIN), change({ id: TAILSPIN.id, partnerOwnerId: 'e_sara01', expectedNextStep: '' }), by))
+      .toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+  });
+
+  it('holds the next step to 300 characters, after its spaces are trimmed', () => {
+    const b = book(NORTHWIND);
+    expect(applyDealChange(b, change({ nextStep: 'x'.repeat(301) }), by)).toMatchObject({
+      ok: false, error: 'invalid', fieldErrors: { nextStep: COPY.DEAL_TOO_LONG(300) },
+    });
+    expect(b.deals).toEqual([NORTHWIND]);
+    const out = applyDealChange(b, change({ nextStep: ` ${'x'.repeat(300)}  ` }), by);
+    expect(out.ok && out.value.deals[0]!.nextStep).toBe('x'.repeat(300));
+  });
+
+  it('takes an empty next step, and one where there was none', () => {
+    const emptied = applyDealChange(book(NORTHWIND), change({ nextStep: '   ' }), by);
+    expect(emptied.ok && emptied.value.deals[0]!.nextStep).toBe('');
+    const none = { ...NORTHWIND, nextStep: '' };
+    const added = applyDealChange(book(none), change({ expectedNextStep: '' }), by);
+    expect(added.ok && added.value.deals[0]).toEqual({ ...none, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Lena Ortiz (by link)' });
+  });
+
+  it('remapDealChange leaves it as it is', () => {
+    const c = change();
+    expect(remapDealChange(c, { [NORTHWIND.id]: 'd_other1' })).toBe(c);
+  });
+});
+
+describe('partnerNextStepBlock', () => {
+  it('says why the partner’s owner may not change a deal’s next step, or null: they may', () => {
+    const open = deal({ partnerOwnerId: 'e_lena01' });
+    expect(partnerNextStepBlock(open, 'e_lena01')).toBeNull();
+    expect(partnerNextStepBlock(open, 'e_benk01')).toBe('notYours');
+    expect(partnerNextStepBlock({ ...open, partnerOwnerId: null }, 'e_lena01')).toBe('notYours');
+    expect(partnerNextStepBlock({ ...open, status: 'won' }, 'e_lena01')).toBe('closed');
+    expect(partnerNextStepBlock({ ...open, status: 'lost' }, 'e_lena01')).toBe('closed');
+    // Not theirs comes first: a closed deal of someone else is not theirs.
+    expect(partnerNextStepBlock({ ...open, status: 'won' }, 'e_benk01')).toBe('notYours');
   });
 });
 

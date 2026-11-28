@@ -182,6 +182,14 @@ export function workbookRawAccess<E extends string>(target: HandEditTarget, layo
       });
     },
 
+    async removeColumn(fileId, entity, header) {
+      await edit(fileId, (wb) => {
+        const grid = gridOf(wb, entity);
+        const col = colOf(grid, header);
+        for (const row of grid) if (row.length > col) row.splice(col, 1);
+      });
+    },
+
     async editSubField(fileId, entity, id, field, sub, value) {
       await edit(fileId, (wb) => {
         const grid = gridOf(wb, entity);
