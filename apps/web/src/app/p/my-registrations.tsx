@@ -31,6 +31,7 @@ function Standing({ row, page, today }: { row: MyRegistration; page: Registratio
     const { deal } = row;
     // Won or lost: the day takes the protection's place, which the command no longer answers.
     if (deal && deal.status !== 'open') {
+      // [builder's call] A closed deal with no Closed on (the command never answers one) shows nothing. Costs if wrong: one condition.
       const day = deal.closedOn && dayLabel(deal.closedOn);
       return day ? <p className="text-xs text-ink-3">{deal.status === 'won' ? COPY.MY_REGISTRATION_WON_ON(day) : COPY.MY_REGISTRATION_LOST_ON(day)}</p> : null;
     }

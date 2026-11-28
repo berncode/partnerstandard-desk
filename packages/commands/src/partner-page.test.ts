@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Actor, PartnerPersonActor } from './actor';
-import { changeDeal, ensureDealBook, removeDeal } from './deals';
+import { addDeal, changeDeal, ensureDealBook, removeDeal } from './deals';
 import { emailHash } from './map-links';
 import { readMyRegistrations, REGISTRATION_LIMITS, submitRegistration, type MyRegistration } from './partner-page';
 import { changePartner, readPartners } from './partners';
-import { acceptRegistration } from './registrations';
+import { acceptRegistration, extendRegistration } from './registrations';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps } from './testing';
@@ -120,7 +120,12 @@ describe('readMyRegistrations', () => {
       const row = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
       const out = value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: first.id, expectedUpdatedAt: row.updatedAt }));
       const mine = async () => value(await readMyRegistrations(w.deps, w.lena, {})).registrations.find((x) => x.id === first.id)!;
-      return { w, dealId: out.dealId, mine };
+      /** The owner extends the protection once: `extended` is true while the deal is open. */
+      const extend = async () => {
+        const current = (await w.book()).registrations.find((x: Registration) => x.id === first.id)!;
+        value(await extendRegistration(w.deps, owner, { companyId: COMPANY, id: first.id, expectedUpdatedAt: current.updatedAt }));
+      };
+      return { w, dealId: out.dealId, mine, extend, first };
     };
 
     it('answers the deal it became, as its registrant sees it: the status, the stage, the day and the next step', async () => {
@@ -139,8 +144,10 @@ describe('readMyRegistrations', () => {
     });
 
     it.each(['won', 'lost'] as const)('once %s: no protection, no next step, no stage, the day', async (status) => {
-      const { w, dealId, mine } = await accepted();
+      const { w, dealId, mine, extend } = await accepted();
       value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { stage: 'demo', nextStep: 'Demo on Friday' } }));
+      await extend();
+      expect(await mine()).toMatchObject({ extended: true });
       value(await changeDeal(w.deps, owner, { companyId: COMPANY, id: dealId, patch: { status, closedOn: '2026-12-10' } }));
       const row = await mine();
       expect(row.deal).toStrictEqual({ id: dealId, status, stage: null, closedOn: '2026-12-10', nextStep: null, mayChangeNextStep: false });
@@ -149,13 +156,31 @@ describe('readMyRegistrations', () => {
     });
 
     it('once removed: no deal and no protection', async () => {
-      const { w, dealId, mine } = await accepted();
+      const { w, dealId, mine, extend } = await accepted();
+      await extend();
+      expect(await mine()).toMatchObject({ extended: true });
       value(await removeDeal(w.deps, owner, { companyId: COMPANY, id: dealId }));
       const row = await mine();
       expect(row.state).toBe('accepted');
       expect(row.deal).toBeNull();
       expect(row.protectedUntil).toBeNull();
       expect(row.extended).toBe(false);
+    });
+
+    it('a deal id edited by hand to point at another partner’s deal reads as no deal', async () => {
+      const { w, first, dealId } = await accepted();
+      const other = value(await addDeal(w.deps, owner, { companyId: COMPANY, values: { partnerId: 'p_fab001', customer: 'Tailspin Toys', status: 'open', broughtBy: 'us' } })).entityId!;
+      const read = w.deps.dealBooks.read.bind(w.deps.dealBooks);
+      w.deps.dealBooks.read = async (target) => {
+        const out = await read(target);
+        if (!out.ok) return out;
+        const value = { ...out.snapshot.value, registrations: out.snapshot.value.registrations.map((r) => (r.id === first.id ? { ...r, dealId: other } : r)) };
+        return { ...out, snapshot: { ...out.snapshot, value } };
+      };
+      const row = value(await readMyRegistrations(w.deps, w.lena, {})).registrations.find((x) => x.id === first.id)!;
+      expect(other).not.toBe(dealId);
+      expect(row).toMatchObject({ state: 'accepted', deal: null, protectedUntil: null, extended: false });
+      expect(JSON.stringify(row)).not.toContain('Tailspin Toys');
     });
 
     it('a waiting and a declined row have no deal', async () => {

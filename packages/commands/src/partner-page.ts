@@ -2,11 +2,12 @@
 // registrations) and registering a deal. Every command here is the person's own: it reads the People row and the address
 // hash itself on every call (decision 18), so a hand edit of the sheet ends access before the sweep runs, and a person
 // sees only their own registrations of their own company: a deal's facts only as `RegistrationDeal` says (its id, for
-// the change of its next step, but never who changed it or when), never who changed a row, never another person's row.
+// the change of its next step, but never who changed it or when), never who changed a row, never another person's
+// row.
 // Nothing of a registration is kept in our database or logged; it lives in the company's Deals file.
 import {
-  openStage, registerBlock, type Currency, type Deal, type DealStage, type DealStatus, type DeclineReason, type IsoDate, type IsoDateTime, type RegisterBlock, type Registration,
-  type RegistrationChange, type RegistrationRules, type RegistrationState,
+  openStage, registerBlock, type Currency, type Deal, type DealStage, type DealStatus, type DeclineReason, type IsoDate,
+  type IsoDateTime, type RegisterBlock, type Registration, type RegistrationChange, type RegistrationRules, type RegistrationState,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { PartnerType } from '@partner-desk/method';
@@ -115,18 +116,23 @@ const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'confli
 export const myRegistrationOf = (
   row: Registration, deals: readonly Deal[], options: { nextStep: boolean; mayChange?: (deal: Deal) => boolean },
 ): MyRegistration => {
-  const found = row.state === 'accepted' && row.dealId !== null ? deals.find((d) => d.id === row.dealId) : undefined;
+  // The deal of the row's own partner only, as the shared list filters: a `dealId` edited by hand to another partner's deal
+  // reads as no deal.
+  const found = row.state === 'accepted' && row.dealId !== null
+    ? deals.find((d) => d.id === row.dealId && d.partnerId === row.partnerId) : undefined;
   const open = found?.status === 'open';
   const shown = open && options.nextStep;
   const deal: RegistrationDeal | null = found
     ? {
-      id: found.id, status: found.status, stage: openStage(found), closedOn: found.closedOn, nextStep: shown ? found.nextStep : null,
+      id: found.id, status: found.status, stage: openStage(found), closedOn: found.closedOn,
+      nextStep: shown ? found.nextStep : null,
       mayChangeNextStep: shown && (options.mayChange?.(found) ?? false),
     }
     : null;
   return {
     id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
-    registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: open ? row.protectedUntil : null, extended: open && row.extendedOn !== null,
+    registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil: open ? row.protectedUntil : null,
+    extended: open && row.extendedOn !== null,
     reason: row.reason, note: row.note, deal,
   };
 };
@@ -144,6 +150,7 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
   const facts = factsRules(deps, who.standing.named.companyId, (found) => found.ownerUserId === entry.ownerUserId);
   const deals = await deps.directory.dealBook(who.standing.named.companyId);
   let rows: Registration[] = [];
+  // Without a Deals file there are no rows, so no deal is looked for.
   let dealsOf: Deal[] = [];
   if (deals) {
     // A file the person can't use is unavailable, as for a write, also when the store refuses it: `forbidden` always means
@@ -162,9 +169,11 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
     return type !== undefined && mayChangeNextStep(deal, person.id, type);
   };
   return ok({
-    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency, timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
+    personName: person.name, partnerName, rules: { protect: rules.protect, extend: rules.extend, answer: rules.answer }, currency,
+    timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
-    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt)).map((r) => myRegistrationOf(r, dealsOf, { nextStep: true, mayChange })),
+    registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+      .map((r) => myRegistrationOf(r, dealsOf, { nextStep: true, mayChange })),
   });
 }
 

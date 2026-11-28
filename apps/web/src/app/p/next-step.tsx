@@ -43,6 +43,8 @@ export function NextStepLine({ dealId, nextStep, mayChange, change }: {
   const shown = saved !== null && saved.over === nextStep ? saved.text : nextStep;
 
   if (!mayChange) {
+    // [builder's call] The line reuses `SHARED_NEXT_STEP` ("Next step: ..."), as the company's list does: one word for one
+    // thing. Costs if wrong: one copy function.
     return shown ? <p className="text-xs text-ink-2 break-words">{COPY.SHARED_NEXT_STEP(shown)}</p> : null;
   }
 

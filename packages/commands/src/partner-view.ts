@@ -47,7 +47,10 @@ export interface SharedDeal {
   name: string;
   value: number | null;
   status: DealStatus;
-  /** An open deal's stage as every screen shows it (none reads as the first); null once won or lost. Never the day it got there (plan decision 9). */
+  /**
+   * An open deal's stage as every screen shows it (none reads as the first); null once won or lost. [builder's call] (plan
+   * decision 9) Never the day it got there. Costs if wrong: one field, one line.
+   */
   stage: DealStage | null;
   closedOn: IsoDate | null;
   broughtBy: DealBroughtBy;
