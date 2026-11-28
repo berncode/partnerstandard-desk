@@ -56,8 +56,8 @@ async function onScreenSideways(page: Page, text: ReturnType<Page['getByText']>)
 async function dueIn(page: Page, days: number) {
   const commitment = main(page).getByTestId(/^commitment-/).filter({ visible: true });
   await commitment.getByRole('button', { name: /^Due date:/ }).click();
-  await commitment.getByLabel('Due date').fill(iso(days));
-  await commitment.getByLabel('Due date').press('Enter');
+  await commitment.getByLabel('Due date', { exact: true }).fill(iso(days));
+  await commitment.getByLabel('Due date', { exact: true }).press('Enter');
   await expect(commitment.getByRole('button', { name: `Due date: ${shown(days)}` })).toBeVisible();
 }
 
