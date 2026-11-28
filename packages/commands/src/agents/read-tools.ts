@@ -233,7 +233,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'get_partner', title: 'Get a partner', level: 'read', rest: { method: 'GET', path: '/partners/{accountId}' },
     description: 'One partner company by accountId: its facts, its partner types (stage, step, signing, 4C scores, MAP health), '
       + 'people, calls, 4C notes and market links. Add include to read its MAP, business cases or reviews in the same call; '
-      + 'each one opens more files, so ask only for what you need.',
+      + 'each one opens more files, so ask only for what you need. A MAP comes as get_map gives it: its held reviews carry '
+      + 'their kept deal lines as rows without values; get_review gives them with their marks.',
     input: z.object({
       accountId: id,
       include: z.array(z.enum(PARTNER_INCLUDES)).min(1).max(3).optional()
@@ -346,7 +347,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'get_map', title: 'Get a MAP', level: 'read', rest: { method: 'GET', path: '/maps/{mapId}' },
     description: 'One Mutual Action Plan by mapId: objectives, activities, milestones, people on both sides, and its horizons. '
-      + 'Activity and milestone ids are for the change tools.',
+      + 'Activity and milestone ids are for the change tools. Its held reviews carry the deal lines each one kept, as rows '
+      + 'without values (reviewDeals); get_review gives them with their marks.',
     input: z.object({ mapId: id }).strict(),
     run: (ctx, input) => readMap(ctx.deps, ctx.actor, input),
   }),
@@ -358,6 +360,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
     input: z.object(paging).strict(),
     run: async (ctx, input) => paged(await listReviews(ctx.deps, ctx.actor, companyOnly(ctx)), input),
   }),
+  // [builder's call] (decision 10) The description names the review's deal lines and each kind of deals it answers.
+  // Costs if wrong: a longer description to read in every agent's tool list.
   tool({
     name: 'get_review', title: 'Get a business review', level: 'read', rest: { method: 'GET', path: '/reviews/{mapId}' },
     description: 'One business review of a MAP by mapId: its status, prep, scorecard numbers, blockers and commitments, and the '
