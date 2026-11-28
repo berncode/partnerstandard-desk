@@ -893,6 +893,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     // The Start here tab says what the tab and the column are.
     expect(wb['Start here']!.flat()).toContain(
       '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.');
+    expect(wb['Start here']!.flat()).toContain('• Use the dropdowns for Status, Stage, Brought by and Who leads.');
     const decoded = decodeDealsOk(wb);
     expect(decoded.value).toEqual(book());
     expect(decoded.issues).toEqual([]);

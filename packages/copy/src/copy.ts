@@ -2995,7 +2995,8 @@ export const SHEET_COPY = {
     openDeals: 'Open your deals in PartnerStandard Desk:',
     // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
-    dealLists: '• Use the dropdowns for Status, Stage and Brought by.',
+    // Who leads named with the other lists (final review B6): its column on Deals has one, as the Deal flow tab's stages do.
+    dealLists: '• Use the dropdowns for Status, Stage, Brought by and Who leads.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
     // [builder's call] A bullet, as the lines above it have, before the line about dates.
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
