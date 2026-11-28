@@ -181,11 +181,11 @@ describe('NextStepLine', () => {
 
   it('a file that can’t be used says so and keeps what was typed; so does a save that never answered', async () => {
     const user = userEvent.setup();
-    change.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+    change.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE });
     show();
     await edit(user, 'Call on Monday');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.PARTNER_VIEW_UNAVAILABLE));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.PARTNER_NEXT_STEP_UNAVAILABLE));
     expect(box()).toHaveValue('Call on Monday');
     change.mockRejectedValue(new Error('network'));
     await user.click(screen.getByRole('button', { name: 'Save' }));

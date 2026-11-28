@@ -340,6 +340,8 @@ export const COPY = {
   PARTNER_DEAL_GONE: 'This deal is no longer shared with you.',
   /** ... too many changes from one link or one place in an hour. */
   PARTNER_NEXT_STEP_LIMITED: 'Too many changes at once. Try again in an hour.',
+  /** ... a file the save needs can't be used now (as `REGISTER_UNAVAILABLE` says it for registering). */
+  PARTNER_NEXT_STEP_UNAVAILABLE: 'Saving doesn’t work right now. Try again later, or tell your contact.',
   /** ... a business case whose link was stopped, or that isn't the person's company's. */
   PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
   /** ... a review summary whose link was turned off, or that isn't the person's company's. */

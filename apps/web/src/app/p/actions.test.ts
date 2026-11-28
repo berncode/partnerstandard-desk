@@ -289,11 +289,11 @@ describe('changeNextStep', () => {
     expect(state.deleted).toEqual([]);
   });
 
-  it('any other refusal answers the view’s unavailable text, never the owner’s storage words, and keeps the session', async () => {
+  it('any other refusal answers that saving doesn’t work right now, never the owner’s storage words, and keeps the session', async () => {
     const token = await activeLena();
     for (const error of ['auth_expired', 'file_not_found', 'rate_limited', 'unavailable', 'auth']) {
       state.nextStep.mockResolvedValue({ ok: false, error, message: 'Google says anna@owner.example is revoked' });
-      expect(await changeNextStep(input)).toEqual({ ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE });
+      expect(await changeNextStep(input)).toEqual({ ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE });
     }
     expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
     expect(state.deleted).toEqual([]);

@@ -90,8 +90,9 @@ export type ChangeNextStepResult = { ok: true; nextStep: string } | { ok: false;
  * session only needs the page read again, and unticking both deal ticks is not Turn off, so the person stays signed in and
  * the line says nothing is shared (pre-flight 12). The command's `forbidden` means the person's access is gone: the
  * session ends here and in the cookie, and the line takes the person to /p?access=off. A refusal the person can act on
- * (invalid, conflict, not_found) is passed on with its words; anything else says the view can't do it now, never the
- * owner's storage words. The address is the first x-forwarded-for one, as registering takes it.
+ * (invalid, conflict, not_found) is passed on with its words; anything else says saving doesn't work right now
+ * (`PARTNER_NEXT_STEP_UNAVAILABLE`, as registering has its own), never the owner's storage words. The address is the
+ * first x-forwarded-for one, as registering takes it.
  */
 export async function changeNextStep(input: unknown): Promise<ChangeNextStepResult> {
   const person = await currentPartnerPerson();
@@ -116,5 +117,5 @@ export async function changeNextStep(input: unknown): Promise<ChangeNextStepResu
   if (out.error === 'invalid' || out.error === 'conflict' || out.error === 'not_found') {
     return { ok: false, error: out.error, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   }
-  return { ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE };
+  return { ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE };
 }

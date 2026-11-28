@@ -60,6 +60,12 @@ const DEAL_GONE: Failure = { ok: false, error: 'not_found', message: COPY.PARTNE
 const CHANGED: Failure = { ok: false, error: 'conflict', message: COPY.PARTNER_NEXT_STEP_CHANGED };
 
 /**
+ * A file the save needs that can't be used now (the Partners file, the Deals file, or the store's refusal of the write):
+ * `viewUnavailable`'s code, in the save's own words (`PARTNER_NEXT_STEP_UNAVAILABLE`), as registering has its own.
+ */
+const saveUnavailable = (error?: Failure['error']): Failure => ({ ...viewUnavailable(error), message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE });
+
+/**
  * The store's answer to the write, in the view's words (pre-flight 11): a deal it no longer finds is no longer shared, a
  * next step changed since is a conflict, core's refusal is as core says it (its partner-facing words, or the field's),
  * and anything else, a `forbidden` included, is a file that can't be used now: `forbidden` only ever means the person's
@@ -69,7 +75,7 @@ function fromApply(out: Failure): Failure {
   if (out.error === 'not_found') return DEAL_GONE;
   if (out.error === 'conflict') return CHANGED;
   if (out.error === 'invalid') return out;
-  return viewUnavailable(out.error);
+  return saveUnavailable(out.error);
 }
 
 /**
@@ -87,7 +93,7 @@ export async function changeNextStepInView(
   const parsed = changeInput.safeParse(input);
   if (!parsed.success) return invalid(onlyTooLong(parsed.error.issues) ? { nextStep: COPY.DEAL_TOO_LONG(DEAL_NEXT_STEP_MAX) } : undefined);
   const who = await viewStanding(deps, actor, 'partnerView.nextStep');
-  if (!who.ok) return who;
+  if (!who.ok) return who.error === 'forbidden' ? who : saveUnavailable(who.error);
   const { entry, person, named, types } = who.standing;
   const { dealId, nextStep, expectedNextStep } = parsed.data;
 
@@ -100,9 +106,9 @@ export async function changeNextStepInView(
 
   // The person's own company's Deals file, from the directory: nothing of the input names it.
   const deals = await deps.directory.dealBook(named.companyId);
-  if (!deals || deals.ownerUserId !== entry.ownerUserId) return viewUnavailable('file_not_found');
+  if (!deals || deals.ownerUserId !== entry.ownerUserId) return saveUnavailable('file_not_found');
   const read = await deps.dealBooks.read({ fileId: deals.fileId });
-  if (!read.ok) return viewUnavailable(read.error);
+  if (!read.ok) return saveUnavailable(read.error);
   const deal = read.snapshot.value.deals.find((d) => d.id === dealId);
   const type = deal && types.find((t) => t.id === deal.partnerId);
   if (!deal || !type) return DEAL_GONE;

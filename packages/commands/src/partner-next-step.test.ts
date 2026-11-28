@@ -123,7 +123,7 @@ const NOT_YOURS = { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP
 const CLOSED = { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_CLOSED };
 const NOT_RUNNING = { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_RUNNING };
 const CHANGED = { ok: false, error: 'conflict', message: COPY.PARTNER_NEXT_STEP_CHANGED };
-const UNAVAILABLE = { ok: false, error: 'unavailable', message: COPY.PARTNER_VIEW_UNAVAILABLE };
+const UNAVAILABLE = { ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE };
 const FORBIDDEN = { ok: false, error: 'forbidden', message: COPY.FORBIDDEN };
 
 describe('changeNextStepInView', () => {
@@ -328,13 +328,13 @@ describe('changeNextStepInView', () => {
     await otherOwner.deps.directory.removeDealBook({ companyId: COMPANY, fileId: otherOwner.dealsFile.fileId });
     await otherOwner.deps.directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u_other', fileId: otherOwner.dealsFile.fileId });
     await refusedWritingNothing(otherOwner, () => changeNextStepInView(otherOwner.deps, otherOwner.lena, northwindTo(otherOwner), ip), {
-      ok: false, error: 'file_not_found', message: COPY.PARTNER_VIEW_UNAVAILABLE,
+      ok: false, error: 'file_not_found', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE,
     }, 'another owner');
 
     const none = await setup();
     await none.deps.directory.removeDealBook({ companyId: COMPANY, fileId: none.dealsFile.fileId });
     expect(await changeNextStepInView(none.deps, none.lena, northwindTo(none), ip)).toEqual({
-      ok: false, error: 'file_not_found', message: COPY.PARTNER_VIEW_UNAVAILABLE,
+      ok: false, error: 'file_not_found', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE,
     });
     expect(await none.deps.directory.dealBook(COMPANY)).toBeNull();
 
@@ -344,6 +344,13 @@ describe('changeNextStepInView', () => {
       const answer = await changeNextStepInView(refusedRead.deps, refusedRead.lena, northwindTo(refusedRead), ip);
       expect(answer, `read ${error}`).toEqual({ ...UNAVAILABLE, error: error === 'forbidden' ? 'unavailable' : error });
       expect(refusedRead.deps.events.events).toEqual([]);
+
+      // A Partners file the store refuses while the person's standing is checked: the save's words too.
+      const refusedPartners = await setup();
+      vi.spyOn(refusedPartners.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error, message: 'Google says no to anna@contoso.example.' });
+      await refusedWritingNothing(refusedPartners, () => changeNextStepInView(refusedPartners.deps, refusedPartners.lena, northwindTo(refusedPartners), ip), {
+        ...UNAVAILABLE, error: error === 'forbidden' ? 'unavailable' : error,
+      }, `partners ${error}`);
 
       const refusedWrite = await setup();
       vi.spyOn(refusedWrite.deps.dealBooks, 'apply').mockResolvedValue({ ok: false, error, message: 'Google says no to anna@contoso.example.' });
