@@ -563,6 +563,7 @@ describe('the guide after the operating models', () => {
   const text = (id: string) => lines(id).join('\n');
   const M = OPERATING_MODELS;
   const L = DEAL_LEAD_LABELS;
+  const THREE_AREAS = `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category.`;
 
   it('Operating models come right after Programs, on their page, with the operating model’s hub', () => {
     expect(GUIDE_SECTION_IDS.indexOf('operating-models')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
@@ -573,6 +574,14 @@ describe('the guide after the operating models', () => {
     expect(s.hub).toBe(MAP_LEARN_MORE.map);
     expect(s.steps[0]).toBe(`On ${ui(COPY.NAV_OPERATING_MODELS)}, pick ${ui(M.channel.title)}, ${ui(M.service.title)}, ${ui(M.marketing.title)} or ${ui(M.product.title)}.`);
     expect(s.appDoes).toHaveLength(4);
+  });
+
+  it('Operating models says where to read a model, which three areas ask, and the partner type’s link (final review C1, C4)', () => {
+    const s = section('operating-models');
+    expect(s.why).toContain(`and you read it on ${ui(COPY.NAV_OPERATING_MODELS)}.`);
+    expect(s.appDoes[2]).toBe(`${THREE_AREAS.replace('.', ', under the area’s title.')} Your answers go in the area: a note, a blocker or a commitment.`);
+    expect(s.appDoes[3]).toContain(`On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}.`);
+    expect(text('operating-models')).not.toMatch(/today|you read it here/);
   });
 
   it('the idea names it under Strategy', () => {
@@ -594,8 +603,10 @@ describe('the guide after the operating models', () => {
 
   it('reviews names the category’s numbers, a share, the questions and the sellers', () => {
     const body = text('reviews');
-    expect(body).toContain(`The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)}, ${ui(M.channel.scorecard[1]!.name)} and ${ui(M.channel.scorecard[2]!.name)}, worked out from the two.`);
-    expect(body).toContain('Each area shows one question of the category.');
+    // Changed on purpose (final review C1): the two numbers, then the rate worked out from them; only three areas ask.
+    expect(body).toContain(`The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)} and ${ui(M.channel.scorecard[1]!.name)}, then ${ui(M.channel.scorecard[2]!.name)}, worked out from the two.`);
+    expect(body).toContain(THREE_AREAS);
+    expect(body).not.toContain('Each area shows');
     expect(body).toContain(`Set the ticks in People with ${ui(COPY.REVIEW_SELLERS_CHANGE)} before you use the number. A held review keeps the number, not the names.`);
     // After the step about the deals' numbers, before the hypothesis step.
     const at = (start: string) => section('reviews').steps.findIndex((l) => l.startsWith(start));
@@ -607,6 +618,8 @@ describe('the guide after the operating models', () => {
     const body = text('deals');
     expect(body).toContain(`click ${ui(COPY.EDIT)} and set who leads each stage: ${ui(L.us)}, ${ui(L.partner)} or ${ui(L.together)}. Closing goes with ${ui(DEAL_STAGE_LABELS.negotiation)}.`);
     expect(body).toContain(`pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`);
+    // Only the partner's Deals tab rows and the board's cards show the lead (final review C3), not the Deals list's rows.
+    expect(body).toContain(`Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now.`);
   });
 
   it('your-partner: the agreement on their page, the numbers only with the scorecard', () => {
@@ -625,6 +638,8 @@ describe('the guide after the operating models', () => {
 
   it('never calls a deal’s stage a partner’s stage, and uses no em dash', () => {
     for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/—/);
+    // The check the title promises (final review C9): these sections speak of a deal's stage, never of a partner's.
+    for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/partner[’']s stage/i);
     expect(text('operating-models')).not.toMatch(/candidate/i);
   });
 

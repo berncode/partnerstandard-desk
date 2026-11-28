@@ -209,7 +209,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'operating-models',
     title: COPY.NAV_OPERATING_MODELS,
     why: 'An operating model says how one kind of partner works with you: what the partnership is for, who does what, the starter plan, the scorecard and what a review asks. '
-      + 'It is PartnerStandard’s method, the same in every company, and you read it here.',
+      + `It is PartnerStandard’s method, the same in every company, and you read it on ${ui(COPY.NAV_OPERATING_MODELS)}.`,
     hub: hub(MAP_LEARN_MORE.map),
     where: [{ page: '/operating-models', trail: [COPY.NAV_OPERATING_MODELS] }],
     steps: [
@@ -220,8 +220,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     appDoes: [
       'A partner’s MAP offers its category’s starter activities, first milestones and exit triggers. One click adds one, and nothing is added for you. Other partners keep the starters every partner gets.',
       'A review shows its category’s numbers first, then the deal and money numbers, and works out a share from two of them once both are filled in. A share is never typed or kept.',
-      'Each area of a review shows the category’s question under its title. Your answers go where they go today: a note, a blocker, a commitment.',
-      'A program of a channel, service or marketing type says which model its partners follow. You change a plan or a review on the partner, never the model.',
+      `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category, under the area’s title. Your answers go in the area: a note, a blocker or a commitment.`,
+      `A program of a channel, service or marketing type says which model its partners follow. On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}. You change a plan or a review on the partner, never the model.`,
     ],
   },
   {
@@ -456,7 +456,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     appDoes: [
       'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no chance of winning and no forecast.',
-      `Each open deal’s row and card show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
+      `Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
       `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
       `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
       'PartnerStandard Desk works without a CRM. A connection to your CRM is planned, but not built yet.',
@@ -480,7 +480,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Check the ${ui(COPY.REVIEW_DATE)}, then click ${ui(COPY.REVIEW_START_PREP)}. The prep fills itself from the MAP, the business case and the last review.`,
       `Under ${ui(COPY.REVIEW_AREA_RESULTS)}, fill in the ${ui(COPY.REVIEW_SCORECARD)}: what happened against the targets. Say why each activity that isn’t done isn’t.`,
       `For the deals, the ${ui(COPY.REVIEW_SCORECARD)} offers numbers counted from your deals list. Click “Use” beside one to put it in. Nothing is filled in by itself.`,
-      `The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)}, ${ui(M.channel.scorecard[1]!.name)} and ${ui(M.channel.scorecard[2]!.name)}, worked out from the two. Each area shows one question of the category.`,
+      `The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)} and ${ui(M.channel.scorecard[1]!.name)}, then ${ui(M.channel.scorecard[2]!.name)}, worked out from the two. Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category.`,
       `In a channel review, the sellers at the partner are listed under the scorecard with what the deals list shows for each in this period. Set the ticks in People with ${ui(COPY.REVIEW_SELLERS_CHANGE)} before you use the number. A held review keeps the number, not the names.`,
       `Under ${ui(COPY.REVIEW_AREA_HYPOTHESIS)}, answer ${ui(COPY.REVIEW_ANSWER_LABELS.holds)}, ${ui(COPY.REVIEW_ANSWER_LABELS.changed)} or ${ui(COPY.REVIEW_ANSWER_LABELS.doesnt_hold)} for each partner hypothesis.`,
       `Under ${ui(COPY.REVIEW_AREA_DEALS)}, go through the open deals by name. Change a deal’s ${ui(COPY.DEAL_FIELD_STAGE)} or ${ui(COPY.DEAL_FIELD_NEXT_STEP)} there, and it is saved on the deal. What you agree about a deal goes under ${ui(COPY.REVIEW_AREA_NEXT)} as a commitment, with the customer in its title.`,
@@ -950,9 +950,11 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_STAGE_LABELS, DEAL_BROUGHT_BY_LABELS,
     GUIDE_PLACES, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS, DEAL_LEAD_LABELS,
   ].forEach(collect);
-  // The models' titles and their scorecard's names, as their page and a review show them.
+  // The models' titles and their scorecard's names, as their page and a review show them, and each model's name, as its
+  // page's heading and the partner type's link show it.
   for (const model of Object.values(OPERATING_MODELS)) {
     names.add(model.title);
+    names.add(copyFor(storage).OPERATING_MODEL_NAME(model.title));
     for (const n of model.scorecard) names.add(n.name);
   }
   return names;
