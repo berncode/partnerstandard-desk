@@ -629,6 +629,58 @@ describe('the work tabs on the partner page', () => {
     expect(await screen.findByRole('tab', { name: new RegExp(COPY.PARTNER_TAB_WAITING(1)) })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: COPY.NAV_DEALS, selected: true })).toBeInTheDocument();
   });
+
+  const fourC = (status: 'waiting' | 'accepted' = 'waiting') => sampleBook({
+    partners: [aPartner({ desk: none, updatedAt: EARLIER })], people: [], calls: [], qualifications: [], marketLinks: [],
+    proposalItems: [{ ...proposalItem({ kind: 'fourC', what: 'desk.credibility', proposed: '3', evidence: 'Known brand', proposedOn: '2026-10-27T09:00:00.000Z', expiresOn: '2026-11-26T09:00:00.000Z', targetUpdated: EARLIER }),
+      ...(status === 'accepted' ? { status: 'accepted' as const, answeredOn: '2026-10-28T09:00:00.000Z' } : {}) }],
+  });
+  const fourCHead = (over: Partial<ProposalHead> = {}): ProposalHead => ({
+    id: 'prp_abc123', kind: 'fourC', status: 'waiting', createdAt: '2026-10-27T09:00:00.000Z', answeredAt: null, expiresAt: '2026-11-26T09:00:00.000Z', agentName: 'Claude', makerOn: true, ...over,
+  });
+
+  it('the count goes at once when the 4C proposal is rejected', async () => {
+    const book = fourC();
+    actions.proposalReject.mockResolvedValue({
+      ok: true, entityId: null,
+      snapshot: { value: { ...book, proposalItems: book.proposalItems.map((i) => ({ ...i, status: 'rejected', answeredOn: '2026-10-28T10:00:00.000Z' })) }, issues: [] },
+    });
+    const user = userEvent.setup();
+    show({}, { book, proposals: [fourCHead()] });
+    expect(screen.getByRole('tab', { name: new RegExp(COPY.PARTNER_TAB_WAITING(1)) })).toBeInTheDocument();
+    const proposal = within(screen.getByRole('region', { name: COPY.DESK_TITLE })).getByRole('region', { name: 'Desk Agent proposes' });
+    await user.click(within(proposal).getByRole('button', { name: 'Reject' }));
+    await user.click(within(proposal).getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment }).textContent).toBe(PARTNER_TAB_LABELS.recruitment));
+    expect(screen.queryByRole('tab', { name: new RegExp(COPY.PARTNER_TAB_WAITING(1)) })).toBeNull();
+  });
+
+  it('an already answered 4C proposal adds no count', () => {
+    show({}, { book: fourC('accepted'), proposals: [fourCHead({ status: 'accepted', answeredAt: '2026-10-28T09:00:00.000Z' })] });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment }).textContent).toBe(PARTNER_TAB_LABELS.recruitment);
+  });
+
+  it('switching the partner type chooses its first tab again, also when coming back after a signing', async () => {
+    const reseller = aPartner({ desk: none, step: 'qualification', mapFilled: true });
+    const referral = aPartner({ id: 'p_ref001', desk: none, partnerType: 'referral', ...signedType });
+    const book = sampleBook({ partners: [reseller, referral], people: [], calls: [], qualifications: [], marketLinks: [] });
+    serverFor(book);
+    const user = userEvent.setup();
+    const snapshot = { value: book, issues: [] };
+    const page = () => <PartnerPage initial={snapshot} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />;
+    const view = render(page());
+    await user.click(within(screen.getByTestId('type-header')).getByRole('button', { name: 'Mark signed' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Mark Acme GmbH signed' })).getByRole('button', { name: 'Mark signed' }));
+    await waitFor(() => expect(within(screen.getByTestId('type-header')).getByText(/^Signed on/)).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    address.params = new URLSearchParams('type=referral');
+    view.rerender(page());
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.plan, selected: true })).toBeInTheDocument();
+    address.params = new URLSearchParams('type=reseller');
+    view.rerender(page());
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.plan, selected: true })).toBeInTheDocument();
+  });
+
 });
 
 describe('who can see the shared deals, on the partner page', () => {

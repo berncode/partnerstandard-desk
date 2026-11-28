@@ -169,16 +169,17 @@ export function PartnerPage({
   // The open type is the address's: a tab click puts it there with pushState, which useSearchParams follows.
   const params = useSearchParams();
   const section = sectionForType(sections, params.get('type'));
-  // The tab chosen with `firstTab` when a partner type was first shown, kept by its id: a later stage change (signing, a
-  // step, closing) leaves the tab where it is, and nothing is written into the address until a tab is clicked.
+  // The tab chosen with `firstTab` when the open partner type was shown, kept for that type only: a stage change
+  // (signing, a step, closing) leaves the tab where it is, and switching to another type, also coming back, chooses
+  // again. Nothing is written into the address until a tab is clicked.
   // [builder's call] Costs if wrong: the tab follows the stage while you look, and jumps after Mark signed.
-  const [firsts, setFirsts] = useState<Record<string, PartnerTab>>({});
-  if (section && firsts[section.id] === undefined) setFirsts({ ...firsts, [section.id]: firstTab(section) });
+  const [kept, setKept] = useState<{ partnerId: string; tab: PartnerTab } | null>(null);
+  if (section && kept?.partnerId !== section.id) setKept({ partnerId: section.id, tab: firstTab(section) });
   const openTab = (() => {
     if (!section) return null;
     const tabs = tabsFor(section);
-    const kept = firsts[section.id] ?? firstTab(section);
-    return tabOf(section, params.get('tab')) ?? (tabs.includes(kept) ? kept : tabs[0]!);
+    const keptTab = kept?.partnerId === section.id ? kept.tab : firstTab(section);
+    return tabOf(section, params.get('tab')) ?? (tabs.includes(keptTab) ? keptTab : tabs[0]!);
   })();
   const [adding, setAdding] = useState(false);
   /** The partner type the confirm dialog asks about, as it was when Remove was pressed, and how many cases, MAPs and deals it has. */
@@ -318,7 +319,8 @@ export function PartnerPage({
                   </Button>
                 )} />
                 <ReviewToDate />
-                <WorkTabs tabs={tabsFor(section)} value={openTab!} onValueChange={chooseTab} waiting={cardsFor(views, section.id, 'desk').length}>
+                {/* [builder's call] The count is the 4C cards still needing a person (not answered, not expired). Costs if wrong: one filter. */}
+                <WorkTabs tabs={tabsFor(section)} value={openTab!} onValueChange={chooseTab} waiting={cardsFor(views, section.id, 'desk').filter((view) => view.state !== 'answered' && view.state !== 'expired').length}>
                   {{
                     recruitment: <RecruitmentTab />,
                     plan: <MapArea />,
