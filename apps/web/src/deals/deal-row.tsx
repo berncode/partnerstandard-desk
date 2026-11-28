@@ -6,7 +6,7 @@
 // Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. On a phone they
 // stack in that order.
 import { dayLabel, DEAL_BROUGHT_BY, isUnclearNumber, parseNumber, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf, type Currency, type Deal, type DealBroughtBy, type IsoDate, type Person, type Protection, type StageChoice } from '@partner-desk/core';
-import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { DateField, PillSelect } from '@/maps/pieces';
 import { formatDate } from '@/partners/partners-model';
@@ -51,8 +51,9 @@ export interface DealRowProps {
 }
 
 /** The Stage control's six choices: the four stages, then Won and Lost. */
-const STAGE_LABELS: Record<StageChoice, string> = { ...DEAL_STAGE_LABELS, won: DEAL_STATUS_LABELS.won, lost: DEAL_STATUS_LABELS.lost };
-const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, STAGE_LABELS[choice]] as const);
+const STAGE_LABELS: Record<StageChoice, string> = DEAL_STAGE_CHOICE_LABELS;
+/** The Stage control's options, also for the business review's deal lines. */
+export const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, DEAL_STAGE_CHOICE_LABELS[choice]] as const);
 const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
 
 /** A deal's value as the row shows it: in the currency when known, else a plain number. */
@@ -93,7 +94,7 @@ function LastUpdatedBy({ deal }: { deal: Deal }) {
 const EmptyPlace = () => <div aria-hidden className="hidden sm:block" />;
 
 /** One field: its label beside its value, and why its last save was refused under the value. */
-function Pair({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+export function Pair({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
     <div className="grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-2">
       <dt className="pt-1 text-xs text-ink-3">{label}</dt>

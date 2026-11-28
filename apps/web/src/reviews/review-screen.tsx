@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { mapChange } from '@/app/(signed-in)/actions/maps';
+import { dealChange } from '@/app/(signed-in)/actions/deals';
 import { reviewClose, reviewOpen, reviewSummaryRevoke, reviewSummarySend } from '@/app/(signed-in)/actions/reviews';
 import { mapPath } from '@/maps/plan-card';
 import { LoadProblem } from '@/markets/load-problem';
@@ -48,7 +49,7 @@ export async function ReviewScreen({ mapId, reviewId, session, deps }: {
       ownerName={session.owner.displayName}
       partnerHref={partnerHref}
       storage={session.storage}
-      actions={{ change: mapChange, open: reviewOpen, close: reviewClose, sendSummary: reviewSummarySend, revokeSummary: reviewSummaryRevoke }}
+      actions={{ change: mapChange, open: reviewOpen, close: reviewClose, sendSummary: reviewSummarySend, revokeSummary: reviewSummaryRevoke, changeDeal: dealChange }}
       back={(
         <div className="flex flex-wrap items-center gap-x-2">
           <Link href={back.href} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), '-ml-2')}>

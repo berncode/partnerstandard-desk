@@ -1,0 +1,134 @@
+'use client';
+
+// The section "Deals" (the joint pipeline, part 2): the partner type's open deals by name with their stage, since, next
+// step and owners, marked against the copy kept at the last review, then the deals won or lost since. In prep an open
+// line changes its stage and next step through the same Stage control and next step as the deal's row on the partner type,
+// saved on the deal (`dealChange`); a held review shows the copy it kept, as text. The lines are never written here: closing
+// the review keeps them.
+import { liveDealLines, stageChoicePatch, type Deal, type DealLine, type StageChoice } from '@partner-desk/core';
+import type { ReviewRead } from '@partner-desk/commands';
+import { COPY } from '@partner-desk/copy';
+import { useRouter } from 'next/navigation';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { Pair, STAGE_OPTIONS, type DealPatch } from '@/deals/deal-row';
+import type { RemoteFailure } from '@/editor/remote';
+import { PillSelect, Section } from '@/maps/pieces';
+import type { ChangeDeal } from '@/partner/deals-area';
+import { InlineText, type CommitOutcome } from '@/ui/inline-text';
+import { DEAL_LINE_ITEM_CLASS, DealLinesList, dealLineTexts, LineTitle, OwnerPairs } from './deal-lines-list';
+import { useReview } from './review-context';
+
+const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
+/** A refusal that means what is on screen is out of date: the page is read again. */
+const STALE = new Set(['conflict', 'not_found']);
+
+type Field = 'stage' | 'nextStep';
+
+export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
+  const { read, trackDealSave } = useReview();
+  const router = useRouter();
+  const section = read.deals;
+  // The deals as the last save answered them, for the read they came from: a new read replaces them.
+  const [saved, setSaved] = useState<{ deals: Deal[]; on: ReviewRead } | null>(null);
+  // The lines whose save runs: each waits for its own answer, with no queue [builder's call: costs if wrong, a person
+  // waits a moment before the next change to the same line].
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Readonly<Record<string, Readonly<Record<string, string>>>>>({});
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<{ id: string; field: Field } | null>(null);
+
+  // After a line's answer its controls are back, and focus goes to where the person was: the control they used, else the
+  // line itself (a deal that moved to the won or lost list). Without it a keyboard user loses their place after every pick.
+  useLayoutEffect(() => {
+    const target = focusAfter.current;
+    // Not before the line is enabled again, and the answer's deals are in place (the line may have moved lists).
+    if (!target || busy.has(target.id)) return;
+    focusAfter.current = null;
+    const line = root.current?.querySelector<HTMLElement>(`[data-deal="${target.id}"]`);
+    if (!line) return;
+    const control = target.field === 'stage' ? line.querySelector<HTMLElement>('select') : line.querySelector<HTMLElement>('button[aria-label^="Next step"]');
+    (control ?? line).focus();
+  });
+
+  if (section.kind === 'none') return null;
+
+  const deals = saved?.on === read ? saved.deals : section.kind === 'live' ? section.deals : [];
+  const lines = section.kind === 'live' ? liveDealLines({ ...section, deals }) : null;
+
+  const save = (line: DealLine, patch: DealPatch, field: Field): CommitOutcome => {
+    if (section.kind !== 'live') return { ok: false, message: COPY.GONE };
+    const before = deals.find((d) => d.id === line.dealId);
+    if (!before || busy.has(before.id)) return { ok: false, message: COPY.GONE };
+    const id = before.id;
+    setBusy((all) => new Set(all).add(id));
+    setErrors((all) => ({ ...all, [id]: {} }));
+    trackDealSave(1);
+    void (async () => {
+      const answer = await change({ id, patch, expectedUpdatedAt: before.updatedAt }).catch((): RemoteFailure => FAILED);
+      trackDealSave(-1);
+      focusAfter.current = { id, field };
+      // The line is enabled last, so focus is put back once the answer's deals are on screen.
+      const enable = () => setBusy((all) => new Set([...all].filter((other) => other !== id)));
+      if (answer.ok) {
+        const book = answer.snapshot.value.deals.filter((d) => d.partnerId === section.partnerId);
+        setSaved({ deals: book, on: read });
+        // Won, Lost or open again changes what the scorecard offers (the deals won, the open ones): read the page again.
+        // A move between open stages changes none of it [builder's call: costs if wrong, one review read per Won or Lost].
+        const after = book.find((d) => d.id === id);
+        if (after && after.status !== before.status) router.refresh();
+        enable();
+        return;
+      }
+      // Refused: the line shows what is stored, and the field says why. A line that is out of date or gone is read again.
+      const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([key]) => key in before));
+      if (Object.keys(own).length > 0 && !STALE.has(answer.error)) {
+        setErrors((all) => ({ ...all, [id]: own }));
+        enable();
+        return;
+      }
+      toast.error(answer.message);
+      if (STALE.has(answer.error)) router.refresh();
+      enable();
+    })();
+    return { ok: true };
+  };
+
+  const open = (line: DealLine): ReactNode => {
+    const error = errors[line.dealId] ?? {};
+    const { day } = dealLineTexts(line);
+    return (
+      <li key={line.dealId} data-deal={line.dealId} tabIndex={-1} className={DEAL_LINE_ITEM_CLASS}>
+        <fieldset disabled={busy.has(line.dealId)} className="grid min-w-0 gap-1">
+          <LineTitle line={line} />
+          <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            <Pair label={COPY.DEAL_FIELD_STAGE} error={error.status ?? error.stage}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <PillSelect label={COPY.DEAL_FIELD_STAGE} value={line.stage} options={STAGE_OPTIONS} className="h-7"
+                  onChange={(choice) => save(line, stageChoicePatch(choice as StageChoice), 'stage')} />
+                {day !== null && <span className="text-xs text-ink-3">{day}</span>}
+              </div>
+            </Pair>
+            <Pair label={COPY.DEAL_FIELD_NEXT_STEP} error={error.nextStep}>
+              <InlineText value={line.nextStep} label={COPY.DEAL_FIELD_NEXT_STEP} field="nextStep" placeholder={COPY.CLICK_TO_WRITE}
+                className="text-sm text-ink-2" onCommit={(value) => save(line, { nextStep: value.trim() }, 'nextStep')} />
+            </Pair>
+            <OwnerPairs line={line} />
+          </dl>
+        </fieldset>
+      </li>
+    );
+  };
+
+  return (
+    <Section title={COPY.REVIEW_AREA_DEALS}
+      {...(section.kind === 'live' ? { description: COPY.REVIEW_DEALS_TEXT } : section.kind === 'kept' ? { description: COPY.REVIEW_DEALS_KEPT_TEXT } : {})}>
+      <div ref={root}>
+        {lines && <DealLinesList lines={lines} renderOpen={open} />}
+        {section.kind === 'kept' && <DealLinesList lines={section.lines} />}
+        {section.kind === 'notKept' && <p className="text-sm text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
+        {section.kind === 'unavailable' && <p className="text-sm text-ink-3">{COPY.REVIEW_DEALS_UNAVAILABLE}</p>}
+      </div>
+    </Section>
+  );
+}

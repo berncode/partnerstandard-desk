@@ -175,6 +175,13 @@ describe('the How it works guide', () => {
     const reviews = section('reviews');
     for (const name of [COPY.REVIEW_NUMBER_LABELS.dealsWon, COPY.REVIEW_NUMBER_LABELS.openDeals, COPY.REVIEW_NUMBER_LABELS.openValue]) expect(reviews).toContain(ui(name));
     expect(reviews).toMatch(/nothing is filled in by itself/i);
+    // The section Deals: its name, its two marks as the page words them, and the closing line.
+    expect(reviews).toContain(ui(COPY.REVIEW_AREA_DEALS));
+    expect(reviews).toContain(COPY.REVIEW_DEALS_NEW);
+    expect(reviews).toContain(COPY.REVIEW_DEALS_MOVED_FROM(DEAL_STAGE_LABELS.first_call));
+    expect(reviews).toContain('Closing keeps the deal lines as they stand, in the MAP’s file.');
+    expect(reviews).toContain(`Under ${ui(COPY.REVIEW_AREA_DEALS)}, go through the open deals by name.`);
+    expect(section('deals')).toContain(`In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`);
     expect(section('agents')).toMatch(/can never add, import or remove a deal/);
     expect(section('closing')).toMatch(/also removes its deals/);
   });

@@ -107,7 +107,7 @@ test('a review from prep to close: deals won, a commitment, and the MAP shows ho
 
   // The prep: the five areas, in order, then Decisions.
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText([
-    'Last quarter’s results', 'Is the partner hypothesis still valid?', 'Next quarter', 'Enablement and blockers', 'The relationship', 'Decisions',
+    'Last quarter’s results', 'Is the partner hypothesis still valid?', 'Deals', 'Next quarter', 'Enablement and blockers', 'The relationship', 'Decisions',
   ]);
   await expect(main(page)).toContainText('Kickoff with both sponsors');
 

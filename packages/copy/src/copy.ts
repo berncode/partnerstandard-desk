@@ -1223,6 +1223,21 @@ export const COPY = {
   REVIEW_AREA_RESULTS: 'Last quarter’s results',
   REVIEW_AREA_HYPOTHESIS: 'Is the partner hypothesis still valid?',
   REVIEW_AREA_NEXT: 'Next quarter',
+  // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
+  REVIEW_AREA_DEALS: 'Deals',
+  REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
+  REVIEW_DEALS_KEPT_TEXT: 'As they stood when the review was held.',
+  REVIEW_DEALS_OPEN: 'Open deals',
+  REVIEW_DEALS_CLOSED: 'Won or lost since the last review',
+  REVIEW_DEALS_NONE_CLOSED: 'None won or lost since the last review.',
+  REVIEW_DEALS_NEW: 'New',
+  REVIEW_DEALS_MOVED_FROM: (stage: string) => `Moved from ${stage}`,
+  REVIEW_DEAL_WON_ON: (day: string) => `Won on ${day}`,
+  REVIEW_DEAL_LOST_ON: (day: string) => `Lost on ${day}`,
+  // [builder's call] Names no cause: a held review without lines may have had nothing to list, been held before lines were
+  // kept, or closed while the Deals file couldn't be read, and a later read can't tell them apart. Costs if wrong: the owner rewords it.
+  REVIEW_DEALS_NOT_KEPT: 'No deals were listed at this review.',
+  REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
   REVIEW_AREA_BLOCKERS: 'Enablement and blockers',
   REVIEW_AREA_RELATIONSHIP: 'The relationship',
   REVIEW_FIRST_ACTIVATION: 'The first review closes onboarding. Start with activation: training done, first customer engagement, first deal.',
@@ -1314,6 +1329,7 @@ export const COPY = {
     'The review is marked held on the date below.',
     `Horizon ${horizon} starts that day and runs ${days} days.`,
     'Each commitment becomes an activity in the MAP, not started.',
+    'The deal lines are kept as they stand now.',
     'The next review is set to the last day of the new horizon.',
     'The scorecard, the targets and everything typed are kept as they are.',
   ],
@@ -1322,6 +1338,7 @@ export const COPY = {
   REVIEW_CLOSING: 'Closing…',
   REVIEW_UNSAVED: 'Some changes weren’t saved. Check them, then close again.',
   REVIEW_CLOSED: (horizon: number) => `Review closed. Horizon ${horizon} has started.`,
+  REVIEW_CLOSED_NO_DEALS: 'The Deals file couldn’t be read, so this review kept no deal lines.',
   REVIEW_SUGGEST_GROWTH: (partner: string) => `Onboarding is done. Move ${partner} to Growth?`,
   // The summary for the partner (reviews spec 5.6, task 11): the Send summary dialog, its email and the summary page.
   REVIEW_SUMMARY_SEND: 'Send summary',

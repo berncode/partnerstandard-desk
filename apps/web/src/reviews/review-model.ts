@@ -8,18 +8,21 @@ import { formatMoney } from '@/cases/format';
 import { type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { RemoteOutcome } from '@/editor/remote';
+import type { ChangeDeal } from '@/partner/deals-area';
 import type { RemoteResult } from '@/maps/remote';
 
 /**
- * The server actions the page calls: every prep edit through the MAP's change, opening and closing the review, and a
- * held review's summary for the partner (sent, or its link turned off).
+ * The server actions the page calls: every prep edit through the MAP's change, a deal line's change through the deal's own,
+ * opening and closing the review, and a held review's summary for the partner (sent, or its link turned off).
  */
 export interface ReviewActions {
   change: (input: { mapId: string; change: MapChange }) => Promise<RemoteResult>;
   open: (input: { mapId: string }) => Promise<RemoteOutcome>;
-  close: (input: { mapId: string; reviewId: string; heldOn: IsoDate }) => Promise<RemoteOutcome<{ suggestion: Stage | null }>>;
+  close: (input: { mapId: string; reviewId: string; heldOn: IsoDate }) => Promise<RemoteOutcome<{ suggestion: Stage | null; dealLines: 'kept' | 'unread' }>>;
   sendSummary: (input: { mapId: string; reviewId: string; personIds: string[]; includeScorecard: boolean }) => Promise<RemoteOutcome<{ message: string }>>;
   revokeSummary: (input: { mapId: string; reviewId: string }) => Promise<RemoteOutcome<{ message: string }>>;
+  /** A deal line's stage or next step, saved on the deal itself (the section Deals): the Deals page's own save. */
+  changeDeal: ChangeDeal;
 }
 
 /** The current horizon's review, or a held one by its id. */

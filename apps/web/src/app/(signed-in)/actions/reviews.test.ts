@@ -59,7 +59,7 @@ describe('reviewOpen and reviewClose', () => {
     if (!read.ok || !read.value.review) throw new Error('no prep');
     const reviewId = read.value.review.id;
     const today = '2026-10-28'; // The test clock's day (TEST_NOW).
-    expect(await reviewClose({ mapId, reviewId, heldOn: today })).toEqual({ ok: true, suggestion: 'growth' });
+    expect(await reviewClose({ mapId, reviewId, heldOn: today })).toEqual({ ok: true, suggestion: 'growth', dealLines: 'kept' });
     // A second close is refused: the review is already held.
     expect(await reviewClose({ mapId, reviewId, heldOn: today })).toMatchObject({
       ok: false, error: 'invalid', message: COPY.REVIEW_ERR_ALREADY_HELD, fieldErrors: { reviewId: COPY.REVIEW_ERR_ALREADY_HELD },

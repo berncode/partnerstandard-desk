@@ -8,6 +8,7 @@ import { HealthBadge, MilestoneStatusTag, SideDot, StatusTag } from '@/maps/badg
 import { formatMapDate, objectivesTitle, ourSideName, sideName, type SideNames } from '@/maps/format';
 import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { CommitmentsTable } from './commitments-table';
+import { DealLinesList } from './deal-lines-list';
 import { CASE_KEYS, formatScore, numberLabel, scoreKeysFor } from './review-model';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
@@ -124,6 +125,18 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
               ))}
             </ul>
           </section>
+
+          {/* [builder's call] The present view shows the section read only, with no control, in the same place as the page. Costs if wrong: one block. */}
+          {read.deals.kind !== 'none' && (
+            <section className="mt-12">
+              <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_DEALS}</h2>
+              <div className="mt-3">
+                {(read.deals.kind === 'live' || read.deals.kind === 'kept') && <DealLinesList lines={read.deals.lines} large />}
+                {read.deals.kind === 'notKept' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
+                {read.deals.kind === 'unavailable' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_UNAVAILABLE}</p>}
+              </div>
+            </section>
+          )}
 
           <section className="mt-12">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_NEXT}</h2>

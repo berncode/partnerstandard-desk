@@ -40,7 +40,7 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
   partnerHref: string | null;
   onErrors: (errors: Record<string, string>) => void;
 }) {
-  const { mapId, plan, review, read, today } = useReview();
+  const { mapId, plan, review, read, today, dealSaving } = useReview();
   const router = useRouter();
   const [heldOn, setHeldOn] = useState<IsoDate>(today);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,8 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
   }, []);
 
   useEffect(() => {
-    if (pending.current === null || saveState === 'saving') return;
+    // A deal line's save still running waits too: a deal won seconds before Close would be kept as open [builder's call].
+    if (pending.current === null || saveState === 'saving' || dealSaving) return;
     const date = pending.current;
     pending.current = null;
     // A change the person saw on screen didn't save: closing now would hold the review without it.
@@ -83,10 +84,13 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
       toast.success(COPY.REVIEW_CLOSED(nextHorizon), suggest
         ? { action: { label: COPY.REVIEW_SUGGEST_GROWTH(read.partnerName), onClick: () => router.push(partnerHref) } }
         : undefined);
+      // A Deals file that couldn't be read at that moment: the review closed and kept no deal lines [builder's call: a
+      // second toast, so the closed message stays as it is. Costs if wrong: one toast].
+      if (out.dealLines === 'unread') toast.info(COPY.REVIEW_CLOSED_NO_DEALS);
       router.push(reviewPath(mapId, reviewId));
       router.refresh();
     })();
-  }, [busy, saveState, failures, actions, mapId, reviewId, plan, review.id, onErrors, onOpenChange, partnerHref, nextHorizon, read.partnerName, router]);
+  }, [busy, saveState, dealSaving, failures, actions, mapId, reviewId, plan, review.id, onErrors, onOpenChange, partnerHref, nextHorizon, read.partnerName, router]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
