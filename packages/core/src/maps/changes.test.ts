@@ -388,6 +388,18 @@ describe('applyChange: reviews', () => {
     expect(noted.plan.reviewNumbers[0]).toMatchObject({ key: 'leadsReferred', note: 'From the tracking tool' });
   });
 
+  it('a percent number over 100 is refused at its field, and nothing changes (final review A2)', () => {
+    const service = { ...withReviews, info: { ...withReviews.info, partnerType: 'system-integrator' as const } };
+    const snapshot = structuredClone(service);
+    expect(applyChange(service, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'deliverySatisfaction', actual: 120 } }, stamp))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { actual: COPY.REVIEW_PERCENT_MAX } });
+    expect(service).toEqual(snapshot);
+    const added = ok(applyChange(service, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'deliverySatisfaction', actual: 100 } }, stamp));
+    const id = added.plan.reviewNumbers.at(-1)!.id;
+    expect(applyChange(added.plan, { kind: 'update', entity: 'reviewNumber', id, patch: { target: 101 } }, stamp))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { target: COPY.REVIEW_PERCENT_MAX } });
+  });
+
   it('a review added with no includeScorecard has it false, and is stamped', () => {
     const result = ok(applyChange(withReviews, { kind: 'add', entity: 'review', values: { horizon: 3 } }, stamp));
     const row = result.plan.reviews.at(-1)!;

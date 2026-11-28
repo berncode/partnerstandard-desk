@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COPY } from '@partner-desk/copy';
 import { reviewDealSchema, reviewItemSchema, reviewNumberSchema, reviewSchema } from './schemas';
 import type { MapReview, ReviewDeal, ReviewItem, ReviewNumber } from './types';
 
@@ -42,6 +43,20 @@ describe('reviewNumberSchema', () => {
     expect(reviewNumberSchema.safeParse({ ...recommend, actual: 11 }).success).toBe(false);
     expect(reviewNumberSchema.safeParse({ ...recommend, nextTarget: 11 }).success).toBe(false);
     expect(reviewNumberSchema.safeParse({ ...number, actual: 11 }).success).toBe(true);
+  });
+
+  it('the two percent numbers are between 0 and 100, said at the field that is over (final review A2)', () => {
+    for (const key of ['deliverySatisfaction', 'integrationUptime'] as const) {
+      const row = { ...number, key };
+      expect(reviewNumberSchema.safeParse({ ...row, actual: 100, target: 0, nextTarget: 99.5 }).success, key).toBe(true);
+      for (const field of ['actual', 'target', 'nextTarget'] as const) {
+        const out = reviewNumberSchema.safeParse({ ...row, actual: 50, target: 50, nextTarget: 50, [field]: 100.5 });
+        expect(out.success, `${key} ${field}`).toBe(false);
+        expect(out.error?.issues.map((i) => [i.path, i.message]), `${key} ${field}`).toEqual([[[field], COPY.REVIEW_PERCENT_MAX]]);
+      }
+    }
+    // Any other number has no upper limit but Would recommend us's.
+    expect(reviewNumberSchema.safeParse({ ...number, key: 'projectsDelivered', actual: 150 }).success).toBe(true);
   });
 });
 

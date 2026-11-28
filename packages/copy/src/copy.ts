@@ -1414,6 +1414,8 @@ export const COPY = {
     return `${won} on the deals list, ${by}`;
   },
   REVIEW_NOT_A_NUMBER: 'Type a number, like 12000 or 12.5.',
+  /** A percent number of a review (Customer satisfaction with delivery, Integration uptime) above 100 (final review A2). */
+  REVIEW_PERCENT_MAX: 'Use a number from 0 to 100.',
   REVIEW_NO_CASE: 'No business case',
   REVIEW_NO_CASE_TEXT: 'There are no targets from a business case. Type them yourself.',
   REVIEW_CASE: 'Business case for the targets',

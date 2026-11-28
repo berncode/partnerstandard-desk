@@ -302,7 +302,8 @@ describe('decodeMap', () => {
   // Costs if wrong: a file.
   it('Sellers at the partner reads as sellersAtPartner, the MAP stays at version 3', () => {
     const plan: MapPlan = {
-      ...reviewed(), reviewNumbers: [{ ...NUMBERS[0]!, key: 'sellersAtPartner' }, { ...NUMBERS[1]!, key: 'deliverySatisfaction' }],
+      // Changed on purpose (final review A2): a percent number is at most 100 now, so the second row's actual is one.
+      ...reviewed(), reviewNumbers: [{ ...NUMBERS[0]!, key: 'sellersAtPartner' }, { ...NUMBERS[1]!, key: 'deliverySatisfaction', actual: 92.5 }],
     };
     const wb = encoded(plan);
     expect(wb[T.reviewNumber]!.slice(1).map((row) => row[2])).toEqual(['Sellers at the partner', 'Customer satisfaction with delivery (%)']);

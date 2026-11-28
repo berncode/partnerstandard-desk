@@ -121,8 +121,8 @@ export const shownValue = (key: ScoreKey, value: number): number => (isMoney(key
  * or whole without a sign when there is no case; anything else as `formatAmount`.
  */
 export function formatScore(key: ScoreKey, value: number, currency: Currency | null): string {
-  // [builder's call] The two percent numbers (Customer satisfaction with delivery, Integration uptime) show with "%" and
-  // take no upper limit, as Would recommend us has none (plan decision 7). Costs if wrong: a check on 100.
+  // The two percent numbers (Customer satisfaction with delivery, Integration uptime) show with "%". Core refuses one
+  // above 100, as it refuses Would recommend us above 10 (final review A2).
   if (PERCENT_KEYS.includes(key)) return `${formatAmount(value)}%`;
   if (!isMoney(key)) return formatAmount(value);
   return currency ? formatMoney(value, currency) : WHOLE.format(Math.round(value));
