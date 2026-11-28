@@ -920,6 +920,16 @@ export const COPY = {
   ADD_PARTNER_TYPE: 'Add partner type',
   ADD_PARTNER_TYPE_TEXT: 'Another way you work with this company. The type stays as you choose it.',
   TYPE_TABS: 'Partner types',
+  // The tabs of one partner type's page, the lines for its company and people, and the words of a tab with nothing yet.
+  PARTNER_PARTS: 'Parts of this partner type',
+  PARTNER_TAB_WAITING: (count: number) => `${count} ${count === 1 ? 'proposal' : 'proposals'} waiting`,
+  MAP_TAB_EMPTY: 'The Mutual Action Plan starts at the step MAP.',
+  DEALS_TAB_EMPTY: 'Deals start when the partner signs.',
+  COMPANY_DETAILS_EMPTY: 'No company details yet',
+  EDIT_COMPANY_DETAILS: 'Edit company details',
+  SHOW_ALL: 'Show all',
+  CHANGE_PEOPLE_BUTTON: 'Change',
+  CHANGE_PEOPLE: 'Change people',
   REMOVE_PARTNER_TYPE: (type: string) => `Remove ${type}`,
   PARTNER_TYPE_REMOVED: 'Partner type removed',
   /** The confirm dialog before a partner type goes. `typeLabel` is the type's label, as PARTNER_TYPE_LABELS has it. */
