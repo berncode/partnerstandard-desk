@@ -198,6 +198,29 @@ describe('registerDeal', () => {
     expect(state.after).toEqual([]);
   });
 
+  it('unticked between the action’s check and the command’s: the link is still on, so nothing is shared and the session stays', async () => {
+    const token = await activeLena();
+    state.submit.mockImplementation(async () => {
+      await state.deps.partnerLinks.setAccess(lena.linkId, []);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+    expect(state.deleted).toEqual([]);
+    expect(state.after).toEqual([]);
+  });
+
+  it('turned off between the action’s check and the command’s: the session and the cookie end', async () => {
+    await activeLena();
+    state.submit.mockImplementation(async () => {
+      await state.deps.partnerLinks.turnOff('u1', 'e_lena01', TEST_NOW);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
+    expect(await registerDeal(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
   it('unticking Register deals while the page is open is not Turn off: it says nothing is shared, calls no command and ends nothing', async () => {
     const token = await activeLena();
     state.person = { ...state.person, actor: { ...lena, access: [] } };
@@ -269,6 +292,33 @@ describe('changeNextStep', () => {
   it('the command’s forbidden ends the session and the cookie and answers that the access was turned off', async () => {
     await activeLena();
     state.nextStep.mockResolvedValue({ ok: false, error: 'forbidden', message: 'x' });
+    expect(await changeNextStep(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
+  it('both deal ticks taken off between the action’s check and the command’s: the link is still on, so nothing is shared and the session stays', async () => {
+    for (const access of [[], ['businessCase', 'reviewSummaries']] as const) {
+      state.deps = makeTestDeps({ companies: { u1: COMPANY } });
+      state.deps.directory.books.set(COMPANY, { fileId: 'f_partners', ownerUserId: 'u1' });
+      state.deleted = [];
+      const token = await activeLena();
+      state.nextStep.mockImplementation(async () => {
+        await state.deps.partnerLinks.setAccess(lena.linkId, access);
+        return { ok: false, error: 'forbidden', message: 'x' };
+      });
+      expect(await changeNextStep(input), access.join()).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+      expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+      expect(state.deleted).toEqual([]);
+    }
+  });
+
+  it('turned off between the action’s check and the command’s: the session and the cookie end', async () => {
+    await activeLena();
+    state.nextStep.mockImplementation(async () => {
+      await state.deps.partnerLinks.turnOff('u1', 'e_lena01', TEST_NOW);
+      return { ok: false, error: 'forbidden', message: 'x' };
+    });
     expect(await changeNextStep(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
     expect(state.deps.partnerSessions.rows).toEqual([]);
     expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
