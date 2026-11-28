@@ -10,6 +10,7 @@ import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { CommitmentsTable } from './commitments-table';
 import { DealLinesList } from './deal-lines-list';
 import { CASE_KEYS, formatScore, numberLabel, scoreLines, type ShareRow } from './review-model';
+import { ReviewQuestion } from './review-question';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
 export function ReviewPresent({ read, today, ourName, ownerName }: { read: ReviewRead; today: IsoDate; ourName: string; ownerName: string }) {
@@ -43,6 +44,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
         <>
           <section className="mt-10">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_RESULTS}</h2>
+            <ReviewQuestion category={read.category} area="results" large />
             {review.horizon === 1 && <p className="mt-2 text-base text-ink-2">{COPY.REVIEW_FIRST_ACTIVATION}</p>}
             <h3 className="mt-6 text-lg font-semibold">{COPY.REVIEW_WORK}</h3>
             {read.work.length === 0 ? <p className="mt-2 text-base text-ink-3">{COPY.REVIEW_NO_WORK}</p> : (
@@ -144,6 +146,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
 
           <section className="mt-12">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_NEXT}</h2>
+            <ReviewQuestion category={read.category} area="next" large />
             <h3 className="mt-4 text-lg font-semibold">{COPY.REVIEW_TARGETS_NEXT}</h3>
             <ul className="mt-2 grid gap-x-8 gap-y-1 text-base sm:grid-cols-2 print:grid-cols-2">
               {scoreKeysOf(read.category).map((key) => (
@@ -165,6 +168,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
 
           <section className="mt-12 break-inside-avoid">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_BLOCKERS}</h2>
+            <ReviewQuestion category={read.category} area="blockers" large />
             {items('blocker').length === 0 ? <p className="mt-2 text-base text-ink-3">{COPY.REVIEW_NO_BLOCKERS}</p> : (
               <ul className="mt-3 space-y-2 text-base">
                 {items('blocker').map((b) => (

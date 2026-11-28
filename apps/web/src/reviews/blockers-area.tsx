@@ -11,12 +11,14 @@ import { InlineText } from '@/maps/components/inline-text';
 import { sideName } from '@/maps/format';
 import { AddInline, PillSelect, Section } from '@/maps/pieces';
 import { useReview } from './review-context';
+import { ReviewQuestion } from './review-question';
 
 export function BlockersArea() {
-  const { held, items, addItem } = useReview();
+  const { read, held, items, addItem } = useReview();
   const blockers = items('blocker');
   return (
     <Section title={COPY.REVIEW_AREA_BLOCKERS} description={COPY.REVIEW_BLOCKERS_TEXT}>
+      <ReviewQuestion category={read.category} area="blockers" />
       {blockers.length === 0 && <p className="text-sm text-ink-3">{COPY.REVIEW_NO_BLOCKERS}</p>}
       <ul className="divide-y divide-line">
         {blockers.map((b) => <Blocker key={b.id} item={b} />)}

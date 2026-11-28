@@ -2,6 +2,7 @@
 // The partner's summary page (reviews spec 5.6), rendered as the server renders it, from a held review made through the
 // commands: what it shows, and what it never shows.
 import { COPY } from '@partner-desk/copy';
+import { OPERATING_MODELS } from '@partner-desk/method';
 import { StoreFailure } from '@partner-desk/storage';
 import { render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
@@ -99,6 +100,21 @@ describe('the summary page', () => {
     render(<SummaryPage view={{ ...view, scorecard: null }} />);
     expect(screen.queryByText('Active seller rate')).not.toBeInTheDocument();
     expect(screen.queryByText('Active sellers')).not.toBeInTheDocument();
+  });
+
+  it('a summary shows no question', () => {
+    // Every category's three questions stay off the page, while the page itself and its scorecard are there.
+    for (const category of ['channel', 'service', 'marketing', 'product'] as const) {
+      render(<SummaryPage view={{
+        heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller', ourName: 'Halden', done: [], notDone: [], commitments: [],
+        blockers: [], nextReview: null, category, currency: null, scorecard: [{ key: 'categoryNumber', actual: 2, target: 4 }],
+      }} />);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Acme and Halden');
+      expect(screen.getByRole('region', { name: COPY.REVIEW_SCORECARD })).toBeInTheDocument();
+      expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+      for (const question of Object.values(OPERATING_MODELS[category].questions)) expect(document.body.textContent).not.toContain(question);
+      document.body.innerHTML = '';
+    }
   });
 
   it('no hypothesis answer, decisions or relationship note in the HTML', async () => {

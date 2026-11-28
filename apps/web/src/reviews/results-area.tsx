@@ -13,12 +13,14 @@ import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { useReview } from './review-context';
 import { CASE_KEYS, formatDeals, formatScore, numberLabel, scoreLines } from './review-model';
 import type { ShareRow } from './review-model';
+import { ReviewQuestion } from './review-question';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
 export function ResultsArea() {
   const { review, read } = useReview();
   return (
     <Section title={COPY.REVIEW_AREA_RESULTS}>
+      <ReviewQuestion category={read.category} area="results" />
       {review.horizon === 1 && <p className="mb-4 rounded-xl bg-brand-soft/60 p-3 text-sm text-ink">{COPY.REVIEW_FIRST_ACTIVATION}</p>}
       <div className="space-y-4">
         <Work />

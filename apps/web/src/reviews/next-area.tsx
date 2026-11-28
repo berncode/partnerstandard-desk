@@ -15,13 +15,15 @@ import { eligibleOwners, personName, sortMilestones } from '@/maps/view-model';
 import { useReview } from './review-context';
 import { CURRENCY_SIGN } from '@/cases/format';
 import { isMoney, numberLabel } from './review-model';
+import { ReviewQuestion } from './review-question';
 import { NumberField } from './scorecard-table';
 
 export function NextArea() {
-  const { held, items, addItem } = useReview();
+  const { read, held, items, addItem } = useReview();
   const commitments = items('commitment');
   return (
     <Section title={COPY.REVIEW_AREA_NEXT}>
+      <ReviewQuestion category={read.category} area="next" />
       <div className="space-y-4">
         <NextTargets />
         <div>

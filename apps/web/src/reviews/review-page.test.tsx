@@ -204,6 +204,58 @@ describe('the scorecard by category', () => {
   });
 });
 
+describe('the category’s question in each area', () => {
+  const CHANNEL = {
+    results: 'Which sellers sold for us in this period, by name, and who did not?',
+    blockers: 'What holds the other sellers back: knowing the product, a reason to sell it, or quick help from us?',
+    next: 'Which accounts does each active seller work next?',
+  };
+  const areaOf = (title: string) => screen.getByRole('heading', { level: 2, name: title }).closest('section')!;
+  const questionIn = (title: string) => within(areaOf(title)).queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL });
+
+  it('each area shows its question right under its title, in prep and held', () => {
+    for (const review of [PREP, makeReview({ id: 'rv_1', horizon: 1, state: 'held', heldOn: '2026-10-20', updatedAt: '2026-10-16T09:00:00.000Z' })]) {
+      renderPage(makeMapPlan({ reviews: [review] }));
+      for (const [title, text] of [[COPY.REVIEW_AREA_RESULTS, CHANNEL.results], [COPY.REVIEW_AREA_BLOCKERS, CHANNEL.blockers], [COPY.REVIEW_AREA_NEXT, CHANNEL.next]] as const) {
+        const question = questionIn(title);
+        expect(question, title).toHaveTextContent(text);
+        // Before the area's first sub-heading, and the area's first child.
+        const firstH3 = areaOf(title).querySelector('h3');
+        if (firstH3) expect(question!.compareDocumentPosition(firstH3) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      expect(areaOf(COPY.REVIEW_AREA_RESULTS).querySelector('h3')).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a service review asks the service questions', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: 'service' });
+    expect(questionIn(COPY.REVIEW_AREA_BLOCKERS)).toHaveTextContent('Who needs certifying or recertifying? Which escalations came to us?');
+  });
+
+  it('an Other review shows none', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: null });
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(4);
+    expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+  });
+
+  it('the present view shows the three', () => {
+    render(<ReviewPresent read={reviewRead(makeMapPlan({ reviews: [PREP] }))} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    for (const [title, text] of [[COPY.REVIEW_AREA_RESULTS, CHANNEL.results], [COPY.REVIEW_AREA_BLOCKERS, CHANNEL.blockers], [COPY.REVIEW_AREA_NEXT, CHANNEL.next]] as const) {
+      const h2 = screen.getByRole('heading', { level: 2, name: title });
+      const question = within(h2.closest('section')!).getByRole('note', { name: COPY.REVIEW_QUESTION_LABEL });
+      expect(question).toHaveTextContent(text);
+      expect(h2.nextElementSibling).toBe(question);
+    }
+  });
+
+  it('the present view of an Other review shows none', () => {
+    render(<ReviewPresent read={reviewRead(makeMapPlan({ reviews: [PREP] }), undefined, { category: null })} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    expect(screen.getByRole('heading', { level: 2, name: COPY.REVIEW_AREA_RESULTS })).toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+  });
+});
+
 describe('the review page', () => {
   it('before prep it shows the review date and Start the prep only', async () => {
     const { actions, user } = renderPage();

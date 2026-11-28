@@ -1325,6 +1325,7 @@ export const COPY = {
   REVIEW_AREA_RESULTS: 'Last quarter’s results',
   REVIEW_AREA_HYPOTHESIS: 'Is the partner hypothesis still valid?',
   REVIEW_AREA_NEXT: 'Next quarter',
+  REVIEW_QUESTION_LABEL: 'A question for this review',
   // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
   REVIEW_AREA_DEALS: 'Deals',
   REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
