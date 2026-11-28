@@ -1,7 +1,7 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
-  sortDeals, type ThisWeek,
+  DEAL_STATUSES, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook,
+  type ProposalKind, type ProposalStatus, sortDeals, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -14,6 +14,7 @@ import { readPartners } from '../partners';
 import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
 import { readRegistrations } from '../registrations';
+import { readOverview, type OverviewRead } from '../overview';
 import { ok, type CommandResult } from '../result';
 import { listReviews, readReview, type ReviewLine } from '../reviews';
 import { readThisWeek, type WeekRegistration } from '../this-week';
@@ -193,6 +194,17 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const { reviews, needYou, due, waiting: inRecruitment, registrations } = week.value;
       return ok({ reviews, needYou, due, waiting: inRecruitment, registrations, proposalsWaiting: waiting.value.total });
     },
+  }),
+  tool({
+    name: 'get_overview', title: 'Get the Overview', level: 'read', rest: { method: 'GET', path: '/overview' },
+    description: 'All partners at once: partners per stage and step, per market and per program and level, the business reviews\' '
+      + 'targets against actuals, the deals, and checks that point out a rule that may need a change (a market whose partners '
+      + 'don\'t sign, reviews that say a partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews '
+      + 'below their target). period: quarter (default), last-quarter or last-12-months. Every number is a list of ids; partners '
+      + 'and deals name them. A check advises; a person decides what to change.',
+    input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
+    run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
+      readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),
   }),
   tool({
     name: 'list_partners', title: 'List partners', level: 'read', rest: { method: 'GET', path: '/partners' },

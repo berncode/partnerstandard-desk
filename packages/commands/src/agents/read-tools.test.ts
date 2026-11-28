@@ -88,6 +88,7 @@ const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; co
   list_registrations: { input: () => ({}), commands: ['registrations.read'] },
   list_webhooks: { input: () => ({}), commands: ['webhooks.list'] },
   get_review: { input: (f) => ({ mapId: f.mapId, reviewId: f.reviewId }), commands: ['reviews.read'] },
+  get_overview: { input: () => ({}), commands: ['overview.read'] },
 };
 
 describe('the read tools', () => {
