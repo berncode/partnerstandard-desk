@@ -3,6 +3,7 @@
 import { horizonMilestones, suggestedMilestones, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { IsoDate } from '../partners/types';
+import type { KeptLine } from './deal-lines';
 import type { ScoreTargets } from './scorecard';
 import type { MapReview, ReviewNumber, ScoreKey } from './types';
 import type { Milestone } from '../maps/types';
@@ -80,6 +81,11 @@ export interface CloseInput {
    * with a target stored already keeps it; a null target writes nothing.
    */
   targets?: ScoreTargets;
+  /**
+   * The lines of the section "Deals", as the prep shows them: kept as rows of the review's copy, in the same write that
+   * closes it. Their order is the order they are added in.
+   */
+  deals?: readonly KeptLine[];
 }
 
 /**
@@ -92,7 +98,7 @@ export type CloseResult =
 
 /**
  * The MAP changes that closing a review makes, in the order to apply them: start the next horizon, turn each
- * commitment into an activity, mark them moved, keep the targets on the number rows, mark the closed horizon's business
+ * commitment into an activity, mark them moved, keep the targets on the number rows, keep the deal lines, mark the closed horizon's business
  * review milestone achieved, mark the review held, and reset the review date. Closing never moves the stage (spec 5.3).
  */
 export function closeReviewChanges(plan: JoinedPlan, input: CloseInput): CloseResult {
@@ -151,6 +157,7 @@ export function closeReviewChanges(plan: JoinedPlan, input: CloseInput): CloseRe
     })),
     ...commitments.map((i): MapChange => ({ kind: 'update', entity: 'reviewItem', id: i.id, patch: { moved: true } })),
     ...snapshot,
+    ...(input.deals ?? []).map((line): MapChange => ({ kind: 'add', entity: 'reviewDeal', values: { reviewId: review.id, ...line } })),
     ...businessReviewAchieved(plan, review.horizon, input.heldOn),
     { kind: 'update', entity: 'review', id: review.id, patch: { state: 'held', heldOn: input.heldOn } },
     { kind: 'updateInfo', patch: { nextReviewDate: null } },

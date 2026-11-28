@@ -127,6 +127,25 @@ describe('closeReviewChanges', () => {
     expect(result.changes[2]).toEqual({ kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_test01', key: 'recommend', target: 8 } });
   });
 
+  it('closing adds the given deal lines after the targets and before the held mark', () => {
+    const typed = makeReviewNumber({ id: 'rn_empty', reviewId: 'rv_test01', key: 'weBill', target: null });
+    const plan = { ...base([commitment('ri_1')]), reviewNumbers: [typed] };
+    const line = {
+      dealId: 'd_open01', customer: 'Contoso', name: 'Rollout', stage: 'demo' as const, since: '2026-10-12', nextStep: 'Demo', ourOwner: 'Ben Kim', partnerOwner: 'Lena Ortiz',
+    };
+    const closed = { ...line, dealId: 'd_won001', stage: 'won' as const, since: '2026-10-01' };
+    const result = closeReviewChanges(plan, { ...input, targets: { weBill: 24000 }, deals: [line, closed] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const kinds = result.changes.map((c) => (c.kind === 'updateInfo' || c.kind === 'startHorizon' ? c.kind : `${c.kind}:${c.entity}`));
+    expect(kinds).toEqual([
+      'startHorizon', 'add:activity', 'update:reviewItem', 'update:reviewNumber', 'add:reviewDeal', 'add:reviewDeal', 'update:review', 'updateInfo',
+    ]);
+    expect(result.changes[4]).toEqual({ kind: 'add', entity: 'reviewDeal', values: { reviewId: 'rv_test01', ...line } });
+    expect(result.changes[5]).toEqual({ kind: 'add', entity: 'reviewDeal', values: { reviewId: 'rv_test01', ...closed } });
+    expect(result.itemOf).toEqual([null, 'ri_1', 'ri_1', null, null, null, null, null]);
+  });
+
   it('writes no target rows without targets', () => {
     const result = closeReviewChanges(base([]), { ...input, targets: { dealsWon: null } });
     expect(result.ok && result.changes.some((c) => c.kind !== 'updateInfo' && c.kind !== 'startHorizon' && c.entity === 'reviewNumber')).toBe(false);

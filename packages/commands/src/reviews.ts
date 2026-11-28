@@ -2,10 +2,10 @@
 // and list a company's reviews. A review lives in its partnership's MAP file, so these read and write the MAP through
 // its store, with the MAP's own checks. A person with a link reaches none of them (Review Focus 1).
 import {
-  addDays, caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, daysBetween, horizonWork, isOpen, isoDateSchema,
+  addDays, caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, dealLineRows, daysBetween, keptDealLines, liveDealLines, previousKept, horizonWork, isOpen, isoDateSchema,
   joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, stageSuggestion, summarizeMap, targetsFor,
-  type Activity, type BusinessCase, type CaseAgainstActual, type CategoryNumber, type Currency, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
-  type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
+  type Activity, type BusinessCase, type CaseAgainstActual, type CategoryNumber, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
+  type LiveDealLinesInput, type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
   type PartnerBook, type PlanInfo, type ReviewItem, type ReviewNumber, type ReviewStatus, type ScoreTargets,
 } from '@partner-desk/core';
 import { type PartnerType, type Stage } from '@partner-desk/method';
@@ -43,6 +43,19 @@ const YEAR_DAYS = 365;
 // ---------------------------------------------------------------------------------------------------------------------
 // The read
 
+/**
+ * The section "Deals" of a review. `none`: no review yet, or the quiet read. `live`: a prep, the partner type's deals and
+ * what `liveDealLines` needs to count the lines again after a deal is saved. `kept`: a held review's copy. `notKept`: a
+ * held review that kept none (held before the copy, or with no deal to keep). `unavailable`: a prep whose Deals file
+ * can't be read now.
+ */
+export type ReviewDeals =
+  | { kind: 'none' }
+  | ({ kind: 'live'; lines: DealLines } & LiveDealLinesInput & { deals: Deal[] })
+  | { kind: 'kept'; lines: DealLines }
+  | { kind: 'notKept' }
+  | { kind: 'unavailable' };
+
 export interface ReviewRead {
   mapId: string;
   partnerName: string;
@@ -71,6 +84,8 @@ export interface ReviewRead {
   prefill: ScoreTargets;
   /** The deals won in the horizon, and the ones the partner brought; null when no value is offered from the deals list. */
   dealsHint: { won: number; wonByPartner: number } | null;
+  /** The section "Deals": the lines of the partner type's deals, as the prep shows them or as a held review kept them. */
+  deals: ReviewDeals;
   /**
    * What one new deal is worth in the case year of the review, by the case: what we bill and what the partner earns.
    * The page prefills those two numbers from the deals won as they are typed. Null with no usable case.
@@ -182,6 +197,31 @@ async function scoreTargetsOf(
 
 const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }, hint: null } as const;
 
+/** The company's deals for this MAP, or `ok: false` when the Deals file can't be read (the review never fails for it). */
+type DealBookRead = { ok: true; deals: Deal[] } | { ok: false };
+
+/**
+ * The company's Deals file, read once for a review: for the scorecard's offer and for the section's lines. No file, or
+ * one with another owner than the MAP's, reads as no deals [builder's call: only reachable when two people share a
+ * company id; costs if wrong: the review offers and lists nothing from the list]. A file refused or whose read throws is
+ * logged by ids and answers `ok: false`. Read through the directory and the store, so no event is recorded.
+ */
+async function readDealBook(deps: Deps, mapId: string, entry: MapEntry): Promise<DealBookRead> {
+  try {
+    const book = await deps.directory.dealBook(entry.companyId);
+    if (!book || book.ownerUserId !== entry.ownerUserId) return { ok: true, deals: [] };
+    const read = await deps.dealBooks.read({ fileId: book.fileId });
+    if (!read.ok) {
+      logQuietly(deps, 'review_deals_read_failed', { mapId, error: read.error });
+      return { ok: false };
+    }
+    return { ok: true, deals: read.snapshot.value.deals };
+  } catch (error) {
+    logQuietly(deps, 'review_deals_read_failed', { mapId, error: error instanceof Error ? error.name : 'unknown' });
+    return { ok: false };
+  }
+}
+
 /**
  * The values the deals list offers the scorecard for the horizon `from` to `until`: deals won, open deals and their
  * value. Offered only when the partner type has at least one deal on the list, whatever its status: a company that
@@ -189,20 +229,12 @@ const NO_DEALS = { prefill: { dealsWon: null, openDeals: null, openValue: null }
  * a person whose partner has no deal on the list yet types 0 by hand]. The open
  * value is in the Company facts currency, so it is held back when the case's currency is known and differs; Company
  * facts is read only then, and one that can't be read counts as unknown. A Deals file that can't be read offers
- * nothing: the review never fails for it. Read through the directory and the store, so no event is recorded.
+ * nothing: the review never fails for it.
  */
-async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoDate, until: IsoDate, caseCurrency: Currency | null) {
+async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, book: DealBookRead, from: IsoDate, until: IsoDate, caseCurrency: Currency | null) {
+  if (!book.ok) return NO_DEALS;
   try {
-    const book = await deps.directory.dealBook(entry.companyId);
-    // [builder's call] A Deals file with another owner than the MAP's is treated as no file at all. Costs if wrong: only
-    // reachable when two people share a company id, and then the review offers nothing from the list.
-    if (!book || book.ownerUserId !== entry.ownerUserId) return NO_DEALS;
-    const read = await deps.dealBooks.read({ fileId: book.fileId });
-    if (!read.ok) {
-      logQuietly(deps, 'review_deals_read_failed', { mapId, error: read.error });
-      return NO_DEALS;
-    }
-    const deals = read.snapshot.value.deals;
+    const { deals } = book;
     if (!deals.some((d) => d.partnerId === entry.partnerId)) return NO_DEALS;
     const counts = dealCounts(deals, entry.partnerId, from, until);
     const factsOf = caseCurrency === null ? null : await factsCurrency(deps, entry.companyId, (facts) => facts.ownerUserId === entry.ownerUserId);
@@ -215,6 +247,30 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, from: IsoD
     logQuietly(deps, 'review_deals_read_failed', { mapId, error: error instanceof Error ? error.name : 'unknown' });
     return NO_DEALS;
   }
+}
+
+/**
+ * The section "Deals" of a review that exists. A prep: the lines of the partner type's deals as of now, or `unavailable`
+ * when the Deals file can't be read. A held review: the copy its closing kept, marked against the review before it, or
+ * `notKept` when it kept none (a review held before the copy existed looks the same: [builder's call] one reading for
+ * both, which costs that the page can't tell "nothing to keep" from "held before the copy").
+ */
+function dealsSection(
+  at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead,
+): ReviewDeals {
+  const previous = previousKept(joined, review);
+  if (review.state === 'held') {
+    const kept = joined.reviewDeals.filter((d) => d.reviewId === review.id);
+    return kept.length === 0 ? { kind: 'notKept' } : { kind: 'kept', lines: keptDealLines(kept, previous) };
+  }
+  if (!book.ok) return { kind: 'unavailable' };
+  const { entry, facts } = at;
+  const partnerOwners = Object.fromEntries(
+    facts.book.people.filter((p) => p.accountId === facts.partner.accountId).map((p) => [p.id, p.name]),
+  );
+  const deals = book.deals.filter((d) => d.partnerId === entry.partnerId);
+  const input: LiveDealLinesInput = { deals, partnerId: entry.partnerId, from, partnerOwners, previous };
+  return { kind: 'live', ...input, deals, lines: liveDealLines(input) };
 }
 
 /**
@@ -252,7 +308,10 @@ async function reviewRead(
   // The deals list's values, for the horizon under review; the quiet read (no case read either) offers none.
   const caseCurrency = c?.offer.currency ?? null;
   const period = dealsPeriodOf(joined, review, horizon, today);
-  const offered = cases ? await dealsOffer(deps, mapId, entry, period.from, period.until, caseCurrency) : NO_DEALS;
+  // One Deals read serves the scorecard's offer and the section's lines; the quiet read reads none.
+  const dealBook = cases ? await readDealBook(deps, mapId, entry) : null;
+  const offered = dealBook ? await dealsOffer(deps, mapId, entry, dealBook, period.from, period.until, caseCurrency) : NO_DEALS;
+  const deals: ReviewDeals = review && dealBook ? dealsSection({ entry, facts }, joined, review, period.from, dealBook) : { kind: 'none' };
 
   return {
     mapId, partnerName: facts.record.partnerName, partnerType: entry.partnerType, record: facts.record, info,
@@ -267,6 +326,7 @@ async function reviewRead(
       ...offered.prefill,
     },
     dealsHint: offered.hint,
+    deals,
     perDeal: one.weBill === null || one.weBill === undefined ? null : { weBill: one.weBill, partnerEarns: one.partnerEarns ?? 0 },
     categoryNumber: categoryNumberOf(entry.partnerType),
     case: picked ? { caseId: picked.caseId, title: picked.title } : null,
@@ -404,7 +464,9 @@ export async function openReview(deps: Deps, actor: Actor, input: unknown): Prom
  * moved on since, is refused, so a second close (a double click, a retry) changes nothing (Review Focus 2). Never moves
  * the stage: the answer suggests one when it fits.
  */
-export async function closeReview(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<{ suggestion: Stage | null }>> {
+export async function closeReview(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ suggestion: Stage | null; dealLines: 'kept' | 'unread' }>> {
   const parsed = closeInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { mapId, reviewId, heldOn } = parsed.data;
@@ -417,9 +479,22 @@ export async function closeReview(deps: Deps, actor: Actor, input: unknown): Pro
   const joined = joinPlan(plan, facts.record, startedOn(entry));
   // The targets the page shows, kept on the number rows in the same write (spec 5.3 point 5).
   const asked = joined.reviews.find((r) => r.id === reviewId) ?? null;
-  const targets = asked ? (await scoreTargetsOf(deps, entry, joined, facts.record.signedDate, asked)).targets : {};
+  const scored = asked ? await scoreTargetsOf(deps, entry, joined, facts.record.signedDate, asked) : null;
+  const targets = scored?.targets ?? {};
+  // The section's lines as the prep shows them, from one read of the Deals file. A file that can't be read: the review
+  // still closes, with no line, and the answer says so [builder's call: the spec's "a review still closes when the Deals
+  // file cannot be read"; costs if wrong: a person must fix the file first and cannot close meanwhile].
+  let dealLines: 'kept' | 'unread' = 'kept';
+  let deals: ReturnType<typeof dealLineRows> = [];
+  if (asked?.state === 'prep' && scored) {
+    const section = dealsSection(
+      { entry, facts }, joined, asked, dealsPeriodOf(joined, asked, scored.horizon, today).from, await readDealBook(deps, mapId, entry),
+    );
+    if (section.kind === 'live') deals = dealLineRows(section.lines);
+    else dealLines = 'unread';
+  }
   // Not `changeMap`: it would start the horizon on the owner's today, and a review held late starts it on its day.
-  const closing = closeReviewChanges(joined, { reviewId, heldOn, today, targets });
+  const closing = closeReviewChanges(joined, { reviewId, heldOn, today, targets, deals });
   if (!closing.ok) {
     return { ok: false, error: 'invalid', message: closing.fieldErrors.reviewId ?? COPY.FIX_FIELDS, fieldErrors: closing.fieldErrors };
   }
@@ -432,7 +507,7 @@ export async function closeReview(deps: Deps, actor: Actor, input: unknown): Pro
   // Closing starts a horizon and adds the commitments as activities: MAP progress.
   await noteChange(deps, mapId, now);
   await writeSummary(deps, actor, { mapId, entry, read: facts }, out.snapshot.value, now);
-  return ok({ suggestion: stageSuggestion(facts.record.stage, review.horizon) });
+  return ok({ suggestion: stageSuggestion(facts.record.stage, review.horizon), dealLines });
 }
 
 /**

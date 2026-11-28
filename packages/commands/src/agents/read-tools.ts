@@ -1,6 +1,6 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
+  DEAL_STATUSES, type DealLines, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook, type ProposalKind, type ProposalStatus,
   sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
@@ -15,11 +15,20 @@ import { listPrograms, readCompanyFacts, readProgram } from '../programs';
 import { countProposals, listProposals } from '../proposals';
 import { readRegistrations } from '../registrations';
 import { ok, type CommandResult } from '../result';
-import { listReviews, readReview, type ReviewLine } from '../reviews';
+import { listReviews, readReview, type ReviewDeals, type ReviewLine } from '../reviews';
 import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
 import type { AgentTool } from './tools';
+
+/**
+ * The section Deals as an agent reads it: the shown lines only (the stage and the day as every screen shows them, no
+ * value), never the deals a prep's lines are counted from, nor the people and the review before it. Part 1 ruled that
+ * agents read the shown stage.
+ */
+function shownDeals(deals: ReviewDeals): { kind: ReviewDeals['kind']; lines?: DealLines } {
+  return deals.kind === 'live' || deals.kind === 'kept' ? { kind: deals.kind, lines: deals.lines } : { kind: deals.kind };
+}
 
 /** The commands' id pattern. */
 const id = z.string().min(1).max(64);
@@ -348,9 +357,13 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'get_review', title: 'Get a business review', level: 'read', rest: { method: 'GET', path: '/reviews/{mapId}' },
     description: 'One business review of a MAP by mapId: its status, prep, scorecard numbers, blockers and commitments, and the '
       + 'horizon\'s work. Leave out reviewId for the coming review (review is null before its prep starts); give a reviewId '
-      + 'from list_reviews for a held one.',
+      + 'from list_reviews for a held one. It also has the review\'s deal lines: the open deals by stage and those won or lost since '
+      + 'the last review, as the prep shows them or as a held review kept them.',
     input: z.object({ mapId: id, reviewId: id.optional() }).strict(),
-    run: (ctx, input) => readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input),
+    run: async (ctx, input) => {
+      const read = await readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input);
+      return read.ok ? ok({ ...read.value, deals: shownDeals(read.value.deals) }) : read;
+    },
   }),
   tool({
     name: 'list_proposals', title: 'List your proposals', level: 'read', rest: { method: 'GET', path: '/proposals' },
