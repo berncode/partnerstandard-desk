@@ -265,6 +265,14 @@ describe('the sign dialog', () => {
     expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual(['No program', 'Reseller']);
   });
 
+  it('offers a technology partner the company’s technology programs and proposes none, there is no market', () => {
+    show(<SignDialog open onOpenChange={() => {}} />, book({ partnerType: 'technology' }));
+    const field = screen.getByRole('combobox', { name: 'Program' });
+    expect(field).toHaveValue('');
+    expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual(['No program', 'Technology', 'Technology · EU']);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Proposed because');
+  });
+
   it('asks nothing about a program for a partner type no program covers', () => {
     show(<SignDialog open onOpenChange={() => {}} />, book({ partnerType: 'data' }));
     expect(screen.queryByRole('combobox', { name: 'Program' })).not.toBeInTheDocument();

@@ -143,13 +143,20 @@ describe('overviewNumbers: programs', () => {
     expect(n.unread.programs).toBe(1);
   });
 
-  it('puts active partners of a program type with no program under No program, never OEM or product partners', () => {
+  it('puts active partners of a program type with no program under No program, never OEM or Data partners', () => {
     const none = (n: string, type: Partner['partnerType']) => p(n, { partnerType: type, stage: 'growth', step: null, signedDate: '2026-01-01' });
     const book = bookOf([none('1', 'reseller'), none('2', 'oem'), none('3', 'data'), p('4')]);
     const n = overviewNumbers(input({ book }));
     const row = n.programs.find((r) => r.programId === null)!;
     expect([...row.reg, ...row.pref, ...row.signed90]).toEqual(['p_1', 'p_1']);
     expect(n.programs).toHaveLength(1);
+  });
+
+  it('counts an active technology partner with no program in the No program row', () => {
+    const tech = p('1', { partnerType: 'technology', stage: 'growth', step: null, signedDate: '2026-01-01' });
+    const n = overviewNumbers(input({ book: bookOf([tech]) }));
+    const row = n.programs.find((r) => r.programId === null)!;
+    expect(row.reg).toEqual(['p_1']);
   });
 
   it('counts a program id that names no program as No program', () => {

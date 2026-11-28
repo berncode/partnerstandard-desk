@@ -113,6 +113,12 @@ describe('check 3: signed partners do not start selling', () => {
     const i = make(3, 0, { deals: dealBook([deal('p_other')]) }, 'affiliate');
     expect(run(i)).toEqual([]);
   });
+  it('skips a technology program and an integration program', () => {
+    for (const type of ['technology', 'integration'] as const) {
+      const i = make(7, 2, { deals: dealBook([deal('p_1'), deal('p_2')]) }, type);
+      expect(run(i)).toEqual([]);
+    }
+  });
   it('does not run without a deal in the company, or without a readable Deals file', () => {
     expect(run(make(7, 0, { deals: dealBook([]) }))).toEqual([]);
     expect(run(make(7, 0, { deals: null }))).toEqual([]);
