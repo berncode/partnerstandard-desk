@@ -420,7 +420,7 @@ test('the MAP page: objectives on both sides, people, an activity with an owner 
   const row = activityRow(page, 'Train the partner’s sellers');
   await row.getByLabel('Owner of Train the partner’s sellers').selectOption({ label: 'Anna Keller' });
   await row.getByRole('button', { name: 'Due date: No date' }).click();
-  await row.getByLabel('Due date').fill(iso(12));
+  await row.getByLabel('Due date', { exact: true }).fill(iso(12));
   await page.keyboard.press('Enter');
   await expect(row.getByRole('button', { name: `Due date: ${shown(12)}` })).toBeVisible();
 
