@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { COPY } from '@partner-desk/copy';
+import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 /** The sample book's partners, in /api/test-seed's order. */
@@ -103,8 +105,11 @@ test('Mark signed works from any step, with the MAP advice, and moves the partne
   await expect(page.getByText(/^Signed on \d{1,2} \w{3} \d{4}$/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark exited' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close partner' })).toHaveCount(0);
-  // The steps are history now, and the MAP card shows.
+  // The steps are history now. Signing keeps the tab you are on, and writes nothing into the address.
   await expect(steps(page).getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES.recruitment })).toHaveAttribute('aria-selected', 'true');
+  expect(page.url()).not.toContain('tab=');
+  await openPartnerTab(page, 'plan');
   await expect(section(page, 'Mutual Action Plan')).toBeVisible();
 
   await page.getByRole('link', { name: 'Back to Partners' }).click();
@@ -161,6 +166,7 @@ test('Mark exited needs a date not before signing and a reason, and moves the pa
 test('Overview: details, each market with its own partner hypothesis, and people', async ({ page }) => {
   await openPartner(page, 'tailspin');
   await expect(header(page)).toContainText('tailspin.example');
+  await openPartnerTab(page, 'recruitment');
   const links = page.getByTestId('market-link');
   await expect(links).toHaveCount(2);
   await expect(links.filter({ hasText: 'Austria · Reseller' })).toContainText('Mid-size IT resellers');
@@ -168,11 +174,13 @@ test('Overview: details, each market with its own partner hypothesis, and people
   await expect(links.filter({ hasText: 'Germany · Reseller' })).toContainText('No partner hypothesis picked yet.');
   await expect(page.getByText('No other market for Reseller yet.')).toBeVisible();
 
-  const people = section(page, 'People');
+  const people = page.getByTestId('people-line');
   await people.getByRole('button', { name: 'Add person' }).click();
   await people.getByLabel('Name').fill('Eva Roth');
   await people.getByLabel('Role').selectOption({ label: 'Seller' });
   await people.getByRole('button', { name: 'Add', exact: true }).click();
+  // The active-seller box sits in People's rows, which Change opens.
+  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
   await people.getByRole('checkbox', { name: 'Active seller' }).check();
   await expect(people.getByText('1 active seller')).toBeVisible();
 });
@@ -234,7 +242,10 @@ test('Recruitment: desk check, a call with the six topics from pasted notes, a h
   await expect(qualification.getByRole('alert')).toContainText('Score all four Cs in the confirmed check first.');
   await qualification.getByRole('button', { name: 'Go ahead anyway' }).click();
   await expect(current(steps(page))).toHaveText('MAP');
+  // The move keeps the tab you are on, so the MAP is one click away.
+  await openPartnerTab(page, 'plan');
   await expect(section(page, 'Mutual Action Plan')).toBeVisible();
+  await openPartnerTab(page, 'recruitment');
   await expect(qualification.getByRole('button', { name: 'Proceed to MAP' })).toBeDisabled();
   await expect(qualification.getByText('Proceed to MAP works from Qualification. Adatum Advisory is at MAP.')).toBeVisible();
   // From MAP on, Mark signed is the main action.
@@ -283,7 +294,7 @@ test('on a phone the partner page fits without sideways scroll', async ({ page }
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await page.keyboard.press('Escape');
-  await expect(section(page, 'Details')).toBeVisible();
+  await expect(page.getByTestId('company-line')).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 
@@ -291,7 +302,7 @@ test('one company shows one header, one contacts list and a tab per partner type
   const { acmeAccountId } = await signInWithSample(page, 'Anna', { twoTypes: true });
   await page.goto(`/partners/${acmeAccountId}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Acme');
-  await expect(section(page, 'People')).toHaveCount(1);
+  await expect(page.getByTestId('people-line')).toHaveCount(1);
   await expect(tab(page, 'Reseller')).toBeVisible();
   await expect(tab(page, 'Technology Partner')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Partner type' })).toHaveCount(0);
@@ -422,5 +433,78 @@ test('the company page fits on a phone', async ({ page }) => {
   expect(await noSidewaysScroll(page)).toBe(true);
   await page.getByRole('button', { name: 'Add partner type' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await noSidewaysScroll(page)).toBe(true);
+});
+
+const partsTab = (page: Page, name: string) => page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name });
+
+test('a signed reseller opens on Deals, a click on Business cases puts tab=cases in the address, and Back returns to Deals', async ({ page }) => {
+  const ids = await openPartner(page, 'wingtip');
+  await expect(current(stages(page))).toContainText('Growth');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.deals)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: PARTNER_TAB_NAMES.deals })).toBeVisible();
+  // Opening the page writes nothing into the address.
+  expect(page.url()).not.toContain('tab=');
+
+  await openPartnerTab(page, 'cases');
+  await expect(page).toHaveURL(/[?&]tab=cases(&|$)/);
+  await expect(page).toHaveURL(new RegExp(`/partners/${ids.accountIds[SAMPLE.wingtip]}\\?type=reseller&tab=cases$`));
+  await expect(page.getByRole('tabpanel', { name: PARTNER_TAB_NAMES.cases })).toBeVisible();
+
+  await page.goBack();
+  await expect(partsTab(page, PARTNER_TAB_NAMES.deals)).toHaveAttribute('aria-selected', 'true');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.cases)).toHaveAttribute('aria-selected', 'false');
+  expect(page.url()).not.toContain('tab=');
+});
+
+test('Review Focus 3: switching partner type opens its first tab, and Back returns to the type and tab left', async ({ page }) => {
+  const { acmeAccountId } = await signInWithSample(page, 'Anna', { twoTypes: true });
+  await page.goto(`/partners/${acmeAccountId}?type=technology`);
+  await page.waitForLoadState('networkidle');
+  await expect(tab(page, 'Technology Partner')).toHaveAttribute('aria-selected', 'true');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.deals)).toHaveAttribute('aria-selected', 'true');
+  await openPartnerTab(page, 'cases');
+  await expect(page).toHaveURL(/\?type=technology&tab=cases$/);
+
+  // Another type opens on its own first tab, not the tab that was open.
+  await tab(page, 'Reseller').click();
+  await expect(tab(page, 'Reseller')).toHaveAttribute('aria-selected', 'true');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.recruitment)).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\?type=reseller$/);
+
+  await page.goBack();
+  await expect(tab(page, 'Technology Partner')).toHaveAttribute('aria-selected', 'true');
+  await expect(partsTab(page, PARTNER_TAB_NAMES.cases)).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\?type=technology&tab=cases$/);
+});
+
+test('Review Focus 5: twelve people at 375 px, the line, the list and the form each fit without sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const { acmeAccountId } = await signInWithSample(page, 'Anna', { twoTypes: true });
+  const names = [
+    'Annelise Hartmann-Vogelsang', 'Bartholomaeus Quellenberger', 'Cornelia Falkenstein', 'Dietmar Rosenbaumer',
+    'Eleonore Winterhalter', 'Ferdinand Lichtenberger', 'Gwendolyn Marschallin', 'Hieronymus Wasserburger',
+    'Ingeborg Tannenbaumer', 'Johannes Schwarzwalder', 'Kunigunde Silberschmid', 'Leopold Auerbacher',
+  ];
+  for (const [index, name] of names.entries()) {
+    const added = await page.request.post('/api/test-seed', {
+      data: { fixture: 'contact', accountId: acmeAccountId, name, title: 'Partner lead', role: index % 3 === 0 ? 'seller' : 'contact' },
+    });
+    expect(added.ok()).toBe(true);
+  }
+  await page.goto(`/partners/${acmeAccountId}`);
+  await page.waitForLoadState('networkidle');
+  const people = page.getByTestId('people-line');
+  // Wait until the page shows what it read: every name once, then look at the width.
+  for (const name of names) await expect(people.getByText(name, { exact: true })).toHaveCount(1);
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await expect(people.getByRole('button', { name: COPY.DONE })).toBeVisible();
+  await expect(people.getByRole('button', { name: COPY.DELETE_NAMED(names[0]!) })).toBeVisible();
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  await people.getByRole('button', { name: COPY.ADD_PERSON }).click();
+  await expect(people.getByRole('form', { name: COPY.NEW_PERSON })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
 });
