@@ -2,13 +2,17 @@
 
 import { COPY } from '@partner-desk/copy';
 import { Tabs } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { Activity, useState, type ReactNode } from 'react';
 import { PARTNER_TAB_LABELS, type PartnerTab } from './partner-model';
 
 /**
- * The work of the open partner type in tabs, under its header. Only the open tab's panel is mounted. `waiting`: the 4C
- * proposals waiting for this type, shown as a small count on Recruitment and read with its name.
- * [builder's call] The row copies the market page's tab triggers. Costs if wrong: a restyle.
+ * The work of the open partner type in tabs, under its header. A tab's part is mounted the first time the tab opens, so it
+ * is read only then; after that its panel stays, hidden with `<Activity>`, while another tab is open, so a call being
+ * written or a deal being added is still there when its tab opens again. Switching the partner type starts these tabs
+ * afresh. `waiting`: the 4C proposals waiting for this type, shown as a small count on Recruitment and read with its name.
+ * [builder's call] The row copies the market page's tab triggers. A hidden panel keeps its state in memory and its effects
+ * paused; they run again when it shows, so a part reads again then, as it did when it mounted again. Costs if wrong: a
+ * restyle; the memory of up to six panels.
  */
 export function WorkTabs({ tabs, value, onValueChange, waiting, children }: {
   tabs: PartnerTab[];
@@ -17,6 +21,9 @@ export function WorkTabs({ tabs, value, onValueChange, waiting, children }: {
   waiting: number;
   children: Record<PartnerTab, ReactNode>;
 }) {
+  // The tabs opened so far in this partner type.
+  const [opened, setOpened] = useState<readonly PartnerTab[]>([value]);
+  if (!opened.includes(value)) setOpened([...opened, value]);
   return (
     <Tabs.Root value={value} onValueChange={(next) => onValueChange(next as PartnerTab)} className="grid gap-4">
       <Tabs.List aria-label={COPY.PARTNER_PARTS} className="flex gap-1 overflow-x-auto border-b border-line">
@@ -33,9 +40,10 @@ export function WorkTabs({ tabs, value, onValueChange, waiting, children }: {
           </Tabs.Trigger>
         ))}
       </Tabs.List>
+      {/* Every panel is in the page, hidden but the open one; only a tab opened once holds its part. */}
       {tabs.map((key) => (
-        <Tabs.Content key={key} value={key} className="grid gap-4 outline-none">
-          {key === value ? children[key] : null}
+        <Tabs.Content key={key} value={key} forceMount hidden={key !== value} className="grid gap-4 outline-none">
+          {(key === value || opened.includes(key)) && <Activity mode={key === value ? 'visible' : 'hidden'}>{children[key]}</Activity>}
         </Tabs.Content>
       ))}
     </Tabs.Root>

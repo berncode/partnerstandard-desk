@@ -5,6 +5,7 @@ import {
 } from '@partner-desk/core';
 import { aPartner, EARLIER, person, proposalItem, sampleBook } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { screen, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -685,6 +686,58 @@ describe('the work tabs on the partner page', () => {
     expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.plan, selected: true })).toBeInTheDocument();
   });
 
+  /** The page on `book`, and a click on a tab followed into the address, as Next's useSearchParams follows pushState. */
+  const followed = (book: PartnerBook, props: { storage?: 'google' | 'memory' } = {}) => {
+    window.history.replaceState(null, '', '/');
+    const snapshot = { value: book, issues: [] };
+    const page = () => (
+      <PartnerPage initial={snapshot} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28"
+        storage={props.storage ?? 'memory'} />
+    );
+    const view = render(page());
+    const user = userEvent.setup();
+    const follow = () => {
+      address.params = new URLSearchParams(window.location.search);
+      view.rerender(page());
+    };
+    const openTab = async (name: string) => {
+      await user.click(screen.getByRole('tab', { name }));
+      follow();
+      expect(screen.getByRole('tab', { name, selected: true })).toBeInTheDocument();
+    };
+    return { user, openTab, follow };
+  };
+
+  it('keeps a call being written when Deals opens and Recruitment opens again', async () => {
+    const book = sampleBook({ partners: [aPartner({ desk: none, step: 'researched' })], people: [], calls: [], qualifications: [], marketLinks: [] });
+    const { user, openTab } = followed(book);
+    await user.click(screen.getByRole('button', { name: COPY.LOG_CALL }));
+    await user.type(screen.getByRole('textbox', { name: COPY.OTHER_NOTES }), 'They sell to hospitals.');
+    await openTab(COPY.NAV_DEALS);
+    expect(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).toBeInTheDocument();
+    // The form is kept, hidden: not on screen and not read out while Deals is open.
+    expect(screen.queryByRole('form', { name: COPY.NEW_CALL })).toBeNull();
+    await openTab(PARTNER_TAB_LABELS.recruitment);
+    expect(screen.getByRole('form', { name: COPY.NEW_CALL })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: COPY.OTHER_NOTES })).toHaveValue('They sell to hospitals.');
+  });
+
+  it('switching the partner type drops what its tabs kept', async () => {
+    const reseller = aPartner({ desk: none, step: 'researched' });
+    const referral = aPartner({ id: 'p_ref001', desk: none, partnerType: 'referral', step: 'researched' });
+    const book = sampleBook({ partners: [reseller, referral], people: [], calls: [], qualifications: [], marketLinks: [] });
+    const { user, openTab, follow } = followed(book);
+    await user.click(screen.getByRole('button', { name: COPY.LOG_CALL }));
+    await user.type(screen.getByRole('textbox', { name: COPY.OTHER_NOTES }), 'They sell to hospitals.');
+    await openTab(COPY.NAV_DEALS);
+    await user.click(screen.getByRole('tab', { name: PARTNER_TYPE_LABELS.referral }));
+    follow();
+    await user.click(screen.getByRole('tab', { name: PARTNER_TYPE_LABELS.reseller }));
+    follow();
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: COPY.NEW_CALL, hidden: true })).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.LOG_CALL })).toBeInTheDocument();
+  });
 });
 
 describe('who can see the shared deals, on the partner page', () => {
