@@ -97,7 +97,7 @@ describe('clipText', () => {
 describe('program types', () => {
   it('are the PartnerStandard Desk types that Program Designer covers', () => {
     expect(PROGRAM_TYPES).toEqual([
-      'referral', 'co-seller', 'reseller', 'distributor', 'var', 'vad', 'broker',
+      'technology', 'integration', 'referral', 'co-seller', 'reseller', 'distributor', 'var', 'vad', 'broker',
       'affiliate', 'content', 'ambassador', 'managed', 'fulfillment', 'solution', 'system-integrator',
     ]);
   });

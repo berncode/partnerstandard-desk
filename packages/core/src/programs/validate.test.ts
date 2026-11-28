@@ -153,3 +153,21 @@ describe('program limits', () => {
     expect(!r.ok && r.issues[0]!.path).toBe('money.years');
   });
 });
+
+describe('product programs', () => {
+  const tech = (model: Program['money']['model']) => prog((p) => { p.type = 'technology'; p.money.model = model; });
+  it('accepts revenue share and a flat fee for a technology program', () => {
+    expect(tech('commission').ok).toBe(true);
+    expect(tech('fee').ok).toBe(true);
+  });
+  it('refuses margin for a technology program', () => {
+    const r = tech('margin');
+    expect(messages(r)).toEqual(["Margin isn't a way to pay Technology Partners."]);
+    expect(!r.ok && r.issues!.map((i) => i.path)).toEqual(['money.model']);
+  });
+  it('refuses a data program', () => {
+    const r = prog((p) => { (p as { type: string }).type = 'data'; });
+    expect(messages(r)).toEqual(['Not covered: usually negotiated one by one.']);
+    expect(!r.ok && r.issues!.map((i) => i.path)).toEqual(['type']);
+  });
+});

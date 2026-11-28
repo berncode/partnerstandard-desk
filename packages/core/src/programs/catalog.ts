@@ -1,5 +1,5 @@
 import {
-  BADGE_URL, CERTIFICATE_URL, PARTNER_TYPES, PARTNER_TYPE_LABELS, PAYMENT_MODELS, PREFERRED_REQUIREMENTS, PROGRAM_BENEFITS, PROGRAM_KINDS,
+  BADGE_URL, CERTIFICATE_URL, PARTNER_TYPES, PARTNER_TYPE_LABELS, PAYMENT_MODELS, PREFERRED_REQUIREMENTS, PRODUCT_ONLY_BENEFITS, PROGRAM_BENEFITS, PROGRAM_KINDS,
   PROGRAM_NOT_COVERED, PROGRAM_TYPE_DESCRIPTIONS, PROGRAM_TYPE_GROUPS, PROGRAM_TYPE_PLURALS, WHO_INVOICES as METHOD_WHO_INVOICES, type PartnerType,
 } from '@partner-desk/method';
 import { PROGRAM_OTHER_REASON } from '@partner-desk/copy';
@@ -39,6 +39,12 @@ export const WORD: Record<Model, string> = { commission: 'commission', margin: '
 /* From the hub's Preferred Partner Program guide and the Partner Program Sheet (packages/method, CC BY 4.0) */
 export const BENEFITS: { g: BenefitGroup; items: readonly (readonly [string, string])[] }[] = [...PROGRAM_BENEFITS];
 
+/** The standard benefits a program of this type offers: the five product benefits only to a product program. */
+export const benefitsFor = (type: ProgramType): { g: BenefitGroup; items: readonly (readonly [string, string])[] }[] => {
+  const productOnly: readonly string[] = PRODUCT_ONLY_BENEFITS;
+  return BENEFITS.map(({ g, items }) => ({ g, items: KIND[type] === 'product' ? items : items.filter(([k]) => !productOnly.includes(k)) }));
+};
+
 const BNAME: Record<string, string> = Object.fromEntries(BENEFITS.flatMap((g) => g.items));
 
 /** Preferred requirements: key, label, and 'people' when the row also asks for a number. */
@@ -67,7 +73,7 @@ export const namedBars = (p: Pick<Program, 'bars'>) => p.bars.filter((b) => b.la
 export const programLabel = (p: Pick<Program, 'type' | 'focus'>): string => `${TYPE[p.type]}${p.focus ? ` · ${p.focus}` : ''}`;
 
 export const defaultName = (type: ProgramType, company: string): string =>
-  `${company} ${TYPE[type].replace(/ Partner$| \(SI\)$/, '')} Program`;
+  `${company} ${TYPE[type].replace(/ Partner$| \(SI\)$|\/IPaaS Partner$/, '')} Program`;
 
 /**
  * The row a rate is asked on (spec §4.7), by its index in a level's rates (first sale, renewal, once). The first

@@ -77,6 +77,8 @@ const hasWord = (text: string, word: string): boolean => new RegExp(`(^|[^\\p{L}
  */
 export function preferredFrom(p: Program, currency: Currency): PreferredConditions {
   const base: PreferredConditions = { on: p.prefOn, rule: 'deals', deals: 10, revenue: 0, year: 2 };
+  // A product program's bars count shared customers and uptime, not deals the partner closes: the case keeps its own rule.
+  if (KIND[p.type] === 'product') return base;
   const code = currency.toLowerCase();
   const symbol = CURRENCY_SYMBOL[currency].toLowerCase();
   // A sign made of letters (CHF) is a word, as a code is.

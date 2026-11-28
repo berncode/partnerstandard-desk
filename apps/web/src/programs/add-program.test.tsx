@@ -45,7 +45,7 @@ describe('TypePicker', () => {
 
   it('disables the types that have no program and says why', () => {
     render(<TypePicker have={[]} onPick={vi.fn()} />);
-    for (const key of ['oem', 'technology', 'data', 'integration'] as const) {
+    for (const key of ['oem', 'data'] as const) {
       const button = screen.getByRole('button', { name: new RegExp(`^${escape(TYPE[key])}`) });
       expect(button).toBeDisabled();
       expect(button).toHaveTextContent(OUT[key]);

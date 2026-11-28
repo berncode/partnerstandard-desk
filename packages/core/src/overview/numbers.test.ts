@@ -145,7 +145,7 @@ describe('overviewNumbers: programs', () => {
 
   it('puts active partners of a program type with no program under No program, never OEM or product partners', () => {
     const none = (n: string, type: Partner['partnerType']) => p(n, { partnerType: type, stage: 'growth', step: null, signedDate: '2026-01-01' });
-    const book = bookOf([none('1', 'reseller'), none('2', 'oem'), none('3', 'technology'), p('4')]);
+    const book = bookOf([none('1', 'reseller'), none('2', 'oem'), none('3', 'data'), p('4')]);
     const n = overviewNumbers(input({ book }));
     const row = n.programs.find((r) => r.programId === null)!;
     expect([...row.reg, ...row.pref, ...row.signed90]).toEqual(['p_1', 'p_1']);
