@@ -246,6 +246,26 @@ describe('the standard benefits a program writes', () => {
     const after = saved(grids, { ...reseller(), focus: 'DACH' });
     expect(keysOf(after)).toEqual(standard('reseller'));
   });
+
+  it('a product-only benefit typed into a reseller file reads like an unknown key: left out with an issue, and never written over', () => {
+    const grids = programGrids();
+    const dealreg = grids.Benefits!.find((row) => row[5] === 'dealreg')!;
+    const typed = [...dealreg];
+    typed[0] = 'Developer sandbox for building and testing';
+    typed[2] = 'Yes';
+    typed[4] = 'No';
+    typed[5] = 'sandbox';
+    grids.Benefits!.push(typed);
+    const read = readProgramBook(grids);
+    expect(issuesOf(read)).toEqual([{
+      tab: 'Benefits', row: grids.Benefits!.length,
+      message: `Key in Benefits row ${grids.Benefits!.length} isn't a standard benefit. Set Own to Yes for a benefit of your own.`,
+    }]);
+    expect(valueOf(read).reg).not.toContain('sandbox');
+    expect(valueOf(read).pref).not.toContain('sandbox');
+    const after = saved(grids, { ...valueOf(read), focus: 'DACH' });
+    expect(after.Benefits![grids.Benefits!.length - 1]).toEqual(typed);
+  });
 });
 
 describe('Company facts version 2: our figures and cost lines', () => {
