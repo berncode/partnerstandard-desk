@@ -4,7 +4,7 @@
 // before the write, the person's own company's deal only, found by id and shown to be theirs before anything else
 // happens, a change made since refused, one event with ids only, the row signed "<name> (by link)". Nothing of the deal
 // (its customer, its next step) is kept in our database, an event or a log.
-import { partnerNextStepBlock, registerBlock, type Deal, type DealChange, type Partner, type PartnerNextStepBlock } from '@partner-desk/core';
+import { DEAL_NEXT_STEP_MAX, partnerNextStepBlock, registerBlock, type Deal, type DealChange, type Partner, type PartnerNextStepBlock } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { z } from 'zod';
 import { NEXT_STEP_NEED } from './access';
@@ -20,6 +20,14 @@ export const NEXT_STEP_LIMITS = { perLink: 30, perIp: 60, windowMs: 3_600_000 } 
 
 /** The deal, its next step, and the text it replaces. The length is core's to judge (300, trimmed); this keeps a hostile body small. */
 const changeInput = z.object({ dealId: z.string().min(1).max(64), nextStep: z.string().max(1000), expectedNextStep: z.string().max(1000) }).strict();
+
+/**
+ * A body refused only because the next step is longer than the body allows: too long by core's limit as well, so it is
+ * said at the field in core's words (`DEAL_TOO_LONG`), as a next step of 301 characters is, and the person keeps what they
+ * typed. Anything else wrong with the body is refused with no field named.
+ */
+const onlyTooLong = (issues: z.ZodError['issues']): boolean =>
+  issues.length > 0 && issues.every((issue) => issue.code === 'too_big' && issue.path.length === 1 && issue.path[0] === 'nextStep');
 
 /** Why the person may not change a deal's next step: their partnership doesn't run, or core's reasons. */
 export type NextStepBlock = 'notRunning' | PartnerNextStepBlock;
@@ -77,7 +85,7 @@ export async function changeNextStepInView(
   deps: Deps, actor: Actor, input: unknown, meta: { ip: string | null },
 ): Promise<CommandResult<{ nextStep: string }>> {
   const parsed = changeInput.safeParse(input);
-  if (!parsed.success) return invalid();
+  if (!parsed.success) return invalid(onlyTooLong(parsed.error.issues) ? { nextStep: COPY.DEAL_TOO_LONG(DEAL_NEXT_STEP_MAX) } : undefined);
   const who = await viewStanding(deps, actor, 'partnerView.nextStep');
   if (!who.ok) return who;
   const { entry, person, named, types } = who.standing;

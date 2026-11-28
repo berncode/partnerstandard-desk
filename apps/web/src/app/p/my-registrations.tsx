@@ -18,8 +18,9 @@ function stateText(row: MyRegistration): string {
 }
 
 /**
- * What a registration says of where it stands. Everything here is a field of the page's answer: no one's name, and the
- * deal's id only inside `NextStepLine`, for its Change, never in the markup.
+ * What a registration says of where it stands. Everything here is a field of the page's answer, and no one's name. The
+ * deal's id is never shown: it is `NextStepLine`'s prop, for its Change, so it travels to the browser in the page's
+ * server payload, as every shared deal's id already does (decision 11); the server's check is the guard (pre-flight 10).
  */
 function Standing({ row, page, today }: { row: MyRegistration; page: RegistrationContext; today: string }) {
   if (row.state === 'waiting') {

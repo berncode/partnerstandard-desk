@@ -231,6 +231,19 @@ describe('changeNextStepInView', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
+  it('a next step too long even for the body (over 1000 characters) is refused at its field too, in the same words', async () => {
+    const w = await setup();
+    for (const nextStep of ['x'.repeat(1001), 'x'.repeat(5000)]) {
+      await refusedWritingNothing(w, () => changeNextStepInView(w.deps, w.lena, northwindTo(w, nextStep), ip), {
+        ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { nextStep: COPY.DEAL_TOO_LONG(300) },
+      }, `${nextStep.length}`);
+    }
+    // With anything else wrong in the body as well, it is the body that is refused, with no field named.
+    await refusedWritingNothing(w, () => changeNextStepInView(w.deps, w.lena, { ...northwindTo(w, 'x'.repeat(1001)), companyId: COMPANY }, ip), {
+      ok: false, error: 'invalid', message: COPY.FIX_FIELDS,
+    });
+  });
+
   it('a link turned off between the check and the write writes nothing', async () => {
     const w = await setup();
     const get = w.deps.partnerLinks.get.bind(w.deps.partnerLinks);
@@ -379,7 +392,7 @@ describe('changeNextStepInView', () => {
     const bad: unknown[] = [
       { ...northwindTo(w), companyId: COMPANY }, { ...northwindTo(w), stage: 'demo' }, { ...northwindTo(w), partnerOwnerId: 'e_benk01' },
       { ...northwindTo(w), partnerId: 'p_res001' }, { ...northwindTo(w), status: 'won' }, { dealId: w.ids.northwind, nextStep: 'x' },
-      { ...northwindTo(w), dealId: '' }, { ...northwindTo(w), nextStep: 'x'.repeat(1001) }, { ...northwindTo(w), nextStep: 42 }, null, 'Call on Monday',
+      { ...northwindTo(w), dealId: '' }, { ...northwindTo(w), expectedNextStep: 'x'.repeat(1001) }, { ...northwindTo(w), nextStep: 42 }, null, 'Call on Monday',
     ];
     for (const input of bad) {
       await refusedWritingNothing(w, () => changeNextStepInView(w.deps, w.lena, input, ip), { ok: false, error: 'invalid', message: COPY.FIX_FIELDS }, JSON.stringify(input));
