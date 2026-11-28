@@ -242,7 +242,8 @@ interface Frame<E extends string> {
  * Checks `_meta` (the version and the ids in `idKeys`), upgrades an older file (version.ts), and finds every entity tab's
  * columns. A file without our `_meta` is not ours; a file older than this app reads is old, whatever its tabs; a missing
  * tab or column is named. A tab of the layout's `addedTabs` that is missing or empty gets its header row as upgrade
- * cells, with no version change: it reads as having no rows, and the next save writes the header.
+ * cells, with no version change: it reads as having no rows, and the next save writes the header. One with rows but no
+ * ID column is the person's own tab with that name: the message asks them to rename it.
  */
 function readFrame<E extends string>(
   kind: WorkbookKind, layout: WorkbookLayout<E>, input: Workbook, idKeys: string[], otherTabs: string[],
@@ -278,6 +279,9 @@ function readFrame<E extends string>(
     const found: Record<string, number> = {};
     for (const col of layout.columns[entity]) {
       const index = positions.get(normalizeKey(col.header));
+      // An added tab without an ID column is a tab of the person's own that has the tab's name (a file made before the
+      // tab came): they rename theirs, as for the same name in other letters, rather than add a column. Nothing is written.
+      if (index === undefined && col.key === 'id' && layout.addedTabs?.includes(entity)) return error('missing_column', tab, I.TAB_NAME_TAKEN(tab, tab));
       if (index === undefined) return error('missing_column', tab, I.MISSING_COLUMN(tab, col.header));
       found[col.key] = index;
     }

@@ -552,9 +552,12 @@ describe('decodeMap: the Review deals tab (added without a new format version)',
       expect(decodedEmpty.value.reviewDeals).toEqual([]);
       expect(decodedEmpty.upgrade).toEqual(DEALS_UPGRADE);
     }
-    // A tab with anything in it is left alone, and a missing column named.
+    // A tab with anything in it is left alone. Without an ID column it is a tab of the person's own with the tab's name:
+    // the message asks them to rename it, as for a name in other letters, not to add a column.
     const theirs = { ...before, [DEALS_TAB]: [['Idea', 'Who'], ['Ask Contoso about training', 'Ben Kim']] };
-    expect(decodeError(theirs)).toEqual({ kind: 'missing_column', tab: DEALS_TAB, message: 'The "Review deals" tab is missing the "ID" column' });
+    expect(decodeError(theirs)).toEqual({
+      kind: 'missing_column', tab: DEALS_TAB, message: 'Rename your tab "Review deals". PartnerStandard Desk needs that name for its "Review deals" tab.',
+    });
   });
 
   it('a version 2 MAP without the tab gets the version 3 cells, then the tab’s header, and _meta last', () => {

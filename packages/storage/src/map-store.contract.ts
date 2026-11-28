@@ -640,6 +640,21 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
           expect(await store.apply(ref, activityChange(plan, 'x'), stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
           expect(await raw.dump(ref.fileId)).toEqual(before);
         });
+
+        it('a tab of the person’s own named Review deals, with no ID column: asks them to rename it; an apply writes nothing', async (ctx) => {
+          const { store, ref, raw, plan } = await edited(ctx);
+          // A plan file from before the tab, where the person made a tab of that name.
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          await raw.addTab(ref.fileId, tab, [['Idea', 'Who'], ['Ask Northwind about the second site', 'Ben Kim']]);
+          const theirs = await raw.tabRows(ref.fileId, tab);
+          const message = SHEET_COPY.ISSUES.TAB_NAME_TAKEN(tab, tab);
+          expect(message).toBe('Rename your tab "Review deals". PartnerStandard Desk needs that name for its "Review deals" tab.');
+          expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          const before = await raw.dump(ref.fileId);
+          expect(await store.apply(ref, activityChange(plan, 'x'), stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          expect(await raw.dump(ref.fileId)).toEqual(before);
+          expect(await raw.tabRows(ref.fileId, tab)).toEqual(theirs);
+        });
       });
 
       it('keeps a column the person added through saves, and never fills a row that has only their notes', async (ctx) => {
