@@ -58,7 +58,7 @@ export const summaryRow = (over: Partial<SentSummaryRow> = {}): SentSummaryRow =
 export const summaryView = (over: Partial<SummaryView> = {}): SummaryView => ({
   heldOn: '2026-11-20', horizon: 2, partnerName: 'Litware Group', partnerType: 'reseller', ourName: 'Contoso',
   done: [{ title: 'Sign the reseller terms', side: 'partner' }], notDone: [], commitments: [], blockers: [], nextReview: '2027-01-25',
-  scorecard: null, categoryNumber: null, currency: null, ...over,
+  scorecard: null, category: null, currency: null, ...over,
 });
 
 /** A held review's deal line as a person at the partner reads it: open at Demo since 20 Nov 2026, moved from First call. */

@@ -3,7 +3,7 @@
 // Area 3, next quarter (reviews spec 5.2): a target per scorecard number for the next review to check, and the
 // commitments, each with a side, an owner from the MAP's people, a due date and optionally a milestone. Closing the
 // review turns each one into a MAP activity; after that it shows "Now in the MAP" and is edited there.
-import { ACTIVITY_SIDES, type ActivitySide, type MapApplyOutcome, type ReviewItem } from '@partner-desk/core';
+import { ACTIVITY_SIDES, scoreKeysOf, type ActivitySide, type MapApplyOutcome, type ReviewItem } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { Trash2, User } from 'lucide-react';
 import { Button } from '@/ui/button';
@@ -14,7 +14,7 @@ import { AddInline, DateField, PillSelect, Section } from '@/maps/pieces';
 import { eligibleOwners, personName, sortMilestones } from '@/maps/view-model';
 import { useReview } from './review-context';
 import { CURRENCY_SIGN } from '@/cases/format';
-import { isMoney, numberLabel, scoreKeysFor } from './review-model';
+import { isMoney, numberLabel } from './review-model';
 import { NumberField } from './scorecard-table';
 
 export function NextArea() {
@@ -48,8 +48,8 @@ function NextTargets() {
       <h3 className="text-sm font-semibold">{COPY.REVIEW_TARGETS_NEXT}</h3>
       <p className="text-sm text-ink-3">{COPY.REVIEW_TARGETS_NEXT_TEXT}</p>
       <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-        {scoreKeysFor(read.categoryNumber).map((key) => {
-          const label = numberLabel(key, read.categoryNumber);
+        {scoreKeysOf(read.category).map((key) => {
+          const label = numberLabel(key, read.category);
           return (
             <li key={key} className="flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0 break-words">{label}</span>

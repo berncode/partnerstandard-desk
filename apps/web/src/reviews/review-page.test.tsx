@@ -182,6 +182,21 @@ describe('the review page', () => {
     expect(screen.getByText(COPY.REVIEW_FIRST_ACTIVATION)).toBeInTheDocument();
   });
 
+  it('a channel partner’s scorecard and next targets start with its numbers; Other’s have neither', () => {
+    const actuals = () => screen.getAllByRole('textbox', { name: /: actual$/ }).map((f) => f.getAttribute('aria-label'));
+    const nextTargets = () => screen.getAllByRole('textbox', { name: /: next target$/ }).map((f) => f.getAttribute('aria-label'));
+    const channel = [
+      'Active sellers', 'Sellers at the partner', 'Deals won', 'We bill', 'The partner earns', 'Open deals', 'Open deals value', 'Would recommend us (0 to 10)',
+    ];
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(actuals()).toEqual(channel.map(COPY.REVIEW_ACTUAL_OF));
+    expect(nextTargets()).toEqual(channel.map(COPY.REVIEW_NEXT_TARGET_OF));
+    cleanup();
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: null });
+    expect(actuals()).toEqual(channel.slice(2).map(COPY.REVIEW_ACTUAL_OF));
+    expect(nextTargets()).toEqual(channel.slice(2).map(COPY.REVIEW_NEXT_TARGET_OF));
+  });
+
   it('the date field writes the MAP’s next review date', async () => {
     const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }));
     await user.click(screen.getByRole('button', { name: 'Review date: 7 Jan 2027' }));

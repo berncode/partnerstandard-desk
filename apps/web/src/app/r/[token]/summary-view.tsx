@@ -119,7 +119,7 @@ export function SummaryPage({ view }: { view: SummaryView }) {
                   const percent = scorePercent(n.key, n.actual, n.target);
                   return (
                     <tr key={n.key}>
-                      <td className="py-2 pr-4">{numberLabel(n.key, view.categoryNumber)}</td>
+                      <td className="py-2 pr-4">{numberLabel(n.key, view.category)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{n.actual === null ? '' : formatScore(n.key, n.actual, view.currency)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{n.target === null ? '' : formatScore(n.key, n.target, view.currency)}</td>
                       <td className="py-2 text-right tabular-nums">{percent === null ? '' : `${percent}%`}</td>

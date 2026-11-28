@@ -61,13 +61,17 @@ describe('the summary page', () => {
       heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller', ourName: 'Halden', done: [], notDone: [],
       commitments: [{ title: 'Train five sellers', side: 'partner', owner: null, dueDate: '2026-12-15' }], blockers: [], nextReview: null,
       scorecard: [
+        { key: 'categoryNumber', actual: 4, target: 5 },
         { key: 'dealsWon', actual: 1, target: 1 },
         { key: 'weBill', actual: 3550.7, target: 11835.6 },
         { key: 'openValue', actual: 25000, target: null },
       ],
-      categoryNumber: 'activeSellers', currency: 'EUR',
+      // Rewritten on purpose (operating models): the category in place of its one number.
+      category: 'channel', currency: 'EUR',
     }} />);
     const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    // A channel partner's category number, by the Channel model's name.
+    expect(rowOf('Active sellers')).toHaveTextContent(/^Active sellers4580%$/);
     expect(rowOf('Deals won')).toHaveTextContent(/^Deals won11100%$/);
     expect(rowOf('We bill')).toHaveTextContent(/^We bill€3,551€11,83630%$/);
     expect(rowOf('Open deals value')).toHaveTextContent('€25,000');

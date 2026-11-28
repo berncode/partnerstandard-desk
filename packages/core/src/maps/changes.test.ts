@@ -364,6 +364,30 @@ describe('applyChange: reviews', () => {
     ok(applyChange(held, { kind: 'add', entity: 'reviewItem', values: { ...values, kind: 'blocker' } }, stamp));
   });
 
+  it('another category’s review number is refused and nothing changes', () => {
+    // A reseller's MAP (Channel): Leads referred is Marketing's, Integration uptime Product's.
+    const refused = { ok: false, error: 'invalid', fieldErrors: { key: COPY.REVIEW_NUMBER_NOT_FOR_TYPE } };
+    const snapshot = structuredClone(withReviews);
+    expect(applyChange(withReviews, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'leadsReferred', actual: 40 } }, stamp))
+      .toMatchObject(refused);
+    expect(applyChange(withReviews, { kind: 'update', entity: 'reviewNumber', id: 'rn_one001', patch: { key: 'integrationUptime' } }, stamp))
+      .toMatchObject(refused);
+    expect(withReviews).toEqual(snapshot);
+    // Other has no category number.
+    const other = { ...withReviews, info: { ...withReviews.info, partnerType: 'other' as const } };
+    expect(applyChange(other, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'categoryNumber', actual: 3 } }, stamp))
+      .toMatchObject(refused);
+    // Channel's own numbers, and the deal numbers every type has, are taken.
+    const sellers = ok(applyChange(withReviews, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'sellersAtPartner', actual: 8 } }, stamp));
+    expect(sellers.plan.reviewNumbers.at(-1)).toMatchObject({ key: 'sellersAtPartner', actual: 8 });
+    ok(applyChange(withReviews, { kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'dealsWon', actual: 2 } }, stamp));
+    ok(applyChange(other,{ kind: 'add', entity: 'reviewNumber', values: { reviewId: 'rv_one001', key: 'dealsWon', actual: 2 } }, stamp));
+    // A row typed by hand with another category's number still takes a change that doesn't name its number.
+    const typed = { ...withReviews, reviewNumbers: [makeReviewNumber({ id: 'rn_typed01', reviewId: 'rv_one001', key: 'leadsReferred' })] };
+    const noted = ok(applyChange(typed, { kind: 'update', entity: 'reviewNumber', id: 'rn_typed01', patch: { note: 'From the tracking tool' } }, stamp));
+    expect(noted.plan.reviewNumbers[0]).toMatchObject({ key: 'leadsReferred', note: 'From the tracking tool' });
+  });
+
   it('a review added with no includeScorecard has it false, and is stamped', () => {
     const result = ok(applyChange(withReviews, { kind: 'add', entity: 'review', values: { horizon: 3 } }, stamp));
     const row = result.plan.reviews.at(-1)!;

@@ -1,7 +1,12 @@
 // The content in packages/method, checked against the domain. The other content checks live in
 // packages/method/src/maps/content.test.ts.
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { PARTNER_TYPES, STAGES, buildSamplePlan, buildSampleRecord, starterActivities, suggestedMilestones, type StarterCategory, type StarterSide } from '@partner-desk/method';
+import {
+  OPERATING_MODELS, OPERATING_MODEL_ORDER, PARTNER_TYPES, STAGES, buildSamplePlan, buildSampleRecord, starterActivities, suggestedMilestones,
+  type ModelNumberKey, type StarterCategory, type StarterSide,
+} from '@partner-desk/method';
+import { DEAL_SCORE_KEYS, PERCENT_KEYS } from '../reviews/scorecard';
+import { SCORE_KEYS, type ScoreKey } from '../reviews/types';
 import { computeHealth } from './derived';
 import { joinPlan } from './join';
 import { MAP_ENTITY_SCHEMAS as ENTITY_SCHEMAS, mapInfoSchema, planInfoSchema } from './schemas';
@@ -72,5 +77,19 @@ describe('the method package’s words for the domain', () => {
     expectTypeOf<StarterCategory>().toEqualTypeOf<Category>();
     expectTypeOf<StarterSide>().toEqualTypeOf<ActivitySide>();
     expect([...CATEGORIES].sort()).toEqual(['marketing', 'other', 'product', 'sales']);
+  });
+
+  // The method package names its numbers in plain words of its own: this keeps them the scorecard's keys.
+  it('the models’ number keys are scorecard keys, their shares none', () => {
+    const lines = OPERATING_MODEL_ORDER.flatMap((c) => OPERATING_MODELS[c].scorecard);
+    const numbers = new Set<string>(lines.filter((l) => l.kind === 'number').map((l) => l.key));
+    const keys: readonly string[] = SCORE_KEYS;
+    for (const key of numbers) expect(keys, key).toContain(key);
+    for (const share of lines.filter((l) => l.kind === 'share')) expect(keys, share.key).not.toContain(share.key);
+    // And the other way: every key is a model's number, a deal or money number, or Would recommend us.
+    expect(new Set([...numbers, ...DEAL_SCORE_KEYS, 'recommend'])).toEqual(new Set(SCORE_KEYS));
+    // [builder's call] `toExtend`, expect-type's name for the check `toMatchTypeOf` made (deprecated). Costs if wrong: none.
+    expectTypeOf<ModelNumberKey>().toExtend<ScoreKey>();
+    expect(PERCENT_KEYS).toEqual(['deliverySatisfaction', 'integrationUptime']);
   });
 });

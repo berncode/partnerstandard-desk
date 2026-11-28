@@ -122,7 +122,8 @@ describe('readReview', () => {
     const read = value(await readReview(deps, owner, { mapId: m.mapId }));
     expect(read).toMatchObject({
       mapId: m.mapId, partnerName: 'Acme', partnerType: 'reseller', review: null, numbers: [], items: [], held: [],
-      status: { kind: 'coming', date: REVIEW_DATE, daysLeft: 15, prepId: null }, categoryNumber: 'activeSellers', case: null, caseOptions: [],
+      // Rewritten on purpose (operating models): the category in place of its one number.
+      status: { kind: 'coming', date: REVIEW_DATE, daysLeft: 15, prepId: null }, category: 'channel', case: null, caseOptions: [],
       whyItFits: 'SECRET why it fits', caseAgainstActual: null, expectedUpdatedAt: '',
     });
     expect(read.info).toMatchObject({ stage: 'onboarding', startDate: SIGNED, horizonDays: 90 });
@@ -141,6 +142,44 @@ describe('readReview', () => {
     await partnerChange(deps, { kind: 'add', entity: 'person', values: { accountId: m.accountId, name: 'Seller One', activeSeller: true } });
     await partnerChange(deps, { kind: 'add', entity: 'person', values: { accountId: m.accountId, name: 'Not selling', activeSeller: false } });
     expect(value(await readReview(deps, owner, { mapId: m.mapId })).prefill).toMatchObject({ categoryNumber: 1 });
+  });
+
+  it('a reseller’s targets hold Channel’s keys only; read.category channel', async () => {
+    const deps = await setup();
+    const m = await withMap(deps);
+    const first = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    value(await change(deps, owner, m.mapId, { kind: 'add', entity: 'reviewNumber', values: { reviewId: first, key: 'sellersAtPartner', actual: 8, nextTarget: 10 } }));
+    // Another category's number with a next target, as a hand edit of the file could leave it: the MAP's own rule refuses
+    // it for a reseller, so it is written as the file of a marketing partner type.
+    const entry = (await deps.directory.map(m.mapId))!;
+    const asAffiliate = { partnerName: 'Acme', partnerType: 'affiliate', stage: 'onboarding', signedDate: SIGNED, closed: null, closedReason: '' } as const;
+    const typed = await deps.maps.apply({ fileId: entry.fileId }, {
+      kind: 'add', entity: 'reviewNumber', values: { reviewId: first, key: 'leadsReferred', nextTarget: 40 }, record: asAffiliate,
+    }, { now: TEST_NOW, actor: 'Ruth' });
+    expect(typed.ok).toBe(true);
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId: first, heldOn: '2026-10-27' }));
+
+    const next = value(await openReview(deps, owner, { mapId: m.mapId }));
+    expect(next.category).toBe('channel');
+    expect(Object.keys(next.targets)).toEqual(['categoryNumber', 'sellersAtPartner', 'dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'recommend']);
+    expect(next.targets.sellersAtPartner).toBe(10);
+    // So closing keeps Channel's targets only, and the MAP's rule never refuses the close.
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId: next.review!.id, heldOn: TODAY }));
+    const kept = (await stored(deps, m.mapId)).reviewNumbers.filter((n) => n.reviewId === next.review!.id);
+    expect(kept.map((n) => [n.key, n.target])).toEqual([['sellersAtPartner', 10]]);
+  });
+
+  it('Other’s review has no category number', async () => {
+    const deps = await setup();
+    const m = await withMap(deps, { partnerType: 'other' });
+    const read = value(await openReview(deps, owner, { mapId: m.mapId }));
+    expect(read.category).toBeNull();
+    expect(Object.keys(read.targets)).toEqual(['dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'recommend']);
+    expect(read.prefill.categoryNumber).toBeNull();
+    const reviewId = read.review!.id;
+    expect(await change(deps, owner, m.mapId, { kind: 'add', entity: 'reviewNumber', values: { reviewId, key: 'categoryNumber', actual: 3 } }))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { key: COPY.REVIEW_NUMBER_NOT_FOR_TYPE } });
+    expect((await stored(deps, m.mapId)).reviewNumbers).toEqual([]);
   });
 
   it('names the newest shared case by default, else the newest case, and the review’s own pick when it has one (spec 5.4)', async () => {

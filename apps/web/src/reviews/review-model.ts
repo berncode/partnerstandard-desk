@@ -1,12 +1,11 @@
 // The review page's model (reviews spec 5.2 to 5.5): its addresses, the actions it calls, and the small rules its
 // screens share. Pure: no React, no I/O.
 import {
-  closeReviewChanges, SCORE_KEYS, type CategoryNumber, type Currency, type IsoDate, type JoinedPlan, type MapChange, type ReviewItem,
-  type ReviewItemKind, type ScoreKey,
+  closeReviewChanges, type Currency, type IsoDate, type JoinedPlan, type MapChange, type ReviewItem, type ReviewItemKind, type ScoreKey,
 } from '@partner-desk/core';
 import { formatMoney } from '@/cases/format';
-import { type Stage } from '@partner-desk/method';
-import { COPY } from '@partner-desk/copy';
+import { OPERATING_MODELS, type PartnerCategory, type Stage } from '@partner-desk/method';
+import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RemoteOutcome } from '@/editor/remote';
 import type { ChangeDeal } from '@/partner/deals-area';
 import type { RemoteResult } from '@/maps/remote';
@@ -33,18 +32,24 @@ export const reviewPath = (mapId: string, reviewId?: string | null): string =>
 export const reviewPresentPath = (mapId: string, reviewId?: string | null): string =>
   `/plans/${mapId}/review/present${reviewId ? `?review=${encodeURIComponent(reviewId)}` : ''}`;
 
-/** The scorecard's numbers this partnership has: the number by partner category only for a category that has one. */
-export const scoreKeysFor = (category: CategoryNumber | null): ScoreKey[] =>
-  SCORE_KEYS.filter((key) => key !== 'categoryNumber' || category !== null);
+/** The numbers every scorecard has, named by the app (`COPY.REVIEW_NUMBER_LABELS`). */
+type AppNumberKey = keyof typeof COPY.REVIEW_NUMBER_LABELS;
+const isAppNumber = (key: ScoreKey): key is AppNumberKey => Object.hasOwn(COPY.REVIEW_NUMBER_LABELS, key);
 
-/** A number's name on screen: the category number by its category ("Active sellers"). */
-export function numberLabel(key: ScoreKey, category: CategoryNumber | null): string {
-  if (key === 'categoryNumber' && category) return COPY.REVIEW_CATEGORY_LABELS[category];
-  return COPY.REVIEW_NUMBER_LABELS[key];
+/**
+ * A number's name on screen: the category's operating model names its own ("Active sellers", "Sellers at the partner"),
+ * the app the deals, the money and Would recommend us. Another category's number is on no screen (each lists
+ * `scoreKeysOf` of its own category). [builder's call] It is named as the file names it, the same words as its own
+ * model's. Costs if wrong: none on screen.
+ */
+export function numberLabel(key: ScoreKey, category: PartnerCategory | null): string {
+  const own = category === null ? undefined : OPERATING_MODELS[category].scorecard.find((line) => line.kind === 'number' && line.key === key);
+  if (own) return own.name;
+  return isAppNumber(key) ? COPY.REVIEW_NUMBER_LABELS[key] : SHEET_COPY.MAP.REVIEW_LABELS.number[key];
 }
 
 /** The numbers whose targets come from the business case: with none of them set, there is no case to compare with. */
-export const CASE_KEYS: readonly ScoreKey[] = ['dealsWon', 'weBill', 'partnerEarns'];
+export const CASE_KEYS = ['dealsWon', 'weBill', 'partnerEarns'] as const satisfies readonly ScoreKey[];
 
 const AMOUNT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const FIELD = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, useGrouping: false });

@@ -402,7 +402,8 @@ describe('openSharedSummary', () => {
       blockers: [{ title: 'No demo account', side: 'us', note: 'We owe them a sandbox' }],
       // The next horizon started on the day it was held, 90 days.
       nextReview: '2027-01-25',
-      scorecard: null, categoryNumber: 'activeSellers', currency: null,
+      // Rewritten on purpose (operating models): the category in place of its one number.
+      scorecard: null, category: 'channel', currency: null,
     });
   });
 
@@ -449,7 +450,22 @@ describe('openSharedSummary', () => {
       { key: 'dealsWon', actual: 3, target: 4 },
       { key: 'recommend', actual: 9, target: 8 },
     ]));
-    expect(on.view.categoryNumber).toBe('activeSellers');
+    // Rewritten on purpose (operating models): the category in place of its one number.
+    expect(on.view.category).toBe('channel');
+  });
+
+  it('a summary with the scorecard lists the type’s numbers in screen order', async () => {
+    const deps = await setup();
+    const m = await withReview(deps, { held: false });
+    await change(deps, m.mapId, { kind: 'add', entity: 'reviewNumber', values: { reviewId: m.reviewId, key: 'sellersAtPartner', actual: 8, target: 10 } });
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId: m.reviewId, heldOn: TODAY }));
+    const on = await openSharedSummary(shareDeps(deps).share, value(await send(deps, m, [m.lena], true)).token);
+    if (on.kind !== 'ok') throw new Error(on.kind);
+    // Channel's numbers first, then the deals and money, then Would recommend us; no other category's number.
+    expect(on.view.scorecard!.map((n) => n.key)).toEqual([
+      'categoryNumber', 'sellersAtPartner', 'dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'recommend',
+    ]);
+    expect(on.view.scorecard![1]).toEqual({ key: 'sellersAtPartner', actual: 8, target: 10 });
   });
 
   it('names the business case’s currency with the scorecard, as the review page picks the case; none without a case or the scorecard', async () => {

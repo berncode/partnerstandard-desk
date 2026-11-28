@@ -3,7 +3,7 @@ import { EXAMPLES } from '../cases/examples';
 import { simulateCase } from '../cases/simulate';
 import type { BusinessCase } from '../cases/types';
 import type { MapReview, ReviewNumber, ScoreKey } from './types';
-import { caseAgainstActual, categoryNumberOf, forecastBetween, perDeal, prefill, targetsFor } from './scorecard';
+import { caseAgainstActual, forecastBetween, perDeal, prefill, scoreKeysOf, scorecardLines, shareOf, targetsFor } from './scorecard';
 
 const reseller = (): BusinessCase => structuredClone(EXAMPLES.saas.case);
 const SIGNED = '2026-01-01';
@@ -19,13 +19,40 @@ const num = (reviewId: string, key: ScoreKey, actual: number | null, target: num
 
 const noNaN = (o: Record<string, unknown>) => Object.values(o).forEach((v) => expect(Number.isNaN(v)).toBe(false));
 
-describe('categoryNumberOf', () => {
-  it('maps each category to its number', () => {
-    expect(categoryNumberOf('reseller')).toBe('activeSellers');
-    expect(categoryNumberOf('system-integrator')).toBe('certifiedPeople');
-    expect(categoryNumberOf('technology')).toBe('integrationCustomers');
-    expect(categoryNumberOf('affiliate')).toBe('referredCustomers');
-    expect(categoryNumberOf('other')).toBeNull();
+const DEALS_AND_MONEY = ['dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue'];
+
+describe('scorecardLines', () => {
+  it('a category’s lines, then the deals and money, then Would recommend us', () => {
+    const channel = scorecardLines('channel');
+    expect(channel.map((l) => l.key)).toEqual([
+      'categoryNumber', 'sellersAtPartner', 'activeSellerRate', 'dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'recommend',
+    ]);
+    expect(channel[2]).toEqual({ kind: 'share', key: 'activeSellerRate', part: 'categoryNumber', whole: 'sellersAtPartner' });
+    expect(channel.filter((l) => l.key !== 'activeSellerRate').every((l) => l.kind === 'number')).toBe(true);
+    expect(scorecardLines('product').map((l) => l.key).slice(0, 4)).toEqual(['categoryNumber', 'sharedCustomers', 'sharedCustomersUsing', 'integrationUptime']);
+    // Other: no category number, as today.
+    expect(scorecardLines(null)).toEqual([...DEALS_AND_MONEY, 'recommend'].map((key) => ({ kind: 'number', key })));
+  });
+});
+
+// Rewritten on purpose from `categoryNumberOf` (operating models, decision 6): a type's numbers are its category's lines.
+describe('scoreKeysOf', () => {
+  it('leaves the shares out', () => {
+    expect(scoreKeysOf('channel')).toEqual(['categoryNumber', 'sellersAtPartner', ...DEALS_AND_MONEY, 'recommend']);
+    expect(scoreKeysOf('service')).toEqual(['categoryNumber', 'projectsDelivered', 'deliverySatisfaction', ...DEALS_AND_MONEY, 'recommend']);
+    expect(scoreKeysOf('marketing')).toEqual(['categoryNumber', 'leadsReferred', ...DEALS_AND_MONEY, 'recommend']);
+    expect(scoreKeysOf('product')).toEqual(['categoryNumber', 'sharedCustomers', 'integrationUptime', ...DEALS_AND_MONEY, 'recommend']);
+    expect(scoreKeysOf(null)).toEqual([...DEALS_AND_MONEY, 'recommend']);
+  });
+});
+
+describe('shareOf', () => {
+  it('is a whole percent of two numbers, and none without both or of a whole of 0', () => {
+    expect(shareOf(3, 4)).toBe(75);
+    expect(shareOf(2, 3)).toBe(67);
+    expect(shareOf(null, 4)).toBeNull();
+    expect(shareOf(3, null)).toBeNull();
+    expect(shareOf(3, 0)).toBeNull();
   });
 });
 
@@ -115,6 +142,12 @@ describe('targetsFor', () => {
     expect(t.dealsWon).toBe(12);
     expect(t.recommend).toBe(9);
     expect(t.weBill).toBeNull();
+  });
+  // A guard: it passes before the six numbers exist (targetsFor copies any key), and holds that a new number's next
+  // target is the next review's target, as for every number.
+  it('targets carry a new key’s next target', () => {
+    const t = targetsFor({ ...base, previous: [num('r1', 'sellersAtPartner', 5, null, 6)], c: reseller() });
+    expect(t.sellersAtPartner).toBe(6);
   });
   it('has only recommend without a case', () => {
     const t = targetsFor({ ...base, previous: null, c: null });

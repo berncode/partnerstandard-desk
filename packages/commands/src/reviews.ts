@@ -2,13 +2,13 @@
 // and list a company's reviews. A review lives in its partnership's MAP file, so these read and write the MAP through
 // its store, with the MAP's own checks. A person with a link reaches none of them (Review Focus 1).
 import {
-  addDays, caseAgainstActual, categoryNumberOf, closeReviewChanges, currentHorizon, dealCounts, dealLineRows, daysBetween, keptDealLines, liveDealLines, previousKept, horizonWork, isOpen, isoDateSchema,
-  joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, stageSuggestion, summarizeMap, targetsFor,
-  type Activity, type BusinessCase, type CaseAgainstActual, type CategoryNumber, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
+  addDays, caseAgainstActual, closeReviewChanges, currentHorizon, dealCounts, dealLineRows, daysBetween, keptDealLines, liveDealLines, previousKept, horizonWork, isOpen, isoDateSchema,
+  joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, scoreKeysOf, stageSuggestion, summarizeMap, targetsFor,
+  type Activity, type BusinessCase, type CaseAgainstActual, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
   type LiveDealLinesInput, type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
   type PartnerBook, type PlanInfo, type ReviewItem, type ReviewNumber, type ReviewStatus, type ScoreTargets,
 } from '@partner-desk/core';
-import { type PartnerType, type Stage } from '@partner-desk/method';
+import { categoryOf, type PartnerCategory, type PartnerType, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { MapFileChange, StoreError } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -76,7 +76,10 @@ export interface ReviewRead {
   exitTriggers: ExitTrigger[];
   health: MapView;
   people: MapPerson[];
-  /** What the scorecard checks: the last review's next targets, else the business case's (spec 5.4). */
+  /**
+   * What the scorecard checks: the last review's next targets, else the business case's (spec 5.4). Only the numbers of
+   * the partner type's scorecard (`scoreKeysOf`), so closing never keeps a target the MAP would refuse.
+   */
   targets: ScoreTargets;
   /**
    * What the scorecard offers while an actual is empty: the category number and the money of the deals won, and the three
@@ -92,7 +95,8 @@ export interface ReviewRead {
    * The page prefills those two numbers from the deals won as they are typed. Null with no usable case.
    */
   perDeal: { weBill: number; partnerEarns: number } | null;
-  categoryNumber: CategoryNumber | null;
+  /** The partner type's category, whose operating model gives the scorecard its lines (`scorecardLines`); null for Other. */
+  category: PartnerCategory | null;
   /** The business case the targets come from: the review's pick, else the newest shared case, else the newest case. */
   case: { caseId: string; title: string } | null;
   caseOptions: Array<{ caseId: string; title: string; shared: boolean }>;
@@ -175,7 +179,8 @@ async function hypothesesOf(
 /**
  * What a review's scorecard checks (spec 5.4): the last review's next targets, else the business case's (the review's
  * pick, else the newest shared case, else the newest), for the review's horizon. The page shows them and closing keeps
- * them, so both read them here. The number by partner category only for a category that has one.
+ * them, so both read them here. Only the numbers of the partner type's scorecard: a previous review's row of another
+ * category (typed by hand) carries no target into this one.
  */
 async function scoreTargetsOf(
   deps: Deps, entry: MapEntry, joined: JoinedPlan, signedDate: IsoDate | null, review: MapReview | null, cases = true,
@@ -188,11 +193,11 @@ async function scoreTargetsOf(
   const reviewHorizon = review?.horizon ?? currentHorizon(joined.info);
   const previous = held.filter((r) => r.horizon === reviewHorizon - 1 && r.id !== review?.id).at(-1) ?? null;
   const from = signedDate ?? horizon.plan.info.startDate;
-  const targets = targetsFor({
+  const all = targetsFor({
     previous: previous ? joined.reviewNumbers.filter((n) => n.reviewId === previous.id) : null,
     c, signedDate: from, horizonStart: horizon.plan.info.startDate, reviewDate: horizon.until,
   });
-  if (categoryNumberOf(entry.partnerType) === null) delete targets.categoryNumber;
+  const targets: ScoreTargets = Object.fromEntries(scoreKeysOf(categoryOf(entry.partnerType)).map((key) => [key, all[key] ?? null]));
   return { caseOptions, picked, c, horizon, from, targets };
 }
 
@@ -329,7 +334,7 @@ async function reviewRead(
     dealsHint: offered.hint,
     deals,
     perDeal: one.weBill === null || one.weBill === undefined ? null : { weBill: one.weBill, partnerEarns: one.partnerEarns ?? 0 },
-    categoryNumber: categoryNumberOf(entry.partnerType),
+    category: categoryOf(entry.partnerType),
     case: picked ? { caseId: picked.caseId, title: picked.title } : null,
     caseOptions, hypotheses: hypotheses.list, hypothesesIncomplete: hypotheses.incomplete, whyItFits: facts.partner.whyItFits,
     caseAgainstActual: signedDate === null ? null : caseAgainstActual({

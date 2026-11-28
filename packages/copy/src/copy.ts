@@ -1378,14 +1378,16 @@ export const COPY = {
   REVIEW_CASE: 'Business case for the targets',
   REVIEW_MAP_DONE: 'MAP: activities done',
   REVIEW_MAP_DONE_VALUE: (done: number, total: number) => `${done} of ${total}`,
+  /**
+   * The scorecard numbers every partner type has, by their names on screen. A category's own numbers, its category number
+   * among them, are named by its operating model (packages/method, operating-models.ts).
+   */
   REVIEW_NUMBER_LABELS: {
     dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
     categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
   },
-  REVIEW_CATEGORY_LABELS: {
-    activeSellers: 'Active sellers', certifiedPeople: 'Certified people', integrationCustomers: 'Customers using the integration',
-    referredCustomers: 'Customers referred',
-  },
+  /** A review number of another partner category, or the category number for Other (an agent's or a stale page's). */
+  REVIEW_NUMBER_NOT_FOR_TYPE: 'This number isn’t on the scorecard of this partner type.',
   REVIEW_SOURCE_LABELS: { assumption: 'A guess', finance: 'Finance', sales: 'Sales', partner: 'The partner', other: 'Other' },
   REVIEW_CASE_AGAINST_ACTUAL: 'Case against actual',
   REVIEW_SINCE_SIGNING: 'Since signing',
@@ -3083,6 +3085,11 @@ export const SHEET_COPY = {
       number: {
         dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
         categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
+        // The operating models' numbers (packages/method, operating-models.ts), as the file names them: never renamed, so a
+        // file keeps reading when a name on screen changes.
+        sellersAtPartner: 'Sellers at the partner', projectsDelivered: 'Projects delivered',
+        deliverySatisfaction: 'Customer satisfaction with delivery (%)', leadsReferred: 'Leads referred', sharedCustomers: 'Shared customers',
+        integrationUptime: 'Integration uptime (%)',
       },
       itemKind: { notDone: 'Not done', blocker: 'Blocker', commitment: 'Commitment', hypothesis: 'Hypothesis' },
       answer: { holds: 'Holds', changed: 'Changed', doesnt_hold: 'Doesn’t hold' },
