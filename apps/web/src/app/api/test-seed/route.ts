@@ -1,8 +1,8 @@
 import {
-  addDeal, changeMap, changeMarket, changePartner, closeReview, createCase, createMarket, createProgram, openReview, readCase, readCompanyFacts, readPartners,
-  saveCase, saveCompanyFacts, ownerToday, readMap, saveProgram, shareCase, shareSummary, startMap,
+  addDeal, changeDeal, changeMap, changeMarket, changePartner, closeReview, createCase, createMarket, createProgram, openReview, readCase, readCompanyFacts,
+  readPartners, saveCase, saveCompanyFacts, ownerToday, readMap, saveProgram, shareCase, shareSummary, startMap,
 } from '@partner-desk/commands';
-import { addDays, type BusinessCase, EXAMPLES, type MapChange, type PartnerChange, PERSON_ROLES } from '@partner-desk/core';
+import { addDays, type BusinessCase, DEAL_STAGES, EXAMPLES, type MapChange, type PartnerChange, PERSON_ROLES } from '@partner-desk/core';
 import { isTestUser, testSignInEnabled } from '@partner-desk/platform';
 import { showMemoryRowIssues } from '@partner-desk/storage';
 import { NextResponse } from 'next/server';
@@ -41,7 +41,8 @@ const bodySchema = z.object({
    * Drive; the MAP stays listed and can't be read. `apiKey`: makes an API key for the test user, named `name`, at
    * `level` (default Read only; also propose), as Settings will; the key comes back once. `revokeApiKey`: turns the test user's key
    * `keyId` off, as Settings' "Turn off" will. `deal`: adds a deal for `partnerId` with `customer` (and `value`,
-   * `nextStep`) through the commands, as Add deal does. `shareCase`: shares `caseId` by a new link, as Share does, and
+   * `nextStep`) through the commands, as Add deal does; with `stage`, then moves it to that stage through the commands,
+   * as the row's Stage does (an add starts every deal at the first). `shareCase`: shares `caseId` by a new link, as Share does, and
    * answers its /s/ address (the token only the owner's screen ever holds). `sentSummary`: opens and closes the first
    * review of `mapId`, held today, then sends its summary (with the scorecard when `includeScorecard`) to the MAP's
    * partner-side people with an email, as Send summary does; no email goes out (the mail reaches everyone and keeps
@@ -60,6 +61,8 @@ const bodySchema = z.object({
   customer: z.string().max(200).optional(),
   value: z.number().nonnegative().optional(),
   nextStep: z.string().max(500).optional(),
+  /** With `deal`: the stage the deal moves to after the add, one of the four (Won and Lost are a status). */
+  stage: z.enum(DEAL_STAGES).optional(),
   /** The case `shareCase` shares: one of the test user's own. */
   caseId: z.string().max(64).optional(),
   /** With `sentSummary`: the summary includes the scorecard. */
@@ -246,12 +249,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ caseId: made.value.caseId });
   }
   if (parsed.data.fixture === 'deal') {
-    const { partnerId, customer, value, nextStep } = parsed.data;
+    const { partnerId, customer, value, nextStep, stage } = parsed.data;
     if (!partnerId || !customer) return new NextResponse('Name the partner type and the customer', { status: 400 });
     const values = { partnerId, customer, ...(value !== undefined ? { value } : {}), ...(nextStep !== undefined ? { nextStep } : {}) };
     const out = await addDeal(deps, actor, { companyId, values });
     if (!out.ok) return NextResponse.json({ error: out.error }, { status: 500 });
-    return NextResponse.json({ dealId: out.value.entityId });
+    const dealId = out.value.entityId;
+    if (stage) {
+      const moved = await changeDeal(deps, actor, { companyId, id: dealId, patch: { stage } });
+      if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: 500 });
+    }
+    return NextResponse.json({ dealId });
   }
   if (parsed.data.fixture === 'shareCase') {
     const { caseId } = parsed.data;
