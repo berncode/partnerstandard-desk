@@ -139,7 +139,15 @@ export function MapArea() {
   const { map, start, starting } = area;
   const state = map.status === 'ready' ? map.state : null;
   const hasMap = state !== null && state.kind !== 'none';
-  if (!mayStartMap(partner) && !hasMap) return null;
+  // [builder's call] Before the step MAP, with no MAP, the section stays (it is a tab now) and says when the plan starts,
+  // where it showed nothing before. Costs if wrong: one line.
+  if (!mayStartMap(partner) && !hasMap) {
+    return (
+      <Section title={COPY.MAP_TITLE} description={COPY.MAP_TEXT}>
+        <p className="text-sm text-ink-3">{COPY.MAP_TAB_EMPTY}</p>
+      </Section>
+    );
+  }
   const canStart = !readOnly && state?.kind === 'none';
 
   return (

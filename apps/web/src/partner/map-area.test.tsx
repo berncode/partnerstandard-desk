@@ -157,11 +157,13 @@ describe('MapArea', () => {
     expect(within(area()).queryByRole('button', { name: 'Delete MAP' })).toBeNull();
   });
 
-  it('shows nothing before the MAP step without a MAP, and the area once the partner type has one', async () => {
+  it('before the MAP step without a MAP, the section says when the plan starts; with a MAP it shows the area', async () => {
     const load = loaded({ kind: 'none' });
     const { unmount } = renderPartner(withMap(<MapArea />, { load }), book({ step: 'qualification' }));
     await waitFor(() => expect(load).toHaveBeenCalled());
-    expect(screen.queryByRole('region', { name: 'Mutual Action Plan' })).toBeNull();
+    const region = screen.getByRole('region', { name: 'Mutual Action Plan' });
+    expect(region).toHaveTextContent('The Mutual Action Plan starts at the step MAP.');
+    expect(within(region).queryByRole('button', { name: 'Start the MAP' })).toBeNull();
     unmount();
     renderPartner(withMap(<MapArea />, { load: loaded(ready()) }), book({ step: 'qualification' }));
     expect(await screen.findByRole('region', { name: 'Mutual Action Plan' })).toHaveTextContent('At risk');

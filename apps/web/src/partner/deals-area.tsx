@@ -201,10 +201,16 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     } else sayRefused(answer);
   };
 
-  if (preview || !list) {
-    // While the first read runs: a signed partner type's section says it is loading; an unsigned one shows nothing yet,
-    // so a partner with no deals never sees it come and go [builder's call].
-    if (preview || !partner.signedDate) return null;
+  // [builder's call] An unsigned partner type with no deals shows its section (it is a tab now) with the line that deals
+  // start at signing, also while its first read runs. Costs if wrong: one that had deals sees the line until the read comes back.
+  const notYet = (
+    <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
+      <p className="text-sm text-ink-3">{COPY.DEALS_TAB_EMPTY}</p>
+    </Section>
+  );
+  if (preview) return null;
+  if (!list) {
+    if (!partner.signedDate) return notYet;
     return (
       <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
         <p aria-busy="true" className="text-sm text-ink-3">{COPY.DEALS_AREA_LOADING}</p>
@@ -213,7 +219,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   }
   // [builder's call] A list that can't be read is said only where the section shows anyway: on a signed partner type.
   const shown = partner.signedDate !== null || (list.status === 'ready' && list.hadDeals);
-  if (!shown) return null;
+  if (!shown) return notYet;
 
   const people = book.people.filter((p) => p.accountId === account.id);
   // [builder's call] A page that needs a new sign-in (`readOnly`) shows the rows as text with Add disabled, not

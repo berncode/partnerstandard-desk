@@ -32,7 +32,7 @@ import type { MarketOption } from '@/partners/partners-model';
 import type { ProgramLevels } from '@/programs/links';
 import type { ProgramOption } from '@/programs/title';
 import { GoneProposals } from '@/proposals/gone-proposals';
-import { acceptChanges, acceptInput, cardsWithoutTab, rejectChanges, type ProposalPick } from '@/proposals/proposal-model';
+import { acceptChanges, acceptInput, cardsFor, cardsWithoutTab, rejectChanges, type ProposalPick } from '@/proposals/proposal-model';
 import { noteAnswered } from '@/proposals/waiting-store';
 import { Button, buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
@@ -53,11 +53,12 @@ import { AccessProvider } from './access-context';
 import { PartnerContext, sayIfRefused, type LocalAnswer, type PartnerContextValue, type PartnerProposals } from './partner-context';
 import { ReviewArea, ReviewAreaProvider, ReviewToDate, type LoadReviewArea } from './review-area';
 import { PartnerHypothesis } from './partner-hypothesis';
-import { partnerHref, sectionForType, type MarketState } from './partner-model';
+import { firstTab, partnerHref, sectionForType, tabOf, tabsFor, type MarketState, type PartnerTab } from './partner-model';
 import { People } from './people';
 import { ProgramCard } from './program-card';
 import { Qualification } from './qualification';
 import { TypeTabs } from './type-tabs';
+import { WorkTabs } from './work-tabs';
 import { useLinkedMarkets, type MarketAccess } from './use-linked-markets';
 import { useProgramLevels } from './use-program-levels';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
@@ -108,6 +109,8 @@ function RecruitmentTab() {
       <Calls />
       <PartnerHypothesis />
       <Qualification />
+      <div id="market-links"><MarketLinks /></div>
+      <SectionFacts />
     </div>
   );
 }
@@ -164,7 +167,19 @@ export function PartnerPage({
   // Proposals for a partner type removed since: no tab to sit in.
   const withoutTab = cardsWithoutTab(views, sections.map((item) => item.id));
   // The open type is the address's: a tab click puts it there with pushState, which useSearchParams follows.
-  const section = sectionForType(sections, useSearchParams().get('type'));
+  const params = useSearchParams();
+  const section = sectionForType(sections, params.get('type'));
+  // The tab chosen with `firstTab` when a partner type was first shown, kept by its id: a later stage change (signing, a
+  // step, closing) leaves the tab where it is, and nothing is written into the address until a tab is clicked.
+  // [builder's call] Costs if wrong: the tab follows the stage while you look, and jumps after Mark signed.
+  const [firsts, setFirsts] = useState<Record<string, PartnerTab>>({});
+  if (section && firsts[section.id] === undefined) setFirsts({ ...firsts, [section.id]: firstTab(section) });
+  const openTab = (() => {
+    if (!section) return null;
+    const tabs = tabsFor(section);
+    const kept = firsts[section.id] ?? firstTab(section);
+    return tabOf(section, params.get('tab')) ?? (tabs.includes(kept) ? kept : tabs[0]!);
+  })();
   const [adding, setAdding] = useState(false);
   /** The partner type the confirm dialog asks about, as it was when Remove was pressed, and how many cases, MAPs and deals it has. */
   const [removing, setRemoving] = useState<{
@@ -182,6 +197,10 @@ export function PartnerPage({
 
   const choose = (partnerType: string) => {
     window.history.pushState(null, '', partnerHref(accountId, partnerType));
+  };
+  /** A click on a work tab: the tab goes into the address with the type, and Back and Forward go through the tabs. */
+  const chooseTab = (tab: PartnerTab) => {
+    if (section) window.history.pushState(null, '', partnerHref(accountId, section.partnerType, tab));
   };
 
   /**
@@ -291,25 +310,24 @@ export function PartnerPage({
           <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
             <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
               <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>
-                <Header />
+                <Header remove={!editor.readOnly && (
+                  <Button variant="ghost" size="sm" disabled={busy}
+                    aria-busy={busy || undefined}
+                    onClick={() => void askRemove({ partnerId: section.id, partnerType: section.partnerType, company: account.company, last: sections.length === 1 })}>
+                    {COPY.REMOVE_PARTNER_TYPE(PARTNER_TYPE_LABELS[section.partnerType])}
+                  </Button>
+                )} />
                 <ReviewToDate />
-                {!editor.readOnly && (
-                  <div>
-                    <Button variant="ghost" size="sm" className="-ml-2" disabled={busy}
-                      aria-busy={busy || undefined}
-                      onClick={() => void askRemove({ partnerId: section.id, partnerType: section.partnerType, company: account.company, last: sections.length === 1 })}>
-                      {COPY.REMOVE_PARTNER_TYPE(PARTNER_TYPE_LABELS[section.partnerType])}
-                    </Button>
-                  </div>
-                )}
-                <ProgramCard />
-                <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />
-                <MapArea />
-                <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION} />
-                <ReviewArea />
-                <div id="market-links"><MarketLinks /></div>
-                <SectionFacts />
-                <RecruitmentTab />
+                <WorkTabs tabs={tabsFor(section)} value={openTab!} onValueChange={chooseTab} waiting={cardsFor(views, section.id, 'desk').length}>
+                  {{
+                    recruitment: <RecruitmentTab />,
+                    plan: <MapArea />,
+                    cases: <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />,
+                    program: <ProgramCard />,
+                    deals: <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION} />,
+                    reviews: <ReviewArea />,
+                  }}
+                </WorkTabs>
               </TypeTabs>
             </ReviewAreaProvider>
           </MapAreaProvider>
@@ -322,7 +340,7 @@ export function PartnerPage({
 
   return (
     <div className="grid gap-4">
-      {editor.readOnly && <ReconnectBanner next={partnerHref(accountId, section?.partnerType)} storage={storage} />}
+      {editor.readOnly && <ReconnectBanner next={partnerHref(accountId, section?.partnerType, section && openTab ? openTab : undefined)} storage={storage} />}
       <BackToPartners />
       {content}
       {/* Outside the content: removing the last type takes the company off the page while the save runs. */}

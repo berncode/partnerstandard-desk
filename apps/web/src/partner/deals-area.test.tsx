@@ -98,16 +98,17 @@ describe('DealsArea: when it shows', () => {
     expect(await rowOf('Northwind')).toBeInTheDocument();
   });
 
-  it('never shows for an unsigned partner type with no deal: not while it reads, not after', async () => {
+  it('says deals start at signing for an unsigned partner type with no deal: before its read answers and after', async () => {
     const s = server();
     let answer: (value: Awaited<ReturnType<Server['load']>>) => void = () => {};
     s.load.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
     renderPartner(ui(s), unsigned);
-    expect(area()).toBeNull();
+    expect(area()).toHaveTextContent(COPY.DEALS_TAB_EMPTY);
     answer({ ok: true, deals: [], currency: 'EUR' });
     await waitFor(() => expect(s.load).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(area()).toBeNull();
+    expect(area()).toHaveTextContent(COPY.DEALS_TAB_EMPTY);
+    expect(area()).not.toHaveTextContent(COPY.DEALS_AREA_LOADING);
   });
 
   it('shows nothing and reads nothing in a preview', () => {

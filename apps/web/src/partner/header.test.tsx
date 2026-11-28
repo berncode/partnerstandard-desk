@@ -29,6 +29,21 @@ describe('the header', () => {
   });
 });
 
+describe('the remove slot', () => {
+  it('puts what it is given inside the header, after the end area’s buttons', () => {
+    renderPartner(<Header remove={<button type="button">Remove Reseller</button>} />, bookWith({}));
+    const header = screen.getByTestId('type-header');
+    const remove = within(header).getByRole('button', { name: 'Remove Reseller' });
+    const sign = within(header).getByRole('button', { name: 'Mark signed' });
+    expect(sign.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows nothing extra without it', () => {
+    show({});
+    expect(within(screen.getByTestId('type-header')).queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+});
+
 describe('the recommendation chip', () => {
   it('shows while recruiting, and goes once the partner is closed or signed', () => {
     const { unmount } = show({});

@@ -14,9 +14,11 @@ const actions = vi.hoisted(() => ({
   dealsRead: vi.fn(), dealsRecreate: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+/** The address's query: a test sets it to open the page as that address would. */
+const address = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => address.params,
 }));
 const sonner = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock('sonner', () => sonner);
@@ -38,12 +40,14 @@ vi.mock('@/app/(signed-in)/actions/reviews', () => ({ reviewArea: actions.review
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 
 import { PartnerPage } from './partner-page';
+import { PARTNER_TAB_LABELS } from './partner-model';
 
 const none = { customerBase: null, credibility: null, capability: null, commitment: null };
 const initial = { value: sampleBook({ partners: [aPartner({ desk: none })], people: [], calls: [], qualifications: [], marketLinks: [] }), issues: [] };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  address.params = new URLSearchParams();
   actions.caseList.mockResolvedValue({ ok: true, cases: [] });
   actions.caseRows.mockResolvedValue({ ok: true, rows: [] });
   actions.mapList.mockResolvedValue({ ok: true, maps: [] });
@@ -518,21 +522,118 @@ describe('proposals on the partner page', () => {
 });
 
 describe('the deals on the partner page', () => {
-  it('shows a signed partner type’s deals after its MAP and before its business reviews, read with their currency', async () => {
+  it('shows a signed partner type’s deals in the tab Deals, read with their currency', async () => {
+    address.params = new URLSearchParams('tab=deals');
     const signed = { value: { ...initial.value, partners: [aPartner({ desk: none, signedDate: '2026-09-15', stage: 'onboarding', step: null })] }, issues: [] };
     render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
     const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(deals).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
     expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true });
-    const map = screen.getByRole('region', { name: COPY.MAP_TITLE });
-    const reviews = screen.getByRole('region', { name: COPY.REVIEW_AREA_TITLE });
-    expect(map.compareDocumentPosition(deals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(deals.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The other parts are in their own tabs, so none of them is on the page now.
+    expect(screen.queryByRole('region', { name: COPY.MAP_TITLE })).toBeNull();
+    expect(screen.queryByRole('region', { name: COPY.REVIEW_AREA_TITLE })).toBeNull();
+    expect(screen.getByRole('tab', { name: COPY.NAV_DEALS })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('the work tabs on the partner page', () => {
+  const show = (partner: Parameters<typeof aPartner>[0] = {}, props: { storage?: 'google' | 'memory'; proposals?: ProposalHead[]; book?: PartnerBook } = {}) => {
+    const book = props.book ?? sampleBook({ partners: [aPartner({ desk: none, ...partner })], people: [], calls: [], qualifications: [], marketLinks: [] });
+    return render(
+      <PartnerPage initial={{ value: book, issues: [] }} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna"
+        today="2026-10-28" storage={props.storage ?? 'memory'} proposals={props.proposals ?? []} timeZone="Europe/Berlin" now="2026-10-28T10:00:00.000Z" />,
+    );
+  };
+  const signedType = { signedDate: '2026-09-15', stage: 'onboarding', step: null } as const;
+  const pushState = () => vi.spyOn(window.history, 'pushState');
+
+  it('opens a type at step researched on Recruitment: Calls, not the Mutual Action Plan’s section', () => {
+    show({ step: 'researched' });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: COPY.CALLS_TITLE })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: COPY.MAP_TITLE })).toBeNull();
+  });
+
+  it('?tab=deals opens Deals we work on together on a signed type', async () => {
+    address.params = new URLSearchParams('tab=deals');
+    show(signedType);
+    expect(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).toBeInTheDocument();
+  });
+
+  it('a click on Business cases puts the tab in the address, with the type', async () => {
+    const push = pushState();
+    const user = userEvent.setup();
+    show({ step: 'researched' });
+    await user.click(screen.getByRole('tab', { name: COPY.NAV_BUSINESS_CASES }));
+    expect(push).toHaveBeenCalledWith(null, '', '/partners/a_abc123?type=reseller&tab=cases');
+    push.mockRestore();
+  });
+
+  it('marking signed from the header keeps Recruitment open and writes no tab into the address (Review Focus 1)', async () => {
+    const book = sampleBook({ partners: [aPartner({ desk: none, step: 'qualification', mapFilled: true })], people: [], calls: [], qualifications: [], marketLinks: [] });
+    serverFor(book);
+    const push = pushState();
+    const user = userEvent.setup();
+    show({}, { book });
+    const header = screen.getByTestId('type-header');
+    await user.click(within(header).getByRole('button', { name: 'Mark signed' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mark Acme GmbH signed' });
+    await user.click(within(dialog).getByRole('button', { name: 'Mark signed' }));
+    await waitFor(() => expect(within(screen.getByTestId('type-header')).getByText(/^Signed on/)).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    expect(push.mock.calls.filter(([, , url]) => String(url).includes('tab='))).toEqual([]);
+    push.mockRestore();
+  });
+
+  it('an address that names no tab of this type opens the first tab, with no extra history entry (Review Focus 2)', () => {
+    const push = pushState();
+    address.params = new URLSearchParams('tab=nothing');
+    const { unmount } = show({ step: 'researched' });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    unmount();
+    // Program on a type with no program is no tab.
+    address.params = new URLSearchParams('tab=program');
+    show({ step: 'researched', partnerType: 'technology' });
+    expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.recruitment, selected: true })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
+  it('puts Remove partner type inside the type’s header', () => {
+    show({});
+    expect(within(screen.getByTestId('type-header')).getByRole('button', { name: 'Remove Reseller' })).toBeInTheDocument();
+  });
+
+  it('read only: no Remove partner type, and the tabs still switch (Review Focus 4)', async () => {
+    actions.partnerChange.mockResolvedValue({ ok: false, error: 'auth', message: COPY.AUTH_MESSAGE });
+    const push = pushState();
+    const user = userEvent.setup();
+    show({ step: 'researched' }, { storage: 'google' });
+    await user.click(within(screen.getAllByRole('group', { name: 'Credibility' })[0]!).getByRole('button', { name: /^2:/ }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: 'Remove Reseller' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: COPY.NAV_BUSINESS_CASES }));
+    expect(push).toHaveBeenCalledWith(null, '', '/partners/a_abc123?type=reseller&tab=cases');
+    push.mockRestore();
+  });
+
+  it('a 4C proposal waiting puts its count on Recruitment while Deals is open', async () => {
+    address.params = new URLSearchParams('tab=deals');
+    const book = sampleBook({
+      partners: [aPartner({ desk: none, ...signedType, updatedAt: EARLIER })], people: [], calls: [], qualifications: [], marketLinks: [],
+      proposalItems: [proposalItem({ kind: 'fourC', what: 'desk.credibility', proposed: '3', evidence: 'Known brand', proposedOn: '2026-10-27T09:00:00.000Z', expiresOn: '2026-11-26T09:00:00.000Z', targetUpdated: EARLIER })],
+    });
+    show({}, { book, proposals: [{
+      id: 'prp_abc123', kind: 'fourC', status: 'waiting', createdAt: '2026-10-27T09:00:00.000Z', answeredAt: null, expiresAt: '2026-11-26T09:00:00.000Z', agentName: 'Claude', makerOn: true,
+    }] });
+    expect(await screen.findByRole('tab', { name: new RegExp(COPY.PARTNER_TAB_WAITING(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: COPY.NAV_DEALS, selected: true })).toBeInTheDocument();
   });
 });
 
 describe('who can see the shared deals, on the partner page', () => {
   it('People and the Deals section share one access read: the Deals section names who sees the list', async () => {
+    address.params = new URLSearchParams('tab=deals');
     const ben = person({ id: 'e_benk01', name: 'Ben Kim', role: 'contact', email: 'ben.kim@example.com' });
     accessRead.mockResolvedValue({
       ok: true, mailConfigured: false,
