@@ -416,7 +416,7 @@ describe('the guide after the joint pipeline, part 2: a review’s deal lines on
   it('your-partner: with See all shared deals, a summary on their page shows the review’s deal lines below it; its own link never does', () => {
     const lines = texts(section('your-partner'));
     const body = lines.join('\n');
-    expect(body).toContain(`With ${SD} as well, a summary on their page shows below it the review’s deal lines, as they stood that day, without values. The summary’s own link never shows them.`);
+    expect(body).toContain(`With ${SD} as well, a summary on their page shows below it the review’s deal lines, as they stood when the review was closed, without values. The summary’s own link never shows them.`);
     // Right after the line that says what Review summaries opens.
     const summaries = lines.findIndex((l) => l.includes(`With ${ui(PARTNER_ACCESS_LABELS.reviewSummaries)}, each summary you sent, as its link shows it.`));
     expect(summaries).toBeGreaterThanOrEqual(0);
@@ -424,15 +424,24 @@ describe('the guide after the joint pipeline, part 2: a review’s deal lines on
     // The summary line says of the deals what is true: what stays with you is only ours, and the summary lists none.
     expect(lines).toContain('The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. Sending again turns the earlier link off.');
     expect(lines).not.toContain(OLD_SUMMARY_LINE);
-    for (const t of lines) expect(t).not.toMatch(/deals[^.]*stay with you/);
+    for (const t of lines) expect(t).not.toMatch(/deals[^.]*stay with you/i);
+  });
+
+  it('says the lines are as they stood when the review was closed, which can be after its Held on day', () => {
+    expect(COPY.REVIEW_DEALS_KEPT_TEXT).toBe('As they stood when the review was closed.');
+    expect(COPY.PARTNER_REVIEW_DEALS_TEXT).toBe('The deals you work on together, as they stood when the review was closed.');
+    expect(texts(section('reviews'))).toContain(
+      'Closing keeps the deal lines as they stand, in the MAP’s file. A held review shows them as they were when the review was closed, without values. If the deals can’t be read at that moment, the review still closes and says it kept none.',
+    );
+    for (const id of ['reviews', 'your-partner']) expect(texts(section(id)).join('\n')).not.toMatch(/that day, without values/);
   });
 
   it('the Send summary dialog says the same: the summary lists no deals, and who sees them on their own page', () => {
     expect(COPY.REVIEW_SUMMARY_SEND_TEXT).toBe(
       'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
         + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
-        + `A person with ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deals below it, on their own page.`,
+        + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
     );
-    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).not.toMatch(/deals[^.]*stay with you/);
+    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).not.toMatch(/deals[^.]*stay with you/i);
   });
 });

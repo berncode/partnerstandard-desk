@@ -374,7 +374,7 @@ export const COPY = {
    * the review's deal lines as it kept them. [builder's call] The heading and its line. Costs if wrong: two strings.
    */
   PARTNER_REVIEW_DEALS_TITLE: 'Deals at this review',
-  PARTNER_REVIEW_DEALS_TEXT: 'The deals you work on together, as they stood when the review was held.',
+  PARTNER_REVIEW_DEALS_TEXT: 'The deals you work on together, as they stood when the review was closed.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
@@ -1232,7 +1232,7 @@ export const COPY = {
   // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
   REVIEW_AREA_DEALS: 'Deals',
   REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
-  REVIEW_DEALS_KEPT_TEXT: 'As they stood when the review was held.',
+  REVIEW_DEALS_KEPT_TEXT: 'As they stood when the review was closed.',
   REVIEW_DEALS_OPEN: 'Open deals',
   REVIEW_DEALS_CLOSED: 'Won or lost since the last review',
   REVIEW_DEALS_NONE_CLOSED: 'None won or lost since the last review.',
@@ -1350,10 +1350,10 @@ export const COPY = {
   // The summary for the partner (reviews spec 5.6, task 11): the Send summary dialog, its email and the summary page.
   REVIEW_SUMMARY_SEND: 'Send summary',
   // What stays with you is only ours; the deals are said as they are (pre-flight 18): the summary lists none, and a person
-  // with See all shared deals sees the review's lines on their own page, below it.
+  // with Review summaries and See all shared deals sees the review's lines on their own page, below it.
   REVIEW_SUMMARY_SEND_TEXT: 'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
     + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
-    + `A person with ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deals below it, on their own page.`,
+    + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
   REVIEW_SUMMARY_TO: 'Send to',
   REVIEW_SUMMARY_NO_PEOPLE: 'Nobody on the partner’s side has an email yet. Add one to People in the MAP.',
   REVIEW_SUMMARY_INCLUDE_SCORECARD: 'Include the scorecard',
