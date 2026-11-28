@@ -9,10 +9,10 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: EARLIER, updatedBy: 'Sam',
-    stage: 'registered', stageSince: '2026-11-01', ...over,
+    stage: 'registered', stageSince: '2026-11-01', lead: null, ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [] });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [] });
 
 function ok(b: DealBook, change: DealChange) {
   const out = applyDealChange(b, change, stamp());
@@ -26,7 +26,7 @@ describe('applyDealChange', () => {
     expect(out.value.deals).toEqual([{
       id: 'deal_new', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
       closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: NOW, updatedBy: 'Ruth',
-      stage: 'registered', stageSince: NOW.slice(0, 10),
+      stage: 'registered', stageSince: NOW.slice(0, 10), lead: null,
     }]);
     expect(out.entityId).toBe('deal_new');
   });
@@ -196,6 +196,62 @@ describe('applyDealChange: a deal’s stage', () => {
       .toMatchObject({ ok: false, error: 'invalid', valid: 1, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } });
     // The sentence names every stage.
     for (const label of Object.values(DEAL_STAGE_LABELS)) expect(COPY.DEAL_STAGE_PICK).toContain(label);
+  });
+});
+
+describe('applyDealChange: a deal’s lead', () => {
+  /** Open at Demo since 1 Nov, with a lead of its own: we lead this stage. */
+  const OURS = deal({ stage: 'demo', lead: 'us' });
+  function moved(from: Deal, patch: Record<string, unknown>): Deal {
+    const out = applyDealChange(book(from), { kind: 'update', id: from.id, patch }, stamp());
+    if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+    return out.value.deals[0]!;
+  }
+
+  it('a lead holds for its stage', () => {
+    expect(moved(OURS, { stage: 'negotiation' })).toMatchObject({ stage: 'negotiation', lead: null });
+    expect(moved(OURS, { stage: 'negotiation', lead: 'partner' })).toMatchObject({ stage: 'negotiation', lead: 'partner' });
+    expect(moved(OURS, { status: 'won' })).toMatchObject({ status: 'won', lead: null });
+    expect(moved(OURS, { status: 'lost' })).toMatchObject({ status: 'lost', lead: null });
+    // A won deal with a lead in the file (typed by hand), opened again: its new stage follows the agreement.
+    const won = deal({ status: 'won', closedOn: '2026-11-20', stage: 'demo', lead: 'us' });
+    expect(moved(won, { stage: 'demo' })).toMatchObject({ status: 'open', stage: 'demo', lead: null });
+    expect(moved(won, { status: 'open' })).toMatchObject({ status: 'open', lead: null });
+    // Another field, or the same stage again, keeps it; a lead may be set and cleared at its stage.
+    expect(moved(OURS, { nextStep: 'Demo on Friday' })).toMatchObject({ stage: 'demo', lead: 'us', nextStep: 'Demo on Friday' });
+    expect(moved(OURS, { stage: 'demo' })).toMatchObject({ stage: 'demo', lead: 'us' });
+    expect(moved(OURS, { lead: 'together' })).toMatchObject({ stage: 'demo', lead: 'together' });
+    expect(moved(OURS, { lead: null })).toMatchObject({ stage: 'demo', lead: null });
+    // A deal from before the stages reads as Registered: picking Registered is no move.
+    const old = deal({ stage: null, stageSince: null, lead: 'partner' });
+    expect(moved(old, { stage: 'registered' })).toMatchObject({ stage: 'registered', lead: 'partner' });
+  });
+
+  it('won or lost takes no lead', () => {
+    const won = deal({ status: 'won', closedOn: '2026-11-20', stage: 'demo' });
+    const CLOSED = { ok: false, error: 'invalid', message: COPY.DEAL_LEAD_CLOSED, fieldErrors: { lead: COPY.DEAL_LEAD_CLOSED } };
+    for (const [from, patch] of [
+      [won, { lead: 'us' }], [deal({ ...won, status: 'lost' }), { lead: 'partner' }], [OURS, { status: 'won', lead: 'us' }],
+      [OURS, { status: 'lost', lead: 'together' }],
+    ] as const) {
+      const b = book(from);
+      expect(applyDealChange(b, { kind: 'update', id: from.id, patch }, stamp()), JSON.stringify(patch)).toEqual(CLOSED);
+      expect(b.deals).toEqual([from]);
+    }
+    // A lead in the file of a won deal, typed by hand, never locks it: its other fields still save, and it can be cleared.
+    const typed = deal({ ...won, lead: 'us' });
+    expect(moved(typed, { nextStep: 'Ask for a reference' })).toMatchObject({ status: 'won', nextStep: 'Ask for a reference', lead: 'us' });
+    expect(moved(typed, { lead: null })).toMatchObject({ status: 'won', lead: null });
+    // Opened again with a lead for its new stage: taken.
+    expect(moved(won, { stage: 'first_call', lead: 'partner' })).toMatchObject({ status: 'open', stage: 'first_call', lead: 'partner' });
+    // A lead not one of the three is refused at its field.
+    expect(applyDealChange(book(OURS), { kind: 'update', id: OURS.id, patch: { lead: 'boss' } }, stamp()))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { lead: expect.any(String) } });
+  });
+
+  it('an add drops a lead', () => {
+    const out = applyDealChange(book(), { kind: 'add', values: { partnerId: 'p_1', customer: 'Northwind', lead: 'us' } }, stamp());
+    expect(out.ok && out.value.deals[0]).toMatchObject({ stage: 'registered', lead: null });
   });
 });
 

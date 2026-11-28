@@ -1,5 +1,6 @@
 // The deals' changes: add, update and delete one deal, alone or in a batch, and the next step the deal's owner at the
-// partner sets from their own page. A deal's stage and the day it got there follow the rules here, beside its status.
+// partner sets from their own page. A deal's stage and the day it got there follow the rules here, beside its status,
+// and so does its lead for that stage. A partner type's deal-flow agreement is set in deal-flow.ts.
 import { COPY } from '@partner-desk/copy';
 import { newId } from '../ids';
 import type { IsoDateTime } from '../partners/types';
@@ -7,8 +8,10 @@ import { applyBatch, type BatchResult } from '../shared/batch';
 import type { ApplyFailure, ApplyOutcome } from '../shared/outcome';
 import { toFieldErrors } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
+import { applyDealFlowChange, type DealFlowChange } from './deal-flow';
 import { DEAL_MANAGED, dealSchema } from './schemas';
 import { applyRegistrationChange, type RegistrationChange } from './registrations';
+import { openStage } from './stages';
 import { DEAL_STAGES, type Deal, type DealBook } from './types';
 
 export type DealChange =
@@ -35,10 +38,10 @@ export function partnerNextStepBlock(deal: Pick<Deal, 'partnerOwnerId' | 'status
   return deal.status === 'open' ? null : 'closed';
 }
 
-/** What the Deals file takes: a deal's change or a registration's. */
-export type DealBookChange = DealChange | RegistrationChange;
+/** What the Deals file takes: a deal's change, a registration's, or a partner type's deal-flow agreement. */
+export type DealBookChange = DealChange | RegistrationChange | DealFlowChange;
 
-export const DEAL_COLLECTION = { deal: 'deals', registration: 'registrations' } as const;
+export const DEAL_COLLECTION = { deal: 'deals', registration: 'registrations', dealFlow: 'dealFlows' } as const;
 
 export type DealBatchOutcome = BatchResult<DealBook>;
 
@@ -54,6 +57,11 @@ const PARTNER_FIXED: ApplyFailure = {
  * first. Costs if wrong: one refusal.
  */
 const STAGE_PICK: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_STAGE_PICK, fieldErrors: { stage: COPY.DEAL_STAGE_PICK } };
+/**
+ * A lead named for a deal that is won or lost after the change (plan decision 13, pre-flight finding 15): a closed deal
+ * shows none. Judged on the patch, never on the row as saved, so a lead typed by hand on a won row locks nothing.
+ */
+const LEAD_CLOSED: ApplyFailure = { ok: false, error: 'invalid', message: COPY.DEAL_LEAD_CLOSED, fieldErrors: { lead: COPY.DEAL_LEAD_CLOSED } };
 /** The partner's owner's change refused, in the words their page shows: not at a field, since the deal itself is the cause. */
 const NEXT_STEP_BLOCKED: Readonly<Record<PartnerNextStepBlock, ApplyFailure>> = {
   notYours: { ok: false, error: 'invalid', message: COPY.PARTNER_NEXT_STEP_NOT_YOURS },
@@ -93,13 +101,18 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
     case 'deleteRegistration':
       return applyRegistrationChange(book, change, stamp);
 
+    case 'setFlow':
+      return applyDealFlowChange(book, change, stamp);
+
     case 'add': {
       const id = (stamp.newId ?? newId)('deal');
       // [builder's call] A new deal starts at the first stage, since the stamp's day, whatever stage it was given (a
       // pasted one included), won or lost too. Costs if wrong: one key taken from the values.
-      const values = omitKeys(change.values, [...DEAL_MANAGED, 'stage']);
+      // [builder's call] (plan decision 13) It starts as agreed, too: a lead it was given is dropped, as its stage is.
+      // Costs if wrong: a pasted lead is lost.
+      const values = omitKeys(change.values, [...DEAL_MANAGED, 'stage', 'lead']);
       const row: Record<string, unknown> = {
-        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), updatedAt: stamp.now, updatedBy: stamp.actor,
+        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), lead: null, updatedAt: stamp.now, updatedBy: stamp.actor,
       };
       row.closedOn = closedOnFor(row, stamp);
       return write(book, -1, row);
@@ -123,6 +136,8 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       // A date sent with the patch is kept. An update that leaves the status alone keeps the date it had.
       row.closedOn = 'closedOn' in patch || patch.status !== undefined || reopened ? closedOnFor(row, stamp) : current.closedOn;
       row.stageSince = stageSinceFor(current, row, stamp);
+      if (patch.lead !== undefined && patch.lead !== null && (row.status === 'won' || row.status === 'lost')) return LEAD_CLOSED;
+      row.lead = leadFor(current, row, patch);
       return write(book, index, row);
     }
 
@@ -167,10 +182,21 @@ function stageSinceFor(current: Deal, row: Record<string, unknown>, stamp: Chang
   return current.status !== 'open' || row.stage !== current.stage ? dayOf(stamp) : current.stageSince;
 }
 
+/**
+ * An updated deal's lead (plan decision 13): the one the patch names; else none once the stage it shows changes (a
+ * move, Won, Lost or reopening: the deal follows the agreement again, the spec's rule); else the one it had. A deal at
+ * no stage shows Registered, so picking Registered for it is no move.
+ */
+function leadFor(current: Deal, row: Record<string, unknown>, patch: Record<string, unknown>): unknown {
+  if (patch.lead !== undefined) return patch.lead;
+  const shown = openStage({ status: row.status as Deal['status'], stage: row.stage as Deal['stage'] });
+  return shown === openStage(current) ? current.lead : null;
+}
+
 /** Rewrites the id a change targets when `ids` replaces it. A deal's provisional id is only its own. */
 export function remapDealChange<C extends DealBookChange>(change: C, ids: Record<string, string>): C {
   // Only a deal's update and delete name a deal that a batch may have added under a provisional id. A next step set from
-  // the partner's page names a deal already in the file, and comes alone.
+  // the partner's page names a deal already in the file, and comes alone; an agreement names a partner type, not a deal.
   if (change.kind !== 'update' && change.kind !== 'delete') return change;
   return { ...change, id: ids[change.id] ?? change.id };
 }

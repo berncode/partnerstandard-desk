@@ -10,7 +10,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: '', name: 'Rollout', value: 12000, status: 'open', stage: 'demo',
     stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
+    lead: null, updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   };
 }
 const show = (deals: Deal[], known = partners) => render(<DealsBoard deals={deals} partners={known} currency="EUR" today="2026-12-10" />);

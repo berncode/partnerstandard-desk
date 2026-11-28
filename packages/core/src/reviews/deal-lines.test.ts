@@ -8,7 +8,7 @@ const FROM = '2026-08-15';
 
 const deal = (id: string, over: Partial<Deal> = {}): Deal => ({
   id, partnerId: PARTNER, customer: `Customer ${id}`, customerWebsite: '', name: `Deal ${id}`, value: 1000, status: 'open', stage: 'registered',
-  stageSince: '2026-10-01', closedOn: null, broughtBy: 'us', ourOwner: 'Ben Kim', partnerOwnerId: null, nextStep: '', updatedAt: '2026-10-01T10:00:00.000Z',
+  stageSince: '2026-10-01', closedOn: null, broughtBy: 'us', ourOwner: 'Ben Kim', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: '2026-10-01T10:00:00.000Z',
   updatedBy: 'Ruth', ...over,
 });
 

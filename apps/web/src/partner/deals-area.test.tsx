@@ -30,13 +30,13 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     stage: 'registered', stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    lead: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 
 /** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
 function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registrations: Registration[] = []) {
-  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations };
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations, dealFlows: [] };
   let second = 0;
   let ids = 0;
   const write = (change: DealChange) => {

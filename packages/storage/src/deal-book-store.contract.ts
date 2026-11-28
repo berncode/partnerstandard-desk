@@ -1,10 +1,11 @@
 // The Deals file cases, hand edits behind `raw`.
 import { describe, expect, it, type TestContext } from 'vitest';
-import type { ChangeStamp, Deal, DealBookChange, DealChange, Registration } from '@partner-desk/core';
+import type { ChangeStamp, Deal, DealBookChange, DealChange, DealFlowLeads, Registration } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import { expectOk, NOW, snapshotOf, STALE } from './contract-helpers';
 import type { Workbook } from './sheet-codec/grid';
 import { DEALS_LAYOUT } from './sheet-codec/layouts';
+import { CURRENT_SCHEMA_VERSIONS } from './sheet-codec/version';
 import type { ContractHarness, DealBookStore, FileRef } from './types';
 
 const COMPANY_ID = 'co_contract01';
@@ -12,8 +13,8 @@ const COMPANY_ID = 'co_contract01';
 const PARTNER_ID = 'p_contract1';
 const PERSON_ID = 'e_contract1';
 const SEEDED_AT = '2026-10-01T09:00:00.000Z';
-/** What an add starts every deal at: the first stage, since the stamp's day. */
-const SEEDED_STAGE = { stage: 'registered', stageSince: SEEDED_AT.slice(0, 10) } as const;
+/** What an add starts every deal at: the first stage, since the stamp's day, as agreed. */
+const SEEDED_STAGE = { stage: 'registered', stageSince: SEEDED_AT.slice(0, 10), lead: null } as const;
 
 /** Every field a deal has, as an add gives it. */
 const OPEN_DEAL: Record<string, unknown> = {
@@ -42,6 +43,15 @@ const OTHER_REGISTERED: Record<string, unknown> = {
 /** The owner's date when the registrations came in, and the answer hours of Company facts. */
 const REGISTERED_ON = '2026-10-28';
 const REGISTER = (values: Record<string, unknown>): DealBookChange => ({ kind: 'register', values, registeredOn: REGISTERED_ON, answerHours: 48 });
+
+/** No stage set: what an agreement's four leads start at. */
+const NO_LEADS: DealFlowLeads = { registered: null, first_call: null, demo: null, negotiation: null };
+/** The deal-flow agreement of the partner `PARTNER_ID`, set from a read at `expectedUpdatedAt` (null: it has none). */
+const SET_FLOW = (leads: Partial<DealFlowLeads>, expectedUpdatedAt: string | null, partnerId = PARTNER_ID): DealBookChange => ({
+  kind: 'setFlow', partnerId, leads: { ...NO_LEADS, ...leads }, expectedUpdatedAt,
+});
+/** The Deal flow tab's header row, as a new file has it. */
+const FLOW_HEADER = ['ID', 'Partner', 'Registered', 'First call', 'Demo', 'Negotiation', 'Updated', 'Updated by'];
 
 /** Every DealBookStore implementation must pass this suite. */
 export function runDealBookStoreContract(name: string, make: () => ContractHarness<DealBookStore>): void {
@@ -72,9 +82,15 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
     it('reads a new file as an empty book of its company', async () => {
       const { store, owner, raw } = make();
       const file = await store.create(owner, COMPANY_ID);
-      expect(snapshotOf(await store.read({ fileId: file.fileId }))).toEqual({ value: { companyId: COMPANY_ID, deals: [], registrations: [] }, issues: [] });
+      expect(snapshotOf(await store.read({ fileId: file.fileId }))).toEqual({
+        value: { companyId: COMPANY_ID, deals: [], registrations: [], dealFlows: [] }, issues: [],
+      });
       // The file's tabs, in order, where the adapter keeps a workbook.
-      if (raw) expect(Object.keys((await raw.dump(file.fileId) as { workbook: Workbook }).workbook)).toEqual(['Start here', 'Deals', 'Registrations', '_meta']);
+      if (raw) {
+        const { workbook } = await raw.dump(file.fileId) as { workbook: Workbook };
+        expect(Object.keys(workbook)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta']);
+        expect(workbook['Deal flow']).toEqual([FLOW_HEADER]);
+      }
     });
 
     it('adds a deal with every field and reads it back as it was given', async () => {
@@ -85,8 +101,9 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       expect(result.snapshot).toEqual(after);
       expect(after.value).toEqual({
         companyId: COMPANY_ID,
-        deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, stage: 'registered', stageSince: NOW.slice(0, 10), updatedAt: NOW, updatedBy: 'Ruth' }],
+        deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, stage: 'registered', stageSince: NOW.slice(0, 10), lead: null, updatedAt: NOW, updatedBy: 'Ruth' }],
         registrations: [],
+        dealFlows: [],
       });
       expect(after.issues).toEqual([]);
     });
@@ -153,6 +170,64 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       expect(await store.apply(ref, { kind: 'update', id: 'd_missing', patch: { nextStep: 'x' } }, stamp)).toMatchObject({ ok: false, error: 'not_found' });
       expect(await store.apply(ref, { kind: 'delete', id: 'd_missing' }, stamp)).toMatchObject({ ok: false, error: 'not_found' });
       expect(snapshotOf(await store.read(ref))).toEqual(before);
+    });
+
+    describe('the deal-flow agreement and a deal’s lead', () => {
+      it('sets an agreement and reads it back; a second set from the same read is a conflict and writes nothing', async () => {
+        const { store, ref, raw, book } = await seeded();
+        const set = await apply(store, ref, SET_FLOW({ registered: 'partner', demo: 'together', negotiation: 'us' }, null));
+        expect(set.entityId).toMatch(/^df_[0-9a-z]{6}$/);
+        const read = snapshotOf(await store.read(ref));
+        expect(set.snapshot).toEqual(read);
+        const agreement = {
+          id: set.entityId, partnerId: PARTNER_ID, registered: 'partner', first_call: null, demo: 'together', negotiation: 'us', updatedAt: NOW, updatedBy: 'Ruth',
+        };
+        expect(read.value).toEqual({ ...book, dealFlows: [agreement] });
+        expect(read.issues).toEqual([]);
+
+        // The same read again: the partner has an agreement now. Nothing is written.
+        const dumpBefore = raw && (await raw.dump(ref.fileId));
+        expect(await store.apply(ref, SET_FLOW({ demo: 'us' }, null), stamp)).toMatchObject({ ok: false, error: 'conflict' });
+        expect(await store.apply(ref, SET_FLOW({ demo: 'us' }, STALE), stamp)).toMatchObject({ ok: false, error: 'conflict' });
+        expect(snapshotOf(await store.read(ref))).toEqual(read);
+        if (raw) expect(await raw.dump(ref.fileId)).toEqual(dumpBefore);
+
+        // From its own time: changed in place, the same row. Clearing every stage keeps the row.
+        const later: ChangeStamp = { now: '2026-10-29T08:00:00.000Z', actor: 'Desk Agent for Ruth' };
+        await apply(store, ref, SET_FLOW({ first_call: 'us' }, NOW), later);
+        const cleared = await apply(store, ref, SET_FLOW({}, later.now));
+        expect(cleared.entityId).toBe(set.entityId);
+        expect(snapshotOf(await store.read(ref)).value.dealFlows).toEqual([{ ...agreement, ...NO_LEADS, updatedAt: NOW, updatedBy: 'Ruth' }]);
+        if (raw) expect(await raw.rowIds(ref.fileId, 'dealFlow')).toEqual([set.entityId]);
+        // Another partner type gets a row of its own.
+        const other = await apply(store, ref, SET_FLOW({ demo: 'partner' }, null, 'p_contract2'));
+        expect(snapshotOf(await store.read(ref)).value.dealFlows.map((f) => [f.id, f.partnerId, f.demo])).toEqual([
+          [set.entityId, PARTNER_ID, null], [other.entityId, 'p_contract2', 'partner'],
+        ]);
+      });
+
+      it('Who leads round-trips, and a stage picked clears it in the file', async () => {
+        const { store, ref, raw, open, won } = await seeded();
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { lead: 'together' }, expectedUpdatedAt: open.updatedAt });
+        expect(snapshotOf(await store.read(ref)).value.deals[0]).toEqual({ ...open, lead: 'together', updatedAt: NOW, updatedBy: 'Ruth' });
+        if (raw) expect(await raw.fieldOf(ref.fileId, 'deal', open.id, 'lead')).toBe('Together');
+        // Another field keeps it.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Book the demo' } });
+        expect(snapshotOf(await store.read(ref)).value.deals[0]).toMatchObject({ lead: 'together', nextStep: 'Book the demo' });
+
+        // A stage picked: the deal follows the agreement again, and the cell is empty.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { stage: 'demo' } });
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals[0]).toMatchObject({ stage: 'demo', lead: null });
+        expect(read.issues).toEqual([]);
+        if (raw) expect(await raw.fieldOf(ref.fileId, 'deal', open.id, 'lead')).toBe('');
+
+        // A won deal takes none, and nothing is written.
+        const dumpBefore = raw && (await raw.dump(ref.fileId));
+        expect(await store.apply(ref, { kind: 'update', id: won.id, patch: { lead: 'us' } }, stamp))
+          .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { lead: expect.any(String) } });
+        if (raw) expect(await raw.dump(ref.fileId)).toEqual(dumpBefore);
+      });
     });
 
     describe('applyMany', () => {
@@ -260,7 +335,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
 
       it('does not read a file of a newer format version, and an apply writes nothing', async (ctx) => {
         const { store, ref, raw, open } = await edited(ctx);
-        await raw.setSchemaVersion(ref.fileId, 3);
+        await raw.setSchemaVersion(ref.fileId, CURRENT_SCHEMA_VERSIONS.deals + 1);
         expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure' });
         const before = await raw.dump(ref.fileId);
         expect(await store.apply(ref, { kind: 'update', id: open.id, patch: { nextStep: 'x' } }, stamp)).toMatchObject({ ok: false, error: 'structure' });
@@ -268,32 +343,93 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       });
 
       /**
-       * The seeded file as a version 1 build left it: no Stage and In this stage since columns, version 1, and a column
-       * of the person's own on the Deals tab. Answers the person's notes.
+       * The seeded file as a version 1 build left it: no Stage, In this stage since and Who leads columns, no Deal flow
+       * tab, version 1, and a column of the person's own on the Deals tab. Answers the person's notes.
        */
       async function asVersion1({ raw, ref, open }: Awaited<ReturnType<typeof edited>>) {
         await raw.removeColumn(ref.fileId, 'deal', 'Stage');
         await raw.removeColumn(ref.fileId, 'deal', 'In this stage since');
+        await raw.removeColumn(ref.fileId, 'deal', 'Who leads');
+        await raw.removeTab(ref.fileId, 'dealFlow');
         await raw.setSchemaVersion(ref.fileId, 1);
         await raw.addUserNotes(ref.fileId, 'deal', 'My notes', { [open.id]: 'keep me' }, 'Call Omega back in May');
         return raw.userNotes(ref.fileId, 'deal', 'My notes');
       }
 
-      it('reads a version 1 file made before the stages with every deal at no stage, and its next save adds the two columns after the person’s own and version 2', async (ctx) => {
+      /**
+       * The seeded file as a version 2 build left it: no Who leads column, no Deal flow tab, version 2, and a column of
+       * the person's own on the Deals tab. Answers the person's notes.
+       */
+      async function asVersion2({ raw, ref, open }: Awaited<ReturnType<typeof edited>>) {
+        await raw.removeColumn(ref.fileId, 'deal', 'Who leads');
+        await raw.removeTab(ref.fileId, 'dealFlow');
+        await raw.setSchemaVersion(ref.fileId, 2);
+        await raw.addUserNotes(ref.fileId, 'deal', 'My notes', { [open.id]: 'keep me' }, 'Call Omega back in May');
+        return raw.userNotes(ref.fileId, 'deal', 'My notes');
+      }
+
+      const schemaVersionOf = async (raw: NonNullable<ContractHarness<DealBookStore>['raw']>, ref: FileRef) =>
+        (await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((row) => row[0] === 'schemaVersion');
+
+      it('a version 2 file reads with every deal as agreed; its next save adds Who leads after the person’s own columns, the Deal flow tab, and version 3', async (ctx) => {
+        const harness = await edited(ctx);
+        const { store, ref, raw, open, won } = harness;
+        const notes = await asVersion2(harness);
+        const unread = await raw.dump(ref.fileId);
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals).toEqual([open, won]);
+        expect(read.value.dealFlows).toEqual([]);
+        expect(read.issues).toEqual([]);
+        // Reading writes nothing.
+        expect(await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.dealFlow)).toBeNull();
+        expect(await raw.dump(ref.fileId)).toEqual(unread);
+
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
+        const header = (await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
+        expect(header.slice(-2)).toEqual(['My notes', 'Who leads']);
+        expect(await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.dealFlow)).toEqual([FLOW_HEADER]);
+        expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
+        expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
+        const after = snapshotOf(await store.read(ref));
+        expect(after.value.deals).toEqual([{ ...open, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }, won]);
+        expect(after.issues).toEqual([]);
+
+        // A lead and an agreement set now go into the new column and the new tab.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { lead: 'partner' } });
+        const flow = await apply(store, ref, SET_FLOW({ registered: 'together' }, null));
+        const now = snapshotOf(await store.read(ref));
+        expect(now.value.deals[0]).toMatchObject({ lead: 'partner' });
+        expect(now.value.dealFlows.map((f) => [f.id, f.registered])).toEqual([[flow.entityId, 'together']]);
+        expect(now.issues).toEqual([]);
+        expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
+
+        // Another version 2 file whose first save sets the agreement: the tab, its row and the column in one save.
+        const other = await edited(ctx);
+        await asVersion2(other);
+        const first = await apply(other.store, other.ref, SET_FLOW({ demo: 'us' }, null));
+        expect(await other.raw.rowIds(other.ref.fileId, 'dealFlow')).toEqual([first.entityId]);
+        expect((await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!.slice(-2)).toEqual(['My notes', 'Who leads']);
+        expect(await schemaVersionOf(other.raw, other.ref)).toEqual(['schemaVersion', 3]);
+        expect(snapshotOf(await other.store.read(other.ref)).issues).toEqual([]);
+      });
+
+      it('reads a version 1 file made before the stages with every deal at no stage, and its next save adds the three columns after the person’s own, the Deal flow tab, and version 3', async (ctx) => {
         const harness = await edited(ctx);
         const { store, ref, raw, open, won } = harness;
         const notes = await asVersion1(harness);
         const unread = await raw.dump(ref.fileId);
         const read = snapshotOf(await store.read(ref));
         expect(read.value.deals).toEqual([{ ...open, stage: null, stageSince: null }, { ...won, stage: null, stageSince: null }]);
+        expect(read.value.dealFlows).toEqual([]);
         expect(read.issues).toEqual([]);
         // Reading writes nothing.
         expect(await raw.dump(ref.fileId)).toEqual(unread);
 
         await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
         const header = (await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
-        expect(header.slice(-3)).toEqual(['My notes', 'Stage', 'In this stage since']);
-        expect((await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 2]);
+        expect(header.slice(-4)).toEqual(['My notes', 'Stage', 'In this stage since', 'Who leads']);
+        expect(await raw.tabRows(ref.fileId, DEALS_LAYOUT.tabs.dealFlow)).toEqual([FLOW_HEADER]);
+        expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
         expect(await raw.userNotes(ref.fileId, 'deal', 'My notes')).toEqual(notes);
         const after = snapshotOf(await store.read(ref));
         expect(after.value.deals).toEqual([
@@ -311,19 +447,107 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         const otherNotes = await asVersion1(other);
         const added = await apply(other.store, other.ref, { kind: 'add', values: { partnerId: PARTNER_ID, customer: 'Kappa SE' } });
         const head = (await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.deal))![0]!;
-        expect(head.slice(-3)).toEqual(['My notes', 'Stage', 'In this stage since']);
+        expect(head.slice(-4)).toEqual(['My notes', 'Stage', 'In this stage since', 'Who leads']);
         const row = (await other.raw.rowOf(other.ref.fileId, 'deal', added.entityId!)) as unknown[];
-        expect([row[head.indexOf('Stage')], row[head.indexOf('In this stage since')]]).toEqual(['Registered', NOW.slice(0, 10)]);
-        expect((await other.raw.tabRows(other.ref.fileId, DEALS_LAYOUT.tabs.meta))?.find((r) => r[0] === 'schemaVersion')).toEqual(['schemaVersion', 2]);
+        expect([row[head.indexOf('Stage')], row[head.indexOf('In this stage since')], row[head.indexOf('Who leads')]]).toEqual(['Registered', NOW.slice(0, 10), '']);
+        expect(await schemaVersionOf(other.raw, other.ref)).toEqual(['schemaVersion', 3]);
         const read2 = snapshotOf(await other.store.read(other.ref));
         expect(read2.value.deals).toEqual([
           { ...other.open, stage: null, stageSince: null }, { ...other.won, stage: null, stageSince: null },
           { partnerId: PARTNER_ID, customer: 'Kappa SE', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
-            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
             id: added.entityId, updatedAt: NOW, updatedBy: 'Ruth' },
         ]);
         expect(read2.issues).toEqual([]);
         expect((await other.raw.userNotes(other.ref.fileId, 'deal', 'My notes')).filter((n) => n.id !== added.entityId)).toEqual(otherNotes);
+      });
+
+      it('an unreadable Who leads, or Deal flow lead, reads with an issue, survives other saves, and only setting it writes it', async (ctx) => {
+        const { store, ref, raw, open } = await edited(ctx);
+        const flow = await apply(store, ref, SET_FLOW({ registered: 'partner', demo: 'together' }, null));
+        await raw.typeCell(ref.fileId, 'deal', open.id, 'lead', 'Ben');
+        await raw.typeCell(ref.fileId, 'dealFlow', flow.entityId!, 'demo', 'Maybe');
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.deals[0]).toEqual({ ...open, lead: null });
+        expect(read.value.dealFlows).toEqual([{
+          id: flow.entityId, partnerId: PARTNER_ID, registered: 'partner', first_call: null, demo: null, negotiation: null, updatedAt: NOW, updatedBy: 'Ruth',
+        }]);
+        expect(read.issues).toHaveLength(2);
+        expect(read.issues[0]).toMatchObject({ tab: 'Deals', row: expect.any(Number) });
+        expect(read.issues[1]).toMatchObject({ tab: 'Deal flow', row: 2 });
+
+        // Saves of other fields and other stages: the typed cells stay.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
+        await apply(store, ref, SET_FLOW({ registered: 'us' }, NOW));
+        expect(await raw.fieldOf(ref.fileId, 'deal', open.id, 'lead')).toBe('Ben');
+        expect(await raw.fieldOf(ref.fileId, 'dealFlow', flow.entityId!, 'demo')).toBe('Maybe');
+        const kept = snapshotOf(await store.read(ref));
+        expect(kept.value.deals[0]).toMatchObject({ lead: null, nextStep: 'Call on Monday' });
+        expect(kept.value.dealFlows[0]).toMatchObject({ registered: 'us', demo: null });
+        expect(kept.issues).toEqual(read.issues);
+
+        // Setting them writes over the typed cells.
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { lead: 'partner' } });
+        await apply(store, ref, SET_FLOW({ registered: 'us', demo: 'us' }, NOW));
+        expect(await raw.fieldOf(ref.fileId, 'deal', open.id, 'lead')).toBe('Partner leads');
+        expect(await raw.fieldOf(ref.fileId, 'dealFlow', flow.entityId!, 'demo')).toBe('We lead');
+        const set = snapshotOf(await store.read(ref));
+        expect(set.value.deals[0]).toMatchObject({ lead: 'partner' });
+        expect(set.value.dealFlows[0]).toMatchObject({ registered: 'us', demo: 'us' });
+        expect(set.issues).toEqual([]);
+      });
+
+      it('two Deal flow rows for a partner: the first read and set, the second never written', async (ctx) => {
+        const { store, ref, raw } = await edited(ctx);
+        const tab = DEALS_LAYOUT.tabs.dealFlow;
+        const second = ['df_second', PARTNER_ID, 'We lead', '', 'We lead', '', '2026-10-02T09:00:00.000Z', 'Sam'];
+        await raw.removeTab(ref.fileId, 'dealFlow');
+        await raw.addTab(ref.fileId, tab, [
+          FLOW_HEADER, ['df_first1', PARTNER_ID, 'Partner leads', '', 'Together', '', SEEDED_AT, 'Ruth'], second,
+        ]);
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.dealFlows.map((f) => [f.id, f.registered, f.demo])).toEqual([['df_first1', 'partner', 'together'], ['df_second', 'us', 'us']]);
+        expect(read.issues).toEqual([]);
+        const typed = await raw.rowOf(ref.fileId, 'dealFlow', 'df_second');
+
+        // The second row's time is not the agreement's: a conflict, and nothing is written.
+        const dumpBefore = await raw.dump(ref.fileId);
+        expect(await store.apply(ref, SET_FLOW({ demo: 'us' }, '2026-10-02T09:00:00.000Z'), stamp)).toMatchObject({ ok: false, error: 'conflict' });
+        expect(await raw.dump(ref.fileId)).toEqual(dumpBefore);
+        // The first row's time: the first row changes, the second stays as it was typed.
+        const set = await apply(store, ref, SET_FLOW({ demo: 'us' }, SEEDED_AT));
+        expect(set.entityId).toBe('df_first1');
+        expect(await raw.rowOf(ref.fileId, 'dealFlow', 'df_second')).toEqual(typed);
+        expect(snapshotOf(await store.read(ref)).value.dealFlows.map((f) => [f.id, f.registered, f.demo, f.updatedAt])).toEqual([
+          ['df_first1', null, 'us', NOW], ['df_second', 'us', 'us', '2026-10-02T09:00:00.000Z'],
+        ]);
+      });
+
+      it('a person’s own Deal flow tab without an ID column: the rename message, nothing written', async (ctx) => {
+        const { store, ref, raw, open } = await edited(ctx);
+        const { tab } = await raw.removeTab(ref.fileId, 'dealFlow');
+        expect(tab).toBe('Deal flow');
+        await raw.addTab(ref.fileId, tab, [['Idea', 'Who'], ['Ask Contoso who runs the demo', 'Ben Kim']]);
+        const theirs = await raw.tabRows(ref.fileId, tab);
+        const message = SHEET_COPY.ISSUES.TAB_NAME_TAKEN(tab, tab);
+        expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure', tab, message });
+        const before = await raw.dump(ref.fileId);
+        expect(await store.apply(ref, { kind: 'update', id: open.id, patch: { nextStep: 'x' } }, stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
+        expect(await store.apply(ref, SET_FLOW({ demo: 'us' }, null), stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
+        expect(await raw.dump(ref.fileId)).toEqual(before);
+        expect(await raw.tabRows(ref.fileId, tab)).toEqual(theirs);
+      });
+
+      it('an empty Deal flow tab reads as none; its next save writes the header', async (ctx) => {
+        const { store, ref, raw, book, open } = await edited(ctx);
+        // A save that made the tab and stopped before its header.
+        const { tab } = await raw.removeTab(ref.fileId, 'dealFlow');
+        await raw.addTab(ref.fileId, tab, []);
+        expect(snapshotOf(await store.read(ref))).toEqual({ value: book, issues: [] });
+        await apply(store, ref, { kind: 'update', id: open.id, patch: { nextStep: 'Call on Monday' } });
+        expect(await raw.tabRows(ref.fileId, tab)).toEqual([FLOW_HEADER]);
+        expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
+        expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
       });
 
       it('keeps a deal whose Stage it can’t read, at the first stage with an issue, and a save of its next step leaves the typed cell; picking a stage writes over it', async (ctx) => {
@@ -394,7 +618,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         const read = snapshotOf(await store.read(ref));
         expect(result.snapshot).toEqual(read);
         expect(read.value).toEqual({
-          companyId: COMPANY_ID, deals: [],
+          companyId: COMPANY_ID, deals: [], dealFlows: [],
           registrations: [{
             ...REGISTERED, id: result.entityId, registeredAt: NOW, registeredOn: REGISTERED_ON, answerBy: '2026-10-30T10:00:00.000Z',
             state: 'waiting', answeredOn: null, reason: null, note: '', protectedUntil: null, extendedOn: null, dealId: null,
@@ -417,7 +641,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(read.value.deals).toEqual([{
           id: accepted.entityId, partnerId: PARTNER_ID, customer: 'Northwind GmbH', customerWebsite: 'https://northwind.example',
           name: 'Warehouse rollout', value: 18000.5, status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: PERSON_ID,
-          nextStep: '', stage: 'registered', stageSince: '2026-10-29', updatedAt: LATER, updatedBy: 'Lena Ortiz',
+          nextStep: '', stage: 'registered', stageSince: '2026-10-29', lead: null, updatedAt: LATER, updatedBy: 'Lena Ortiz',
         }]);
         expect(read.issues).toEqual([]);
 
@@ -481,18 +705,18 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           await raw.addTab(ref.fileId, 'My notes', [['Note', 'When'], ['Ask Northwind about the second site', '2026-11-10']]);
           const notes = await raw.tabRows(ref.fileId, 'My notes');
           const unread = await raw.dump(ref.fileId);
-          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [] }, issues: [] });
+          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [] }, issues: [] });
           // Reading writes nothing.
           expect(await raw.tabRows(ref.fileId, tab)).toBeNull();
           expect(await raw.dump(ref.fileId)).toEqual(unread);
 
           await apply(store, ref, { kind: 'update', id: deal.id, patch: { nextStep: 'Call on Monday' }, expectedUpdatedAt: deal.updatedAt });
           expect(await raw.tabRows(ref.fileId, tab)).toEqual([header()]);
-          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 2]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
           expect(await raw.tabRows(ref.fileId, 'My notes')).toEqual(notes);
           const after = snapshotOf(await store.read(ref));
           expect(after.value).toEqual({
-            companyId: COMPANY_ID, deals: [{ ...deal, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [],
+            companyId: COMPANY_ID, deals: [{ ...deal, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [], dealFlows: [],
           });
           expect(after.issues).toEqual([]);
 
@@ -507,10 +731,10 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           // A save that made the tab and stopped before its header.
           const { tab } = await raw.removeTab(ref.fileId, 'registration');
           await raw.addTab(ref.fileId, tab, []);
-          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [] }, issues: [] });
+          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [] }, issues: [] });
           await apply(store, ref, { kind: 'update', id: deal.id, patch: { nextStep: 'Call on Monday' } });
           expect(await raw.tabRows(ref.fileId, tab)).toEqual([header()]);
-          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 2]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
           expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
         });
 

@@ -1,8 +1,9 @@
 // The deals a company works on with its partners: one Deals file per company, made on its first deal (the deals list's
-// spec, issue 7). Reading never makes it; adding, importing and removing are a person's, changing a deal an agent's too.
+// spec, issue 7). Reading never makes it; adding, importing and removing are a person's, changing a deal an agent's too,
+// and so is setting a partner type's deal-flow agreement.
 import {
-  applyDealChange, applyDealChanges, DEFAULT_REGISTRATION_RULES, MAX_DEAL_ROWS, type Currency, type DealBook, type DealChange, type PartnerBook,
-  type RegistrationRules,
+  applyDealChange, applyDealChanges, DEAL_LEADS, DEFAULT_REGISTRATION_RULES, MAX_DEAL_ROWS, type Currency, type DealBook,
+  type DealChange, type DealFlowChange, type DealFlowLeads, type PartnerBook, type RegistrationRules,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { CreatedFile, Snapshot } from '@partner-desk/storage';
@@ -24,6 +25,10 @@ const addInput = z.object({ companyId, values: fields }).strict();
 const changeInput = z.object({ companyId, id, patch: fields, expectedUpdatedAt: z.string().max(64).nullable().optional() }).strict();
 const removeInput = z.object({ companyId, id }).strict();
 const recreateInput = z.object({ companyId }).strict();
+/** All four stages, each one of the three leads or none (null), and the agreement's time as read (null: none yet). */
+const lead = z.enum(DEAL_LEADS).nullable();
+const leadsInput = z.object({ registered: lead, first_call: lead, demo: lead, negotiation: lead }).strict() satisfies z.ZodType<DealFlowLeads>;
+const setFlowInput = z.object({ companyId, partnerId: id, leads: leadsInput, expectedUpdatedAt: z.string().max(64).nullable() }).strict();
 /**
  * An import's rows, as the screen built them from the preview: adds only, at most `MAX_DEAL_ROWS`. An empty import is
  * refused, so it never makes a file with nothing in it [builder's call].
@@ -40,6 +45,9 @@ export const withCompany = (snapshot: Snapshot<DealBook>, company: string): Snap
 });
 
 export const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor: actorLabel(actor) });
+
+/** A company's deals before its first deal: no file, nothing in it. */
+const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [] });
 
 /**
  * The company's Deals file for `command`, or null before its first deal. Someone who doesn't own it can't tell it
@@ -144,7 +152,7 @@ export const readDeals = ownCompanyOnly(async function readDeals(deps: Deps, act
   const { companyId: company, withCurrency, withRules } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.read');
   if (!target.ok) return target;
-  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [], registrations: [] }, issues: [] };
+  const empty: Snapshot<DealBook> = { value: emptyBook(company), issues: [] };
   const extras = (currency: Currency | null, rules: RegistrationRules): Omit<DealsRead, keyof Snapshot<DealBook>> => ({
     ...(withCurrency ? { currency } : {}), ...(withRules ? { rules } : {}),
   });
@@ -178,7 +186,7 @@ export const addDeal = ownCompanyOnly(async function addDeal(
   const stamp = stampOf(deps, actor);
   let fileId = target.entry?.fileId;
   if (fileId === undefined) {
-    const tried = applyDealChange({ companyId: company, deals: [], registrations: [] }, change, stamp);
+    const tried = applyDealChange(emptyBook(company), change, stamp);
     if (!tried.ok) return fromStore(tried);
     const made = await makeDealBook(deps, actor, company);
     if (!made.ok) return made;
@@ -227,6 +235,43 @@ export const changeDeal = ownCompanyOnly(async function changeDeal(
   return ok({ snapshot: withCompany(out.snapshot, company) });
 });
 
+/**
+ * Sets a partner type's deal-flow agreement (plan decision 14): who leads each of its deals' four stages, all four sent,
+ * from a read at `expectedUpdatedAt` (null: the partner type had none); a set from an older read is a conflict and
+ * writes nothing. The partner must be a row of the company's Partners tab (COPY.PARTNER_GONE at `partnerId`). An agent
+ * at level change may, a viewer and a person at a partner may not. [builder's call] Before the first deal there is no
+ * Deals file: a person's set makes it, as a first deal does, and only when core takes the set; an agent's answers not
+ * found, since an agent never makes the file. Costs if wrong: an agent waits for a person's first deal. The event names
+ * the partner type's id only. A deal's own lead is a field of its update (`changeDeal`), not a command of its own.
+ */
+export const setDealFlow = ownCompanyOnly(async function setDealFlow(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook> }>> {
+  const parsed = setFlowInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, partnerId, leads, expectedUpdatedAt } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'deals.setFlow');
+  if (!target.ok) return target;
+  if (!target.entry && actor.kind !== 'owner') return NOT_FOUND_FILE;
+  const partners = await partnerBookOf(deps, actor, company);
+  if (!partners.ok) return partners;
+  if (!partners.book.partners.some((p) => p.id === partnerId)) return refused('partnerId', COPY.PARTNER_GONE);
+  const change: DealFlowChange = { kind: 'setFlow', partnerId, leads, expectedUpdatedAt };
+  const stamp = stampOf(deps, actor);
+  let fileId = target.entry?.fileId;
+  if (fileId === undefined) {
+    const tried = applyDealChange(emptyBook(company), change, stamp);
+    if (!tried.ok) return fromStore(tried);
+    const made = await ensureDealBook(deps, actor, company);
+    if (!made.ok) return made;
+    fileId = made.fileId;
+  }
+  const out = await deps.dealBooks.apply({ fileId }, change, stamp);
+  if (!out.ok) return fromStore(out);
+  await record(deps, actor, 'deals.setFlow', fileId, [partnerId]);
+  return ok({ snapshot: withCompany(out.snapshot, company) });
+});
+
 /** Removes one deal. A person's, never an agent's. */
 export const removeDeal = ownCompanyOnly(async function removeDeal(
   deps: Deps, actor: Actor, input: unknown,
@@ -260,7 +305,7 @@ export const recreateDealBook = ownCompanyOnly(async function recreateDealBook(
   const { companyId: company } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.recreate');
   if (!target.ok) return target;
-  const empty: Snapshot<DealBook> = { value: { companyId: company, deals: [], registrations: [] }, issues: [] };
+  const empty: Snapshot<DealBook> = { value: emptyBook(company), issues: [] };
   if (target.entry) {
     const { fileId } = target.entry;
     const read = await deps.dealBooks.read({ fileId });
@@ -311,7 +356,7 @@ export const importDeals = ownCompanyOnly(async function importDeals(
   const stamp = stampOf(deps, actor);
   let fileId = target.entry?.fileId;
   if (fileId === undefined) {
-    const tried = applyDealChanges({ companyId: company, deals: [], registrations: [] }, changes, stamp);
+    const tried = applyDealChanges(emptyBook(company), changes, stamp);
     if (!tried.ok) return fromStore(tried);
     const made = await makeDealBook(deps, actor, company);
     if (!made.ok) return made;

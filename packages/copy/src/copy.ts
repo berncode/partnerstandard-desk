@@ -85,6 +85,8 @@ export const COPY = {
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
   DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',
+  /** A lead set for a deal that is won or lost: a lead holds for an open deal's stage only. */
+  DEAL_LEAD_CLOSED: 'A won or lost deal has no lead.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
   /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
@@ -2817,6 +2819,8 @@ export const SHEET_COPY = {
     deals: 'Deals',
     /** The Deals file: what people at the partners registered, and the answers. */
     registrations: 'Registrations',
+    /** The Deals file (format version 3): one row per partner type, who leads each stage of its deals. */
+    dealFlow: 'Deal flow',
   },
   HEADERS: {
     id: 'ID',
@@ -2902,6 +2906,8 @@ export const SHEET_COPY = {
      */
     partnerOwner: 'Partner’s owner',
     nextStep: 'Next step',
+    /** On the Deals tab (format version 3): who leads the deal's current stage, as a change from the agreement; empty: as agreed. */
+    dealLead: 'Who leads',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -2949,6 +2955,8 @@ export const SHEET_COPY = {
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
     // [builder's call] A bullet, as the lines above it have, before the line about dates.
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
+    // [builder's call] After the Registrations line, as the tab comes after that tab, and before the line about dates.
+    dealFlow: '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use

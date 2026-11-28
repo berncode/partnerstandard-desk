@@ -27,7 +27,7 @@ const FIELDS = ['partnerId', 'customer', 'customerWebsite', 'name', 'value', 'wo
 function check(values: Record<string, unknown>): Record<string, string> {
   // `registeredById` is the session's, not the form's: a stand-in keeps core from asking for it.
   const out = applyRegistrationChange(
-    { companyId: '', deals: [], registrations: [] },
+    { companyId: '', deals: [], registrations: [], dealFlows: [] },
     { kind: 'register', values: { registeredById: 'check', ...values }, registeredOn: '2026-01-01', answerHours: 1 },
     { now: new Date().toISOString(), actor: 'check' },
   );

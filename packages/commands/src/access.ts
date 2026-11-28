@@ -20,6 +20,8 @@ export const COMMAND_NAMES = [
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel',
   'trash.list', 'trash.restore',
   'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
+  // A partner type's deal-flow agreement (operating models, decision 14): a person's, and an agent's at level change.
+  'deals.setFlow',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',

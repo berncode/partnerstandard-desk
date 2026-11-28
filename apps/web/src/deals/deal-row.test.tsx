@@ -11,7 +11,7 @@ import { DealRow, type DealRowProps } from './deal-row';
 const DEAL: Deal = {
   id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
   stageSince: '2026-11-27', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-  updatedAt: '2026-11-27T09:00:00.000Z', updatedBy: 'Anna',
+  lead: null, updatedAt: '2026-11-27T09:00:00.000Z', updatedBy: 'Anna',
 };
 const OPEN: Protection = { until: '2027-02-25', ended: false, extended: false, canExtend: true };
 

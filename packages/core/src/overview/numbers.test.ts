@@ -37,7 +37,7 @@ const num = (key: 'dealsWon' | 'weBill' | 'partnerEarns', target: number | null,
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null, closedOn: null,
-    broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: 'Sam', ...over,
+    broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: null, updatedBy: 'Sam', ...over,
   };
 }
 function registration(over: Partial<Registration> = {}): Registration {
@@ -48,7 +48,7 @@ function registration(over: Partial<Registration> = {}): Registration {
     ...over,
   } as Registration;
 }
-const dealBook = (deals: Deal[], registrations: Registration[] = []) => ({ companyId: 'co_abcdefghij', deals, registrations });
+const dealBook = (deals: Deal[], registrations: Registration[] = []) => ({ companyId: 'co_abcdefghij', deals, registrations, dealFlows: [] });
 
 describe('overviewNumbers: stages', () => {
   it('counts partners per step and stage, product partners too', () => {

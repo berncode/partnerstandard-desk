@@ -35,6 +35,10 @@ import { createGooglePartnerBookStore } from './partner-book-store';
  * Question 7 is the joint pipeline's (part 2): a MAP file as production has them, without the Review deals tab, gets
  * the tab after Review items and before _meta on its next save, still at version 3, keeps a tab of the person's own, and
  * reads back.
+ *
+ * Question 8 is the operating models' (the deal-flow agreement): a version 2 Deals file gets its Who leads column after a
+ * column of the person's own, the Deal flow tab after Registrations and before _meta, and version 3 on its next save, and
+ * reads back. Since Deals version 3, question 6's file reaches version 3 in that save too.
  */
 const live = process.env.GOOGLE_LIVE_TEST === '1';
 const clientId = process.env.GOOGLE_LIVE_CLIENT_ID;
@@ -275,12 +279,12 @@ if (live) {
     });
   });
 
-  describe('google (live): a deal’s stage, Deals format 1 to 2 (question 6)', () => {
+  describe('google (live): a deal’s stage, Deals format 1 to 2, and now on to 3 (question 6)', () => {
     const stamp = (now = new Date().toISOString()) => ({ now, actor: 'Live check' });
     const DEALS = DEALS_LAYOUT.tabs.deal;
     const META = DEALS_LAYOUT.tabs.meta;
 
-    it('a version 1 Deals file in Drive gets its two columns and version 2 on its next save and reads back (question 6)', async () => {
+    it('a version 1 Deals file in Drive gets its two columns and the current version on its next save and reads back (question 6)', async () => {
       const store = createGoogleDealBookStore(options());
       const { fileId } = await store.create(OWNER, COMPANY_ID);
       try {
@@ -312,14 +316,15 @@ if (live) {
         expect(read.issues).toEqual([]);
         expect(await schemaVersion(fileId)).toBe(1);
 
-        // The next save writes the two headers after the person's column, and version 2; the person's column stays.
+        // The next save writes the two headers after the person's column, and the current version (3: the file kept its
+        // Who leads column and Deal flow tab, so the step to 3 adds nothing more); the person's column stays.
         const start = Date.now();
         expectOk(await store.apply({ fileId }, { kind: 'update', id: first, patch: { nextStep: 'Call on Monday' } }, stamp()));
-        console.info(`live check 6: the save that upgraded the Deals file from 1 to 2 took ${Date.now() - start} ms`);
+        console.info(`live check 6: the save that upgraded the Deals file from 1 to 3 took ${Date.now() - start} ms`);
         const rows = await rowsOf(fileId, DEALS);
         expect(rows[0]?.slice(header.length)).toEqual(['My notes', 'Stage', 'In this stage since']);
         expect(rows.slice(0, 2).map((row) => row[header.length])).toEqual(['My notes', 'keep me']);
-        expect(await schemaVersion(fileId)).toBe(2);
+        expect(await schemaVersion(fileId)).toBe(3);
         // What the upgraded Stage column holds as a dropdown: the builder's call says none (version.ts, addStageColumns).
         const stageAt = header.length + 1;
         const validation = await client.get<{ sheets?: Array<{ data?: Array<{ rowData?: Array<{ values?: Array<{ dataValidation?: unknown }> }> }> }> }>(
@@ -337,6 +342,80 @@ if (live) {
           [first, 'demo', now.slice(0, 10), 'Call on Monday'], [second, null, null, ''],
         ]);
         expect(after.issues).toEqual([]);
+      } finally {
+        await store.discard({ fileId });
+      }
+    });
+  });
+
+  describe('google (live): the deal-flow agreement, Deals format 2 to 3 (question 8)', () => {
+    const stamp = (now = new Date().toISOString()) => ({ now, actor: 'Live check' });
+    const DEALS = DEALS_LAYOUT.tabs.deal;
+    const FLOW = DEALS_LAYOUT.tabs.dealFlow;
+    const META = DEALS_LAYOUT.tabs.meta;
+    const FLOW_HEADER = DEALS_LAYOUT.columns.dealFlow.map((col) => col.header);
+    const NONE = { registered: null, first_call: null, demo: null, negotiation: null };
+
+    it('a version 2 Deals file in Drive gets both on its next save, at version 3, and reads back (question 8)', async () => {
+      const store = createGoogleDealBookStore(options());
+      const { fileId } = await store.create(OWNER, COMPANY_ID);
+      try {
+        const added = expectOk(await store.applyMany({ fileId }, [
+          { kind: 'add', values: { partnerId: 'p_livecheck', customer: 'Northwind' } },
+          { kind: 'add', values: { partnerId: 'p_livecheck', customer: 'Contoso', status: 'won' } },
+        ], stamp()));
+        const [first, second] = added.entityIds as [string, string];
+        // The file as a version 2 build left it: no Who leads column (deleted as a person deletes a sheet column), no
+        // Deal flow tab, and version 2 in _meta.
+        const tabs = await tabsOf(fileId);
+        const dealsTab = tabs.find((tab) => tab.title === DEALS)!;
+        const made = (await rowsOf(fileId, DEALS))[0] ?? [];
+        const leadCol = made.indexOf('Who leads');
+        expect(made[leadCol - 1]).toBe('Next step');
+        await batchUpdate(fileId, [
+          { deleteDimension: { range: { sheetId: dealsTab.sheetId, dimension: 'COLUMNS', startIndex: leadCol, endIndex: leadCol + 1 } } },
+          { deleteSheet: { sheetId: tabs.find((tab) => tab.title === FLOW)!.sheetId } },
+        ]);
+        const versionRow = (await rowsOf(fileId, META)).findIndex((row) => row[0] === 'schemaVersion');
+        await write(fileId, cellRange(META, versionRow + 1, 1), [[2]]);
+        expect(await schemaVersion(fileId)).toBe(2);
+        expect(await titlesOf(fileId)).not.toContain(FLOW);
+        // The person's own column, after every column in use.
+        const header = (await rowsOf(fileId, DEALS))[0] ?? [];
+        expect(header).not.toContain('Who leads');
+        await write(fileId, `${cellRange(DEALS, 1, header.length)}:${cellRange(DEALS, 2, header.length).split('!')[1]}`, [['My notes'], ['keep me']]);
+
+        // Reading a version 2 file: every deal as agreed, no agreement, no issue, and nothing written.
+        const read = expectOk(await store.read({ fileId })).snapshot;
+        expect(read.value.deals.map((d) => [d.id, d.lead])).toEqual([[first, null], [second, null]]);
+        expect(read.value.dealFlows).toEqual([]);
+        expect(read.issues).toEqual([]);
+        expect(await schemaVersion(fileId)).toBe(2);
+        expect(await titlesOf(fileId)).not.toContain(FLOW);
+
+        // The next save writes Who leads after the person's column, the Deal flow tab before _meta, and version 3.
+        const start = Date.now();
+        expectOk(await store.apply({ fileId }, { kind: 'update', id: first, patch: { nextStep: 'Call on Monday' } }, stamp()));
+        console.info(`live check 8: the save that upgraded the Deals file from 2 to 3 took ${Date.now() - start} ms`);
+        const rows = await rowsOf(fileId, DEALS);
+        expect(rows[0]?.slice(header.length)).toEqual(['My notes', 'Who leads']);
+        expect(rows.slice(0, 2).map((row) => row[header.length])).toEqual(['My notes', 'keep me']);
+        const titles = await titlesOf(fileId);
+        console.info(`live check 8: the tabs after the save: ${titles.join(', ')}`);
+        const at = titles.indexOf('Registrations');
+        expect(titles.slice(at, at + 3)).toEqual(['Registrations', FLOW, '_meta']);
+        expect(await rowsOf(fileId, FLOW)).toEqual([FLOW_HEADER]);
+        expect(await schemaVersion(fileId)).toBe(3);
+
+        // It reads back, and an agreement and a deal's lead set now go into the new tab and the new column.
+        const now = new Date().toISOString();
+        const flow = expectOk(await store.apply({ fileId }, { kind: 'setFlow', partnerId: 'p_livecheck', leads: { ...NONE, demo: 'together' }, expectedUpdatedAt: null }, stamp(now)));
+        expectOk(await store.apply({ fileId }, { kind: 'update', id: first, patch: { lead: 'partner' } }, stamp()));
+        const after = expectOk(await store.read({ fileId })).snapshot;
+        expect(after.value.dealFlows.map((f) => [f.id, f.partnerId, f.demo, f.updatedAt])).toEqual([[flow.entityId, 'p_livecheck', 'together', now]]);
+        expect(after.value.deals.map((d) => [d.id, d.lead, d.nextStep])).toEqual([[first, 'partner', 'Call on Monday'], [second, null, '']]);
+        expect(after.issues).toEqual([]);
+        expect((await rowsOf(fileId, DEALS)).slice(0, 2).map((row) => row[header.length])).toEqual(['My notes', 'keep me']);
       } finally {
         await store.discard({ fileId });
       }

@@ -126,19 +126,27 @@ export function asMarketVersion1(wb: Workbook): Workbook {
   return out;
 }
 
-/**
- * `wb` (a Deals file as this app writes it) as a format version 1 file held it: the Deals tab without the Stage and
- * In this stage since columns. Its Registrations tab stays: that tab came without a new version.
- */
-export function asDealsVersion1(wb: Workbook): Workbook {
+/** `wb` without the Deals tab columns under `headers` and without the Deal flow tab (version 3), at format version `version`. */
+function withoutDealColumns(wb: Workbook, headers: string[], version: number): Workbook {
   const out = structuredClone(wb);
   const tab = DEALS_LAYOUT.tabs.deal;
   const header = out[tab]![0]!;
-  const dropped = new Set(['Stage', 'In this stage since'].map((h) => header.indexOf(h)));
+  const dropped = new Set(headers.map((h) => header.indexOf(h)));
   out[tab] = out[tab]!.map((row) => row.filter((_, i) => !dropped.has(i)));
-  setVersion(out, 1);
+  delete out[DEALS_LAYOUT.tabs.dealFlow];
+  setVersion(out, version);
   return out;
 }
+
+/**
+ * `wb` (a Deals file as this app writes it) as a format version 1 file held it: the Deals tab without the Stage, In this
+ * stage since and Who leads columns, and no Deal flow tab. Its Registrations tab stays: that tab came without a new
+ * version.
+ */
+export const asDealsVersion1 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Stage', 'In this stage since', 'Who leads'], 1);
+
+/** `wb` as a format version 2 file held it: the Deals tab without the Who leads column, and no Deal flow tab. */
+export const asDealsVersion2 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Who leads'], 2);
 
 /**
  * `wb` (a MAP file as this app writes it) as format version 2, the staging build of plan 9, wrote it: the Reviews tab

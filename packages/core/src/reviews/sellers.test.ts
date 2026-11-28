@@ -14,7 +14,7 @@ const person = (id: string, name: string, over: Partial<Person> = {}): Person =>
 });
 const deal = (id: string, over: Partial<Deal> = {}): Deal => ({
   id, partnerId: PARTNER, customer: `Customer ${id}`, customerWebsite: '', name: '', value: 9999, status: 'open', stage: 'registered',
-  stageSince: '2026-10-03', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: '', ...over,
+  stageSince: '2026-10-03', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: null, updatedBy: '', ...over,
 });
 const registration = (id: string, registeredById: string, registeredOn: string, over: Partial<Registration> = {}): Registration => ({
   id, partnerId: PARTNER, registeredById, customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null, workDone: '',

@@ -23,9 +23,9 @@ export const won = (target: number, actual: number) => [makeReviewNumber({ id: '
 export const billed = (target: number, actual: number) => [makeReviewNumber({ id: 'rn_bill', key: 'weBill', target, actual })];
 export const deal = (id: string, partnerId: string, over: Partial<Deal> = {}): Deal => ({
   id, partnerId, customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null, closedOn: null,
-  broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: null, updatedBy: 'Lena Ortiz', ...over,
+  broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: null, updatedBy: 'Lena Ortiz', ...over,
 });
-export const dealBook = (deals: Deal[], registrations: DealBook['registrations'] = []): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations });
+export const dealBook = (deals: Deal[], registrations: DealBook['registrations'] = []): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations, dealFlows: [] });
 
 /** An Overview as the command answers it: the numbers and checks from core, and the names of every partner and deal. */
 export function build({ rows = [], links = [], ...over }: { rows?: Row[]; links?: MarketLink[] } & Partial<OverviewInput> = {}): OverviewRead {

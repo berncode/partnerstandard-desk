@@ -560,36 +560,44 @@ describe('planChanges: an older file is upgraded on its next save', () => {
     expect(decoded.ok && decoded.value).toMatchObject({ upgrade: [], issues: [], value: { reviewItems: plan.reviewItems } });
   });
 
-  it('writes a version 1 Deals file’s two headers and its version first, then the change, and never a row it couldn’t read', () => {
+  it('writes a version 1 Deals file’s three headers, the Deal flow tab’s header and its version first, then the change, and never a row it couldn’t read', () => {
     const DEALS = DEALS_LAYOUT.tabs.deal;
+    const FLOW = DEALS_LAYOUT.tabs.dealFlow;
     const deal = (over: Partial<Deal>): Deal => ({
       id: 'd_one001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: '', name: '', value: 12000, status: 'open', stage: 'demo',
-      stageSince: '2026-10-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
+      stageSince: '2026-10-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
       updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
     });
     const deals = [deal({}), deal({ id: 'd_two001', customer: 'Contoso' })];
-    const v1 = asDealsVersion1(encodeDeals({ companyId: 'co_test000001', deals, registrations: [] }, { appUrl: 'https://desk.test/deals' }));
+    const v1 = asDealsVersion1(encodeDeals({ companyId: 'co_test000001', deals, registrations: [], dealFlows: [] }, { appUrl: 'https://desk.test/deals' }));
     setCell(v1, DEALS, 1, 'Value', '12k');
     const unreadable = v1[DEALS]![1]!.slice();
     const width = v1[DEALS]![0]!.length;
     const result = ok(planChanges(DEALS_SPEC, v1, [{ kind: 'update', id: 'd_two001', patch: { nextStep: 'Call on Monday' } }], makeStamp()));
-    expect(result.writes.slice(0, 2)).toEqual([
+    const flowHeader = DEALS_LAYOUT.columns.dealFlow.map((c) => c.header);
+    expect(result.writes.slice(0, 3)).toEqual([
       {
         op: 'update', tab: DEALS, row: 1, expectId: 'ID', idCol: 0,
-        cells: [{ col: width, value: 'Stage' }, { col: width + 1, value: 'In this stage since' }],
-        expectCells: [{ col: width, value: '' }, { col: width + 1, value: '' }],
+        cells: [{ col: width, value: 'Stage' }, { col: width + 1, value: 'In this stage since' }, { col: width + 2, value: 'Who leads' }],
+        expectCells: [{ col: width, value: '' }, { col: width + 1, value: '' }, { col: width + 2, value: '' }],
       },
-      { op: 'update', tab: '_meta', row: 2, expectId: 'schemaVersion', idCol: 0, cells: [{ col: 1, value: 2 }], expectCells: [{ col: 1, value: '1' }] },
+      {
+        op: 'update', tab: FLOW, row: 1, expectId: '', idCol: 0,
+        cells: flowHeader.map((value, col) => ({ col, value })), expectCells: flowHeader.map((_, col) => ({ col, value: '' })),
+      },
+      { op: 'update', tab: '_meta', row: 2, expectId: 'schemaVersion', idCol: 0, cells: [{ col: 1, value: 3 }], expectCells: [{ col: 1, value: '1' }] },
     ]);
-    // Then the changed row only: none of the row it couldn't read, and no Stage or In this stage since cell.
-    const rest = result.writes.slice(2);
+    // Then the changed row only: none of the row it couldn't read, and no Stage, In this stage since or Who leads cell.
+    const rest = result.writes.slice(3);
     expect(rest.map((w) => [w.op, w.tab, w.op === 'update' ? w.row : null, w.op === 'update' ? w.expectId : null])).toEqual([['update', DEALS, 3, 'd_two001']]);
     const cols = rest.flatMap((w) => (w.op === 'update' ? w.cells.map((c) => c.col) : []));
     expect(cols).not.toContain(width);
     expect(cols).not.toContain(width + 1);
+    expect(cols).not.toContain(width + 2);
     const next = applyWrites(v1, result.writes);
     expect(next[DEALS]![1]).toEqual(unreadable);
-    expect(next['_meta']![1]).toEqual(['schemaVersion', 2]);
+    expect(next[FLOW]).toEqual([flowHeader]);
+    expect(next['_meta']![1]).toEqual(['schemaVersion', 3]);
     const decoded = decodeDeals(next);
     expect(decoded.ok && decoded.value.upgrade).toEqual([]);
     expect(decoded.ok && decoded.value.issues.map((i) => [i.tab, i.row])).toEqual([[DEALS, 2]]);

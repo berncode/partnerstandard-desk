@@ -1,5 +1,7 @@
 // Plan 1's storage contract against fake Google, hand-edit cases included. Store-specific cases are in
-// workbook-store.test.ts.
+// workbook-store.test.ts, and the Deals file's tab order and dropdowns are at the end of this file.
+import { describe, expect, it } from 'vitest';
+import { NOW } from '@partner-desk/core/test-builders';
 import { runCaseStoreContract } from '../case-store.contract';
 import { runCompanyFactsStoreContract } from '../company-facts-store.contract';
 import { runDealBookStoreContract } from '../deal-book-store.contract';
@@ -11,6 +13,7 @@ import { cacheReads, createReadCache } from '../read-cache';
 import { MemoryFileLock, serializeApplies } from '../serialize';
 import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
+import { asDealsVersion2 } from '../sheet-codec/test-fixtures';
 import { MemoryWriteMarks } from '../write-marks';
 import { FakeGoogle, fakeClient } from './fake-google';
 import { MemoryFolderStore } from './folders';
@@ -165,3 +168,54 @@ function wrappedSettings() {
     wrap: { lock: new MemoryFileLock(), cache, marks: new MemoryWriteMarks() },
   };
 }
+
+describe('the Deals file on Google (Deals format version 3)', () => {
+  type Validation = { range: { sheetId: number; startColumnIndex: number }; rule: { condition: { values: Array<{ userEnteredValue: string }> } } };
+  const LEADS = 'We lead|Partner leads|Together';
+  const listsOn = (validations: unknown[], sheetId: number) => (validations as Validation[]).filter((v) => v.range.sheetId === sheetId)
+    .map((v) => [v.range.startColumnIndex, v.rule.condition.values.map((c) => c.userEnteredValue).join('|')]);
+
+  it('a new file has Deal flow before _meta, its header frozen and a dropdown on each stage, and Who leads its dropdown', async () => {
+    const { fake, options } = plain();
+    const { fileId } = await createGoogleDealBookStore(options).create(owner, 'co_abcdefghij');
+    const sheet = fake.spreadsheet(fileId)!;
+    const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index);
+    expect(tabs.map((t) => t.title)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta']);
+    const flow = tabs.find((t) => t.title === 'Deal flow')!;
+    expect(flow.frozenRows).toBe(1);
+    expect(listsOn(sheet.validations, flow.sheetId)).toEqual([[2, LEADS], [3, LEADS], [4, LEADS], [5, LEADS]]);
+    const deals = tabs.find((t) => t.title === 'Deals')!;
+    const lead = DEALS_LAYOUT.columns.deal.findIndex((c) => c.key === 'lead');
+    expect(listsOn(sheet.validations, deals.sheetId)).toContainEqual([lead, LEADS]);
+  });
+
+  it('a version 2 file’s next save makes the Deal flow tab after Registrations and before _meta, with its dropdowns', async () => {
+    const { fake, options } = plain();
+    const store = createGoogleDealBookStore(options);
+    const { fileId } = await store.create(owner, 'co_abcdefghij');
+    const added = await store.apply({ fileId }, { kind: 'add', values: { partnerId: 'p_res001', customer: 'Northwind' } }, { now: NOW, actor: 'Ruth' });
+    if (!added.ok) throw new Error(added.message);
+    // The file as a version 2 build left it, with a tab of the person's own at the end.
+    const old = asDealsVersion2(fake.getWorkbook(fileId));
+    old['My notes'] = [['Note'], ['Ask Northwind about the second site']];
+    fake.setWorkbook(fileId, old);
+    expect(await store.read({ fileId })).toMatchObject({ ok: true, snapshot: { value: { dealFlows: [] }, issues: [] } });
+    expect(fake.getWorkbook(fileId)).toEqual(old);
+
+    const set = await store.apply({ fileId }, {
+      kind: 'setFlow', partnerId: 'p_res001', leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: null }, expectedUpdatedAt: null,
+    }, { now: NOW, actor: 'Ruth' });
+    expect(set.ok).toBe(true);
+    const sheet = fake.spreadsheet(fileId)!;
+    const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index).map((t) => t.title);
+    expect(tabs).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta', 'My notes']);
+    const flow = sheet.sheets.find((t) => t.title === 'Deal flow')!;
+    expect(flow.frozenRows).toBe(1);
+    expect(listsOn(sheet.validations, flow.sheetId)).toEqual([[2, LEADS], [3, LEADS], [4, LEADS], [5, LEADS]]);
+    const wb = fake.getWorkbook(fileId);
+    expect(wb['Deal flow']![0]).toEqual(DEALS_LAYOUT.columns.dealFlow.map((c) => c.header));
+    expect(wb['Deal flow']![1]!.slice(1, 6)).toEqual(['p_res001', 'Partner leads', '', 'Together', '']);
+    expect(wb['_meta']!.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 3]);
+    expect(wb['My notes']).toEqual(old['My notes']);
+  });
+});

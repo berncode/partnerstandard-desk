@@ -98,10 +98,10 @@ function readRow(cells: Record<string, string>): Read {
 
 /** What the deal schema says is wrong with the row, which catches an empty customer and texts over their limits. */
 function schemaProblem(values: Record<string, unknown>, partnerId: string): string | null {
-  // The stage is the add's (changes.ts): a paste reads none.
+  // The stage and the lead are the add's (changes.ts): a paste reads neither.
   const result = dealSchema.safeParse({
     ...values, id: 'd_preview', partnerId, closedOn: values.closedOn ?? null, partnerOwnerId: null, stage: 'registered', stageSince: null,
-    updatedAt: null, updatedBy: 'preview',
+    lead: null, updatedAt: null, updatedBy: 'preview',
   });
   return result.success ? null : (result.error.issues[0]?.message ?? COPY.FIX_FIELDS);
 }

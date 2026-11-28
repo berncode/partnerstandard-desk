@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { COPY } from '@partner-desk/copy';
 import { idSchema, isoDateSchema, updatedAtSchema, updatedBySchema } from '../shared/schemas';
+import { DEAL_LEADS } from './deal-flow';
 import { DEAL_BROUGHT_BY, DEAL_STAGES, DEAL_STATUSES, type Deal } from './types';
 
 export const DEAL_CUSTOMER_MAX = 200;
@@ -30,6 +31,7 @@ export const dealSchema = z.object({
   ourOwner: short(DEAL_OWNER_MAX),
   partnerOwnerId: idSchema.nullable(),
   nextStep: short(DEAL_NEXT_STEP_MAX),
+  lead: z.enum(DEAL_LEADS).nullable(),
   updatedAt: updatedAtSchema,
   updatedBy: updatedBySchema,
 }) satisfies z.ZodType<Deal>;
