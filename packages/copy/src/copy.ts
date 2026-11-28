@@ -2556,6 +2556,7 @@ export const COPY = {
   PROG_PAID_HOW: 'How partners are paid',
   PROG_PAID_AS: 'Paid as',
   PROG_COMMISSION: 'Commission',
+  PROG_REVENUE_SHARE: 'Revenue share',
   PROG_PATTERN_ONEOFF: 'One-off, nothing on renewals',
   PROG_PATTERN_LIFETIME: 'When the customer signs, plus every renewal',
   PROG_PAID_ON: 'Paid on',

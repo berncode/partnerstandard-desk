@@ -4,7 +4,7 @@
 
 import Link from 'next/link';
 import { useId, useRef } from 'react';
-import { BADGE_URL, CERTIFICATE_URL, KIND, levelCheck, levelNames, PLURAL, PREF_REQ, rateLine, WORD, type Bar, type PrefReq } from '@partner-desk/core';
+import { BADGE_URL, CERTIFICATE_URL, KIND, levelCheck, levelNames, PLURAL, PREF_REQ, payWord, rateLine, type Bar, type PrefReq } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { useViewer } from '@/storage-context';
 import { Button } from '@/ui/button';
@@ -94,7 +94,7 @@ export function PreferredStep({ company, program: p, errors, onChange }: StepPro
                 <li className={checkRow}>
                   <input type="checkbox" className={checkbox} checked disabled aria-labelledby={`${ids}-money-line`} />
                   <span id={`${ids}-money-line`} className="min-w-0 break-words">
-                    {COPY.PROG_HIGHER(WORD[p.money.model], rateLine(company, p, 'reg'), rateLine(company, p, 'pref'))}
+                    {COPY.PROG_HIGHER(payWord(p), rateLine(company, p, 'reg'), rateLine(company, p, 'pref'))}
                   </span>
                   <Link href={programPath(p.id, 'money')} onClick={toTop} className={linkClass}>{COPY.PROG_CHANGE}</Link>
                 </li>

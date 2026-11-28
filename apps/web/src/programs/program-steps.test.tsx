@@ -520,6 +520,21 @@ describe('program steps, from Program Designer', () => {
       expect(paid).toHaveDisplayValue('No payment, the integration is the value');
     });
 
+    it('a technology program on Revenue share says revenue share in the Preferred money line and the Money dropdown; a referral program says commission', () => {
+      const tech = ofType('technology', 'pg_technology');
+      const onShare: Program = { ...tech, money: { ...tech.money, model: 'commission' } };
+      const { unmount } = show('preferred', { program: onShare });
+      expect(within(group('Money')).getByText(/^Higher revenue share: /)).toBeInTheDocument();
+      unmount();
+      const { unmount: unmount2 } = show('money', { program: onShare });
+      expect(screen.getByRole('combobox', { name: 'Revenue share' })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Commission' })).not.toBeInTheDocument();
+      unmount2();
+      const referral = ofType('referral', 'pg_referral');
+      show('money', { program: referral });
+      expect(screen.getByRole('combobox', { name: 'Commission' })).toBeInTheDocument();
+    });
+
     it('Remove this level shows Add a Preferred level, which brings it back', async () => {
       const { user, save } = show('preferred');
       await user.click(screen.getByRole('button', { name: 'Remove this level' }));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { brightpage, northwind } from './examples';
 import { OUTPUT_NOTE, publicBlocks, publicPlain } from './public-page';
+import { payWord } from './catalog';
 import { newCompanyFacts } from './new-program';
 import { programSheet, rateLine } from './sheet';
 import type { CompanyFacts, Program } from './types';
@@ -169,6 +170,16 @@ describe('public page', () => {
     expect(t).not.toContain('Your deals are protected');
     expect(t).toContain('We reward you with early access and a listing.');
     expect(t).not.toContain('Higher');
+  });
+  it('a technology program on Revenue share says revenue share, a referral program still says commission', () => {
+    const tech = clone(consulting);
+    tech.type = 'technology';
+    expect(plain(nw, tech)).toContain('- Higher revenue share: ');
+    expect(plain(nw, tech)).not.toContain('Higher commission');
+    expect(payWord(tech)).toBe('revenue share');
+    expect(plain(nw, consulting)).toContain('Higher commission');
+    expect(payWord(consulting)).toBe('commission');
+    expect(payWord({ ...tech, money: { ...tech.money, model: 'fee' } })).toBe('fee');
   });
   it('a flat fee reads per new customer', () => {
     const p = clone(reseller);

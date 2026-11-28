@@ -36,6 +36,10 @@ export const MODELS = Object.fromEntries(Object.entries(models).map(([kind, list
 
 export const WORD: Record<Model, string> = { commission: 'commission', margin: 'margin', fee: 'fee', none: '' };
 
+/** The word for how a program pays: a technology or integration program on commission calls it "revenue share", its own name for it. */
+export const payWord = (p: Pick<Program, 'type' | 'money'>): string =>
+  KIND[p.type] === 'product' && p.money.model === 'commission' ? 'revenue share' : WORD[p.money.model];
+
 /* From the hub's Preferred Partner Program guide and the Partner Program Sheet (packages/method, CC BY 4.0) */
 export const BENEFITS: { g: BenefitGroup; items: readonly (readonly [string, string])[] }[] = [...PROGRAM_BENEFITS];
 
