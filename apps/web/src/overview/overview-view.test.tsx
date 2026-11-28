@@ -43,6 +43,14 @@ describe('OverviewView', () => {
     ]);
   });
 
+  it('describes a check’s number by its row’s sentence', () => {
+    render(<OverviewView read={withChecks()} />);
+    const [market, , , belowTarget] = within(region('To check')).getAllByRole('listitem');
+    expect(within(market!).getByRole('button', { name: '6 partners' })).toHaveAccessibleDescription('DACH Reseller: 6 partners reached Qualification, none signed.');
+    expect(within(belowTarget!).getByRole('button', { name: '3 reviews' }))
+      .toHaveAccessibleDescription('Reseller · DACH: 3 of 4 reviews this quarter won fewer deals than their target.');
+  });
+
   it('opens the market or the program a check is about from its row', () => {
     render(<OverviewView read={withChecks()} />);
     const [market, hypothesis, signedNoDeal, belowTarget] = within(region('To check')).getAllByRole('listitem');

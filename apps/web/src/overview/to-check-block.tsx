@@ -6,6 +6,7 @@ import type { OverviewRead } from '@partner-desk/commands';
 import { CHECK_LIMITS, type OverviewCheck } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { ChevronDown } from 'lucide-react';
+import { useId } from 'react';
 import { cn } from '@/ui/cn';
 import { AppLink } from '@/ui/preview';
 import { Block, EMPTY, NAME } from './block';
@@ -70,15 +71,17 @@ function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<
 function CheckLine({ row, read }: { row: CheckRow; read: OverviewRead }) {
   const lists = useShortList({ behind: row.list });
   const opener = lists.opener('behind');
+  // The number's name says only how many ("6 partners"): its row's sentence says of what.
+  const seesId = useId();
   return (
     <li className="py-2.5">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="font-medium break-words">{row.sees}</p>
+          <p id={seesId} className="font-medium break-words">{row.sees}</p>
           <p className="text-sm text-ink-3">{row.todo}</p>
         </div>
         <div className="flex min-w-0 max-w-full items-baseline gap-3 text-sm">
-          <CountButton {...opener} label={row.label} className="inline-flex shrink-0 items-center gap-0.5 px-1">
+          <CountButton {...opener} label={row.label} describedBy={seesId} className="inline-flex shrink-0 items-center gap-0.5 px-1">
             {sizeOf(row.list)}
             <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', opener.expanded && 'rotate-180')} aria-hidden />
           </CountButton>

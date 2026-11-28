@@ -45,18 +45,18 @@ export function useShortList<K extends string>(lists: Readonly<Record<K, ListOf>
 }
 
 /**
- * A number that opens what is behind it right below its row. Named by `label` for a screen reader; it shows `children`,
- * or the count, underlined while its list is open. It names the list it opens only while the list is there. Nothing
- * behind it: plain text.
+ * A number that opens what is behind it right below its row. Named by `label` for a screen reader, and described by
+ * the element `describedBy` names, if any; it shows `children`, or the count, underlined while its list is open. It
+ * names the list it opens only while the list is there. Nothing behind it: plain text.
  */
-export function CountButton({ list, expanded, controls, onToggle, label, children, className }: Opener & {
-  label: string; children?: ReactNode; className?: string;
+export function CountButton({ list, expanded, controls, onToggle, label, describedBy, children, className }: Opener & {
+  label: string; describedBy?: string; children?: ReactNode; className?: string;
 }) {
   const shown = children ?? sizeOf(list);
   if (sizeOf(list) === 0) return <span className="tabular-nums">{shown}</span>;
   return (
-    <button type="button" aria-expanded={expanded} aria-controls={expanded ? controls : undefined} aria-label={label} onClick={onToggle}
-      className={cn(NUMBER, 'aria-expanded:underline', className)}>
+    <button type="button" aria-expanded={expanded} aria-controls={expanded ? controls : undefined} aria-label={label}
+      aria-describedby={describedBy} onClick={onToggle} className={cn(NUMBER, 'aria-expanded:underline', className)}>
       {shown}
     </button>
   );
