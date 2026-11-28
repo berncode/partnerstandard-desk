@@ -1,11 +1,11 @@
 import { COPY } from '@partner-desk/copy';
 import { CHECK_LIMITS, marketDisplayName, programLabel } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS, STEP_LABELS } from '@partner-desk/method';
-import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
-import { edition } from './edition';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The switch to Strategy and the Overview (plan strategy overview, Task 7), in both editions: hosted with the test user's
-// files in memory, a company server with them in its own database. Each test signs in as its own made-up person.
+// files in memory, a company server with them in its own database. Each test signs in as its own made-up person. A
+// company server's viewer reads the Overview in team.spec.ts, where a viewer is signed in already.
 
 /** What the `overview` fixture made: its partners in /api/test-seed's order (`OVERVIEW_PARTNERS`). */
 interface Seeded { marketId: string; programId: string; partnerIds: string[]; accountIds: string[]; mapIds: string[]; caseId: string; dealId: string }
@@ -195,63 +195,4 @@ test('a phone shows the switch in the panel and the Overview with no sideways sc
     expect(box.x, scrolled).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, scrolled).toBeLessThanOrEqual(width);
   }
-});
-
-// A company server's viewer (plan 15): only an admin invites one, and only by email.
-const ADMIN = 'admin@halden.example';
-
-type Mail = { subject: string; text: string };
-const outbox = async (request: APIRequestContext, to: string): Promise<Mail[]> =>
-  ((await (await request.get(`/api/test-mail?to=${encodeURIComponent(to)}`)).json()) as { messages: Mail[] }).messages;
-
-/** The confirm page link in the newest email to `to`, once there are more than `before`. */
-async function newLink(request: APIRequestContext, to: string, before: number): Promise<string> {
-  await expect.poll(async () => (await outbox(request, to)).length).toBeGreaterThan(before);
-  const mail = (await outbox(request, to)).at(-1)!;
-  const link = mail.text.match(/https?:\/\/\S+\/sign-in\/confirm\?token=[A-Za-z0-9]+/)?.[0];
-  expect(link, mail.text).toBeTruthy();
-  return link!;
-}
-
-/** Opens the link in a browser of its own and presses Sign in: the person lands on This week. */
-async function signInWith(browser: Browser, link: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await open(page, link);
-  await main(page).getByRole('button', { name: COPY.SIGN_IN_CONFIRM_BUTTON, exact: true }).click();
-  await expect(page).toHaveURL(/\/this-week$/);
-  await page.waitForLoadState('networkidle');
-  return page;
-}
-
-test('a viewer reads the Overview on a company server', async ({ browser, page, request }) => {
-  test.skip(edition() !== 'database', 'Only a company server has viewers');
-  // Two sign-ins by email link.
-  test.setTimeout(90_000);
-  const viewerEmail = `ben.kim-${Date.now().toString(36)}@halden.example`;
-
-  // [builder's call] The admin signs in by email link once here: with team.spec.ts and database-edition.spec.ts, three
-  // links to that address in a run, the most the sign-in page sends one address in 15 minutes. Costs if wrong: a
-  // fourth sign-in of the admin in one window says "That's a lot of links".
-  const before = (await outbox(request, ADMIN)).length;
-  await open(page, '/sign-in');
-  await main(page).getByLabel(COPY.SIGN_IN_EMAIL_LABEL).fill(ADMIN);
-  await main(page).getByRole('button', { name: COPY.SIGN_IN_EMAIL_SEND }).click();
-  const admin = await signInWith(browser, await newLink(request, ADMIN, before));
-  await open(admin, '/settings');
-  const members = admin.getByRole('region', { name: COPY.MEMBERS_TITLE });
-  await members.getByRole('textbox', { name: COPY.INVITE_EMAIL_LABEL }).fill(viewerEmail);
-  await members.getByRole('combobox', { name: COPY.MEMBERS_ROLE_LABEL, exact: true }).selectOption({ label: COPY.MEMBERS_ROLES.viewer });
-  await members.getByRole('button', { name: COPY.INVITE_SEND }).click();
-  await expect(members.getByRole('status')).toHaveText(COPY.INVITE_SENT(viewerEmail));
-
-  // The viewer signs in from the invite, and Strategy opens the Overview with its blocks.
-  const viewer = await signInWith(browser, await newLink(request, viewerEmail, 0));
-  const sidebar = viewer.getByRole('complementary');
-  await parts(sidebar).getByRole('button', { name: COPY.NAV_STRATEGY }).click();
-  await expect(viewer).toHaveURL(/\/overview$/);
-  await viewer.waitForLoadState('networkidle');
-  await expect(main(viewer).getByRole('heading', { level: 1, name: COPY.NAV_OVERVIEW })).toBeVisible();
-  for (const name of BLOCKS) await expect(block(viewer, name), name).toBeVisible();
-  await expect(main(viewer).getByRole('combobox', { name: COPY.OVERVIEW_PERIOD })).toBeVisible();
-  for (const opened of [admin, viewer]) await opened.context().close();
 });
