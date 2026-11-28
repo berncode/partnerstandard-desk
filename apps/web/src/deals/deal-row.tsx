@@ -2,9 +2,9 @@
 
 // One deal as a row: the customer, then its fields with their labels beside them. Each field saves on its own when it
 // changes. With `readOnly` the row shows its values as text, with no control: for a viewer and a page that needs a new
-// sign-in. Every field has its own place, the same in every row at every width: on a wide screen three columns, Deal,
-// Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. On a phone they
-// stack in that order.
+// sign-in. Every field has its own place, the same in every row at every width: in a wide row three columns, Deal,
+// Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. In a narrow one
+// (a phone, or a tablet with the sidebar shown) they stack in that order.
 import { dayLabel, DEAL_BROUGHT_BY, isUnclearNumber, parseNumber, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf, type Currency, type Deal, type DealBroughtBy, type IsoDate, type Person, type Protection, type StageChoice } from '@partner-desk/core';
 import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -90,8 +90,18 @@ function LastUpdatedBy({ deal }: { deal: Deal }) {
   return name === '' ? null : <p className="text-xs break-words text-ink-3">{COPY.DEAL_LAST_UPDATED_BY(name)}</p>;
 }
 
-/** A field's place kept empty, so every other field stays where it is in every row; a phone's stack needs none. */
-const EmptyPlace = () => <div aria-hidden className="hidden sm:block" />;
+/**
+ * The row's columns by its own width, not the window's: the sidebar takes its share from a tablet up, and columns by
+ * the window cut the controls short there ("Regis…"). One column below 44rem, two from there (as a review's deal line),
+ * three from 58rem. [builder's call] Three from 58rem, not about 66: with the sidebar shown a 1280 px window gives the
+ * row about 59rem and a 1440 px one about 65rem, and both keep their three columns, every control whole. Costs if wrong:
+ * just above 58rem the Value field is a few pixels narrower than its widest; a 1024 px window (a row of about 43rem)
+ * stacks the fields in one column, as a review's deal line does.
+ */
+const FIELDS = 'grid gap-x-4 gap-y-1 @min-[44rem]:grid-cols-2 @min-[58rem]:grid-cols-3';
+
+/** A field's place kept empty, so every other field stays where it is in every row; a one-column stack needs none. */
+const EmptyPlace = () => <div aria-hidden className="hidden @min-[44rem]:block" />;
 
 /** One field: its label beside its value, and why its last save was refused under the value. */
 export function Pair({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
@@ -127,10 +137,10 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
       [COPY.DEAL_FIELD_NEXT_STEP, deal.nextStep],
     ];
     return (
-      <li className="grid gap-2 px-3 py-2">
+      <li className="@container grid gap-2 px-3 py-2">
         <p className="text-sm font-medium break-words">{deal.customer}</p>
         {registration && <RegistrationLine registration={registration} />}
-        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+        <dl className={FIELDS}>
           {facts.map(([label, value]) => (value === ''
             ? <EmptyPlace key={label} />
             : (
@@ -154,7 +164,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
   );
 
   return (
-    <li className="grid gap-2 px-3 py-2">
+    <li className="@container grid gap-2 px-3 py-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <InlineText value={deal.customer} label={COPY.DEAL_FIELD_CUSTOMER} field="customer" className="text-sm font-medium"
@@ -164,7 +174,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
       </div>
       {registration && <RegistrationLine registration={registration} />}
-      <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className={FIELDS}>
         {text('name', COPY.DEAL_FIELD_NAME)}
         <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />
         <Pair label={COPY.DEAL_FIELD_STAGE} error={errors.status ?? errors.stage}>
