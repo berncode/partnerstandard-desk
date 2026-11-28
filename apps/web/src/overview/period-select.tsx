@@ -6,7 +6,7 @@
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useOptimistic, useTransition } from 'react';
 import { cn } from '@/ui/cn';
 import { controlClass } from '@/ui/control';
 import { overviewAddress, periodOf } from './overview-links';
@@ -14,13 +14,18 @@ import { overviewAddress, periodOf } from './overview-links';
 export function PeriodSelect({ period }: { period: OverviewPeriod }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // Uncontrolled, so the choice shows while the page reads again; a new period from the address starts it afresh.
+  // The choice shows while the page reads the Overview again, then the address's period. One select throughout, so
+  // the focus stays on it: Next.js keeps the page across a change of the address's period.
+  const [shown, setShown] = useOptimistic(period);
   return (
-    <select key={period} defaultValue={period} aria-label={COPY.OVERVIEW_PERIOD} aria-busy={pending || undefined}
+    <select value={shown} aria-label={COPY.OVERVIEW_PERIOD} aria-busy={pending || undefined}
       className={cn(controlClass, 'w-auto max-w-full')}
       onChange={(e) => {
         const next = periodOf(e.target.value) ?? 'quarter';
-        startTransition(() => router.replace(overviewAddress(next)));
+        startTransition(() => {
+          setShown(next);
+          router.replace(overviewAddress(next));
+        });
       }}>
       {OVERVIEW_PERIODS.map((p) => <option key={p} value={p}>{COPY.OVERVIEW_PERIOD_CHOICES[p]}</option>)}
     </select>

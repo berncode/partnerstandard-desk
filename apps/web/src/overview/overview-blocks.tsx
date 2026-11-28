@@ -85,21 +85,34 @@ const checkKey = (check: OverviewCheck): string =>
   check.kind === 'hypothesisDoesntHold' ? `${check.kind}:${check.marketId}:${check.hypothesisId}`
     : `${check.kind}:${check.kind === 'marketNoSigned' ? check.marketId : check.programId}`;
 
-/** One check's row: what Desk sees, what to check, and how many partners or reviews are behind it. */
-function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<string, string>): { sees: string; todo: string; list: ListOf; label: string } {
+interface CheckRow {
+  sees: string;
+  todo: string;
+  list: ListOf;
+  label: string;
+  /** The market's or program's page, and the name it is shown by there. */
+  about: { href: string; name: string };
+}
+
+/** One check's row: what Desk sees, what to check, how many partners or reviews are behind it, and what it is about. */
+function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<string, string>): CheckRow {
   const period = overview.range.period;
   const market = (id: string) => overview.markets.find((m) => m.marketId === id)?.displayName ?? '';
   const program = (id: string) => titles.get(id) ?? '';
+  const ofMarket = (id: string) => ({ href: marketAddress(id), name: market(id) });
+  const ofProgram = (id: string) => ({ href: programAddress(id), name: program(id) });
   switch (check.kind) {
     case 'marketNoSigned':
       return {
         sees: COPY.OVERVIEW_CHECK_MARKET(market(check.marketId), check.reached.length), todo: COPY.OVERVIEW_CHECK_MARKET_TODO,
         list: { kind: 'partners', ids: check.reached }, label: COPY.OVERVIEW_CHECK_PARTNERS(check.reached.length),
+        about: ofMarket(check.marketId),
       };
     case 'hypothesisDoesntHold':
       return {
         sees: COPY.OVERVIEW_CHECK_HYPOTHESIS(market(check.marketId), check.hypothesisName, check.reviews.length, period),
         todo: COPY.OVERVIEW_CHECK_HYPOTHESIS_TODO, list: { kind: 'reviews', refs: check.reviews }, label: COPY.OVERVIEW_CHECK_REVIEWS(check.reviews.length),
+        about: ofMarket(check.marketId),
       };
     case 'signedNoDeal': {
       // Behind it: the partners signed 90 days ago or more that have no deal yet.
@@ -107,20 +120,22 @@ function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<
       return {
         sees: COPY.OVERVIEW_CHECK_SIGNED(program(check.programId), check.withDeal.length, check.signed90.length, CHECK_LIMITS.activationDays),
         todo: COPY.OVERVIEW_CHECK_SIGNED_TODO, list: { kind: 'partners', ids: without }, label: COPY.OVERVIEW_CHECK_PARTNERS(without.length),
+        about: ofProgram(check.programId),
       };
     }
     case 'belowTarget':
       return {
         sees: COPY.OVERVIEW_CHECK_TARGET(program(check.programId), check.below.length, check.of.length, period),
         todo: COPY.OVERVIEW_CHECK_TARGET_TODO, list: { kind: 'reviews', refs: check.below }, label: COPY.OVERVIEW_CHECK_REVIEWS(check.below.length),
+        about: ofProgram(check.programId),
       };
   }
 }
 
 /**
- * The checks that apply, in the order 1 to 4 and then by the market's or program's order (decision 15). [builder's
- * call] The market's or program's name in a row is text, not a link: the sentence is one copy line, and the Markets
- * and Programs blocks link the names. Costs if wrong: the copy split around the name.
+ * The checks that apply, in the order 1 to 4 and then by the market's or program's order (decision 15). Each sentence
+ * stays one copy line; the market or program it is about opens from the link at the end of its row (controller's
+ * ruling on the design's "the market's name opens the market", Task 5 review).
  */
 export function ToCheckBlock({ overview, titles }: { overview: Overview; titles: ReadonlyMap<string, string> }) {
   return (
@@ -130,15 +145,20 @@ export function ToCheckBlock({ overview, titles }: { overview: Overview; titles:
           {overview.checks.map((check) => {
             const row = checkRow(check, overview, titles);
             return (
-              <li key={checkKey(check)} className="flex items-start justify-between gap-3 py-2.5">
-                <div className="min-w-0">
+              <li key={checkKey(check)} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-2.5">
+                <div className="min-w-0 flex-1 basis-64">
                   <p className="font-medium break-words">{row.sees}</p>
                   <p className="text-sm text-ink-3">{row.todo}</p>
                 </div>
-                <CountButton list={row.list} label={row.label} className="inline-flex shrink-0 items-center gap-0.5 px-1 text-sm">
-                  {sizeOf(row.list)}
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                </CountButton>
+                <div className="flex min-w-0 max-w-full items-baseline gap-3 text-sm">
+                  <CountButton list={row.list} label={row.label} className="inline-flex shrink-0 items-center gap-0.5 px-1">
+                    {sizeOf(row.list)}
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                  </CountButton>
+                  <AppLink href={row.about.href} aria-label={COPY.OVERVIEW_CHECK_OPEN(row.about.name)} className={cn(NAME, 'min-w-0 break-words')}>
+                    {row.about.name}{' '}<span aria-hidden className="text-ink-3">›</span>
+                  </AppLink>
+                </div>
               </li>
             );
           })}

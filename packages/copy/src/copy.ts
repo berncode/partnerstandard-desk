@@ -714,6 +714,8 @@ export const COPY = {
     `${program}: ${below} of ${of} ${of === 1 ? 'review' : 'reviews'} ${inThePeriod(period)} won fewer deals than ${of === 1 ? 'its' : 'their'} target.`,
   OVERVIEW_CHECK_TARGET_TODO: "Check the business case's assumptions or the program's offer.",
   OVERVIEW_NOTHING_TO_CHECK: 'Nothing to check right now.',
+  /** The link at the end of a check's row, shown as the market's or program's name: its name for a screen reader. */
+  OVERVIEW_CHECK_OPEN: (name: string) => `Open ${name}`,
   /** A file the Overview could not read: the block says what is left out. */
   OVERVIEW_UNREAD_MAPS: (n: number) => (n === 1 ? '1 plan could not be read. Its reviews are not counted.' : `${n} plans could not be read. Their reviews are not counted.`),
   OVERVIEW_UNREAD_MARKETS: (n: number) => (n === 1

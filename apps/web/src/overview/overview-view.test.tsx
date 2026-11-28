@@ -117,6 +117,19 @@ describe('OverviewView', () => {
     ]);
   });
 
+  it('opens the market or the program a check is about from its row', () => {
+    render(<OverviewView read={withChecks()} timeZone="Europe/Vienna" />);
+    const [market, hypothesis, signedNoDeal, belowTarget] = within(region('To check')).getAllByRole('listitem');
+    const toMarket = within(market!).getByRole('link', { name: 'Open DACH Reseller' });
+    expect(toMarket).toHaveAttribute('href', '/markets/m_1');
+    expect(toMarket).toHaveTextContent('DACH Reseller ›');
+    expect(within(hypothesis!).getByRole('link', { name: 'Open DACH Reseller' })).toHaveAttribute('href', '/markets/m_1');
+    const toProgram = within(signedNoDeal!).getByRole('link', { name: 'Open Reseller · DACH' });
+    expect(toProgram).toHaveAttribute('href', '/programs/pg_1/why');
+    expect(toProgram).toHaveTextContent('Reseller · DACH ›');
+    expect(within(belowTarget!).getByRole('link', { name: 'Open Reseller · DACH' })).toHaveAttribute('href', '/programs/pg_1/why');
+  });
+
   it('says the period in the check rows', () => {
     const { unmount } = render(<OverviewView read={withChecks('last-quarter', '2026-08-15')} timeZone="Europe/Vienna" />);
     expect(screen.getByText('DACH Reseller, hypothesis \'IT firms with a security practice\': 2 reviews last quarter say it doesn\'t hold.')).toBeInTheDocument();
@@ -315,5 +328,15 @@ describe('PeriodSelect', () => {
     expect(router.replace).toHaveBeenCalledWith('/overview?period=last-quarter');
     await user.selectOptions(select, 'This quarter');
     expect(router.replace).toHaveBeenLastCalledWith('/overview');
+  });
+
+  it('keeps its focus, and follows the address, when the page reads the new period', () => {
+    const { rerender } = render(<PeriodSelect period="quarter" />);
+    const select = screen.getByRole('combobox', { name: 'Period' });
+    select.focus();
+    rerender(<PeriodSelect period="last-quarter" />);
+    expect(screen.getByRole('combobox', { name: 'Period' })).toBe(select);
+    expect(document.activeElement).toBe(select);
+    expect(select).toHaveValue('last-quarter');
   });
 });
