@@ -17,9 +17,11 @@ export const PARTNER_TAB_NAMES: Record<PartnerTab, string> = {
 
 /**
  * Opens a tab of the open partner type and waits until it is the selected one and its address says so. The tab is found
- * in the list "Parts of this partner type": "Recruitment" is also a stage label in the header.
+ * in the list "Parts of this partner type": "Recruitment" is also a stage label in the header. It first waits for
+ * `networkidle`, so the page is hydrated before the tab is read or clicked (a click before that would be lost).
  */
 export async function openPartnerTab(page: Page, tab: PartnerTab) {
+  await page.waitForLoadState('networkidle');
   const trigger = page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES[tab] });
   // A tab already open is not clicked again: a click on it pushes nothing.
   if ((await trigger.getAttribute('aria-selected')) !== 'true') await trigger.click();
