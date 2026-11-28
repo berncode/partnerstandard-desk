@@ -112,6 +112,15 @@ export function queryString(q: PartnerQuery): string {
   return `?${params.toString()}`;
 }
 
+/**
+ * The Partners page showing exactly the partners of a view, a stage or step of it, a market or a program, and nothing
+ * else filtered: where a number on the Overview opens the partners behind it (plan decision 14).
+ */
+export function partnersAddress(filters: Pick<PartnerQuery, 'view'> & Partial<Pick<PartnerQuery, 'stage' | 'market' | 'program'>>): string {
+  const plain: PartnerQuery = { view: filters.view, type: null, market: null, program: null, stage: null, health: null, sort: 'recent', layout: 'list' };
+  return `/partners${queryString({ ...plain, ...filters })}`;
+}
+
 /** Another view keeps the type, the market and the layout, and drops the stage (each view has its own). */
 export const switchView = (q: PartnerQuery, view: View): PartnerQuery => ({
   ...q, view, stage: null, layout: hasBoard(view) ? q.layout : 'list',
