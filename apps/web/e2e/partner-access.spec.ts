@@ -1,6 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
-import { COPY } from '@partner-desk/copy';
-import { openPartnerTab } from './partner-tabs';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // Personal links and deal registration end to end (partner access, part 1, task 21), in both editions as the other
@@ -111,7 +110,7 @@ async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
   const people = page.getByTestId('people-line');
   // The rows with Access sit under Change.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await people.getByRole('button', { name: `Access for ${name}` }).click();
   return people.getByRole('group', { name: `Access for ${name}` });
 }
@@ -622,7 +621,7 @@ test('Deals open from before a registration: This week’s line opens its answer
   // While Lena's page is open, the owner changes her email in People: that ends her link on that save.
   await page.goto(`/partners/${accountId}`);
   const people = page.getByTestId('people-line');
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   const row = people.getByRole('listitem').filter({ hasText: 'Lena Ortiz' });
   await row.getByRole('button', { name: /^Email: / }).click();
   await row.getByRole('textbox', { name: 'Email' }).fill(`lena+${tag}@litware.example`);

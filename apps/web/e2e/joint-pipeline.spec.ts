@@ -1,6 +1,6 @@
 import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { openPartnerTab } from './partner-tabs';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The joint pipeline, part 1, end to end (plan task 7), in both editions as the other specs are: the owner moves a deal
@@ -111,7 +111,7 @@ async function copyLink(page: Page, accountId: string, name: string, ticks: read
   await page.goto(`/partners/${accountId}`);
   const people = page.getByTestId('people-line');
   // The rows with Access sit under Change.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   const panel = people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
   for (const tick of ticks) await expect(panel.getByRole('checkbox', { name: tick })).toBeChecked();

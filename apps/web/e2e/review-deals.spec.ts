@@ -1,6 +1,6 @@
 import { COPY, DEAL_STAGE_LABELS, PARTNER_ACCESS_LABELS } from '@partner-desk/copy';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
-import { openPartnerTab } from './partner-tabs';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The joint pipeline, part 2, end to end (plan task 5), in both editions as the other specs are: the business review's
@@ -142,7 +142,7 @@ async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
   const people = page.getByTestId('people-line');
   // The rows with Access sit under Change.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   return people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
 }

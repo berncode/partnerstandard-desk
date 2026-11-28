@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { COPY } from '@partner-desk/copy';
-import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
+import { openPartnerTab, openPeopleList, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 /** The sample book's partners, in /api/test-seed's order. */
@@ -180,7 +180,7 @@ test('Overview: details, each market with its own partner hypothesis, and people
   await people.getByLabel('Role').selectOption({ label: 'Seller' });
   await people.getByRole('button', { name: 'Add', exact: true }).click();
   // The active-seller box sits in People's rows, which Change opens.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await people.getByRole('checkbox', { name: 'Active seller' }).check();
   await expect(people.getByText('1 active seller')).toBeVisible();
 });
@@ -499,7 +499,7 @@ test('Review Focus 5: twelve people at 375 px, the line, the list and the form e
   for (const name of names) await expect(people.getByText(name, { exact: true })).toHaveCount(1);
   expect(await noSidewaysScroll(page)).toBe(true);
 
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await expect(people.getByRole('button', { name: COPY.DONE })).toBeVisible();
   await expect(people.getByRole('button', { name: COPY.DELETE_NAMED(names[0]!) })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);

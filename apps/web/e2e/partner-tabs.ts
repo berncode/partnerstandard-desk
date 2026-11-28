@@ -27,3 +27,16 @@ export async function openPartnerTab(page: Page, tab: PartnerTab) {
   if ((await trigger.getAttribute('aria-selected')) !== 'true') await trigger.click();
   await expect(trigger).toHaveAttribute('aria-selected', 'true');
 }
+
+/**
+ * Opens People's full list (Change, with Access and delete) and waits until it shows: the button then reads Done and is
+ * expanded. It first waits for `networkidle`, so the page is hydrated before Change is clicked (a click before that would
+ * be lost, and the Access buttons would never appear). Gives back the People line.
+ */
+export async function openPeopleList(page: Page) {
+  await page.waitForLoadState('networkidle');
+  const people = page.getByTestId('people-line');
+  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await expect(people.getByRole('button', { name: COPY.DONE })).toHaveAttribute('aria-expanded', 'true');
+  return people;
+}

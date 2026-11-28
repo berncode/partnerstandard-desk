@@ -2,7 +2,7 @@ import { COPY, MAP_ACTIVITY_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_L
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { appUrl, edition } from './edition';
-import { openPartnerTab } from './partner-tabs';
+import { openPartnerTab, openPeopleList } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 // The one view of a person at a partner end to end (partner access, part 2, task 7), in both editions as the other
@@ -123,7 +123,7 @@ async function accessPanel(page: Page, accountId: string, name: string) {
   await page.goto(`/partners/${accountId}`);
   const people = page.getByTestId('people-line');
   // The rows with Access sit under Change.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   return people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
 }
@@ -173,7 +173,7 @@ const dealsArea = (page: Page) => main(page).getByRole('region', { name: COPY.DE
 const peopleArea = async (page: Page) => {
   const people = page.getByTestId('people-line');
   // The Access buttons sit in the rows under Change.
-  await people.getByRole('button', { name: COPY.CHANGE_PEOPLE }).click();
+  await openPeopleList(page);
   return people;
 };
 /** An activity's row on a link holder's page, where a title they can't rename is text, not a button (the MAP spec's). */
