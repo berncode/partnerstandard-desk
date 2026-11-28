@@ -31,10 +31,10 @@ export const AGENT_INSTRUCTIONS = [
     + 'You act in the name of the person who connected you, on their own work only.',
   'Read tools are always allowed. Change tools, when the person allowed them, make small changes: log a call, update a '
     + 'partner\'s facts and contacts, a MAP activity or milestone, a review\'s prep, a market\'s texts, a business case, a deal\'s '
-    + 'facts or the company facts. Send the expectedUpdatedAt you read with a change. When the answer is a conflict, read again before you '
+    + 'facts and its stage, or the company facts. Send the expectedUpdatedAt you read with a change. When the answer is a conflict, read again before you '
     + 'change anything. Calculation tools work out a business case, a program\'s cost, a 4C recommendation or a MAP\'s health '
     + 'from what you send, and store nothing.',
-  'Decisions are the person\'s: moving a stage or a step, signing, closing, exit, 4C scores, whether a partner hypothesis holds '
+  'Decisions are the person\'s: moving a partner\'s stage or step, signing, closing, exit, 4C scores, whether a partner hypothesis holds '
     + 'or a market is validated, sharing, sending and deleting. Suggest them with your reasons, and let the person make them in '
     + 'PartnerStandard Desk.',
   'When the person allowed proposing, the propose tools make some of these decisions a proposal: 4C scores, a step or stage, '

@@ -50,6 +50,12 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toMatch(/KPI/);
   });
 
+  it('the instructions keep a deal\'s stage and a partner\'s stage apart', () => {
+    expect(AGENT_INSTRUCTIONS).toContain('a deal\'s facts and its stage');
+    expect(AGENT_INSTRUCTIONS).toContain('moving a partner\'s stage or step');
+    expect(AGENT_INSTRUCTIONS).not.toContain('moving a stage or a step');
+  });
+
   it('the instructions say decisions are proposals the person answers, desk scores only, and to read list_proposals first', () => {
     expect(AGENT_INSTRUCTIONS).toMatch(/propose/);
     expect(AGENT_INSTRUCTIONS).toContain('desk check');

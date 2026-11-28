@@ -150,6 +150,33 @@ describe('the read tools', () => {
     expect(deps.events.events).toEqual([]);
   });
 
+  it('list_deals answers each deal\'s stage as shown', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const add = async (values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, ...values } })).entityId!;
+    const none = await add({ customer: 'Kestrel Bakery' });
+    const demo = await add({ customer: 'Birch Co' });
+    const won = await add({ customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const moved = await deps.dealBooks.apply({ fileId: made.fileId }, { kind: 'update', id: demo, patch: { stage: 'demo' } }, { now: '2026-11-20T09:00:00.000Z', actor: 'Test' });
+    if (!moved.ok) throw new Error('setup');
+    // A deal saved before the stages: no stage and no day, written straight into the store.
+    const files = (deps.dealBooks as unknown as { files: Map<string, { deals: Array<{ id: string; stage: string | null; stageSince: string | null }> }> }).files;
+    const row = files.get(made.fileId)!.deals.find((d) => d.id === none)!;
+    row.stage = null;
+    row.stageSince = null;
+    // Even a won deal that kept a stage in the store shows none.
+    files.get(made.fileId)!.deals.find((d) => d.id === won)!.stage = 'negotiation';
+    type Listed = { items: Array<{ id: string; stage: string | null; stageSince: string | null }> };
+    const items = (value(await runTool(ctx, 'list_deals', {})) as Listed).items;
+    const byId = (id: string) => items.find((d) => d.id === id);
+    expect(byId(none)).toMatchObject({ stage: 'registered', stageSince: null });
+    expect(byId(demo)).toMatchObject({ stage: 'demo', stageSince: '2026-11-20' });
+    expect(byId(won)).toMatchObject({ stage: null, stageSince: null });
+  });
+
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */
   async function withRegistrations(deps: TestDeps) {
     const one = await addPartner(deps, anna, ANNA_CO, 'Litware Group');

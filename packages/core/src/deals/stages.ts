@@ -15,6 +15,14 @@ export function stageSinceOf(deal: Pick<Deal, 'status' | 'stageSince'>): IsoDate
   return deal.status === 'open' ? deal.stageSince : null;
 }
 
+/**
+ * A deal as an agent or the REST API reads it: the stage and the day as every screen shows them (an open deal with no stage
+ * at the first one; none once won or lost, though the file keeps them). Every other field as it is.
+ */
+export function withShownStage(deal: Deal): Deal {
+  return { ...deal, stage: openStage(deal), stageSince: stageSinceOf(deal) };
+}
+
 /** The row's six choices, in order. */
 export const STAGE_CHOICES = [...DEAL_STAGES, 'won', 'lost'] as const;
 export type StageChoice = (typeof STAGE_CHOICES)[number];

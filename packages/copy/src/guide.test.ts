@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
+import { CLOSED_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -155,7 +155,12 @@ describe('the How it works guide', () => {
     const text = texts(deals).join('\n');
     for (const name of [COPY.ADD_DEAL, COPY.DEALS_PASTE, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE, DEAL_STATUS_LABELS.won]) expect(text).toContain(ui(name));
     expect(text).toContain(`Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`);
-    expect(text).toMatch(/no sales stages/);
+    expect(text).toContain('It has no contacts at the customer, no chance of winning and no forecast.');
+    // A deal's stage: the four stages, the Stage control and the board. The partner's owner's Change is told in What your partner sees.
+    for (const name of [...Object.values(DEAL_STAGE_LABELS), COPY.DEAL_FIELD_STAGE, COPY.LAYOUT_BOARD, COPY.LAYOUT_LIST]) {
+      expect(text, name).toContain(ui(name));
+    }
+    expect(text).toContain('Last updated by');
     expect(text).toMatch(/without a CRM/);
     expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
     expect(text).not.toMatch(/still counts/);
@@ -233,7 +238,8 @@ describe('the guide after personal links and deal registration', () => {
     const body = text('deals');
     expect(body).not.toContain('never this list');
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
-    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, read only, and the section says who.`);
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
+    expect(body).not.toContain('read only');
   });
 
   it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
@@ -294,6 +300,22 @@ describe('the guide after personal links and deal registration', () => {
   it('Agents: a helper reads registrations at every level, and never answers one or gives access', () => {
     const body = text('agents');
     expect(body).toContain(`On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`);
+  });
+
+  it('your-partner: the stage shows, and the deal’s owner at the partner changes its next step', () => {
+    const body = text('your-partner');
+    expect(body).not.toContain('They can’t change any of it.');
+    expect(body).toContain(`The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(PARTNER_ACCESS_LABELS.registerDeals)} and ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}.`);
+    expect(body).toContain('Accepted: while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, the day it was.');
+    expect(body).toContain('with its stage, as you see it,');
+  });
+
+  it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal', () => {
+    const body = text('agents');
+    expect(body).toContain('move a partner to another stage');
+    expect(body).toContain('its stage too');
+    expect(body).toMatch(/can never add, import or remove a deal/);
+    expect(body).not.toContain('move a stage or');
   });
 
   it('names the tick, the person’s page and the declined reason as the screens do', () => {

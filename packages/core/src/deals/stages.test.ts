@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Deal } from './types';
-import { openByStage, openStage, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf } from './stages';
+import { openByStage, openStage, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf, withShownStage } from './stages';
 
 describe('openStage', () => {
   it('openStage: an open deal’s own stage, else the first; none while won or lost', () => {
@@ -52,5 +52,27 @@ describe('openByStage', () => {
     const columns = openByStage(deals);
     expect(columns.map((c) => c.stage)).toEqual(['registered', 'first_call', 'demo', 'negotiation']);
     expect(columns.map((c) => c.deals.map((x) => x.id))).toEqual([['d_none01'], [], ['d_new001', 'd_old001'], []]);
+  });
+});
+
+describe('withShownStage', () => {
+  const deal = (over: Partial<Deal>): Deal => ({
+    id: 'd_one001', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: 'Pilot', value: 5000, status: 'open', stage: null, stageSince: '2026-12-03',
+    closedOn: null, broughtBy: 'partner', ourOwner: 'Ruth', partnerOwnerId: null, nextStep: 'Call', updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
+  });
+  it('withShownStage: an open deal with no stage shows the first, with its day as stored', () => {
+    const open = deal({});
+    expect(withShownStage(open)).toEqual({ ...open, stage: 'registered', stageSince: '2026-12-03' });
+  });
+  it('withShownStage: a won or lost deal shows no stage and no day, and every other field stays', () => {
+    const won = deal({ status: 'won', stage: 'demo', closedOn: '2026-12-05' });
+    expect(withShownStage(won)).toEqual({ ...won, stage: null, stageSince: null });
+    const lost = deal({ status: 'lost', stage: null, closedOn: '2026-12-05' });
+    expect(withShownStage(lost)).toEqual({ ...lost, stage: null, stageSince: null });
+  });
+  it('withShownStage: an open deal at a stage keeps it and does not change its input', () => {
+    const open = deal({ stage: 'demo' });
+    expect(withShownStage(open).stage).toBe('demo');
+    expect(open.stage).toBe('demo');
   });
 });
