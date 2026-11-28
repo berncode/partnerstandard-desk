@@ -20,6 +20,14 @@ const show = (people = [lena, sara, ben], readOnly = false) =>
 const line = () => screen.getByTestId('people-line');
 
 describe('the People line', () => {
+  it('is one group, named People, with each person one item of its list', () => {
+    show();
+    expect(screen.getByRole('group', { name: COPY.PEOPLE_TITLE })).toBe(line());
+    expect(within(within(line()).getByRole('list')).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      `Lena Ortiz ${PERSON_ROLE_LABELS.seller} · ${COPY.ACTIVE_SELLER}`, `Sara Diaz ${PERSON_ROLE_LABELS.sponsor}`, `Ben Kim ${PERSON_ROLE_LABELS.contact}`,
+    ]);
+  });
+
   it('shows each person once with their role, the active seller marked, and the count', () => {
     show();
     expect(line()).toHaveTextContent(COPY.PEOPLE_TITLE);
@@ -71,14 +79,22 @@ describe('the People line', () => {
     expect(screen.getByRole('button', { name: COPY.CHANGE_PEOPLE })).toHaveFocus();
   });
 
-  it('read only: Show all, no Add person, and the rows have no controls', async () => {
+  it('read only: Show all, named Show all people, opens the rows as text, with no Add person and no controls', async () => {
     const user = userEvent.setup();
     show([lena, ben], true);
     expect(screen.queryByRole('button', { name: COPY.ADD_PERSON })).toBeNull();
     expect(screen.queryByRole('button', { name: COPY.CHANGE_PEOPLE })).toBeNull();
-    await user.click(screen.getByRole('button', { name: COPY.SHOW_ALL }));
+    const button = screen.getByRole('button', { name: COPY.SHOW_ALL_PEOPLE });
+    expect(button).toHaveTextContent(COPY.SHOW_ALL);
+    expect(screen.queryByText('lena@example.com')).toBeNull();
+    await user.click(button);
+    // The rows are open: their description, each person's email and name as text, and each role shown, not changeable.
+    expect(screen.getByText(COPY.PEOPLE_TEXT)).toBeInTheDocument();
+    expect(screen.getByText('lena@example.com')).toBeInTheDocument();
+    expect(within(line()).getAllByText('Ben Kim')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Name: Lena Ortiz' })).toBeNull();
-    for (const box of screen.queryAllByRole('combobox')) expect(box).toBeDisabled();
+    expect(screen.getAllByRole('combobox', { name: COPY.FIELD_ROLE })).toHaveLength(2);
+    for (const box of screen.getAllByRole('combobox')) expect(box).toBeDisabled();
     expect(screen.queryByRole('button', { name: COPY.DELETE_NAMED('Ben Kim') })).toBeNull();
     expect(screen.queryByRole('button', { name: COPY.ADD_PERSON })).toBeNull();
   });

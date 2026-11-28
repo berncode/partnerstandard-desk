@@ -929,6 +929,9 @@ export const COPY = {
   COMPANY_DETAILS_EMPTY: 'No company details yet',
   EDIT_COMPANY_DETAILS: 'Edit company details',
   SHOW_ALL: 'Show all',
+  /** The names of Show all, read only, on the company line and the People line. */
+  SHOW_ALL_COMPANY_DETAILS: 'Show all company details',
+  SHOW_ALL_PEOPLE: 'Show all people',
   CHANGE_PEOPLE_BUTTON,
   CHANGE_PEOPLE: 'Change people',
   REMOVE_PARTNER_TYPE: (type: string) => `Remove ${type}`,

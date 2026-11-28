@@ -4,7 +4,7 @@
 import { SOURCES, TARGET_CUSTOMER_TYPES, type Partner, type PartnerAccount } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { COPY, SOURCE_LABELS, TARGET_CUSTOMER_TYPE_LABELS } from '@partner-desk/copy';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { controlClass } from '@/ui/control';
@@ -54,12 +54,14 @@ export function AccountDetails() {
 /**
  * The company's facts in one line: "Company", then each fact that has a value, label beside value. A fact left empty, and a
  * Target customer type of Unknown, are left out. Edit (Show all when read only) opens `CompanyFields` below the line, in place.
+ * The line is one group, named by its label, so a screen reader says where the button belongs.
  * [builder's call] The line is closed each time the page opens, and its text is cut with an ellipsis (the opened rows hold the
  * whole text). Costs if wrong: a state hook, a class.
  */
 export function CompanyLine() {
   const { account, readOnly } = usePartner();
   const [open, setOpen] = useState(false);
+  const labelId = useId();
   const facts: [string, string][] = [
     [COPY.FIELD_VERTICAL, account.vertical],
     [COPY.FIELD_SUB_VERTICAL, account.subVertical],
@@ -68,10 +70,10 @@ export function CompanyLine() {
   ];
   const shown = facts.filter(([, value]) => value.trim() !== '');
   return (
-    <div data-testid="company-line" className="px-4 py-2.5">
+    <div data-testid="company-line" role="group" aria-labelledby={labelId} className="px-4 py-2.5">
       <div className="flex items-center gap-3">
         <p className="flex min-w-0 flex-1 items-baseline gap-x-2 text-sm">
-          <span className="shrink-0 font-semibold">{COPY.FIELD_COMPANY}</span>
+          <span id={labelId} className="shrink-0 font-semibold">{COPY.FIELD_COMPANY}</span>
           {shown.length === 0
             ? <span className="min-w-0 truncate text-ink-3">{COPY.COMPANY_DETAILS_EMPTY}</span>
             : (
@@ -87,7 +89,7 @@ export function CompanyLine() {
             )}
         </p>
         <Button variant="ghost" size="sm" className="h-7 shrink-0 text-ink-2" aria-expanded={open}
-          aria-label={open ? undefined : readOnly ? COPY.SHOW_ALL : COPY.EDIT_COMPANY_DETAILS}
+          aria-label={open ? undefined : readOnly ? COPY.SHOW_ALL_COMPANY_DETAILS : COPY.EDIT_COMPANY_DETAILS}
           onClick={() => setOpen(!open)}>
           {open ? COPY.DONE : readOnly ? COPY.SHOW_ALL : COPY.EDIT}
         </Button>

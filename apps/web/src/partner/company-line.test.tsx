@@ -13,8 +13,15 @@ import { renderPartner } from './test-harness';
 const full = anAccount({ vertical: 'IT services', subVertical: 'Managed security', targetCustomerType: 'smb', comments: 'Met at the summit' });
 const show = (account = full, readOnly = false) => renderPartner(<CompanyLine />, sampleBook({ accounts: [account] }), { readOnly });
 const line = () => screen.getByTestId('company-line');
+/** The value beside `label` in the opened rows (a row's label, then its value); null while the rows are closed. */
+const rowValue = (label: string) => screen.queryAllByText(label).find((el) => el.tagName === 'P')?.nextElementSibling ?? null;
 
 describe('the company line', () => {
+  it('is one group, named Company', () => {
+    show();
+    expect(screen.getByRole('group', { name: COPY.FIELD_COMPANY })).toBe(line());
+  });
+
   it('reads Company, then each fact with its label beside its value', () => {
     show();
     expect(line()).toHaveTextContent(COPY.FIELD_COMPANY);
@@ -68,12 +75,17 @@ describe('the company line', () => {
     expect(line()).toHaveTextContent('Security');
   });
 
-  it('read only: the button reads Show all and the rows have no input', async () => {
+  it('read only: Show all, named Show all company details, opens the rows with their values and no input', async () => {
     const user = userEvent.setup();
     show(full, true);
-    const button = screen.getByRole('button', { name: COPY.SHOW_ALL });
+    const button = screen.getByRole('button', { name: COPY.SHOW_ALL_COMPANY_DETAILS });
+    expect(button).toHaveTextContent(COPY.SHOW_ALL);
     expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(rowValue(COPY.FIELD_VERTICAL)).toBeNull();
     await user.click(button);
+    for (const [label, value] of [
+      [COPY.FIELD_VERTICAL, 'IT services'], [COPY.FIELD_SUB_VERTICAL, 'Managed security'], [COPY.FIELD_TARGET_CUSTOMER_TYPE, 'SMB'], [COPY.FIELD_COMMENTS, 'Met at the summit'],
+    ] as const) expect(rowValue(label), label).toHaveTextContent(value);
     expect(screen.queryByRole('button', { name: `${COPY.FIELD_VERTICAL}: IT services` })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
