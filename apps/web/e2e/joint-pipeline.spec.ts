@@ -12,6 +12,8 @@ import { actionAnswer } from './saves';
 /** The sample book's partners, in /api/test-seed's order: Litware Group (in its MAP step), Tailspin Solutions (signed). */
 const SAMPLE = { litware: 4, tailspin: 5 } as const;
 const LITWARE = 'Litware Group';
+/** The days Extend adds: Company facts' default, which the register page states and the owner's row's Extend names. */
+const EXTEND_DAYS = 30;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 async function seed<T>(page: Page, data: Record<string, unknown>): Promise<T> {
@@ -81,12 +83,12 @@ async function signedPartner(page: Page, name: string, tag: string): Promise<{ a
   await seed(page, { fixture: 'map', partnerId, health: 'on_track', people: true, emailTag: tag });
   const accountId = accountIds[SAMPLE.litware]!;
   await page.goto(`/partners/${accountId}`);
-  await page.getByRole('button', { name: 'Mark signed' }).click();
-  const dialog = page.getByRole('dialog', { name: /^Mark .* signed$/ });
-  await dialog.getByLabel('Date signed').fill(iso(-5));
-  await dialog.getByRole('button', { name: 'Mark signed' }).click();
+  await page.getByRole('button', { name: COPY.MARK_SIGNED }).click();
+  const dialog = page.getByRole('dialog', { name: COPY.SIGN_TITLE(LITWARE) });
+  await dialog.getByLabel(COPY.FIELD_DATE_SIGNED).fill(iso(-5));
+  await dialog.getByRole('button', { name: COPY.MARK_SIGNED }).click();
   const signed = actionAnswer(page, '"markSigned"');
-  await dialog.getByRole('button', { name: 'Go ahead anyway' }).click();
+  await dialog.getByRole('button', { name: COPY.GO_AHEAD_ANYWAY }).click();
   await expect(dialog).toBeHidden();
   await signed;
   return { accountId, partnerId };
@@ -106,7 +108,7 @@ async function openAsGuest(browser: Browser, url: string): Promise<{ context: Br
  */
 async function copyLink(page: Page, accountId: string, name: string, ticks: readonly string[]): Promise<string> {
   await page.goto(`/partners/${accountId}`);
-  const people = main(page).getByRole('region', { name: 'People', exact: true });
+  const people = main(page).getByRole('region', { name: COPY.PEOPLE_TITLE, exact: true });
   await people.getByRole('button', { name: COPY.ACCESS_FOR(name) }).click();
   const panel = people.getByRole('group', { name: COPY.ACCESS_FOR(name) });
   for (const tick of ticks) await expect(panel.getByRole('checkbox', { name: tick })).toBeChecked();
@@ -165,6 +167,9 @@ test('the owner moves a deal through its stages on its row; Deals shows the stag
   await expect(card).toContainText(LITWARE);
   await expect(card).toContainText(COPY.DEAL_STAGE_SINCE(shortLabel(moved)));
   await expect(column(page, 'registered')).toContainText(COPY.BOARD_EMPTY_COLUMN);
+  // Each column counts its cards.
+  await expect(column(page, 'demo').getByText('1', { exact: true })).toBeVisible();
+  await expect(column(page, 'registered').getByText('0', { exact: true })).toBeVisible();
   await expect(main(page).getByRole('radiogroup', { name: COPY.DEALS_FILTER })).toHaveCount(0);
   // A reload keeps the board.
   await page.reload();
@@ -203,7 +208,7 @@ test('the owner moves a deal through its stages on its row; Deals shows the stag
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 
-test('the seller sees their accepted registration’s stage and changes its next step; the owner sees who; once lost, no protection on either side; a colleague sees the stage and can’t change it', async ({ page, browser }) => {
+test('the seller sees their accepted registration’s stage and changes its next step; the owner sees who; a refused change leaves the focus on her deal; once lost, no protection on either side; a colleague sees the stage and can’t change it', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const tag = emailTag();
   const OWNER = 'Pipeline Partner';
@@ -220,6 +225,7 @@ test('the seller sees their accepted registration’s stage and changes its next
   const guest = lena.guest;
   await expect(guest).toHaveURL(/\/p$/);
   await expect(main(guest).getByRole('heading', { level: 1 })).toHaveText(COPY.REGISTER_TITLE(OWNER));
+  await expect(main(guest)).toContainText(COPY.REGISTER_RULE_EXTEND(EXTEND_DAYS));
   await guest.waitForLoadState('networkidle');
   await main(guest).getByLabel(COPY.DEAL_FIELD_CUSTOMER, { exact: true }).fill('Fourth Coffee');
   await main(guest).getByLabel(COPY.DEAL_FIELD_WEBSITE).fill('fourthcoffee.example');
@@ -227,6 +233,9 @@ test('the seller sees their accepted registration’s stage and changes its next
   const registered = actionAnswer(guest, 'Fourth Coffee');
   await main(guest).getByRole('button', { name: COPY.REGISTER_SUBMIT, exact: true }).click();
   await registered;
+  // The day it was registered, Berlin's as the owner's, and the protection's last day 90 days on: read once, now.
+  const registeredOn = day(0);
+  const protectedUntil = day(90);
   await expect(main(guest).getByRole('status')).toHaveText(COPY.REGISTER_DONE(48));
 
   // 3. The owner accepts it on Deals.
@@ -238,14 +247,14 @@ test('the seller sees their accepted registration’s stage and changes its next
   const accepted = actionAnswer(page, '"expectedUpdatedAt"');
   await answer.getByRole('button', { name: COPY.REGISTRATION_ACCEPT, exact: true }).click();
   await accepted;
-  await expect(page.getByText(COPY.REGISTRATION_ACCEPTED('Fourth Coffee', day(90)))).toBeVisible();
+  await expect(page.getByText(COPY.REGISTRATION_ACCEPTED('Fourth Coffee', protectedUntil))).toBeVisible();
 
   // 4. Lena's page: accepted at Registered, protected, no next step yet, and hers to change.
   await guest.reload();
   await guest.waitForLoadState('networkidle');
   const mine = myRows(guest).filter({ hasText: 'Fourth Coffee' });
   await expect(mine).toContainText(COPY.MY_REGISTRATION_ACCEPTED_AT(DEAL_STAGE_LABELS.registered));
-  await expect(mine).toContainText(COPY.PROTECTED_UNTIL(day(90), false));
+  await expect(mine).toContainText(COPY.PROTECTED_UNTIL(protectedUntil, false));
   await expect(mine).toContainText(COPY.PARTNER_NEXT_STEP_NONE);
   await mine.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE }).click();
   await mine.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).fill('Call on Monday');
@@ -255,15 +264,20 @@ test('the seller sees their accepted registration’s stage and changes its next
   await expect(mine).toContainText(COPY.SHARED_NEXT_STEP('Call on Monday'));
   await expect(mine.getByRole('textbox')).toHaveCount(0);
 
-  // 5. The owner's row shows her next step and who changed it; the owner moves it to Demo, and Lena's page follows.
+  // 5. The owner's row shows her next step and who changed it, and Extend while the deal is open; the owner moves it to
+  // Demo, and Lena's page follows.
   await page.goto(`/partners/${accountId}`);
   const row = dealRow(page, 'Fourth Coffee');
+  const extend = row.getByRole('button', { name: COPY.REGISTRATION_EXTEND(EXTEND_DAYS) });
   await expect(row).toContainText('Call on Monday');
   await expect(row).toContainText(COPY.DEAL_LAST_UPDATED_BY(COPY.LINK_ACTOR('Lena Ortiz')));
+  await expect(row).toContainText(`${COPY.REGISTERED_BY('Lena Ortiz', registeredOn)}. ${COPY.PROTECTED_UNTIL(protectedUntil, false)}.`);
+  await expect(extend).toBeVisible();
   const toDemo = actionAnswer(page, '"stage":"demo"');
   await stageOf(row).selectOption('demo');
   await toDemo;
   await guest.reload();
+  await guest.waitForLoadState('networkidle');
   await expect(mine).toContainText(COPY.MY_REGISTRATION_ACCEPTED_AT(DEAL_STAGE_LABELS.demo));
   await expect(mine.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE })).toBeVisible();
 
@@ -276,24 +290,51 @@ test('the seller sees their accepted registration’s stage and changes its next
   await expect(shared).toContainText(COPY.SHARED_NEXT_STEP('Call on Monday'));
   await expect(shared.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE })).toHaveCount(0);
 
-  // 7. The owner sets it to Lost. Lena reads the day it was lost in place of the protection, and can change nothing.
+  // 7. Changed meanwhile: Lena's editor is open when the owner changes the next step on the row. Her Save is refused, she
+  // reads why, her page shows the owner's text, and the focus is on her deal's row, not lost to the page.
+  const herBox = mine.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP });
+  await mine.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE }).click();
+  await herBox.fill('Call on Tuesday');
+  await row.getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Call on Monday` }).click();
+  await row.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).fill('Send the terms');
+  const ownersStep = actionAnswer(page, '"nextStep":"Send the terms"');
+  await row.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP }).press('Enter');
+  await ownersStep;
+  const refusedChanged = actionAnswer(guest, 'Call on Tuesday');
+  await mine.getByRole('button', { name: COPY.SAVE }).click();
+  await refusedChanged;
+  await expect(guest.getByText(COPY.PARTNER_NEXT_STEP_CHANGED)).toBeVisible();
+  await expect(mine).toContainText(COPY.SHARED_NEXT_STEP('Send the terms'));
+  await expect(mine).toBeFocused();
+
+  // 8. Closed meanwhile: her editor is open again when the owner sets the deal to Lost. Her Save is refused, she reads
+  // why, and the focus is on her deal's row, which now reads the day it was lost in place of the protection.
+  await mine.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE }).click();
+  await herBox.fill('Call on Wednesday');
   const toLost = actionAnswer(page, '"status":"lost"');
   await stageOf(row).selectOption('lost');
   await toLost;
   const lostOn = stampDay();
+  const refusedClosed = actionAnswer(guest, 'Call on Wednesday');
+  await mine.getByRole('button', { name: COPY.SAVE }).click();
+  await refusedClosed;
+  await expect(guest.getByText(COPY.PARTNER_NEXT_STEP_CLOSED)).toBeVisible();
+  await expect(mine).toContainText(COPY.MY_REGISTRATION_LOST_ON(label(lostOn)));
+  await expect(mine).toBeFocused();
+  // Read again: the day it was lost, "Accepted", and nothing to change.
   await guest.reload();
   await expect(mine).toContainText(COPY.MY_REGISTRATION_LOST_ON(label(lostOn)));
   await expect(mine.getByText(REGISTRATION_STATE_LABELS.accepted, { exact: true })).toBeVisible();
-  await expect(mine).not.toContainText(COPY.PROTECTED_UNTIL(day(90), false));
-  await expect(mine).not.toContainText(COPY.SHARED_NEXT_STEP('Call on Monday'));
+  await expect(mine).not.toContainText(COPY.PROTECTED_UNTIL(protectedUntil, false));
+  await expect(mine).not.toContainText(COPY.SHARED_NEXT_STEP('Send the terms'));
   await expect(mine.getByRole('button', { name: COPY.PARTNER_NEXT_STEP_CHANGE })).toHaveCount(0);
   // The owner's row names who registered it and when, with no protection and no Extend; after a reload too.
   for (const read of ['answer', 'reload']) {
     if (read === 'reload') await page.reload();
-    await expect(row, read).toContainText(`${COPY.REGISTERED_BY('Lena Ortiz', day(0))}.`);
+    await expect(row, read).toContainText(`${COPY.REGISTERED_BY('Lena Ortiz', registeredOn)}.`);
     await expect(stageOf(row), read).toHaveValue('lost');
-    await expect(row, read).not.toContainText(COPY.PROTECTED_UNTIL(day(90), false));
-    await expect(row.getByRole('button', { name: COPY.REGISTRATION_EXTEND(30) }), read).toHaveCount(0);
+    await expect(row, read).not.toContainText(COPY.PROTECTED_UNTIL(protectedUntil, false));
+    await expect(extend, read).toHaveCount(0);
   }
   for (const at of [lena, ben]) await at.context.close();
 });
