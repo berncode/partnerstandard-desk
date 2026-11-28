@@ -126,11 +126,12 @@ export function ShortList({ id, list, read, className }: { id: string; list: Lis
             <Line key={dealId} href={partner.href}>
               <span className="min-w-0 break-words">
                 <span className="font-medium">{deal.customer}</span>
-                {deal.name && <span className="text-ink-3"> · {deal.name}</span>}
+                {/* The dots between a deal's parts are not read out; the spaces around them are, so the words stay apart. */}
+                {deal.name && <>{' '}<span className="text-ink-3"><span aria-hidden>·</span>{' '}{deal.name}</span></>}
               </span>
               <span className={META}>
                 {partner.name}
-                {deal.value !== null && <> · <span className="tabular-nums">{formatScore('weBill', deal.value, read.dealsCurrency)}</span></>}
+                {deal.value !== null && <>{' '}<span aria-hidden>·</span>{' '}<span className="tabular-nums">{formatScore('weBill', deal.value, read.dealsCurrency)}</span></>}
               </span>
             </Line>
           );

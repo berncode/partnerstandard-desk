@@ -231,6 +231,16 @@ describe('the short lists behind the Overview’s numbers', () => {
 });
 
 describe('ShortList', () => {
+  it('keeps the dots between a deal’s parts out of what a screen reader reads', () => {
+    const read = build({ rows: [signed('t', 'Tailspin')], deals: dealBook([deal('d_1', 'p_t', { customer: 'Northwind', name: 'Cloud move', value: 12000 })]) });
+    render(<ShortList id="deals" list={{ kind: 'deals', ids: ['d_1'] }} read={read} />);
+    const line = screen.getByRole('link');
+    expect(line).toHaveTextContent(`Northwind · Cloud move${reseller('Tailspin')} · €12,000`);
+    expect(line).not.toHaveAccessibleName(/·/);
+    // The words keep their spaces: only the dot is hidden.
+    expect(line).toHaveAccessibleName(/^Northwind Cloud move.* €12,000$/);
+  });
+
   it('shows a deal whose partner is gone without a link, and a deal without a name or value as its customer', () => {
     const read = build({ rows: [signed('t', 'Tailspin')], programs: [PROGRAM], deals: dealBook([deal('d_1', 'p_t'), deal('d_2', 'p_gone', { customer: 'Litware', value: 900 })]) });
     render(<ShortList id="deals" list={{ kind: 'deals', ids: ['d_1', 'd_2'] }} read={read} />);
