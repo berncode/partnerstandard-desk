@@ -265,12 +265,16 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'list_registrations', title: 'List deal registrations', level: 'read', rest: { method: 'GET', path: '/registrations' },
     description: 'Deal registrations that people at your partners sent: waiting, accepted or declined, each with its registrationId, '
-      + 'partnerId, the dealId of the deal it became and updatedAt. Give a partnerId or a state to narrow the list. '
+      + 'partnerId, the dealId of the deal it became and updatedAt, and for an accepted one its protectedUntil and extendedOn while that '
+      + 'deal is open; both are null once it is won, lost or removed, as PartnerStandard Desk shows it. Give a partnerId or a state to narrow the list. '
       + 'Paged: pass nextCursor as cursor. A person answers registrations in PartnerStandard Desk; no tool accepts or declines one.',
     input: z.object({ partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {
-      // The command filters and orders (earliest registered first); an unknown partnerId is an empty list, as in list_deals.
-      const read = await readRegistrations(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }) });
+      // The command filters and orders (earliest registered first) and answers the protection as the screens show it; an
+      // unknown partnerId is an empty list, as in list_deals.
+      const read = await readRegistrations(ctx.deps, ctx.actor, {
+        ...companyOnly(ctx), ...partnerOf(input), ...(input.state === undefined ? {} : { state: input.state }), asShown: true,
+      });
       return paged(read.ok ? ok(read.value.registrations) : read, input);
     },
   }),
