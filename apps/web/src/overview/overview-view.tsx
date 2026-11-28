@@ -1,13 +1,19 @@
 'use client';
 
-// New for PartnerStandard Desk (strategy overview, Task 5): the Overview of all partners, in the design's order: To
-// check, Stages, Markets, Programs, Plan against result, Deals. It only reads; nothing on it changes anything.
+// New for PartnerStandard Desk (strategy overview, Tasks 5 and 6): the Overview of all partners, in the design's order:
+// To check, Stages, Markets, Programs, Plan against result, Deals. It only reads; nothing on it changes anything.
 import type { OverviewRead } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
+import { Fragment } from 'react';
 import { withTitles } from '@/programs/title';
 import { buttonVariants } from '@/ui/button';
 import { AppLink } from '@/ui/preview';
-import { DealsBlock, MarketsBlock, ProgramsBlock, ResultsBlock, StagesBlock, ToCheckBlock } from './overview-blocks';
+import { DealsBlock } from './deals-block';
+import { MarketsBlock } from './markets-block';
+import { ProgramsBlock } from './programs-block';
+import { ResultsBlock } from './results-block';
+import { StagesBlock } from './stages-block';
+import { ToCheckBlock } from './to-check-block';
 
 /**
  * Each program's name on screen (decision 15): its label, plus its name when another program has the same label. A
@@ -30,9 +36,10 @@ function nothingYet({ overview, partners }: OverviewRead): boolean {
 
 /**
  * The Overview's blocks. "To check" shows once the company has a market or a program, since the checks are about them
- * (decision 16). `timeZone`: the owner's (Settings), for the dates the short lists will show (Task 6).
+ * (decision 16). Each number that opens a short list keeps it open until it is clicked again, the page is left, or
+ * the period changes: a new period starts the blocks again, every list shut.
  */
-export function OverviewView({ read }: { read: OverviewRead; timeZone: string }) {
+export function OverviewView({ read }: { read: OverviewRead }) {
   const { overview } = read;
   const titles = programTitles(overview);
   const checks = overview.markets.length > 0 || overview.programs.some((p) => p.programId !== null);
@@ -44,12 +51,14 @@ export function OverviewView({ read }: { read: OverviewRead; timeZone: string })
           <AppLink href="/partners" className={buttonVariants({ variant: 'primary', size: 'sm' })}>{COPY.GO_TO_PARTNERS}</AppLink>
         </div>
       )}
-      {checks && <ToCheckBlock overview={overview} titles={titles} />}
-      <StagesBlock overview={overview} />
-      <MarketsBlock overview={overview} />
-      <ProgramsBlock overview={overview} titles={titles} />
-      <ResultsBlock overview={overview} titles={titles} />
-      <DealsBlock overview={overview} currency={read.dealsCurrency} />
+      <Fragment key={overview.range.period}>
+        {checks && <ToCheckBlock read={read} titles={titles} />}
+        <StagesBlock read={read} />
+        <MarketsBlock read={read} />
+        <ProgramsBlock read={read} titles={titles} />
+        <ResultsBlock read={read} titles={titles} />
+        <DealsBlock read={read} />
+      </Fragment>
     </div>
   );
 }

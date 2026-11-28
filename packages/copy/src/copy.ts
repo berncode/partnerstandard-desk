@@ -737,6 +737,11 @@ export const COPY = {
   OVERVIEW_NO_DEALS: 'No deals on the list yet.',
   /** Without a Partners file (nothing counted at all), above the blocks, with Go to Partners. */
   OVERVIEW_NOTHING_YET: 'Nothing here yet. Add your partners, and the Overview counts them.',
+  /** The short list a number opens right below its row (Task 6): its name, by what it lists. */
+  OVERVIEW_LIST_LABELS: { partners: 'Partners behind this number', reviews: 'Reviews behind this number', deals: 'Deals behind this number' },
+  /** A sum in Plan against result, named by its row and column and by the reviews it opens. */
+  OVERVIEW_SUM: (row: string, column: string, value: string, reviews: number) =>
+    `${row}, ${column}: ${value}, from ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
 
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',

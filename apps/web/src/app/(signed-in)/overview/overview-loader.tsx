@@ -1,4 +1,4 @@
-import { ownerTimeZone, readOverview } from '@partner-desk/commands';
+import { readOverview } from '@partner-desk/commands';
 import { connection } from 'next/server';
 import { LoadProblem } from '@/markets/load-problem';
 import { overviewAddress, periodOf } from '@/overview/overview-links';
@@ -19,7 +19,7 @@ export async function OverviewLoader({ searchParams }: { searchParams: PageProps
   const period = periodOf(params.period);
   // Before the clock: the read takes today from it, a request-time value.
   await connection();
-  const [read, timeZone] = await Promise.all([readOverview(deps, actor, { companyId, period }), ownerTimeZone(deps, actor.userId)]);
+  const read = await readOverview(deps, actor, { companyId, period });
   if (!read.ok) return <LoadProblem failure={read} partnersFile next={overviewAddress(period ?? 'quarter')} storage={session.storage} />;
-  return <OverviewView read={read.value} timeZone={timeZone} />;
+  return <OverviewView read={read.value} />;
 }
