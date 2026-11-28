@@ -170,6 +170,15 @@ test('Strategy lists Operating models after Programs; the Channel page reads the
   await follows.click();
   await expect(page).toHaveURL(/\/operating-models\/channel$/);
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(COPY.OPERATING_MODEL_NAME(M.channel.title));
+
+  // 5. A reseller partner's header (Tailspin) links to the same page.
+  const { accountIds } = await seed<{ accountIds: string[] }>(page, { fixture: 'sample' });
+  await go(page, `/partners/${accountIds[SAMPLE.tailspin]}?type=reseller`);
+  const inHeader = main(page).getByTestId('type-header').getByRole('link', { name: COPY.OPERATING_MODEL_NAME(M.channel.title), exact: true });
+  await expect(inHeader).toHaveAttribute('href', '/operating-models/channel');
+  await inHeader.click();
+  await expect(page).toHaveURL(/\/operating-models\/channel$/);
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(COPY.OPERATING_MODEL_NAME(M.channel.title));
 });
 
 /** What Next.js 16.4.6 sends for an address that calls notFound() after the shell streamed: found by running it. */

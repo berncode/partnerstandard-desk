@@ -29,6 +29,35 @@ describe('the header', () => {
   });
 });
 
+describe('the operating model link', () => {
+  const link = (name: string) => within(screen.getByTestId('type-header')).getByRole('link', { name });
+
+  it('a reseller’s header links to the Channel operating model, before the recommendation', () => {
+    show({ partnerType: 'reseller' });
+    const model = link('Channel operating model');
+    expect(model).toHaveAttribute('href', '/operating-models/channel');
+    const chip = screen.getByText('Worth a discovery call');
+    expect(model.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a signed technology partner, with no recommendation, links to the Product model', () => {
+    show({ partnerType: 'technology', stage: 'onboarding', step: null, signedDate: '2026-09-15' });
+    expect(screen.queryByText('Worth a discovery call')).toBeNull();
+    expect(link('Product operating model')).toHaveAttribute('href', '/operating-models/product');
+  });
+
+  it('Other has no link and, without a recommendation, no first row', () => {
+    show({ partnerType: 'other', stage: 'onboarding', step: null, signedDate: '2026-09-15' });
+    expect(within(screen.getByTestId('type-header')).queryByRole('link')).toBeNull();
+    expect(within(screen.getByTestId('type-header').firstElementChild as HTMLElement).getByRole('list', { name: 'Stage' })).toBeInTheDocument();
+  });
+
+  it('read only, the link still shows', () => {
+    renderPartner(<Header />, bookWith({ partnerType: 'reseller' }), { readOnly: true });
+    expect(link('Channel operating model')).toHaveAttribute('href', '/operating-models/channel');
+  });
+});
+
 describe('the remove slot', () => {
   it('puts what it is given inside the header, after the end area’s buttons', () => {
     renderPartner(<Header remove={<button type="button">Remove Reseller</button>} />, bookWith({}));
