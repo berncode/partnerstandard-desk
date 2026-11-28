@@ -43,8 +43,10 @@ function marketChecks(input: OverviewInput): OverviewCheck[] {
   return out;
 }
 
-// Check 2. [builder's call] A review's hypothesis is found through its partner's market link whose hypothesisId matches;
-// costs one lookup, and a partner linked to two markets with the same hypothesis id is checked in both.
+// Check 2. [builder's call] A review's hypothesis is found through its partner's market link whose hypothesisId matches
+// today. Costs if wrong: a review that said the hypothesis doesn't hold is missed once that link no longer names it (the
+// partner linked again to another hypothesis, or a link whose hypothesisId is null); and a partner linked to two markets
+// with the same hypothesis id is checked in both.
 function hypothesisChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
   // The reviews held in the period in the Overview's order (by company name), each with its answers.
   const full = new Map(input.reviews.map((r) => [key(r), r]));
