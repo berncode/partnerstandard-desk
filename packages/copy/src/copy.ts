@@ -440,7 +440,8 @@ export const COPY = {
   AGENT_LEVEL_READ: 'Read only',
   AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.',
   AGENT_LEVEL_CHANGE: 'Read and change',
-  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close, move a partner to another stage or send anything to a partner.',
+  // [builder's call] "(a deal’s stage too)": a deal's stage is a fact an agent may set at this level, a partner's stage is a decision. Costs if wrong: one phrase, here and in the guide's table.
+  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
   AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',

@@ -14,7 +14,7 @@ describe('AllowForm', () => {
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read and change/ })).not.toBeChecked();
     expect(screen.getByText('It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.')).toBeInTheDocument();
-    expect(screen.getByText('It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close, move a partner to another stage or send anything to a partner.')).toBeInTheDocument();
+    expect(screen.getByText('It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.')).toBeInTheDocument();
   });
 
   it('says where the app sends the person back, the address set apart so a look-alike stands out', () => {

@@ -37,13 +37,13 @@ export const AGENT_INSTRUCTIONS = [
   'Decisions are the person\'s: moving a partner\'s stage or step, signing, closing, exit, 4C scores, whether a partner hypothesis holds '
     + 'or a market is validated, sharing, sending and deleting. Suggest them with your reasons, and let the person make them in '
     + 'PartnerStandard Desk.',
-  'When the person allowed proposing, the propose tools make some of these decisions a proposal: 4C scores, a step or stage, '
+  'When the person allowed proposing, the propose tools make some of these decisions a proposal: 4C scores, a partner\'s step or stage, '
     + 'closing, signing, new partners, and a hypothesis\'s or a market\'s status. Each proposal waits for the person, who accepts '
     + 'or rejects it in PartnerStandard Desk; nothing changes before. 4C scores are always desk check scores: the confirmed check and '
     + 'moving into Exit stay the person\'s alone. Read list_proposals before you propose again: a new proposal of yours for the '
     + 'same target replaces the one that waits.',
   'For the partnership method, guides and KPIs, use the PartnerStandard Knowledge Hub\'s own MCP server. The resources here hold '
-    + 'only the stage names, the four Cs and the discovery call\'s six topics.',
+    + 'only a partner\'s stage names, the four Cs and the discovery call\'s six topics.',
 ].join('\n\n');
 
 /** An argument as given, or `fallback` when it is missing or blank. */
@@ -104,7 +104,7 @@ const stagesText = [
     if (s !== 'recruitment') return line;
     return `${line}, in four steps: ${RECRUITMENT_STEPS.map((step) => `${STEP_LABELS[step]} (\`${step}\`)`).join(', ')}.`;
   }),
-  'Moving a stage or a step, signing, closing and exit are the person\'s decisions in PartnerStandard Desk.',
+  'Moving a partner to another stage or step, signing, closing a partner and exit are the person\'s decisions in PartnerStandard Desk. A deal\'s stage (registered, first_call, demo or negotiation) is a fact of the deal: at the level change, update_deal may set it.',
 ].join('\n\n');
 
 const fourCsText = [

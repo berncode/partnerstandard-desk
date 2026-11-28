@@ -160,7 +160,11 @@ describe('the How it works guide', () => {
     for (const name of [...Object.values(DEAL_STAGE_LABELS), COPY.DEAL_FIELD_STAGE, COPY.LAYOUT_BOARD, COPY.LAYOUT_LIST]) {
       expect(text, name).toContain(ui(name));
     }
-    expect(text).toContain('Last updated by');
+    // The words of a deal's row, taken from its own copy: “Last updated by” and “(by link)”.
+    expect(text).toContain(`“${COPY.DEAL_LAST_UPDATED_BY('').replace(/\.$/, '').trim()}” says who changed it last.`);
+    expect(text).toContain(`with “${COPY.LINK_ACTOR('x').replace('x ', '')}” after the name.`);
+    expect(text).toContain('a deal saved before deals had a stage');
+    expect(text).toContain(`On a partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, under each deal,`);
     expect(text).toMatch(/without a CRM/);
     expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
     expect(text).not.toMatch(/still counts/);
@@ -305,9 +309,10 @@ describe('the guide after personal links and deal registration', () => {
   it('your-partner: the stage shows, and the deal’s owner at the partner changes its next step', () => {
     const body = text('your-partner');
     expect(body).not.toContain('They can’t change any of it.');
-    expect(body).toContain(`The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(PARTNER_ACCESS_LABELS.registerDeals)} and ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}.`);
-    expect(body).toContain('Accepted: while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, the day it was.');
-    expect(body).toContain('with its stage, as you see it,');
+    expect(body).toContain(`The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(PARTNER_ACCESS_LABELS.registerDeals)} and ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}.`);
+    expect(body).toContain(`In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`);
+    expect(body).toContain('each with its stage and its next step,');
+    expect(body).toContain('while the deal is open and your partnership runs.');
   });
 
   it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal', () => {
@@ -316,6 +321,7 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).toContain('its stage too');
     expect(body).toMatch(/can never add, import or remove a deal/);
     expect(body).not.toContain('move a stage or');
+    expect(body).toContain('sign, close a partner, move a partner to another stage');
   });
 
   it('names the tick, the person’s page and the declined reason as the screens do', () => {

@@ -175,6 +175,7 @@ describe('the read tools', () => {
     expect(byId(none)).toMatchObject({ stage: 'registered', stageSince: null });
     expect(byId(demo)).toMatchObject({ stage: 'demo', stageSince: '2026-11-20' });
     expect(byId(won)).toMatchObject({ stage: null, stageSince: null });
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('stageSince is also null for an open deal saved before deals had a stage');
   });
 
   /** Anna's Deals file with three registrations: Northwind and Contoso of the first partner, Tailspin (declined) of the second. */

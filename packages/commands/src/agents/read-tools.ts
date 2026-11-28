@@ -250,7 +250,7 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'list_deals', title: 'List deals', level: 'read', rest: { method: 'GET', path: '/deals' },
     description: 'The deals we work on together with partners: open ones first, then won, then lost, each with its dealId, partnerId, '
       + 'updatedAt, and its stage (registered, first_call, demo or negotiation) and stageSince while it is open; both are null once it is '
-      + 'won or lost. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
+      + 'won or lost, and stageSince is also null for an open deal saved before deals had a stage. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
       + 'Paged: pass nextCursor as cursor. Pass a deal\'s dealId and updatedAt to update_deal. A person adds deals in PartnerStandard Desk.',
     input: z.object({ partnerId: id.optional(), status: z.enum(DEAL_STATUSES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {

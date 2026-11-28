@@ -1,5 +1,5 @@
 // The change tools (spec 5.2): small changes at the level "Read and change", each made through the commands as the
-// screens make it. No tool offers a decision: a stage, a step, signing, closing, exit, 4C scores, an import, a
+// screens make it. No tool offers a decision: a partner's stage or step (a deal's stage is a fact: update_deal sets it), signing, closing, exit, 4C scores, an import, a
 // hypothesis's or a market's status, sharing or deleting (spec 5.3, 13 questions 2 and 3). Their strict schemas refuse
 // those fields, so an agent's input never reaches a command with one, whatever `can` would allow.
 import {
