@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { COPY } from '@partner-desk/copy';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -83,6 +83,15 @@ describe('the work tabs', () => {
     expect(tab).toHaveTextContent(PARTNER_TAB_LABELS.recruitment);
     expect(tab).toHaveTextContent('1');
     expect(screen.getByRole('tab', { name: PARTNER_TAB_LABELS.deals })).toBeInTheDocument();
+  });
+
+  it('shows the count as the sidebar does: the number hidden from screen readers, the words from copy read instead, nothing added', () => {
+    render(<WorkTabs tabs={[...PARTNER_TABS]} value="deals" onValueChange={vi.fn()} waiting={2}>{panels}</WorkTabs>);
+    const tab = screen.getByRole('tab', { name: new RegExp(COPY.PARTNER_TAB_WAITING(2)) });
+    const number = within(tab).getByText('2');
+    expect(number).toHaveAttribute('aria-hidden');
+    expect(number.parentElement).toHaveTextContent(`2${COPY.PARTNER_TAB_WAITING(2)}`);
+    expect(tab.textContent).toBe(`${PARTNER_TAB_LABELS.recruitment}2${COPY.PARTNER_TAB_WAITING(2)}`);
   });
 
   it('shows no count when nothing waits', () => {

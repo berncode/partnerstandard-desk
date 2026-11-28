@@ -31,18 +31,19 @@ export function WorkTabs({ tabs, value, onValueChange, waiting, children }: {
           <Tabs.Trigger key={key} value={key}
             className="-mb-px shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink">
             {PARTNER_TAB_LABELS[key]}
+            {/* The look of the sidebar's count (ProposalsWaiting): the number for the eye, the words for screen readers. */}
             {key === 'recruitment' && waiting > 0 && (
-              <>
-                <span aria-hidden className="ml-1.5 rounded-full bg-brand/15 px-1.5 text-xs text-ink-2">{waiting}</span>
-                <span className="sr-only">, {COPY.PARTNER_TAB_WAITING(waiting)}</span>
-              </>
+              <span className="ml-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-white tabular-nums">
+                <span aria-hidden>{waiting}</span>
+                <span className="sr-only">{COPY.PARTNER_TAB_WAITING(waiting)}</span>
+              </span>
             )}
           </Tabs.Trigger>
         ))}
       </Tabs.List>
       {/* Every panel is in the page, hidden but the open one; only a tab opened once holds its part. */}
       {tabs.map((key) => (
-        <Tabs.Content key={key} value={key} forceMount hidden={key !== value} className="grid gap-4 outline-none">
+        <Tabs.Content key={key} value={key} forceMount hidden={key !== value} className="grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-brand">
           {(key === value || opened.includes(key)) && <Activity mode={key === value ? 'visible' : 'hidden'}>{children[key]}</Activity>}
         </Tabs.Content>
       ))}
