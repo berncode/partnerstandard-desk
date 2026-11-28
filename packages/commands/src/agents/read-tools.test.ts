@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { READ_COMMANDS, type CommandName } from '../access';
 import type { Actor, AgentActor, AgentLevel } from '../actor';
 import { createCase } from '../cases';
-import { addDeal, ensureDealBook } from '../deals';
+import { addDeal, changeDeal, ensureDealBook, setDealFlow } from '../deals';
 import { startMap } from '../maps';
 import { createMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
 import { createProgram, readCompanyFacts } from '../programs';
 import { openReview } from '../reviews';
+import { OPERATING_MODELS } from '@partner-desk/method';
 import { makeTestDeps } from '../testing';
 import { agentContext, type AgentContext } from './context';
 import type { PartnerAccountRead, PartnerRow } from './read-tools';
@@ -85,6 +86,8 @@ const READS: Record<string, { input: (f: Fixture) => Record<string, unknown>; co
   get_map: { input: (f) => ({ mapId: f.mapId }), commands: ['maps.read'] },
   list_reviews: { input: () => ({}), commands: ['reviews.list'] },
   list_deals: { input: () => ({}), commands: ['deals.read'] },
+  get_deal_flow: { input: (f) => ({ partnerId: f.partnerId }), commands: ['deals.read'] },
+  get_operating_model: { input: () => ({ category: 'product' }), commands: [] },
   list_registrations: { input: () => ({}), commands: ['registrations.read'] },
   list_webhooks: { input: () => ({}), commands: ['webhooks.list'] },
   get_review: { input: (f) => ({ mapId: f.mapId, reviewId: f.reviewId }), commands: ['reviews.read'] },
@@ -149,6 +152,73 @@ describe('the read tools', () => {
     expect((await runTool(ctx, 'list_deals', { status: 'maybe' })).ok).toBe(false);
     expect((await runTool(ctx, 'list_deals', { companyId: BEN_CO })).ok).toBe(false);
     expect(deps.events.events).toEqual([]);
+  });
+
+  it('get_operating_model answers the model with its types, records nothing', async () => {
+    const { deps, ctx } = await setup();
+    const product = value(await runTool(ctx, 'get_operating_model', { category: 'product' })) as Record<string, unknown>;
+    expect(product).toMatchObject({ category: 'product', title: 'Product', types: ['technology', 'data', 'integration'] });
+    expect(product).toMatchObject({ questions: OPERATING_MODELS.product.questions, dealFlow: OPERATING_MODELS.product.dealFlow });
+    expect(Object.keys(product)).toEqual(expect.arrayContaining(['purpose', 'ourSide', 'partnerSide', 'starters', 'milestones', 'exitTriggers', 'scorecard']));
+    expect((value(await runTool(ctx, 'get_operating_model', { category: 'channel' })) as { types: string[] }).types).toContain('reseller');
+    expect((await runTool(ctx, 'get_operating_model', { category: 'other' })).ok).toBe(false);
+    expect((await runTool(ctx, 'get_operating_model', {})).ok).toBe(false);
+    expect((await runTool(ctx, 'get_operating_model', { category: 'product', extra: 1 })).ok).toBe(false);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('get_deal_flow answers four leads and updatedAt, nulls without one', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const two = await addPartner(deps, anna, ANNA_CO, 'Beta');
+    type Flow = { partnerId: string; leads: Record<string, string | null>; updatedAt: string | null };
+    const none = { registered: null, first_call: null, demo: null, negotiation: null };
+    // No Deals file yet: nothing agreed, and no file is made.
+    expect(value(await runTool(ctx, 'get_deal_flow', { partnerId: one.partnerId }))).toEqual({ partnerId: one.partnerId, leads: none, updatedAt: null });
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, customer: 'Kestrel Bakery' } }));
+    value(await setDealFlow(deps, anna, {
+      companyId: ANNA_CO, partnerId: one.partnerId, expectedUpdatedAt: null, leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: 'us' },
+    }));
+    deps.events.events.length = 0;
+    const agreed = value(await runTool(ctx, 'get_deal_flow', { partnerId: one.partnerId })) as Flow;
+    expect(agreed).toMatchObject({ partnerId: one.partnerId, leads: { registered: 'partner', first_call: null, demo: 'together', negotiation: 'us' } });
+    expect(agreed.updatedAt).toEqual(expect.any(String));
+    expect(Object.keys(agreed).sort()).toEqual(['leads', 'partnerId', 'updatedAt']);
+    // A partner type with no agreement, an unknown one: nulls, like list_deals' empty list.
+    expect(value(await runTool(ctx, 'get_deal_flow', { partnerId: two.partnerId }))).toEqual({ partnerId: two.partnerId, leads: none, updatedAt: null });
+    expect(value(await runTool(ctx, 'get_deal_flow', { partnerId: 'pt_missing' }))).toEqual({ partnerId: 'pt_missing', leads: none, updatedAt: null });
+    expect((await runTool(ctx, 'get_deal_flow', {})).ok).toBe(false);
+    expect((await runTool(ctx, 'get_deal_flow', { partnerId: one.partnerId, companyId: BEN_CO })).ok).toBe(false);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_deals\' items carry shownLead, and a lead on a won or lost deal is never shown', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    const add = async (values: Record<string, unknown>) =>
+      value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, ...values } })).entityId!;
+    const agreedDeal = await add({ customer: 'Birch Co' });
+    const ownDeal = await add({ customer: 'Kestrel Bakery' });
+    const noneDeal = await add({ customer: 'Old Mill' });
+    const won = await add({ customer: 'Fjord Foods', status: 'won', closedOn: '2026-09-02' });
+    value(await setDealFlow(deps, anna, {
+      companyId: ANNA_CO, partnerId: one.partnerId, expectedUpdatedAt: null, leads: { registered: null, first_call: null, demo: 'together', negotiation: null },
+    }));
+    for (const id of [agreedDeal, ownDeal]) value(await changeDeal(deps, anna, { companyId: ANNA_CO, id, patch: { stage: 'demo' } }));
+    value(await changeDeal(deps, anna, { companyId: ANNA_CO, id: ownDeal, patch: { lead: 'us' } }));
+    // A lead typed by hand on a won deal stays in the file and never reaches an agent.
+    const made = await ensureDealBook(deps, anna, ANNA_CO);
+    if (!made.ok) throw new Error('setup');
+    const files = (deps.dealBooks as unknown as { files: Map<string, { deals: Array<{ id: string; lead: string | null }> }> }).files;
+    files.get(made.fileId)!.deals.find((d) => d.id === won)!.lead = 'partner';
+    type Item = { id: string; lead: string | null; shownLead: { lead: string; changed: boolean } | null };
+    const items = (value(await runTool(ctx, 'list_deals', {})) as { items: Item[] }).items;
+    const byId = (id: string) => items.find((d) => d.id === id)!;
+    expect(byId(agreedDeal)).toMatchObject({ lead: null, shownLead: { lead: 'together', changed: false } });
+    expect(byId(ownDeal)).toMatchObject({ lead: 'us', shownLead: { lead: 'us', changed: true } });
+    expect(byId(noneDeal)).toMatchObject({ shownLead: null });
+    expect(byId(won)).toMatchObject({ lead: null, shownLead: null });
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('shownLead');
   });
 
   it('list_deals answers each deal\'s stage as shown', async () => {
@@ -632,6 +702,24 @@ describe('get_review without a reviewId', () => {
     expect(lines.closed.map((l) => [l.customer, l.stage])).toEqual([['Contoso', 'won']]);
     expect(JSON.stringify(read.deals)).not.toMatch(/424242|515151|stageSince|updatedBy|partnerOwnerId/);
     expect(deps.events.events).toEqual([]);
+  });
+
+  it('answers the category\'s questions (null for Other) and a channel prep\'s sellers', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const read = value(await runTool(ctx, 'get_review', { mapId: f.mapId })) as { questions: unknown; sellers: { kind: string; lines: unknown[] } | null };
+    expect(read.questions).toEqual(OPERATING_MODELS.channel.questions);
+    expect(read.sellers).toMatchObject({ kind: 'live' });
+    // Other has no model: no questions.
+    const other = await addPartner(deps, anna, ANNA_CO, 'Gamma', 'other');
+    const { mapId } = value(await startMap(deps, anna, { companyId: ANNA_CO, partnerId: other.partnerId }));
+    await partnerChange(deps, anna, ANNA_CO, { kind: 'markSigned', partnerId: other.partnerId, signedDate: SIGNED });
+    value(await openReview(deps, anna, { mapId }));
+    const none = value(await runTool(ctx, 'get_review', { mapId })) as { questions: unknown; sellers: unknown };
+    expect(none.questions).toBeNull();
+    expect(none.sellers).toBeNull();
+    // Before a prep there is a category too, and so questions.
+    expect(AGENT_TOOLS.find((t) => t.name === 'get_review')!.description).toContain('questions holds the review\'s three questions');
   });
 
   it('before the prep, it answers the coming review\'s status with no review, not a refusal', async () => {
