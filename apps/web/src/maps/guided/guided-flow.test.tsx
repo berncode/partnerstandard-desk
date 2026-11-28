@@ -15,8 +15,8 @@ const plan = newMapPlan({ partnerId: 'p_1', partnerType: 'reseller', contacts: [
 const record: MapRecord = { partnerName: 'Litware Group', partnerType: 'reseller', stage: 'recruitment', signedDate: null, closed: null, closedReason: '' };
 const contacts = [{ name: 'Lena Ortiz', title: 'Head of Partnerships', email: 'lena@example.com', role: 'exec_sponsor' as const }];
 
-function show(onSave = vi.fn().mockResolvedValue({ ok: true, mapId: 'map_aaaaaaaaaa' }), caseBenefits: string[] = []) {
-  render(<GuidedFlow mapId="map_aaaaaaaaaa" plan={plan} record={record} plannedStart="2026-10-31" ours="Halden" ownerName="Anna Berg"
+function show(onSave = vi.fn().mockResolvedValue({ ok: true, mapId: 'map_aaaaaaaaaa' }), caseBenefits: string[] = [], forPlan = plan, forRecord = record) {
+  render(<GuidedFlow mapId="map_aaaaaaaaaa" plan={forPlan} record={forRecord} plannedStart="2026-10-31" ours="Halden" ownerName="Anna Berg"
     contacts={contacts} caseBenefits={caseBenefits} onSave={onSave} />);
   return onSave;
 }
@@ -92,6 +92,19 @@ describe('GuidedFlow', () => {
     expect(mocks.push).not.toHaveBeenCalled();
     // The draft is kept for a reconnect.
     expect(sessionStorage.getItem(draftKey('map_aaaaaaaaaa'))).toContain('Day 30: Partner enabled');
+  });
+
+  it('offers a technology partner Product’s starters, milestones and triggers', async () => {
+    const user = userEvent.setup();
+    show(undefined, [], newMapPlan({ partnerId: 'p_1', partnerType: 'technology', contacts: [] }), { ...record, partnerName: 'Fabrikam', partnerType: 'technology', stage: 'onboarding' });
+    await screen.findByRole('heading', { level: 1, name: 'Who is the partner?' });
+    for (let i = 0; i < 3; i++) await next(user);
+    expect(screen.getByRole('button', { name: 'Give the partner’s developers sandbox access and the documentation' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sales enablement session for partner sellers' })).toBeNull();
+    await next(user);
+    expect(screen.getByRole('button', { name: 'Day 30: Integration scoped' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Day 30: Partner enabled' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'The integration stays broken for more than 30 days' })).toBeInTheDocument();
   });
 
   it('offers the business case’s benefits as the partner’s objectives, once, beside the examples', async () => {

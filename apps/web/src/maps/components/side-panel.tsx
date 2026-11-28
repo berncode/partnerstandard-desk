@@ -5,7 +5,7 @@ import {
   milestoneStatus, ROLES,
   type ExitStatus, type ExitTrigger, type MapApplyOutcome, type MapPerson, type Milestone, type MilestoneStatus, type Role, type Side,
 } from '@partner-desk/core';
-import { EXAMPLE_EXIT_TRIGGERS, suggestedMilestones } from '@partner-desk/method';
+import { exitTriggerExamples, suggestedMilestones } from '@partner-desk/method';
 import { COPY, MAP_EXIT_STATUS_LABELS, MAP_ROLE_LABELS } from '@partner-desk/copy';
 import { CircleCheck, Mail, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -127,7 +127,7 @@ function MilestonesSection() {
   const { plan, dispatch, allowed } = usePlan();
   const milestones = sortMilestones(plan.milestones);
   const canAdd = allowed({ kind: 'add', entity: 'milestone', values: { name: '' } });
-  const suggestions = suggestedMilestones(plan.info.startDate).filter((s) => !plan.milestones.some((m) => m.name === s.name));
+  const suggestions = suggestedMilestones(plan.info.startDate, plan.info.partnerType).filter((s) => !plan.milestones.some((m) => m.name === s.name));
 
   return (
     <Section title={COPY.GUIDED_MILESTONES} description={COPY.MAP_MILESTONES_TEXT}>
@@ -217,7 +217,7 @@ function ExitTriggersSection() {
         {plan.exitTriggers.map((x) => <ExitTriggerItem key={x.id} trigger={x} />)}
       </ul>
       {plan.exitTriggers.length === 0 && (canAdd
-        ? <Suggestions title={COPY.GUIDED_COMMON_TRIGGERS} items={EXAMPLE_EXIT_TRIGGERS} onPick={add} />
+        ? <Suggestions title={COPY.GUIDED_COMMON_TRIGGERS} items={exitTriggerExamples(plan.info.partnerType)} onPick={add} />
         : <p className="text-sm text-ink-3">{COPY.MAP_NO_EXIT_TRIGGERS}</p>)}
       {canAdd && <AddInline label={COPY.GUIDED_ADD_TRIGGER} placeholder={COPY.GUIDED_TRIGGER_PLACEHOLDER} field="condition" onAdd={add} />}
     </Section>

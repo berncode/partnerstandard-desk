@@ -1,4 +1,5 @@
 import { categoryOf, type PartnerCategory, type PartnerType } from '../partner-types';
+import { operatingModelOf } from '../operating-models';
 import type { Stage } from '../stages';
 
 /** An activity's category and side, as core's MAP domain names them (core checks that the two stay the same). */
@@ -111,7 +112,26 @@ export function typeStarters(type: PartnerType): StarterActivity[] {
   return BY_TYPE[type] ?? BY_SET[categoryOf(type) ?? 'other'];
 }
 
+/**
+ * The stage's starters for the type. A type with a category gets its operating model's Recruitment (then its
+ * Onboarding, as before), Onboarding and Growth; Expansion, Exit, the review and Other keep the shared lists.
+ * [builder's call] A stage starter with one of the type's own titles is left out of the stage list, so the type's two
+ * stay last and show once (costs: such a starter is shown last, not in its stage's place).
+ */
+function stageStarters(type: PartnerType, stage: Stage): StarterActivity[] {
+  const model = operatingModelOf(type);
+  let list = BY_STAGE[stage];
+  if (model) {
+    const { recruitment, onboarding, growth } = model.starters;
+    if (stage === 'recruitment') list = [...recruitment, ...onboarding];
+    else if (stage === 'onboarding') list = onboarding;
+    else if (stage === 'growth') list = growth;
+  }
+  const own = new Set(typeStarters(type).map((x) => x.title));
+  return list.filter((x) => !own.has(x.title));
+}
+
 /** Stage starters first, then type-specific extras. */
 export function starterActivities(type: PartnerType, stage: Stage): StarterActivity[] {
-  return [...BY_STAGE[stage], ...typeStarters(type)];
+  return [...stageStarters(type, stage), ...typeStarters(type)];
 }

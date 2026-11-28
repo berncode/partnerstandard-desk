@@ -1,7 +1,7 @@
 // The content in packages/method, checked against the domain. The other content checks live in
 // packages/method/src/maps/content.test.ts.
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { PARTNER_TYPES, STAGES, buildSamplePlan, buildSampleRecord, starterActivities, type StarterCategory, type StarterSide } from '@partner-desk/method';
+import { PARTNER_TYPES, STAGES, buildSamplePlan, buildSampleRecord, starterActivities, suggestedMilestones, type StarterCategory, type StarterSide } from '@partner-desk/method';
 import { computeHealth } from './derived';
 import { joinPlan } from './join';
 import { MAP_ENTITY_SCHEMAS as ENTITY_SCHEMAS, mapInfoSchema, planInfoSchema } from './schemas';
@@ -21,6 +21,16 @@ describe('starter activities', () => {
           expect(ACTIVITY_SIDES).toContain(s.side);
         }
       }
+    }
+  });
+});
+
+describe('suggested milestones', () => {
+  // A guard that passes before the method's code exists (the extra argument is ignored): it holds the closing of a
+  // review to the one milestone every category ends with.
+  it('ends every type’s first milestones with the one closing a review marks', () => {
+    for (const type of PARTNER_TYPES) {
+      expect(suggestedMilestones('2026-10-01', type).at(-1)!.name, type).toBe(suggestedMilestones('2026-10-01').at(-1)!.name);
     }
   });
 });
