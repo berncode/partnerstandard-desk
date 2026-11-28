@@ -44,7 +44,7 @@ import { Calls } from './calls';
 import { CaseArea, type LoadCaseRows } from './case-area';
 import { DealsArea, type AddDeal, type ChangeDeal, type ExtendRegistration, type ImportDeals, type LoadDeals, type RecreateDeals, type RemoveDeal } from './deals-area';
 import { DeskCheck } from './desk-check';
-import { AccountDetails, SectionFacts } from './details';
+import { CompanyLine, SectionFacts } from './details';
 import { Header } from './header';
 import { MapArea, MapAreaProvider, type LoadMapArea, type SignMovingDates, type StartMap } from './map-area';
 import type { DeleteMapAction } from '@/maps/delete-map';
@@ -54,7 +54,7 @@ import { PartnerContext, sayIfRefused, type LocalAnswer, type PartnerContextValu
 import { ReviewArea, ReviewAreaProvider, ReviewToDate, type LoadReviewArea } from './review-area';
 import { PartnerHypothesis } from './partner-hypothesis';
 import { firstTab, partnerHref, sectionForType, tabOf, tabsFor, type MarketState, type PartnerTab } from './partner-model';
-import { People } from './people';
+import { PeopleLine } from './people';
 import { ProgramCard } from './program-card';
 import { Qualification } from './qualification';
 import { TypeTabs } from './type-tabs';
@@ -304,10 +304,13 @@ export function PartnerPage({
         <GoneProposals views={withoutTab} timeZone={timeZone} now={answers.now}
           readOnly={editor.readOnly} onReject={(view, note) => sayIfRefused(answers.reject(view, note))} />
         <AccountHeader />
-        <AccountDetails />
         {/* One access read for People and the Deals section ("who can see it"), waiting for the page's saves as People did. */}
         <AccessProvider settled={editor.saving !== 'saving'}>
-          <People timeZone={timeZone} />
+          {/* One card holds both lines (the picture's frame C). */}
+          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+            <CompanyLine />
+            <PeopleLine timeZone={timeZone} />
+          </div>
           <MapAreaProvider load={LOAD_MAP_AREA} start={START_MAP} remove={DELETE_MAP} signMovingDates={signMovingDates} settled={editor.saving !== 'saving'}>
             <ReviewAreaProvider load={LOAD_REVIEW_AREA}>
               <TypeTabs sections={sections} value={section.partnerType} onValueChange={choose} onAdd={() => setAdding(true)} readOnly={editor.readOnly}>

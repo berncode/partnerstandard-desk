@@ -695,6 +695,8 @@ describe('who can see the shared deals, on the partner page', () => {
     render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
     const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(deals).findByText(COPY.DEALS_SEEN_BY(['Ben Kim']))).toBeInTheDocument();
+    // The Access button sits in the opened list: Change opens it (People is one line until then).
+    await userEvent.setup().click(screen.getByRole('button', { name: COPY.CHANGE_PEOPLE }));
     expect(await screen.findByRole('button', { name: 'Access for Ben Kim' })).toBeInTheDocument();
     expect(accessRead).toHaveBeenCalledTimes(1);
     expect(accessRead).toHaveBeenCalledWith({ accountId: 'a_abc123' });
