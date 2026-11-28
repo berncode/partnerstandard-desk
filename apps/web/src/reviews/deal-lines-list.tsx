@@ -32,14 +32,19 @@ export function OwnerPairs({ line }: { line: DealLine }) {
 
 export const DEAL_LINE_ITEM_CLASS = 'grid gap-1 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
-/** One line as text. A deal found again after an answer takes focus here, so the item can be focused (`tabIndex` -1). */
+/**
+ * One line as text. A deal found again after an answer takes focus here, so the item can be focused (`tabIndex` -1).
+ * Two columns by the line's own width, from 44rem, as the prep's line with its controls: in a narrower line (a tablet
+ * with the sidebar shown) a day would break over two lines. On paper always two, so the printed present view stays as it
+ * was.
+ */
 function ReadLine({ line, large }: { line: DealLine; large: boolean }) {
   const { day } = dealLineTexts(line);
   const closed = line.stage === 'won' || line.stage === 'lost';
   return (
-    <li data-deal={line.dealId} tabIndex={-1} className={DEAL_LINE_ITEM_CLASS}>
+    <li data-deal={line.dealId} tabIndex={-1} className={cn(DEAL_LINE_ITEM_CLASS, '@container')}>
       <LineTitle line={line} large={large} />
-      <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+      <dl className="grid gap-x-4 gap-y-1 @min-[44rem]:grid-cols-2 print:grid-cols-2">
         <Pair label={COPY.DEAL_FIELD_STAGE}>
           <span className="block pt-0.5">{closed && day !== null ? day : DEAL_STAGE_CHOICE_LABELS[line.stage]}</span>
           {!closed && day !== null && <span className="block text-xs text-ink-3">{day}</span>}
