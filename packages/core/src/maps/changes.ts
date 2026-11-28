@@ -23,6 +23,7 @@ export const MAP_COLLECTION = {
   review: 'reviews',
   reviewNumber: 'reviewNumbers',
   reviewItem: 'reviewItems',
+  reviewDeal: 'reviewDeals',
 } as const satisfies Record<EntityKind, keyof MapRows>;
 
 export interface EntityRef {
@@ -124,6 +125,8 @@ const DEFAULTS: { [K in EntityKind]: Omit<EntityByKind[K], 'id'> } = {
     reviewId: '', kind: 'notDone', refId: null, title: '', side: null, ownerId: null, dueDate: null, milestoneId: null,
     answer: null, note: '', moved: false,
   },
+  // Only closing a review adds a line (the change schema names none), always with every field.
+  reviewDeal: { reviewId: '', dealId: '', customer: '', name: '', stage: 'registered', since: null, nextStep: '', ourOwner: '', partnerOwner: '' },
 };
 
 const SERVER_MANAGED = ['id', 'updatedAt', 'updatedBy'];
@@ -332,11 +335,17 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
         };
       }
       if (change.entity === 'review') {
-        // A review owns its numbers and items, so they go with it.
+        // A review owns its numbers, items and deal lines, so they go with it. [builder's call] The lines too (decision
+        // 1): only `openReview` deletes a review, a prep it wrote twice, which has none. Costs if wrong: nothing kept
+        // today; a later delete of a held review would take its copy.
         const gone = (row: { reviewId: string }) => row.reviewId === change.id;
         for (const row of next.reviewNumbers.filter(gone)) touched.push({ entity: 'reviewNumber', id: row.id });
         for (const row of next.reviewItems.filter(gone)) touched.push({ entity: 'reviewItem', id: row.id });
-        next = { ...next, reviewNumbers: next.reviewNumbers.filter((row) => !gone(row)), reviewItems: next.reviewItems.filter((row) => !gone(row)) };
+        for (const row of next.reviewDeals.filter(gone)) touched.push({ entity: 'reviewDeal', id: row.id });
+        next = {
+          ...next, reviewNumbers: next.reviewNumbers.filter((row) => !gone(row)), reviewItems: next.reviewItems.filter((row) => !gone(row)),
+          reviewDeals: next.reviewDeals.filter((row) => !gone(row)),
+        };
       }
       return { ok: true, plan: next, entityId: null, touched, removed: { entity: change.entity, id: change.id } };
     }

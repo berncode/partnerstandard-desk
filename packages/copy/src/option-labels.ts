@@ -54,6 +54,8 @@ export const DEAL_STATUS_LABELS = { open: 'Open', won: 'Won', lost: 'Lost' } as 
  * in packages/method: the labels of a fixed field. Costs if wrong: one constant moved to the CC BY package.
  */
 export const DEAL_STAGE_LABELS = { registered: 'Registered', first_call: 'First call', demo: 'Demo', negotiation: 'Negotiation' } as const;
+/** The row's six choices (core's STAGE_CHOICES, in its order): the four stages, then won or lost, in the status's words. */
+export const DEAL_STAGE_CHOICE_LABELS = { ...DEAL_STAGE_LABELS, won: DEAL_STATUS_LABELS.won, lost: DEAL_STATUS_LABELS.lost } as const;
 /** What a registration's state reads on the person's page (the Deals tab's own cells use SHEET_COPY). */
 export const REGISTRATION_STATE_LABELS = { waiting: 'Waiting for an answer', accepted: 'Accepted', declined: 'Declined' } as const;
 /** The reason of a declined registration, as a sentence: on the person's page and in the answer email, one wording. */

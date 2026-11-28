@@ -12,6 +12,7 @@ import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/lay
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
 import {
   asDealsVersion1, asMapVersion2, asMarketVersion1, asPartnersVersion2, asPartnersVersion3, bookWithProposals, MARKET_META, PARTNERS_META, richBook,
+  withoutTab,
 } from '../sheet-codec/test-fixtures';
 import { rowChecks } from '../google/row-checks';
 import { appendRows } from './append-rows';
@@ -595,6 +596,38 @@ describe('planChanges: an older file is upgraded on its next save', () => {
     expect(decoded.ok && decoded.value.value.deals).toEqual([
       { ...deals[1], stage: null, stageSince: null, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' },
     ]);
+  });
+
+  it('a plan file without the tab: its first save writes the tab’s header, then the change, and leaves _meta alone', () => {
+    const today = NOW.slice(0, 10);
+    const plan = buildSamplePlan(today) as MapPlan;
+    const DEALS_TAB = 'Review deals';
+    const header = ['ID', 'Review ID', 'Deal ID', 'Customer', 'Deal', 'Stage', 'Since', 'Next step', 'Our owner', 'Partner’s owner'];
+    const before = withoutTab(encodeMap(plan, 'co_abcdefghij', { appUrl: 'https://desk.test/plans' }), DEALS_TAB);
+    const activity = plan.activities.find((a) => a.status === 'not_started')!;
+    const record = buildSampleRecord(today) as MapRecord;
+    const change = { kind: 'update' as const, entity: 'activity' as const, id: activity.id, patch: { status: 'in_progress' }, record };
+    const result = ok(planChanges(MAP_SPEC, before, [change], makeStamp()));
+    expect(result.writes[0]).toEqual({
+      op: 'update', tab: DEALS_TAB, row: 1, expectId: '', idCol: 0, cells: header.map((value, col) => ({ col, value })),
+      expectCells: header.map((_, col) => ({ col, value: '' })),
+    });
+    // Then the change alone: the activity's row, and no `_meta` cell.
+    expect(result.writes.slice(1).map((w) => [w.op, w.tab, w.op === 'update' ? w.expectId : null])).toEqual([['update', MAP_LAYOUT.tabs.activity, activity.id]]);
+    expect(result.writes.some((w) => w.tab === '_meta')).toBe(false);
+    // The header row is checked blank before it is written, so a tab typed meanwhile is never written over.
+    const checks = rowChecks(before, result.writes).filter((c) => c.tab === DEALS_TAB);
+    expect(checks.map((c) => [c.row, c.fromCol, c.toCol])).toEqual([[1, 0, header.length - 1], [1, 0, 0]]);
+    expect(checks[0]!.matches([[]])).toBe(true);
+    expect(checks[0]!.matches([['Idea']])).toBe(false);
+
+    const next = applyWrites(before, result.writes);
+    expect(next[DEALS_TAB]).toEqual([header]);
+    expect(next['_meta']).toEqual(before['_meta']);
+    for (const tab of Object.keys(before)) if (tab !== MAP_LAYOUT.tabs.activity) expect(next[tab], tab).toEqual(before[tab]);
+    const decoded = decodeMap(next);
+    expect(decoded.ok && decoded.value).toMatchObject({ upgrade: [], issues: [] });
+    expect(decoded.ok && decoded.value.value.activities.find((a) => a.id === activity.id)).toMatchObject({ status: 'in_progress', updatedBy: 'Ruth' });
   });
 
   it('writes nothing to upgrade a file already at the current version', () => {

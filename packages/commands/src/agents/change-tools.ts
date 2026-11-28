@@ -20,6 +20,7 @@ import { changePartner, readPartners } from '../partners';
 import { readCompanyFacts, saveCompanyFacts } from '../programs';
 import { ok, type CommandResult, type Failure } from '../result';
 import { openReview, readReview } from '../reviews';
+import { reviewForAgent } from './read-tools';
 import type { AgentContext } from './context';
 import type { AgentTool } from './tools';
 
@@ -315,7 +316,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
     description: 'Starts the prep of a MAP\'s coming business review if it hasn\'t started, then fills it: a reason for each '
       + 'activity of the horizon that isn\'t done (reasons, by activityId), scorecard numbers (numbers, by key), blockers, and '
       + 'commitments for the next horizon. A reason or a number given again replaces the one there. Changes are saved one '
-      + 'after another; if one fails, the answer says how many were saved. Answers the review as get_review does. Never holds '
+      + 'after another; if one fails, the answer says how many were saved. Answers the review as get_review does, with its deal '
+      + 'lines (deals.kind: live, kept, noLines, unavailable or none, as get_review says). Never holds '
       + 'the review: the person does that.',
     input: z.object({
       mapId: id,
@@ -359,7 +361,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
         ...(input.commitments ?? []).map((c) => add({ kind: 'commitment', ...given(c) })),
       ]);
       if (failed) return failed;
-      return readReview(ctx.deps, ctx.actor, { mapId, reviewId });
+      const finalRead = await readReview(ctx.deps, ctx.actor, { mapId, reviewId });
+      return finalRead.ok ? ok(reviewForAgent(finalRead.value)) : finalRead;
     },
   }),
   tool({

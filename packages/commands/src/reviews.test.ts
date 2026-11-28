@@ -4,7 +4,7 @@ import { horizonMilestones } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { Actor } from './actor';
 import { createCase, shareCase } from './cases';
-import { addDeal } from './deals';
+import { addDeal, changeDeal } from './deals';
 import { openMapLink, resolveMapSession, shareMap } from './map-links';
 import { changeMap, readMap, startMap } from './maps';
 import { changeMarket, createMarket } from './markets';
@@ -352,7 +352,7 @@ describe('closeReview', () => {
     const { reviewId, commitment } = await withCommitment(deps, m);
     // Held yesterday: the next horizon starts on the day it was held, not on the owner's today (spec 5.3 point 2).
     const out = value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
-    expect(out).toEqual({ suggestion: 'growth' });
+    expect(out).toEqual({ suggestion: 'growth', dealLines: 'kept' });
     const plan = await stored(deps, m.mapId);
     expect(plan.info.laterHorizons).toEqual([{ startDate: '2026-10-27', horizonDays: 90 }]);
     expect(plan.info.nextReviewDate).toBeNull();
@@ -932,5 +932,167 @@ describe('listReviews', () => {
 describe('the package', () => {
   it('exports the review commands', () => {
     for (const command of ['readReview', 'openReview', 'closeReview', 'listReviews']) expect(commandsPackage).toHaveProperty(command);
+  });
+});
+
+describe('the section Deals', () => {
+  const NO_VALUE_KEYS = ['dealId', 'customer', 'name', 'stage', 'since', 'nextStep', 'ourOwner', 'partnerOwner', 'change'];
+
+  async function withLines() {
+    const deps = await setup();
+    const m = await withMap(deps);
+    const lena = (await partnerChange(deps, { kind: 'add', entity: 'person', values: { accountId: m.accountId, name: 'Lena Ortiz' } })).entityId!;
+    const other = await withMap(deps, { partnerType: 'referral', company: 'Fabrikam' });
+    const add = async (partnerId: string, customer: string, extra: Record<string, unknown> = {}) =>
+      value(await addDeal(deps, owner, { companyId, values: { partnerId, customer, value: 9999, ...extra } })).entityId!;
+    const moveTo = async (dealId: string, stage: string) =>
+      value(await changeDeal(deps, owner, { companyId, id: dealId, patch: { status: 'open', stage } }));
+    const northwind = await add(m.partnerId, 'Northwind', { name: 'Rollout', nextStep: 'Send the offer', ourOwner: 'Ben Ito', partnerOwnerId: lena });
+    await moveTo(northwind, 'demo');
+    const tailspin = await add(m.partnerId, 'Tailspin');
+    await add(m.partnerId, 'Contoso Retail', { status: 'won', closedOn: '2026-10-01' });
+    await add(m.partnerId, 'Fourth Coffee', { status: 'won', closedOn: '2026-07-01' });
+    await add(other.partnerId, 'Fabrikam', { status: 'open' });
+    deps.events.events.length = 0;
+    return { deps, m, lena, northwind, tailspin, add, moveTo };
+  }
+
+  const linesOf = (read: { deals: { kind: string } }) => {
+    if (read.deals.kind !== 'live' && read.deals.kind !== 'kept') throw new Error(`no lines: ${read.deals.kind}`);
+    return (read.deals as unknown as { lines: { open: Array<Record<string, unknown>>; closed: Array<Record<string, unknown>> } }).lines;
+  };
+
+  it('a prep lists this partner type\'s open deals by stage and those won or lost since the horizon\'s start, without values', async () => {
+    const { deps, m } = await withLines();
+    const read = value(await openReview(deps, owner, { mapId: m.mapId }));
+    expect(read.deals.kind).toBe('live');
+    const lines = linesOf(read);
+    expect(lines.open.map((l) => [l.customer, l.stage, l.since, l.partnerOwner, l.ourOwner, l.nextStep, l.change])).toEqual([
+      ['Tailspin', 'registered', TODAY, '', '', '', null],
+      ['Northwind', 'demo', TODAY, 'Lena Ortiz', 'Ben Ito', 'Send the offer', null],
+    ]);
+    expect(lines.closed.map((l) => [l.customer, l.stage, l.since])).toEqual([['Contoso Retail', 'won', '2026-10-01']]);
+    for (const l of [...lines.open, ...lines.closed]) expect(Object.keys(l)).toEqual(NO_VALUE_KEYS);
+    expect(JSON.stringify(lines)).not.toContain('9999');
+    // No review yet, or the quiet read: no section.
+    const quiet = await withMap(deps, { signed: false, company: 'Litware' });
+    expect(value(await readReview(deps, owner, { mapId: quiet.mapId })).deals).toEqual({ kind: 'none' });
+    const before = await withLines();
+    expect(value(await readReview(before.deps, owner, { mapId: before.m.mapId })).deals).toEqual({ kind: 'none' });
+  });
+
+  it('one Deals read serves the offer and the lines', async () => {
+    const { deps, m } = await withLines();
+    value(await openReview(deps, owner, { mapId: m.mapId }));
+    const reads = vi.spyOn(deps.dealBooks, 'read');
+    const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(read.deals.kind).toBe('live');
+    expect(linesOf(read).open).toHaveLength(2);
+    expect(read.dealsHint).toMatchObject({ won: 1 });
+  });
+
+  it('an unreadable Deals file leaves the prep\'s section unavailable; the review still reads', async () => {
+    const { deps, m } = await withLines();
+    value(await openReview(deps, owner, { mapId: m.mapId }));
+    vi.spyOn(deps.dealBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Google isn’t answering' });
+    const read = value(await readReview(deps, owner, { mapId: m.mapId }));
+    expect(read.deals).toEqual({ kind: 'unavailable' });
+    expect(read.review).toMatchObject({ state: 'prep' });
+    expect(read.dealsHint).toBeNull();
+  });
+
+  it('closeReview keeps the lines in the same one write; the held review shows them as kept', async () => {
+    const { deps, m, northwind, moveTo } = await withLines();
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    const applyMany = vi.spyOn(deps.maps, 'applyMany');
+    const out = value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    expect(out.dealLines).toBe('kept');
+    expect(applyMany).toHaveBeenCalledTimes(1);
+    const plan = await stored(deps, m.mapId);
+    expect(plan.reviewDeals.map((d) => [d.reviewId, d.customer, d.stage])).toEqual([
+      [reviewId, 'Tailspin', 'registered'], [reviewId, 'Northwind', 'demo'], [reviewId, 'Contoso Retail', 'won'],
+    ]);
+    expect(plan.reviewDeals.find((d) => d.customer === 'Northwind')).toMatchObject({
+      dealId: northwind, name: 'Rollout', since: TODAY, nextStep: 'Send the offer', ourOwner: 'Ben Ito', partnerOwner: 'Lena Ortiz',
+    });
+    await moveTo(northwind, 'negotiation');
+    const held = value(await readReview(deps, owner, { mapId: m.mapId, reviewId }));
+    expect(held.deals.kind).toBe('kept');
+    expect(linesOf(held).open.map((l) => [l.customer, l.stage, l.change])).toEqual([['Tailspin', 'registered', null], ['Northwind', 'demo', null]]);
+    expect(linesOf(held).closed.map((l) => l.customer)).toEqual(['Contoso Retail']);
+    // A second close adds none.
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' })).toMatchObject({ ok: false });
+    expect((await stored(deps, m.mapId)).reviewDeals).toHaveLength(3);
+  });
+
+  it('the next review says New and Moved from, and does not list again a deal won on the day the last was held', async () => {
+    const { deps, m, northwind, add, moveTo } = await withLines();
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    await add(m.partnerId, 'Litware Won', { status: 'won', closedOn: '2026-10-27' });
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    expect((await stored(deps, m.mapId)).reviewDeals.map((d) => d.customer)).toContain('Litware Won');
+    await moveTo(northwind, 'negotiation');
+    await add(m.partnerId, 'Fourth Coffee Two', { stage: 'registered' });
+    const next = value(await openReview(deps, owner, { mapId: m.mapId }));
+    expect(next.review).toMatchObject({ state: 'prep', horizon: 2 });
+    const lines = linesOf(next);
+    expect(lines.open.map((l) => [l.customer, l.change])).toEqual([
+      ['Tailspin', null], ['Fourth Coffee Two', { kind: 'new' }], ['Northwind', { kind: 'moved', from: 'demo' }],
+    ]);
+    // Won on the day the last review was held: in that review's copy, so not listed again; the scorecard still counts it.
+    expect(lines.closed.map((l) => l.customer)).toEqual([]);
+    expect(next.prefill).toMatchObject({ dealsWon: 1 });
+    expect(next.dealsHint).toMatchObject({ won: 1 });
+  });
+
+  it('a review closed while the Deals file can\'t be read closes with no line and says so; a failed write keeps no line', async () => {
+    const { deps, m } = await withLines();
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    const before = await stored(deps, m.mapId);
+    vi.spyOn(deps.maps, 'applyMany').mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Google isn’t answering' });
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' })).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(await stored(deps, m.mapId)).toEqual(before);
+    expect((await stored(deps, m.mapId)).reviewDeals).toEqual([]);
+    vi.spyOn(deps.dealBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: 'Google isn’t answering' });
+    const out = value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    expect(out.dealLines).toBe('unread');
+    const plan = await stored(deps, m.mapId);
+    expect(plan.reviews[0]).toMatchObject({ state: 'held' });
+    expect(plan.reviewDeals).toEqual([]);
+    vi.restoreAllMocks();
+    expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).deals).toEqual({ kind: 'noLines' });
+  });
+
+  it('a refused close makes no Deals read', async () => {
+    const { deps, m } = await withLines();
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    const reads = vi.spyOn(deps.dealBooks, 'read');
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-12-31' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-01-01' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('a review held without a copy shows noLines, and the next review no mark', async () => {
+    const deps = await setup();
+    const m = await withMap(deps);
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    const out = value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    expect(out.dealLines).toBe('kept');
+    expect(value(await readReview(deps, owner, { mapId: m.mapId, reviewId })).deals).toEqual({ kind: 'noLines' });
+    value(await addDeal(deps, owner, { companyId, values: { partnerId: m.partnerId, customer: 'Tailspin' } }));
+    const next = value(await openReview(deps, owner, { mapId: m.mapId }));
+    expect(linesOf(next).open.map((l) => [l.customer, l.change])).toEqual([['Tailspin', null]]);
+  });
+
+  it('closeReview records ids only: no event holds a customer', async () => {
+    const { deps, m } = await withLines();
+    const lines: unknown[] = [];
+    deps.log = (event, ids) => { lines.push([event, ids]); };
+    const reviewId = value(await openReview(deps, owner, { mapId: m.mapId })).review!.id;
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId, heldOn: '2026-10-27' }));
+    value(await readReview(deps, owner, { mapId: m.mapId, reviewId }));
+    expect(deps.events.events.length).toBeGreaterThan(0);
+    expect(JSON.stringify([deps.events.events, lines])).not.toMatch(/Northwind|Tailspin|Contoso|Rollout|Lena|Ben Ito|Send the offer/);
   });
 });

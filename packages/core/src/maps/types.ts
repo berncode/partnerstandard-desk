@@ -3,7 +3,7 @@
 // record's facts (`MapRecord`, see join.ts).
 import type { PartnerType, Stage } from '@partner-desk/method';
 import type { ClosedAs, IsoDate, IsoDateTime } from '../partners/types';
-import type { MapReview, ReviewItem, ReviewNumber } from '../reviews/types';
+import type { MapReview, ReviewDeal, ReviewItem, ReviewNumber } from '../reviews/types';
 
 /** The lengths a horizon (one working period of a MAP) can be started with; 90 is recommended and the default. */
 export const HORIZON_LENGTHS = [30, 60, 90, 120, 180] as const;
@@ -141,10 +141,15 @@ export interface MapRows {
   reviews: MapReview[];
   reviewNumbers: ReviewNumber[];
   reviewItems: ReviewItem[];
+  /** A held review's deal lines, as closing kept them. */
+  reviewDeals: ReviewDeal[];
 }
 
-/** The rows with the review rows emptied: what a person with a link, the health rules and the notifications see. */
-export const withoutReviews = <T extends MapRows>(rows: T): T => ({ ...rows, reviews: [], reviewNumbers: [], reviewItems: [] });
+/**
+ * The rows with the review rows emptied, the deal lines a held review kept included: what a person with a link, the
+ * health rules and the notifications see.
+ */
+export const withoutReviews = <T extends MapRows>(rows: T): T => ({ ...rows, reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [] });
 
 /** A MAP as its file stores it. */
 export interface MapPlan extends MapRows {
@@ -156,7 +161,8 @@ export interface JoinedPlan extends MapRows {
   info: PlanInfo;
 }
 
-export type EntityKind = 'objective' | 'activity' | 'person' | 'milestone' | 'exitTrigger' | 'review' | 'reviewNumber' | 'reviewItem';
+export type EntityKind =
+  | 'objective' | 'activity' | 'person' | 'milestone' | 'exitTrigger' | 'review' | 'reviewNumber' | 'reviewItem' | 'reviewDeal';
 
 export interface EntityByKind {
   objective: Objective;
@@ -167,4 +173,5 @@ export interface EntityByKind {
   review: MapReview;
   reviewNumber: ReviewNumber;
   reviewItem: ReviewItem;
+  reviewDeal: ReviewDeal;
 }

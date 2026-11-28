@@ -24,6 +24,7 @@ export * from './partner-page';
 // `partner-standing` is for the person's commands only, not part of the package.
 export * from './partner-view';
 export * from './partner-next-step';
+export * from './partner-review-deals';
 export * from './partner-plan';
 export * from './registrations';
 export * from './reviews';

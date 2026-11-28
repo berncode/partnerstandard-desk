@@ -25,7 +25,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
-  'overview.read'];
+  'partnerView.reviewDeals', 'overview.read'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -38,7 +38,7 @@ describe('can', () => {
     // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
     const theirs: CommandName[] = [
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-      'partnerView.plan', 'partnerView.nextStep',
+      'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
     ];
     for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
     expect(can(owner, 'markets.change', mine, { kind: 'updateInfo', patch: { status: 'validated' } })).toBe(true);
@@ -515,12 +515,12 @@ describe('can for the person at the partner (partner access, task 5)', () => {
   it('names the commands and who may run which', () => {
     expect(PARTNER_PERSON_COMMANDS).toEqual([
       'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
-      'partnerView.plan', 'partnerView.nextStep',
+      'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
     ]);
     expect(ACCESS_NEEDED).toEqual({
       'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
       'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
-      'partnerView.plan': null, 'partnerView.nextStep': ['registerDeals', 'sharedDeals'],
+      'partnerView.plan': null, 'partnerView.nextStep': ['registerDeals', 'sharedDeals'], 'partnerView.reviewDeals': 'reviewSummaries',
     });
     for (const command of NEW_OWNER_COMMANDS) expect(OWNER_ONLY_COMMANDS).toContain(command);
     expect(OWNER_ONLY_COMMANDS).toContain('partnerAccess.read');
@@ -637,9 +637,12 @@ describe('can for the view of the person at the partner (partner access, part 2)
     access: [], name: 'Ben Kim',
   };
   const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
-  const VIEW: CommandName[] = ['partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep'];
+  const VIEW: CommandName[] = [
+    'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
+  ];
   const TICKED: Array<[CommandName, PartnerAccess]> = [
     ['partnerView.deals', 'sharedDeals'], ['partnerView.cases', 'businessCase'], ['partnerView.reviews', 'reviewSummaries'],
+    ['partnerView.reviewDeals', 'reviewSummaries'],
   ];
 
   it('the person runs the view’s reads', () => {
@@ -675,6 +678,19 @@ describe('can for the view of the person at the partner (partner access, part 2)
     expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna' })).toBe(false);
     expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
     expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+  });
+
+  it('a review’s deal lines need Review summaries, as the summary they sit below, for their own company (joint pipeline, decision 9)', () => {
+    // See all shared deals is checked in the command, on the session and the link row, and answers no lines without it.
+    expect(can({ ...ben, access: ['reviewSummaries'] } as Actor, 'partnerView.reviewDeals', own)).toBe(true);
+    expect(can({ ...ben, access: ['reviewSummaries', 'sharedDeals'] } as Actor, 'partnerView.reviewDeals', own)).toBe(true);
+    expect(can({ ...ben, access: ['sharedDeals'] } as Actor, 'partnerView.reviewDeals', own)).toBe(false);
+    expect(can({ ...ben, access: [] } as Actor, 'partnerView.reviewDeals', own)).toBe(false);
+    const both = { ...ben, access: ['reviewSummaries', 'sharedDeals'] } as Actor;
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
   });
 
   it('nobody else', () => {

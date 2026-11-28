@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import { COPY } from '@partner-desk/copy';
 import { CASE_SOURCES } from '../cases/types';
+import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX } from '../deals/schemas';
+import { STAGE_CHOICES } from '../deals/stages';
 import { idSchema, isoDateSchema, text } from '../shared/schemas';
-import { HYPOTHESIS_ANSWERS, REVIEW_ITEM_KINDS, REVIEW_STATES, SCORE_KEYS } from './types';
+import { HYPOTHESIS_ANSWERS, REVIEW_ITEM_KINDS, REVIEW_STATES, SCORE_KEYS, type ReviewDeal } from './types';
 
 const nullableDate = isoDateSchema.nullable();
 const amount = z.number().min(0, 'Use 0 or more').nullable();
@@ -62,3 +65,24 @@ export const reviewItemSchema = reviewItemObject.refine((row) => row.answer === 
   message: 'Only a hypothesis has an answer',
   path: ['answer'],
 });
+
+const dealText = (max: number) => z.string().max(max, COPY.DEAL_TOO_LONG(max));
+
+/**
+ * A deal line a held review keeps: every field a valid deal holds, at the deal's own limits, so closing never refuses a
+ * deal the Deals file has. The partner's owner is a People name, as long as a name there may be. [builder's call] No
+ * smallest length and no trim: a line keeps the text as the deal held it. Costs if wrong: a customer emptied by hand in
+ * the sheet reads as an empty name rather than a line left out.
+ */
+export const reviewDealSchema = z.object({
+  id: idSchema,
+  reviewId: idSchema,
+  dealId: idSchema,
+  customer: dealText(DEAL_CUSTOMER_MAX),
+  name: dealText(DEAL_NAME_MAX),
+  stage: z.enum(STAGE_CHOICES),
+  since: nullableDate,
+  nextStep: dealText(DEAL_NEXT_STEP_MAX),
+  ourOwner: dealText(DEAL_OWNER_MAX),
+  partnerOwner: text,
+}) satisfies z.ZodType<ReviewDeal>;

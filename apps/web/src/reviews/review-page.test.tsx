@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { changePartner, readPartners, startMap, type Actor } from '@partner-desk/commands';
+import { changePartner, readPartners, startMap, type Actor, type ReviewRead } from '@partner-desk/commands';
 import { makeTestDeps } from '@partner-desk/commands/testing';
+import { liveDealLines } from '@partner-desk/core';
 import { makeMapPlan, makePerson, makeRecord, makeReview, makeReviewItem } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -8,11 +9,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { localRemote } from '@/test/map-workspace';
 import { REVIEW_TODAY, reviewRead, reviewSnapshot } from '@/test/review-fixtures';
+import type { ChangeDeal } from '@/partner/deals-area';
 import type { ReviewActions } from './review-model';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), toast) }));
 
 const { ReviewPage } = await import('./review-page');
 const { loadReview } = await import('./review-loader');
@@ -35,9 +39,10 @@ function renderPage(
   const actions: ReviewActions = {
     change: vi.fn(change ?? (async ({ change: c }) => remote(c))),
     open: vi.fn(async () => ({ ok: true as const })),
-    close: vi.fn(async () => ({ ok: true as const, suggestion: null })),
+    close: vi.fn(async () => ({ ok: true as const, suggestion: null, dealLines: 'kept' as const })),
     sendSummary: vi.fn(async () => ({ ok: true as const, message: 'Summary sent to 1 person.' })),
     revokeSummary: vi.fn(async () => ({ ok: true as const, message: COPY.REVIEW_SUMMARY_TURNED_OFF })),
+    changeDeal: vi.fn<ChangeDeal>(async () => ({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED })),
   };
   const notify = { undo: vi.fn(), dismissUndo: vi.fn(), error: vi.fn(), info: vi.fn() };
   const user = userEvent.setup();
@@ -53,6 +58,86 @@ function renderPage(
 beforeEach(() => {
   router.refresh.mockReset();
   router.push.mockReset();
+  toast.success.mockReset();
+  toast.info.mockReset();
+});
+
+const DEAL = {
+  id: 'd_north1', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: 'Core rollout', value: null, status: 'open' as const,
+  stage: 'demo' as const, stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner' as const, ourOwner: '', partnerOwnerId: null,
+  nextStep: '', updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'Anna Keller',
+};
+const liveDeals = (): ReviewRead['deals'] => {
+  const input = { deals: [DEAL], partnerId: 'p_abc123', from: '2026-09-01', partnerOwners: {}, previous: [] };
+  return { kind: 'live', lines: liveDealLines(input), ...input };
+};
+
+describe('the section Deals on the page', () => {
+  it('sits right before Next quarter, after the hypothesis', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual([
+      'Last quarter’s results', 'Is the partner hypothesis still valid?', 'Deals', 'Next quarter', 'Enablement and blockers', 'The relationship', 'Decisions',
+    ]);
+  });
+
+  it('the close dialog lists that the deal lines are kept', async () => {
+    const { user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    expect(screen.getByRole('dialog', { name: 'Close the review' })).toHaveTextContent('The deal lines are kept as they stand now.');
+  });
+
+  it('while the section says the deals can’t be shown, the close dialog doesn’t say they are kept', async () => {
+    const { user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: { kind: 'unavailable' } });
+    expect(screen.getByRole('region', { name: COPY.REVIEW_AREA_DEALS })).toHaveTextContent(COPY.REVIEW_DEALS_UNAVAILABLE);
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    const dialog = screen.getByRole('dialog', { name: 'Close the review' });
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'The review is marked held on the date below.',
+      'Horizon 2 starts that day and runs 90 days.',
+      'Each commitment becomes an activity in the MAP, not started.',
+      'The next review is set to the last day of the new horizon.',
+      'The scorecard, the targets and everything typed are kept as they are.',
+    ]);
+    expect(dialog).not.toHaveTextContent('deal lines');
+  });
+
+  it('a close whose Deals file couldn’t be read says so, after the closed toast', async () => {
+    const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
+    vi.mocked(actions.close).mockResolvedValueOnce({ ok: true, suggestion: null, dealLines: 'unread' });
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Close the review' })).getByRole('button', { name: 'Close the review' }));
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(COPY.REVIEW_CLOSED_NO_DEALS));
+    expect(toast.success).toHaveBeenCalledWith(COPY.REVIEW_CLOSED(2), undefined);
+    expect(toast.success.mock.invocationCallOrder[0]!).toBeLessThan(toast.info.mock.invocationCallOrder[0]!);
+  });
+
+  it('a close with its deal lines kept adds no second toast', async () => {
+    const { user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Close the review' })).getByRole('button', { name: 'Close the review' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('Close waits for a deal line’s save that is still running', async () => {
+    let answer: (value: Awaited<ReturnType<ChangeDeal>>) => void = () => {};
+    const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() });
+    vi.mocked(actions.changeDeal).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Stage' }), 'negotiation');
+    await user.click(screen.getByRole('button', { name: 'Close the review' }));
+    const dialog = screen.getByRole('dialog', { name: 'Close the review' });
+    await user.click(within(dialog).getByRole('button', { name: 'Close the review' }));
+    expect(within(dialog).getByRole('button', { name: 'Closing…' })).toBeDisabled();
+    expect(actions.close).not.toHaveBeenCalled();
+    await act(async () => answer({ ok: true, snapshot: { value: { companyId: 'co_aaaaaaaaaa', deals: [{ ...DEAL, stage: 'negotiation' }], registrations: [] }, issues: [] } as never }));
+    await waitFor(() => expect(actions.close).toHaveBeenCalledTimes(1));
+  });
+
+  it('a viewer sees the lines and cannot pick a stage', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { deals: liveDeals() }, undefined, 'database', true);
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toBeDisabled();
+  });
 });
 
 describe('the review page', () => {

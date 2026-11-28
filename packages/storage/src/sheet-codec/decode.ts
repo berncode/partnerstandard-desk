@@ -242,7 +242,8 @@ interface Frame<E extends string> {
  * Checks `_meta` (the version and the ids in `idKeys`), upgrades an older file (version.ts), and finds every entity tab's
  * columns. A file without our `_meta` is not ours; a file older than this app reads is old, whatever its tabs; a missing
  * tab or column is named. A tab of the layout's `addedTabs` that is missing or empty gets its header row as upgrade
- * cells, with no version change: it reads as having no rows, and the next save writes the header.
+ * cells, with no version change: it reads as having no rows, and the next save writes the header. One with rows but no
+ * ID column is the person's own tab with that name: the message asks them to rename it.
  */
 function readFrame<E extends string>(
   kind: WorkbookKind, layout: WorkbookLayout<E>, input: Workbook, idKeys: string[], otherTabs: string[],
@@ -278,6 +279,9 @@ function readFrame<E extends string>(
     const found: Record<string, number> = {};
     for (const col of layout.columns[entity]) {
       const index = positions.get(normalizeKey(col.header));
+      // An added tab without an ID column is a tab of the person's own that has the tab's name (a file made before the
+      // tab came): they rename theirs, as for the same name in other letters, rather than add a column. Nothing is written.
+      if (index === undefined && col.key === 'id' && layout.addedTabs?.includes(entity)) return error('missing_column', tab, I.TAB_NAME_TAKEN(tab, tab));
       if (index === undefined) return error('missing_column', tab, I.MISSING_COLUMN(tab, col.header));
       found[col.key] = index;
     }
@@ -595,8 +599,9 @@ function decodePlanTab(grid: Grid, issues: RowIssue[]): { ok: true; info: MapInf
 }
 
 /**
- * A review's number or item whose review is not among the Reviews rows read (deleted by hand, or a row left out) is
- * left out with an issue, so it is never written: a save never deletes or changes it, and it stays in the file as typed.
+ * A review's number, item or deal line whose review is not among the Reviews rows read (deleted by hand, or a row left
+ * out) is left out with an issue, so it is never written: a save never deletes or changes it, and it stays in the file
+ * as typed.
  */
 function knownReview(items: Partial<Record<EntityKind, object[]>>): RowRule {
   const reviews = new Set((items.review as Array<{ id: string }> | undefined ?? []).map((r) => r.id));
@@ -608,7 +613,8 @@ function knownReview(items: Partial<Record<EntityKind, object[]>>): RowRule {
 /**
  * A MAP's file: the Plan tab, then the list tabs, the MAP app's tabs and columns, then the review tabs. An activity's
  * Owner and Milestone are found by name on the People and Milestones tabs; a name no readable row has is held empty,
- * with an issue. A version 1 file has no review tabs: it reads with none (version.ts).
+ * with an issue. A version 1 file has no review tabs: it reads with none (version.ts). A file without the Review deals
+ * tab reads with no deal lines, at any version (MAP_LAYOUT.addedTabs).
  */
 export function decodeMap(input: Workbook): MapDecodeResult {
   const layout = MAP_LAYOUT;
@@ -619,7 +625,7 @@ export function decodeMap(input: Workbook): MapDecodeResult {
   if (!plan.ok) return plan;
   const { items, rows } = decodeAllRows(
     layout, read.frame, MAP_ENTITY_SCHEMAS as Record<EntityKind, RowSchema>, issues, () => ({}),
-    (entity, decoded) => (entity === 'reviewNumber' || entity === 'reviewItem' ? knownReview(decoded) : undefined),
+    (entity, decoded) => (entity === 'reviewNumber' || entity === 'reviewItem' || entity === 'reviewDeal' ? knownReview(decoded) : undefined),
   );
   const value = { info: plan.info } as Record<string, unknown>;
   for (const entity of layout.entityOrder) value[MAP_COLLECTION[entity]] = items[entity];

@@ -28,6 +28,7 @@ export interface SamplePlan {
   reviews: never[];
   reviewNumbers: never[];
   reviewItems: never[];
+  reviewDeals: never[];
 }
 
 export interface SampleRecord {
@@ -99,5 +100,6 @@ export function buildSamplePlan(today: IsoDate): SamplePlan {
     reviews: [],
     reviewNumbers: [],
     reviewItems: [],
+    reviewDeals: [],
   };
 }

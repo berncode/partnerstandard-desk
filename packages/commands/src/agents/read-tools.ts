@@ -1,7 +1,7 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime, type PartnerBook,
-  type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
+  DEAL_STATUSES, type DealLines, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime,
+  type PartnerBook, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
 import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -16,11 +16,25 @@ import { countProposals, listProposals } from '../proposals';
 import { readRegistrations } from '../registrations';
 import { readOverview, type OverviewRead } from '../overview';
 import { ok, type CommandResult } from '../result';
-import { listReviews, readReview, type ReviewLine } from '../reviews';
+import { listReviews, readReview, type ReviewDeals, type ReviewLine, type ReviewRead } from '../reviews';
 import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
 import type { AgentTool } from './tools';
+
+/**
+ * The section Deals as an agent reads it: the shown lines only (the stage and the day as every screen shows them, no
+ * value), never the deals a prep's lines are counted from, nor the people and the review before it. Part 1 ruled that
+ * agents read the shown stage.
+ */
+function shownDeals(deals: ReviewDeals): { kind: ReviewDeals['kind']; lines?: DealLines } {
+  return deals.kind === 'live' || deals.kind === 'kept' ? { kind: deals.kind, lines: deals.lines } : { kind: deals.kind };
+}
+
+/** A review as an agent reads it (`get_review`, `prepare_review`): the section Deals in its shown form. */
+export function reviewForAgent(read: ReviewRead) {
+  return { ...read, deals: shownDeals(read.deals) };
+}
 
 /** The commands' id pattern. */
 const id = z.string().min(1).max(64);
@@ -237,7 +251,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
     name: 'get_partner', title: 'Get a partner', level: 'read', rest: { method: 'GET', path: '/partners/{accountId}' },
     description: 'One partner company by accountId: its facts, its partner types (stage, step, signing, 4C scores, MAP health), '
       + 'people, calls, 4C notes and market links. Add include to read its MAP, business cases or reviews in the same call; '
-      + 'each one opens more files, so ask only for what you need.',
+      + 'each one opens more files, so ask only for what you need. A MAP comes as get_map gives it: its held reviews carry '
+      + 'their kept deal lines as rows without values; get_review gives them with their marks.',
     input: z.object({
       accountId: id,
       include: z.array(z.enum(PARTNER_INCLUDES)).min(1).max(3).optional()
@@ -350,7 +365,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'get_map', title: 'Get a MAP', level: 'read', rest: { method: 'GET', path: '/maps/{mapId}' },
     description: 'One Mutual Action Plan by mapId: objectives, activities, milestones, people on both sides, and its horizons. '
-      + 'Activity and milestone ids are for the change tools.',
+      + 'Activity and milestone ids are for the change tools. Its held reviews carry the deal lines each one kept, as rows '
+      + 'without values (reviewDeals); get_review gives them with their marks.',
     input: z.object({ mapId: id }).strict(),
     run: (ctx, input) => readMap(ctx.deps, ctx.actor, input),
   }),
@@ -362,13 +378,21 @@ export const READ_TOOLS: readonly AgentTool[] = [
     input: z.object(paging).strict(),
     run: async (ctx, input) => paged(await listReviews(ctx.deps, ctx.actor, companyOnly(ctx)), input),
   }),
+  // [builder's call] (decision 10) The description names the review's deal lines and each kind of deals it answers.
+  // Costs if wrong: a longer description to read in every agent's tool list.
   tool({
     name: 'get_review', title: 'Get a business review', level: 'read', rest: { method: 'GET', path: '/reviews/{mapId}' },
     description: 'One business review of a MAP by mapId: its status, prep, scorecard numbers, blockers and commitments, and the '
       + 'horizon\'s work. Leave out reviewId for the coming review (review is null before its prep starts); give a reviewId '
-      + 'from list_reviews for a held one.',
+      + 'from list_reviews for a held one. It also has the review\'s deal lines: the open deals by stage and those won or lost since '
+      + 'the last review, as the prep shows them or as a held review kept them. Its deals.kind says which: live (the prep), kept (the copy a held review '
+      + 'kept), noLines (a held review with no lines: the partner type had nothing to list, it was held before lines were kept, or '
+      + 'the Deals file could not be read when it closed), unavailable (the prep could not read the Deals file) or none (no review yet).',
     input: z.object({ mapId: id, reviewId: id.optional() }).strict(),
-    run: (ctx, input) => readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input),
+    run: async (ctx, input) => {
+      const read = await readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input);
+      return read.ok ? ok(reviewForAgent(read.value)) : read;
+    },
   }),
   tool({
     name: 'list_proposals', title: 'List your proposals', level: 'read', rest: { method: 'GET', path: '/proposals' },

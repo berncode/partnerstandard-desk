@@ -1,10 +1,12 @@
 // Review summaries in the one view (`/p/reviews`, `/p/reviews/{mapId}/{reviewId}`, and `/p` in place for a person whose
 // one kind it is): the summaries the company sent to the person's company, and one summary opened by its MAP and review
-// ids. Read only: no field, no action that writes, no event. Everything shown is what `listSentSummaries` and
-// `readSentSummary` answered for the session's person; a summary shows through the `/r` link's own `SummaryPage`, fed by
-// the very object that link shows (with or without the scorecard, as chosen at the last send), and its token or address
-// is never read or shown. `forbidden` ends the session; anything else that fails says it can't be shown and keeps it.
-import { listSentSummaries, readSentSummary } from '@partner-desk/commands';
+// ids. Read only: no field, no action that writes, no event. Everything shown is what `listSentSummaries`,
+// `readSentSummary` and `readReviewDealsInView` answered for the session's person; a summary shows through the `/r`
+// link's own `SummaryPage`, fed by the very object that link shows (with or without the scorecard, as chosen at the last
+// send), and its token or address is never read or shown. Below it, for a person with See all shared deals, the review's
+// deal lines, which the `/r` link never shows. `forbidden` ends the session; anything else that fails says it can't be
+// shown and keeps it.
+import { listSentSummaries, readReviewDealsInView, readSentSummary } from '@partner-desk/commands';
 import { COPY, PARTNER_VIEW_LABELS } from '@partner-desk/copy';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -14,6 +16,7 @@ import { summaryPath, VIEW_PATHS } from '@/server/partner-session';
 import { shareDeps } from '@/server/runtime';
 import { dayIn } from '@/ui/dates';
 import { ByType, typesOf } from './by-type';
+import { ReviewDealsBelow } from './review-deals';
 import { BackLink, endIfForbidden, guarded, ViewNote, type ViewRead } from './view';
 
 type Ready = Extract<ViewRead, { kind: 'ready' }>;
@@ -59,6 +62,10 @@ export async function ReviewsBody({ read }: { read: Ready }): Promise<ReactNode>
  * link), with its print button, and the way back to the list. A summary never sent, no longer sent, of another partner or
  * company, or ids that aren't ones: the same "no longer shared" note, which tells nothing about whether it exists
  * [builder's call]: malformed ids read as a summary no longer shared, never an error page. Costs if wrong: one case.
+ * Once the summary shows, the review's deal lines are read for the same person and ids and shown below it
+ * (`ReviewDealsBelow`); their `forbidden` ends the session too. [builder's call] Any other failure of that second read,
+ * a summary turned off in between included, says in their place that they can't be shown, and the summary stays. Costs
+ * if wrong: one note until the page is read again.
  */
 export async function SummaryOfReview({ read, mapId, reviewId }: { read: Ready; mapId: string; reviewId: string }): Promise<ReactNode> {
   const { person } = read;
@@ -69,5 +76,13 @@ export async function SummaryOfReview({ read, mapId, reviewId }: { read: Ready; 
     const gone = out.error === 'not_found' || out.error === 'invalid';
     return <>{back}<ViewNote title={PARTNER_VIEW_LABELS.reviews} text={gone ? COPY.PARTNER_SUMMARY_GONE : COPY.PARTNER_VIEW_UNAVAILABLE} /></>;
   }
-  return <>{back}<SummaryPage view={out.value} /></>;
+  const lines = await guarded(() => readReviewDealsInView(person.deps, person.actor, { mapId, reviewId }));
+  await endIfForbidden(read, lines);
+  return (
+    <>
+      {back}
+      <SummaryPage view={out.value} />
+      <ReviewDealsBelow answer={lines} companyName={read.companyName} partnerName={read.view.partnerName} />
+    </>
+  );
 }

@@ -175,8 +175,11 @@ export class GoogleWorkbookStore<T, C, E extends string> {
         if (taken) return taken;
         // Once cells are written, planning again would write them a second time (an append twice): a conflict instead.
         let wrote = false;
+        // Whether the request on its way is the one that makes a tab (growTabs, before anything else of the save).
+        let makingTab = this.tabsToMake(loaded, planned.writes);
         try {
           await this.growTabs(ref.fileId, loaded, planned.writes, planned.columns);
+          makingTab = false;
           if (!(await this.rowsStillMatch(ref.fileId, loaded.wb, planned.writes))) {
             if (planned.positional) break;
             continue;
@@ -185,8 +188,13 @@ export class GoogleWorkbookStore<T, C, E extends string> {
           wrote = planned.writes.some((w) => w.op !== 'delete' && w.cells.length > 0);
         } catch (error) {
           // A cached layout can be out of date (a tab with fewer rows now, or made again by hand). Google refused the
-          // request, so nothing was written: read the layout again and plan once more.
-          if (!(loaded.cached && error instanceof GoogleApiError && error.kind === 'bad_request')) throw error;
+          // request, so nothing was written: read the layout again and plan once more. So too when the refused request
+          // is the one that makes a tab, as another save made it meanwhile (a plan's first save on two servers at once):
+          // Google takes a batchUpdate whole or not at all, so nothing of it was written. A refused write of cells on a
+          // layout just read is never sent again. [builder's call] Any refusal of that request is read again once: costs if
+          // wrong, a save whose new tab Google refuses for another reason reads the file once more before it fails.
+          const refused = error instanceof GoogleApiError && error.kind === 'bad_request';
+          if (!(refused && (loaded.cached || makingTab))) throw error;
           this.metaCache?.drop(ref.fileId);
           if (planned.positional) break;
           continue;
@@ -218,6 +226,12 @@ export class GoogleWorkbookStore<T, C, E extends string> {
       if (theirs !== undefined) return { ok: false, error: 'structure', message: SHEET_COPY.ISSUES.TAB_NAME_TAKEN(theirs, tab), tab: theirs };
     }
     return null;
+  }
+
+  /** Whether the writes go to an entity tab the file doesn't have, which `growTabs` makes first. */
+  private tabsToMake(loaded: LoadedSheet, writes: RowWrite[]): boolean {
+    const { layout } = this.spec;
+    return writes.some((w) => !loaded.sheetIds.has(w.tab) && layout.entityOrder.some((e) => layout.tabs[e] === w.tab));
   }
 
   /**

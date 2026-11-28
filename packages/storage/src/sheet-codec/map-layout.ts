@@ -3,7 +3,8 @@
 // the next review. The partner's name, stage, signing and closing are on the partner record. PartnerStandard Desk
 // keeps cells typed (decode.ts). Format version 2 adds three tabs of PartnerStandard Desk's own after Exit Triggers:
 // a partner review's rows (spec 7). Version 3 names a review item's Owner and Milestone as the Activities tab does,
-// and adds the review's "Sent to" (owner, 2026-11-01).
+// and adds the review's "Sent to" (owner, 2026-11-01). The Review deals tab, a held review's deal lines (the joint
+// pipeline, part 2), came after them without a new version (`addedTabs`): the MAP stays at version 3.
 import { laterHorizonSchema, type EntityKind, type LaterHorizon, type MapInfo } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import { idColumn, type ColumnDef } from './columns';
@@ -13,6 +14,8 @@ import type { WorkbookLayout } from './layouts';
 
 const M = SHEET_COPY.MAP;
 const H = M.HEADERS;
+/** The words the Deals file's columns use: a deal line's columns are named as the deal's own are. */
+const DH = SHEET_COPY.HEADERS;
 const F = M.PLAN_FIELDS;
 
 /**
@@ -131,25 +134,64 @@ const MAP_COLUMNS: Record<EntityKind, ColumnDef[]> = {
     { key: 'note', header: H.note, kind: 'text' },
     { key: 'moved', header: H.moved, kind: 'bool' },
   ],
+  // A held review's deal lines, as closing kept them (owner, point 8): the deal by its ID in the company's Deals file,
+  // and its fields as they stood, without a value. [builder's call] (decision 1) An unreadable Stage leaves the line
+  // out, as an unreadable Status does a deal; an unreadable Since is held empty and the line kept with an issue, as a
+  // deal's Closed on is. One Since for an open deal's day in its stage and a closed one's day. Costs if wrong: a line
+  // missing from the copy until its Stage is fixed in the sheet; a column.
+  reviewDeal: [
+    idColumn,
+    reviewRef,
+    { key: 'dealId', header: H.dealId, kind: 'ref' },
+    { key: 'customer', header: DH.customer, kind: 'text' },
+    { key: 'name', header: DH.deal, kind: 'text' },
+    { key: 'stage', header: DH.stage, kind: 'enum', enumName: 'reviewDealStage', leavesRowOut: true },
+    { key: 'since', header: H.since, kind: 'date' },
+    { key: 'nextStep', header: DH.nextStep, kind: 'text' },
+    { key: 'ourOwner', header: DH.ourOwner, kind: 'text' },
+    { key: 'partnerOwner', header: DH.partnerOwner, kind: 'text' },
+  ],
 };
 
-/** The review tabs, in file order: a format version 1 file gets them on its next save (version.ts). */
+/**
+ * The review tabs format version 2 added, in file order: a format version 1 file gets them on its next save
+ * (version.ts). Review deals is not one of them: it is one of `addedTabs`, which a file of any version gets.
+ */
 export const REVIEW_KINDS = ['review', 'reviewNumber', 'reviewItem'] as const satisfies readonly EntityKind[];
 
 const META_TAB = '_meta';
 
-/** A MAP's workbook (format version 3), one per MAP. Its company's id is in `_meta`. */
+/**
+ * A MAP's workbook (format version 3), one per MAP. Its company's id is in `_meta`.
+ *
+ * The Review deals tab came without a new version [builder's call: costs if wrong, a MAP version 4 and its upgrade],
+ * as the Deals file's Registrations tab did: a plan file without it, or with it empty, reads as having no deal lines,
+ * and its next save of any kind writes the tab's header row before the change (owner, point 14), and no other cell for
+ * it: `_meta` stays at 3, Start here is not written again. An
+ * earlier build of the app leaves the tab alone: it reads and writes only its own layout's tabs. Where the next save
+ * makes the tab (pre-flight 6): on Google at its place in `tabOrder` counted from the first tab, after Review items and
+ * before `_meta`, unless the person added a tab before Review items, which puts it one place to the left
+ * (workbook-store.ts, `growTabs`); in the database edition as the last tab of the stored body, after `_meta`, and the
+ * download puts it in the layout's order (export.ts).
+ *
+ * [builder's call] (decision 4) Google's layout cache keeps its rule: a layout missing a tab the codec reads is not
+ * cached (workbook-store.ts, `fetchMeta`). Until its next save, a plan file without the tab costs one more Drive and one
+ * more Sheets call per read the 60-second read cache misses, and This week, Reviews and the partner's summaries read
+ * every plan. Caching that layout could show a held review's lines as none for up to 10 minutes on another server.
+ * Costs if wrong: an owner with many plans not saved since meets Google's per-user limit sooner.
+ */
 export const MAP_LAYOUT: MapWorkbookLayout = {
   tabs: {
     start: SHEET_COPY.TABS.start, plan: M.TABS.plan, objective: M.TABS.objectives, activity: M.TABS.activities, person: M.TABS.people,
     milestone: M.TABS.milestones, exitTrigger: M.TABS.exitTriggers, review: M.TABS.reviews, reviewNumber: M.TABS.reviewNumbers,
-    reviewItem: M.TABS.reviewItems, meta: META_TAB,
+    reviewItem: M.TABS.reviewItems, reviewDeal: M.TABS.reviewDeals, meta: META_TAB,
   },
   tabOrder: [
     SHEET_COPY.TABS.start, M.TABS.plan, M.TABS.objectives, M.TABS.activities, M.TABS.people, M.TABS.milestones, M.TABS.exitTriggers,
-    M.TABS.reviews, M.TABS.reviewNumbers, M.TABS.reviewItems, META_TAB,
+    M.TABS.reviews, M.TABS.reviewNumbers, M.TABS.reviewItems, M.TABS.reviewDeals, META_TAB,
   ],
-  entityOrder: ['objective', 'activity', 'person', 'milestone', 'exitTrigger', 'review', 'reviewNumber', 'reviewItem'],
+  entityOrder: ['objective', 'activity', 'person', 'milestone', 'exitTrigger', 'review', 'reviewNumber', 'reviewItem', 'reviewDeal'],
+  addedTabs: ['reviewDeal'],
   columns: MAP_COLUMNS,
   idKey: 'companyId',
   planHeader: M.PLAN_HEADER,

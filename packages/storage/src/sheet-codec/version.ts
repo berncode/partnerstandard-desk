@@ -26,6 +26,8 @@ export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
  * version 2 added a deal's Stage and In this stage since columns (the joint pipeline, part 1), upgraded the same way: a
  * version 1 file reads with every deal at no stage. The Deals file's Registrations tab came without a new version: it
  * is one of DEALS_LAYOUT's `addedTabs`, which a file without it gets on its next save (decode.ts), at either version.
+ * So did the MAP's Review deals tab (the joint pipeline, part 2): one of MAP_LAYOUT's `addedTabs`, which a MAP file of
+ * any version gets on its next save, after any migration's cells; the MAP stays at version 3.
  */
 export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3, deals: 2 };
 

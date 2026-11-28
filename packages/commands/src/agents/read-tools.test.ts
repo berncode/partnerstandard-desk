@@ -618,6 +618,22 @@ describe('get_review without a reviewId', () => {
     expect(deps.events.events).toEqual([]);
   });
 
+  it('answers the section Deals as its shown lines only: never the deals, their values or the people it was counted from', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: f.partnerId, customer: 'Northwind', value: 424242 } }));
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: f.partnerId, customer: 'Contoso', value: 515151, status: 'won', closedOn: '2026-10-01' } }));
+    deps.events.events.length = 0;
+    const read = value(await runTool(ctx, 'get_review', { mapId: f.mapId })) as { deals: Record<string, unknown> };
+    expect(Object.keys(read.deals)).toEqual(['kind', 'lines']);
+    expect(read.deals.kind).toBe('live');
+    const lines = read.deals.lines as { open: Array<{ customer: string; stage: string }>; closed: Array<{ customer: string; stage: string }> };
+    expect(lines.open.map((l) => [l.customer, l.stage])).toEqual([['Northwind', 'registered']]);
+    expect(lines.closed.map((l) => [l.customer, l.stage])).toEqual([['Contoso', 'won']]);
+    expect(JSON.stringify(read.deals)).not.toMatch(/424242|515151|stageSince|updatedBy|partnerOwnerId/);
+    expect(deps.events.events).toEqual([]);
+  });
+
   it('before the prep, it answers the coming review\'s status with no review, not a refusal', async () => {
     const { deps, ctx } = await setup('read');
     const { partnerId } = await addPartner(deps, anna, ANNA_CO, 'Acme');

@@ -11,6 +11,7 @@ const PREFIX: Record<EntityKind, string> = {
   review: 'rv',
   reviewNumber: 'rn',
   reviewItem: 'ri',
+  reviewDeal: 'rd',
 };
 
 export function newMapEntityId(kind: EntityKind): string {

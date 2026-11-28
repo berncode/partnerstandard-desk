@@ -551,6 +551,20 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           expect(await store.apply(ref, REGISTER(REGISTERED), stamp)).toMatchObject({ ok: false, error: 'structure', tab });
           expect(await raw.dump(ref.fileId)).toEqual(before);
         });
+
+        it('a tab of the person’s own named Registrations, with no ID column: asks them to rename it; an apply writes nothing', async (ctx) => {
+          const { store, ref, raw, deal } = await withDeal(ctx);
+          const { tab } = await raw.removeTab(ref.fileId, 'registration');
+          await raw.addTab(ref.fileId, tab, [['Idea', 'Who'], ['Ask Contoso about training', 'Ben Kim']]);
+          const theirs = await raw.tabRows(ref.fileId, tab);
+          const message = SHEET_COPY.ISSUES.TAB_NAME_TAKEN(tab, tab);
+          expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          const before = await raw.dump(ref.fileId);
+          expect(await store.apply(ref, { kind: 'update', id: deal.id, patch: { nextStep: 'x' } }, stamp))
+            .toMatchObject({ ok: false, error: 'structure', tab, message });
+          expect(await raw.dump(ref.fileId)).toEqual(before);
+          expect(await raw.tabRows(ref.fileId, tab)).toEqual(theirs);
+        });
       });
     });
 

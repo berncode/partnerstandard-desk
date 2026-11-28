@@ -723,10 +723,11 @@ describe('decodeDeals: the Registrations tab', () => {
     expect(decodeDeals(renamed)).toEqual({
       ok: false, error: { kind: 'missing_column', tab: REGISTRATIONS, message: 'The "Registrations" tab is missing the "Customer website" column' },
     });
-    // A tab of the person's own that happens to have the name.
+    // A tab of the person's own that happens to have the name, with no ID column: the message asks them to rename it.
     const theirs = { ...withoutTab(), [REGISTRATIONS]: [['Idea', 'Who'], ['Ask Contoso about training', 'Ben Kim']] };
     expect(decodeDeals(theirs)).toEqual({
-      ok: false, error: { kind: 'missing_column', tab: REGISTRATIONS, message: 'The "Registrations" tab is missing the "ID" column' },
+      ok: false,
+      error: { kind: 'missing_column', tab: REGISTRATIONS, message: 'Rename your tab "Registrations". PartnerStandard Desk needs that name for its "Registrations" tab.' },
     });
   });
 

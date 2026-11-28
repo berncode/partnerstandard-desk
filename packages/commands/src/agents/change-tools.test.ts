@@ -719,6 +719,16 @@ describe('prepare_review', () => {
     expect(deps.events.events.filter((e) => e.command === 'reviews.open')).toHaveLength(1);
   });
 
+  it('answers the section Deals as its shown lines only, as get_review does', async () => {
+    const { deps, ctx } = await setup();
+    const f = await withEverything(deps, anna, ANNA_CO);
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: f.partnerId, customer: 'Northwind', value: 424242 } }));
+    const answer = value(await runTool(ctx, 'prepare_review', { mapId: f.mapId, blockers: [{ title: 'No demo account' }] })) as { deals: Record<string, unknown> };
+    expect(Object.keys(answer.deals)).toEqual(['kind', 'lines']);
+    expect(JSON.stringify(answer.deals)).toContain('Northwind');
+    expect(JSON.stringify(answer.deals)).not.toMatch(/424242|stageSince|updatedBy|partnerOwnerId/);
+  });
+
   it('fills a reason for work not done, the numbers, and a blocker', async () => {
     const { deps, ctx } = await setup();
     const f = await withEverything(deps, anna, ANNA_CO);

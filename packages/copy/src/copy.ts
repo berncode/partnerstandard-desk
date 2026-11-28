@@ -1,4 +1,4 @@
-import { REGISTRATION_STATE_LABELS } from './option-labels';
+import { PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
 
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
@@ -376,6 +376,12 @@ export const COPY = {
   PARTNER_REVIEW_SENT: (date: string) => `Summary sent ${date}`,
   /** ... the way back from one summary to the list. */
   PARTNER_BACK_REVIEWS: 'All review summaries',
+  /**
+   * ... below a held review's summary, for a person with See all shared deals (the joint pipeline, part 2, decision 9):
+   * the review's deal lines as it kept them. [builder's call] The heading and its line. Costs if wrong: two strings.
+   */
+  PARTNER_REVIEW_DEALS_TITLE: 'Deals at this review',
+  PARTNER_REVIEW_DEALS_TEXT: 'The deals you work on together, as they stood when the review was closed.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
@@ -1319,6 +1325,21 @@ export const COPY = {
   REVIEW_AREA_RESULTS: 'Last quarter’s results',
   REVIEW_AREA_HYPOTHESIS: 'Is the partner hypothesis still valid?',
   REVIEW_AREA_NEXT: 'Next quarter',
+  // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
+  REVIEW_AREA_DEALS: 'Deals',
+  REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
+  REVIEW_DEALS_KEPT_TEXT: 'As they stood when the review was closed.',
+  REVIEW_DEALS_OPEN: 'Open deals',
+  REVIEW_DEALS_CLOSED: 'Won or lost since the last review',
+  REVIEW_DEALS_NONE_CLOSED: 'None won or lost since the last review.',
+  REVIEW_DEALS_NEW: 'New',
+  REVIEW_DEALS_MOVED_FROM: (stage: string) => `Moved from ${stage}`,
+  REVIEW_DEAL_WON_ON: (day: string) => `Won on ${day}`,
+  REVIEW_DEAL_LOST_ON: (day: string) => `Lost on ${day}`,
+  // [builder's call] Names no cause: a held review without lines may have had nothing to list, been held before lines were
+  // kept, or closed while the Deals file couldn't be read, and a later read can't tell them apart. Costs if wrong: the owner rewords it.
+  REVIEW_DEALS_NOT_KEPT: 'No deals were listed at this review.',
+  REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
   REVIEW_AREA_BLOCKERS: 'Enablement and blockers',
   REVIEW_AREA_RELATIONSHIP: 'The relationship',
   REVIEW_FIRST_ACTIVATION: 'The first review closes onboarding. Start with activation: training done, first customer engagement, first deal.',
@@ -1406,10 +1427,12 @@ export const COPY = {
   REVIEW_NEXT_HORIZON_LENGTH: 'Next horizon length',
   REVIEW_CLOSE: 'Close the review',
   REVIEW_CLOSE_TEXT: 'Closing the review does this, in one step:',
-  REVIEW_CLOSE_STEPS: (horizon: number, days: number) => [
+  /** `dealLines`: false while the section Deals says the deals can't be shown, so no step says they are kept. */
+  REVIEW_CLOSE_STEPS: (horizon: number, days: number, dealLines: boolean) => [
     'The review is marked held on the date below.',
     `Horizon ${horizon} starts that day and runs ${days} days.`,
     'Each commitment becomes an activity in the MAP, not started.',
+    ...(dealLines ? ['The deal lines are kept as they stand now.'] : []),
     'The next review is set to the last day of the new horizon.',
     'The scorecard, the targets and everything typed are kept as they are.',
   ],
@@ -1418,10 +1441,15 @@ export const COPY = {
   REVIEW_CLOSING: 'Closing…',
   REVIEW_UNSAVED: 'Some changes weren’t saved. Check them, then close again.',
   REVIEW_CLOSED: (horizon: number) => `Review closed. Horizon ${horizon} has started.`,
+  REVIEW_CLOSED_NO_DEALS: 'The Deals file couldn’t be read, so this review kept no deal lines.',
   REVIEW_SUGGEST_GROWTH: (partner: string) => `Onboarding is done. Move ${partner} to Growth?`,
   // The summary for the partner (reviews spec 5.6, task 11): the Send summary dialog, its email and the summary page.
   REVIEW_SUMMARY_SEND: 'Send summary',
-  REVIEW_SUMMARY_SEND_TEXT: 'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you.',
+  // What stays with you is only ours; the deals are said as they are (pre-flight 18): the summary lists none, and a person
+  // with Review summaries and See all shared deals sees the review's lines on their own page, below it.
+  REVIEW_SUMMARY_SEND_TEXT: 'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
+    + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
+    + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
   REVIEW_SUMMARY_TO: 'Send to',
   REVIEW_SUMMARY_NO_PEOPLE: 'Nobody on the partner’s side has an email yet. Add one to People in the MAP.',
   REVIEW_SUMMARY_INCLUDE_SCORECARD: 'Include the scorecard',
@@ -2988,6 +3016,8 @@ export const SHEET_COPY = {
       reviews: 'Reviews',
       reviewNumbers: 'Review numbers',
       reviewItems: 'Review items',
+      /** A held review's deal lines, as closing kept them (owner, point 8). It came without a new format version. */
+      reviewDeals: 'Review deals',
     },
     HEADERS: {
       side: 'Side',
@@ -3035,6 +3065,12 @@ export const SHEET_COPY = {
       refId: 'Activity or hypothesis ID',
       answer: 'Answer',
       moved: 'Moved to the plan',
+      // The Review deals tab. Its other columns use SHEET_COPY.HEADERS' words (Customer, Deal, Stage, Next step, Our
+      // owner, Partner’s owner), as the Deals file has them.
+      /** The deal's row in the company's Deals file, by its ID. */
+      dealId: 'Deal ID',
+      /** An open deal's day in its stage, or the day a won or lost deal closed. */
+      since: 'Since',
     },
     /**
      * The Review items headers format version 2 wrote, with ids under Owner and Milestone. A version 2 file is read with
@@ -3069,7 +3105,7 @@ export const SHEET_COPY = {
       open: 'Open your plans in PartnerStandard Desk:',
       lists: '• Use the dropdowns for Status, Category, Side and Role.',
       names: '• Write an Owner and a Milestone as they are named on the People and Milestones tabs.',
-      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers and Review items tabs. Leave them as they are.',
+      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers, Review items and Review deals tabs. Leave them as they are.',
     },
   },
   /** Who changed a row, when the sheet leaves "Updated by" empty (a row typed by hand). */

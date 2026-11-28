@@ -1,6 +1,7 @@
-// Review rows (spec 5): a partner review closes one horizon. The rows live in the MAP file (three tabs), so this file
+// Review rows (spec 5): a partner review closes one horizon. The rows live in the MAP file (four tabs), so this file
 // imports nothing from `maps`.
 import type { CaseSource } from '../cases/types';
+import type { StageChoice } from '../deals/stages';
 import type { IsoDate, IsoDateTime } from '../partners/types';
 
 export const REVIEW_STATES = ['prep', 'held'] as const;
@@ -64,4 +65,28 @@ export interface ReviewItem {
   answer: HypothesisAnswer | null;
   note: string;
   moved: boolean;
+}
+
+/**
+ * One line of a held review's section "Deals", as closing kept it (the MAP's "Review deals" tab, owner, point 8): one
+ * per deal, open and won or lost. No value. Only closing the review writes them: no typed change names a line.
+ */
+export interface ReviewDeal {
+  id: string;
+  reviewId: string;
+  /** The deal's row in the company's Deals file. */
+  dealId: string;
+  customer: string;
+  name: string;
+  /** One of the four stages, or won or lost: what the row's Stage control showed. */
+  stage: StageChoice;
+  /**
+   * Open: the day the deal got to its stage. Won or lost: the day it closed. Null: not known. [builder's call] One
+   * column for both (decision 1): a line is either open or closed. Costs if wrong: a column.
+   */
+  since: IsoDate | null;
+  nextStep: string;
+  /** Names as they were that day; '' for nobody. The partner's owner is the People name, never its id. */
+  ourOwner: string;
+  partnerOwner: string;
 }

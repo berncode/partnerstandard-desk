@@ -45,8 +45,11 @@ const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.A
 /** A refusal that means the list on screen is out of date: it is read again. */
 const STALE = new Set(['conflict', 'not_found']);
 
-/** What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. */
-function check(deal: Deal, patch: DealPatch): CommitOutcome {
+/**
+ * What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. The
+ * business review's section Deals checks its lines' changes with it too.
+ */
+export function checkDealPatch(deal: Deal, patch: DealPatch): CommitOutcome {
   const out = applyDealChange({ companyId: '', deals: [deal], registrations: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
   return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
 }
@@ -138,7 +141,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   const update = (id: string, patch: DealPatch): CommitOutcome => {
     const before = list?.status === 'ready' ? list.deals.find((d) => d.id === id) : undefined;
     if (!before) return { ok: false, message: COPY.GONE };
-    const checked = check(before, patch);
+    const checked = checkDealPatch(before, patch);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
     replace(id, (d) => ({ ...d, ...patch }));

@@ -52,11 +52,12 @@ describe('Google MAP files', () => {
     expect(maps.urlFor({ fileId })).toBe(`https://docs.google.com/spreadsheets/d/${fileId}/edit`);
     const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index);
     expect(tabs.map((t) => t.title)).toEqual([
-      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items', '_meta',
+      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items',
+      'Review deals', '_meta',
     ]);
     expect(tabs.filter((t) => t.hidden).map((t) => t.title)).toEqual(['_meta']);
     expect(tabs.filter((t) => t.frozenRows === 1).map((t) => t.title)).toEqual([
-      'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items',
+      'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items', 'Review deals',
     ]);
     const wb = fake.getWorkbook(fileId);
     expect(wb['_meta']).toEqual([['key', 'value'], ['schemaVersion', 3], ['companyId', 'co_abcdefghij'], ['createdWith', 'desk.partnerstandard.com']]);
@@ -67,7 +68,7 @@ describe('Google MAP files', () => {
     const { fake, fileId } = await made();
     const sheet = fake.spreadsheet(fileId)!;
     const idOf = (title: string) => sheet.sheets.find((s) => s.title === title)!.sheetId;
-    for (const tab of [T.plan, T.objective, T.activity, T.person, T.milestone, T.exitTrigger, T.review, T.reviewNumber, T.reviewItem]) {
+    for (const tab of [T.plan, T.objective, T.activity, T.person, T.milestone, T.exitTrigger, T.review, T.reviewNumber, T.reviewItem, T.reviewDeal]) {
       expect(sheet.protections, tab).toContainEqual(expect.objectContaining({ range: { sheetId: idOf(tab), startColumnIndex: 0, endColumnIndex: 1 }, warningOnly: true }));
     }
     type Validation = { range: { sheetId: number; startRowIndex: number; endRowIndex: number; startColumnIndex: number }; rule: { condition: { values: Array<{ userEnteredValue: string }> } } };
@@ -89,6 +90,7 @@ describe('Google MAP files', () => {
       ['Review items', 2, 'Not done|Blocker|Commitment|Hypothesis'],
       ['Review items', 5, 'Us|Partner|Joint'],
       ['Review items', 9, 'Holds|Changed|Doesn’t hold'],
+      ['Review deals', 5, 'Registered|First call|Demo|Negotiation|Won|Lost'],
     ]);
     // The Partner type dropdown sits on its own row of the Plan tab.
     const planType = (sheet.validations as Validation[])[0]!;
@@ -198,7 +200,8 @@ describe('Google MAP files', () => {
     const sheet = fake.spreadsheet(fileId)!;
     const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index);
     expect(tabs.map((t) => t.title)).toEqual([
-      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items', '_meta',
+      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items',
+      'Review deals', '_meta',
     ]);
     expect(tabs.filter((t) => t.frozenRows === 1).map((t) => t.title)).toContain('Review items');
     const wb = fake.getWorkbook(fileId);
@@ -226,6 +229,92 @@ describe('Google MAP files', () => {
     const again = await maps.read({ fileId });
     expect(again).toMatchObject({ ok: true, snapshot: { issues: [] } });
     expect(again.ok && again.snapshot.value.activities[0]!.note).toBe('Went well');
+  });
+
+  it('makes a plan file’s Review deals tab after Review items and before _meta on its next save, with its frozen header and Stage dropdown', async () => {
+    const { fake, maps, fileId, plan } = await made();
+    // A plan file as production has it: no Review deals tab, version 3, and a tab of the person's own at the end.
+    const old = fake.getWorkbook(fileId);
+    delete old[T.reviewDeal];
+    old['My notes'] = [['Note'], ['Ask Priya about the API key']];
+    fake.setWorkbook(fileId, old);
+    expect(await maps.read({ fileId })).toMatchObject({ ok: true, snapshot: { value: plan, issues: [] } });
+    expect(fake.getWorkbook(fileId)).toEqual(old);
+
+    const activity = plan.activities[0]!;
+    expect((await maps.apply({ fileId }, change({ kind: 'update', entity: 'activity', id: activity.id, patch: { note: 'Went well' } }), stamp)).ok).toBe(true);
+    const sheet = fake.spreadsheet(fileId)!;
+    const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index).map((t) => t.title);
+    expect(tabs.slice(tabs.indexOf(T.reviewItem), tabs.indexOf(T.reviewItem) + 3)).toEqual([T.reviewItem, T.reviewDeal, '_meta']);
+    const added = sheet.sheets.find((s) => s.title === T.reviewDeal)!;
+    expect(added.frozenRows).toBe(1);
+    type Validation = { range: { sheetId: number; startColumnIndex: number }; rule: { condition: { values: Array<{ userEnteredValue: string }> } } };
+    expect((sheet.validations as Validation[]).filter((v) => v.range.sheetId === added.sheetId)
+      .map((v) => [v.range.startColumnIndex, v.rule.condition.values.map((c) => c.userEnteredValue).join('|')]))
+      .toEqual([[5, 'Registered|First call|Demo|Negotiation|Won|Lost']]);
+    const wb = fake.getWorkbook(fileId);
+    expect(wb[T.reviewDeal]).toEqual([MAP_LAYOUT.columns.reviewDeal.map((c) => c.header)]);
+    expect(wb['_meta']).toEqual(old['_meta']);
+    expect(wb['My notes']).toEqual(old['My notes']);
+    expect(cellAt(wb, T.activity, activity.id, 'Note')).toBe('Went well');
+  });
+
+  describe('two first saves of a plan file without the Review deals tab at once (another server, another tab)', () => {
+    /** The plan file as production has it: no Review deals tab. */
+    async function beforeTheTab() {
+      const env = await made();
+      const old = env.fake.getWorkbook(env.fileId);
+      delete old[T.reviewDeal];
+      env.fake.setWorkbook(env.fileId, old);
+      env.fake.calls.length = 0;
+      return env;
+    }
+    const isTabMaking = (call: { method: string; url: URL; body: unknown }) => call.method === 'POST' && call.url.pathname.endsWith(':batchUpdate')
+      && !call.url.pathname.includes('/values') && JSON.stringify(call.body).includes('"addSheet"');
+    const valueWrites = (fake: FakeGoogle) => fake.calls.filter((c) => c.method === 'POST' && c.url.pathname.endsWith('/values:batchUpdate'));
+
+    it('the save whose request to make the tab is refused, as the other one made it, reads again and saves once', async () => {
+      const { fake, maps, fileId, plan } = await beforeTheTab();
+      const [first, second] = plan.activities;
+      // The other save makes the tab with its header and writes its note, right before this save's request to make it.
+      fake.beforeRequest = (call) => {
+        if (!isTabMaking(call)) return;
+        fake.beforeRequest = undefined;
+        const wb = fake.getWorkbook(fileId);
+        wb[T.reviewDeal] = [MAP_LAYOUT.columns.reviewDeal.map((c) => c.header)];
+        wb[T.activity]!.find((row) => row[0] === second!.id)![header(wb, T.activity).indexOf('Note')] = 'From the other tab';
+        fake.setWorkbook(fileId, wb);
+      };
+      const out = await maps.apply({ fileId }, change({ kind: 'update', entity: 'activity', id: first!.id, patch: { note: 'Went well' } }), stamp);
+      expect(out).toMatchObject({ ok: true, snapshot: { issues: [] } });
+      // Refused once, so nothing of it was written; then read again, with no tab to make, and written once.
+      expect(fake.calls.filter(isTabMaking)).toHaveLength(1);
+      expect(valueWrites(fake)).toHaveLength(1);
+      const sheet = fake.spreadsheet(fileId)!;
+      expect(sheet.sheets.filter((s) => s.title === T.reviewDeal)).toHaveLength(1);
+      const wb = fake.getWorkbook(fileId);
+      expect(wb[T.reviewDeal]).toEqual([MAP_LAYOUT.columns.reviewDeal.map((c) => c.header)]);
+      expect(cellAt(wb, T.activity, first!.id, 'Note')).toBe('Went well');
+      expect(cellAt(wb, T.activity, second!.id, 'Note')).toBe('From the other tab');
+      expect(out.ok && out.snapshot.value.activities.find((a) => a.id === second!.id)?.note).toBe('From the other tab');
+    });
+
+    it('a refused write of cells is never sent again: the save says Google isn’t answering', async () => {
+      const { fake, maps, fileId, plan } = await beforeTheTab();
+      // The tab is made; then the write of the cells is refused. (A failure set during one request fails the next: the
+      // row check after the tab is made comes right before the write of the cells.)
+      let madeTab = false;
+      fake.beforeRequest = (call) => {
+        if (isTabMaking(call)) madeTab = true;
+        else if (madeTab && call.method === 'GET' && call.url.pathname.endsWith('/values:batchGet')) {
+          fake.beforeRequest = undefined;
+          fake.failNext(400);
+        }
+      };
+      const out = await maps.apply({ fileId }, change({ kind: 'update', entity: 'activity', id: plan.activities[0]!.id, patch: { note: 'Went well' } }), stamp);
+      expect(out).toMatchObject({ ok: false, error: 'unavailable' });
+      expect(valueWrites(fake)).toHaveLength(1);
+    });
   });
 
   it('reads a version 2 file as the staging build wrote it, and upgrades it on the next save: names, Sent to, version 3', async () => {
