@@ -37,7 +37,7 @@ function PersonItem({ person, access, timeZone, onLink }: {
   return (
     <li className="px-3 py-2">
       <div className="flex items-start gap-2">
-        <div className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_15rem] lg:items-center">
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_15rem] lg:items-center">
           <InlineText value={person.name} label={COPY.FIELD_NAME} field="name" disabled={readOnly} className="text-sm font-medium"
             onCommit={(name) => update({ name })} />
           <InlineText value={person.title} label={COPY.FIELD_TITLE} field="title" disabled={readOnly} placeholder={COPY.FIELD_TITLE}

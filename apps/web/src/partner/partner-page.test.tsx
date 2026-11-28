@@ -545,7 +545,11 @@ describe('the work tabs on the partner page', () => {
     );
   };
   const signedType = { signedDate: '2026-09-15', stage: 'onboarding', step: null } as const;
-  const pushState = () => vi.spyOn(window.history, 'pushState');
+  // The page pushes an address only when it differs from the current one, and jsdom keeps the last push: start from the root.
+  const pushState = () => {
+    window.history.replaceState(null, '', '/');
+    return vi.spyOn(window.history, 'pushState');
+  };
 
   it('opens a type at step researched on Recruitment: Calls, not the Mutual Action Plan’s section', () => {
     show({ step: 'researched' });

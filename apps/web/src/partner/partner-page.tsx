@@ -196,12 +196,14 @@ export function PartnerPage({
   // The open type's program: its level names are read once the page needs them.
   const levelsOf = useProgramLevels(levels, section?.programId ? [section.programId] : [], readLevels);
 
-  const choose = (partnerType: string) => {
-    window.history.pushState(null, '', partnerHref(accountId, partnerType));
+  // Radix tells a tab's click twice (the press, then the focus, before the page re-renders): one history entry only.
+  const go = (href: string) => {
+    if (window.location.pathname + window.location.search !== href) window.history.pushState(null, '', href);
   };
+  const choose = (partnerType: string) => go(partnerHref(accountId, partnerType));
   /** A click on a work tab: the tab goes into the address with the type, and Back and Forward go through the tabs. */
   const chooseTab = (tab: PartnerTab) => {
-    if (section) window.history.pushState(null, '', partnerHref(accountId, section.partnerType, tab));
+    if (section) go(partnerHref(accountId, section.partnerType, tab));
   };
 
   /**
