@@ -3,9 +3,11 @@
 // A deal's next step on the page of a person at the partner (joint pipeline, decision 12): "Next step: ..." for everyone
 // the company shares the deal with, and Change beside it for the deal's owner at the partner, while the deal is open and
 // their partnership runs (`mayChange`, which the command decides by the rule its write checks). The server-rendered lists
-// hold it (`SharedDealsList`, `RegistrationRow`). The deal's id is never shown: it travels to the browser as this line's
-// prop, in the page's server payload, as every shared deal's id already does (decision 11), and the server's check that
-// the deal is theirs, open and of a partnership that runs is the guard (pre-flight 10).
+// hold it (`SharedDealsList`, `RegistrationRow`). The deal's id is never shown on screen. As this line's prop, as
+// `DealRowAnchor`'s, and in `RegisterPage`'s `page` (every accepted registration with a deal, closed ones too), it reaches
+// the browser only for the person who registered the deal, or for one who already has every shared deal's id as a row key
+// (See all shared deals, decision 11). The server's checks are the guard (pre-flight 10): the deal of the person's
+// company, theirs at the partner, open, of a partnership that runs.
 import { COPY } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';

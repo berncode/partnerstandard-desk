@@ -12,7 +12,7 @@ export type RegistrationContext = Pick<PartnerPage, 'currency' | 'timeZone' | 'n
 
 /**
  * What the state reads: "Accepted · Demo" while the accepted registration's deal is open, else the state alone. [builder's call]
- * (plan decision 10)
+ * (plan decision 10) Costs if wrong: one copy function and the condition here.
  */
 function stateText(row: MyRegistration): string {
   const stage = row.state === 'accepted' && row.deal?.status === 'open' ? row.deal.stage : null;
@@ -21,8 +21,10 @@ function stateText(row: MyRegistration): string {
 
 /**
  * What a registration says of where it stands. Everything here is a field of the page's answer, and no one's name. The
- * deal's id is never shown: it is `NextStepLine`'s prop, for its Change, so it travels to the browser in the page's
- * server payload, as every shared deal's id already does (decision 11); the server's check is the guard (pre-flight 10).
+ * deal's id is never shown on screen. As `NextStepLine`'s prop (for its Change), as `DealRowAnchor`'s, and in
+ * `RegisterPage`'s `page` (every accepted registration with a deal, closed ones too), it reaches the browser only for the
+ * person who registered the deal, or for one who already has every shared deal's id as a row key (See all shared deals,
+ * decision 11). The server's checks are the guard (pre-flight 10).
  */
 function Standing({ row, page, today }: { row: MyRegistration; page: RegistrationContext; today: string }) {
   if (row.state === 'waiting') {

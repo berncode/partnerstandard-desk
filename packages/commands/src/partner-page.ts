@@ -28,12 +28,15 @@ export const REGISTRATION_LIMITS = { perLink: 10, perIp: 30, windowMs: 3_600_000
 /**
  * The deal an accepted registration became, as its registrant sees it, field by field: its id, the status, the stage while
  * open (as every screen shows it: none reads as the first), the day it closed, its next step, and whether they may change
- * it. Never who changed it, when, a value or an owner. Safe to show the registrant because the deal is found by the row's
+ * it. Never who changed it, when, a value or an owner. Safe to answer the registrant because the deal is found by the row's
  * own `dealId` in their own company's book, they registered it, and everything here is what the company shares with a
- * partner already. [builder's call] (plan decision 11) The id is shown for the change of its next step (one input for the
- * person's own page and the company's list, which shows every deal's id as a row key already): the guard is the server's
- * check (`changeNextStepInView`: the person's company's partner type, running, the person its owner at the partner, the deal
- * open), never the id's secrecy. Costs if wrong: a second way in, by the registration's id. [builder's call] (plan decision
+ * partner already. [builder's call] (plan decision 11) The id is answered for the change of its next step (one input for
+ * the person's own page and the company's list). It is never shown on screen; as the page's props (`RegisterPage`'s
+ * `page`, every accepted registration with a deal, closed ones too; `NextStepLine`'s; `DealRowAnchor`'s) it reaches the
+ * browser only for the person who registered the deal, or for one who already has every shared deal's id as a row key (See
+ * all shared deals). The server's checks are the guard (`changeNextStepInView`: the person's company's partner type,
+ * running, the person its owner at the partner, the deal open), never the id's secrecy. Costs if wrong: a second way in,
+ * by the registration's id. [builder's call] (plan decision
  * 10) The next step is the deal's own only while it is open and only where the page shows it here (the person's own page):
  * `null` once closed, and in the company's list, where the deal's own row above has it. Costs if wrong: one option.
  */
@@ -60,7 +63,7 @@ export interface MyRegistration {
   /** When the company promised to answer by. */
   answerBy: IsoDateTime;
   state: RegistrationState;
-  /** Only while its deal is open: protection ends with a deal won, lost or removed (plan decision 6). */
+  /** Only while its deal is open: protection ends with a deal won, lost or removed (owner, 2026-11-27, point 6). */
   protectedUntil: IsoDate | null;
   extended: boolean;
   reason: DeclineReason | null;

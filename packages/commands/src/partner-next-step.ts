@@ -1,9 +1,10 @@
 // The deal's owner at the partner changes its next step from their own page (`/p`, joint pipeline decision 12, the
 // owner's point 5): the one write from outside the company in the joint pipeline. As registering does (`partner-page.ts`)
-// and the plan in the view (`partner-plan.ts`): the person's standing checked on every call, the link read again right
-// before the write, the person's own company's deal only, found by id and shown to be theirs before anything else
-// happens, a change made since refused, one event with ids only, the row signed "<name> (by link)". Nothing of the deal
-// (its customer, its next step) is kept in our database, an event or a log.
+// and the plan in the view (`partner-plan.ts`), in the order `changeNextStepInView` gives: the input, the person's
+// standing checked on every call, the limits counted, then the person's own company's deal only, found by id and shown to
+// be theirs before anything is written, the link read again right before the write, a change made since refused, one
+// event with ids only, the row signed "<name> (by link)". Nothing of the deal (its customer, its next step) is kept in
+// our database, an event or a log.
 import { DEAL_NEXT_STEP_MAX, partnerNextStepBlock, registerBlock, type Deal, type DealChange, type Partner, type PartnerNextStepBlock } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { z } from 'zod';
