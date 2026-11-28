@@ -7,13 +7,13 @@ import type { Partner } from '../partners/types';
 import { viewOf } from '../partners/views';
 import { PROGRAM_TYPES } from '../programs/catalog';
 import type { Currency } from '../programs/types';
+import { CHECK_LIMITS } from './checks';
 import { marketCounts } from './market-counts';
 import { inRange, periodRange, type PeriodRange } from './period';
 import type { OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef } from './types';
 
 const SIGNED_STAGES = ['onboarding', 'growth', 'expansion'] as const;
 const MONEY_KEYS: ResultKey[] = ['weBill', 'partnerEarns'];
-const ACTIVATION_DAYS = 90;
 
 export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   const { book, deals, today } = input;
@@ -52,7 +52,7 @@ export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   const withDealIds = new Set<string>();
   for (const d of deals?.deals ?? []) withDealIds.add(d.partnerId);
   for (const r of deals?.registrations ?? []) if (r.state === 'accepted') withDealIds.add(r.partnerId);
-  const programs = programRows(input, idsOf, withDealIds, addDays(today, -ACTIVATION_DAYS));
+  const programs = programRows(input, idsOf, withDealIds, addDays(today, -CHECK_LIMITS.activationDays));
 
   const { results, inPeriod } = resultsOf(input, range, partnerById, byPartnerId);
 

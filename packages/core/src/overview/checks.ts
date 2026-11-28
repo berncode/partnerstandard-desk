@@ -1,0 +1,104 @@
+// The Overview's four checks (owner's design, "The checks"). Pure: each runs on what `OverviewInput` and `OverviewNumbers`
+// already hold. A check advises and changes nothing; it never fires from a file that could not be read.
+import { categoryOf } from '@partner-desk/method';
+import type { Partner } from '../partners/types';
+import type { OverviewNumbers, OverviewInput, ReviewRef } from './types';
+
+export const CHECK_LIMITS = {
+  marketReached: 5, // owner, point 1: at least 5 partners reached Qualification or later, none signed
+  hypothesisReviews: 2, // owner, point 2: at least 2 reviews in the period say the same hypothesis doesn't hold
+  activationDays: 90, // owner, point 3: partners signed 90 days ago or more
+  activationShare: 0.5, // owner, point 3: fewer than half of them have a deal
+  targetReviews: 3, // owner, point 4: at least 3 reviews in the period with a target for deals won
+  targetShare: 0.5, // owner, point 4: more than half of them recorded fewer
+} as const;
+
+export type OverviewCheck =
+  | { kind: 'marketNoSigned'; marketId: string; reached: string[] }
+  | { kind: 'hypothesisDoesntHold'; marketId: string; hypothesisId: string; hypothesisName: string; reviews: ReviewRef[] }
+  | { kind: 'signedNoDeal'; programId: string; signed90: string[]; withDeal: string[] }
+  | { kind: 'belowTarget'; programId: string; below: ReviewRef[]; of: ReviewRef[] };
+
+const key = (r: { mapId: string; reviewId: string }) => `${r.mapId}/${r.reviewId}`;
+
+export function overviewChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
+  return [...marketChecks(input), ...hypothesisChecks(input, numbers), ...activationChecks(input, numbers), ...targetChecks(input, numbers)];
+}
+
+// Check 1. Every market of the page, signed or not read: its counts come from the Partners file, which was read.
+function marketChecks(input: OverviewInput): OverviewCheck[] {
+  const { book } = input;
+  const company = new Map(book.accounts.map((a) => [a.id, a.company]));
+  const byName = (a: Partner, b: Partner) => (company.get(a.accountId) ?? '').localeCompare(company.get(b.accountId) ?? '') || a.id.localeCompare(b.id);
+  const out: OverviewCheck[] = [];
+  for (const market of input.markets) {
+    const linked = new Set(book.marketLinks.filter((l) => l.marketId === market.marketId).map((l) => l.partnerId));
+    const partners = book.partners.filter((p) => linked.has(p.id));
+    if (partners.some((p) => p.signedDate !== null)) continue;
+    // Open, or closed at that step (the step is kept when a partner is closed).
+    const reached = partners.filter((p) => p.step === 'qualification' || p.step === 'map').sort(byName).map((p) => p.id);
+    if (reached.length >= CHECK_LIMITS.marketReached) out.push({ kind: 'marketNoSigned', marketId: market.marketId, reached });
+  }
+  return out;
+}
+
+// Check 2. [builder's call] A review's hypothesis is found through its partner's market link whose hypothesisId matches;
+// costs one lookup, and a partner linked to two markets with the same hypothesis id is checked in both.
+function hypothesisChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
+  const inPeriod = new Set(numbers.results.reviews.map(key));
+  const reviews = input.reviews.filter((r) => inPeriod.has(key(r)));
+  const refs = new Map(numbers.results.reviews.map((r) => [key(r), r]));
+  const out: OverviewCheck[] = [];
+  for (const market of input.markets) {
+    if (market.hypotheses === null) continue; // an unread market is left out
+    for (const h of market.hypotheses) {
+      if (h.status === 'dropped') continue;
+      const hits = reviews.filter((r) =>
+        r.hypothesisAnswers.some((a) => a.hypothesisId === h.id && a.answer === 'doesnt_hold') &&
+        input.book.marketLinks.some((l) => l.partnerId === r.partnerId && l.marketId === market.marketId && l.hypothesisId === h.id));
+      if (hits.length >= CHECK_LIMITS.hypothesisReviews) {
+        out.push({ kind: 'hypothesisDoesntHold', marketId: market.marketId, hypothesisId: h.id, hypothesisName: h.name, reviews: hits.map((r) => refs.get(key(r))!) });
+      }
+    }
+  }
+  return out;
+}
+
+// Check 3. Channel and service programs only; runs once the Deals list holds a deal, and never without a readable file.
+function activationChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
+  if (input.deals === null || input.dealsUnread || input.deals.deals.length === 0) return [];
+  const out: OverviewCheck[] = [];
+  for (const program of input.programs) {
+    const category = categoryOf(program.partnerType);
+    if (category !== 'channel' && category !== 'service') continue;
+    const row = numbers.programs.find((r) => r.programId === program.programId);
+    if (row === undefined || row.signed90.length === 0) continue;
+    if (row.withDeal.length < row.signed90.length * CHECK_LIMITS.activationShare) {
+      out.push({ kind: 'signedNoDeal', programId: program.programId, signed90: row.signed90, withDeal: row.withDeal });
+    }
+  }
+  return out;
+}
+
+// Check 4. Only reviews in `input.reviews` count (a MAP that was not read has none there). [builder's call] A review counts
+// under its partner's program as the Partners file says today, as the numbers do; costs one lookup.
+function targetChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
+  const programOf = new Map(input.book.partners.map((p) => [p.id, p.programId]));
+  const full = new Map(input.reviews.map((r) => [key(r), r]));
+  const out: OverviewCheck[] = [];
+  for (const program of input.programs) {
+    const of: ReviewRef[] = [];
+    const below: ReviewRef[] = [];
+    for (const ref of numbers.results.reviews) {
+      if (programOf.get(ref.partnerId) !== program.programId) continue;
+      const n = full.get(key(ref))?.numbers.find((x) => x.key === 'dealsWon');
+      if (n === undefined || n.target === null || n.actual === null) continue;
+      of.push(ref);
+      if (n.actual < n.target) below.push(ref);
+    }
+    if (of.length >= CHECK_LIMITS.targetReviews && below.length > of.length * CHECK_LIMITS.targetShare) {
+      out.push({ kind: 'belowTarget', programId: program.programId, below, of });
+    }
+  }
+  return out;
+}
