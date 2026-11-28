@@ -192,11 +192,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `If you have a program of that type, or a market of that type with a partner hypothesis at ${ui(HYPOTHESIS_STATUS_LABELS.holds)}, choose how to start: ${ui(COPY.PROG_START_FRESH)}, a copy, or the market. If not, the program starts fresh at once.`,
       `Work through ${ui(COPY.PROG_STEP_WHY)}, ${ui(COPY.PROG_STEP_BASICS)}, the two levels and ${ui(COPY.PROG_STEP_MONEY)}. The first level is ${ui(COPY.PROG_START_LEVEL)}: every partner who signs starts there, and a higher level is up to you.`,
       `Open ${ui(COPY.PROG_SHEET_TITLE)} to see the program on one page, and ${ui(COPY.PROG_DOWNLOAD_PDF)} if you need it as a file. ${ui(COPY.PROG_PUBLIC_TITLE)} is a first draft of the program’s page for your website.`,
-      `On each market of that type, set ${ui(COPY.FEEDS_PROGRAM)} on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
+      `For a channel or service program, set ${ui(COPY.FEEDS_PROGRAM)} on each market of that type, on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
     ],
     appDoes: [
       'Starting from a market fills in the ideal partner from its partner hypothesis that holds, the ideal customer, the reasons to join from the value points your calls confirmed, and the focus. That market then feeds the program.',
-      'A box at the top of every program page shows how many partners are at each level and which markets feed it.',
+      'A box at the top of every program page shows how many partners are at each level, and for a channel or service program which markets feed it.',
       'When you mark a partner signed, the app proposes the program its market feeds. The partner joins at the starting level.',
       `Each program is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk. The ${ui(COPY.PROG_SHEET_TITLE)} and the public page are tabs in it.`,
       'A technology or integration program starts with two levels by shared customers: Registered asks for a working integration, Preferred for shared customers who use it. Its partners are usually not paid.',

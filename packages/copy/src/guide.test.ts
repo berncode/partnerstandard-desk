@@ -593,6 +593,12 @@ describe('the guide after the operating models', () => {
     expect(text('operating-models')).not.toContain('A program of a channel, service or marketing type');
   });
 
+  it('Programs says markets feed only channel and service programs', () => {
+    const programs = section('programs');
+    expect(programs.steps).toContain(`For a channel or service program, set ${ui(COPY.FEEDS_PROGRAM)} on each market of that type, on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`);
+    expect(programs.appDoes).toContain('A box at the top of every program page shows how many partners are at each level, and for a channel or service program which markets feed it.');
+  });
+
   it('the idea names it under Strategy', () => {
     expect(lines('the-idea').join('\n')).toContain(`${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}.`);
   });
