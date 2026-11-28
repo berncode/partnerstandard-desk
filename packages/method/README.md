@@ -1,7 +1,7 @@
 # PartnerStandard method content
 
 The partnership method PartnerStandard Desk works with: the lifecycle's stages and steps, the partner types, the 4C and CASO
-questions, the call guide, the tips, the MAP's starters, examples, guided steps and sample plan, the example market, the
+questions, the call guide, the tips, the MAP's starters, examples, guided steps and sample plan, the operating models per partner category (what each is for, who does what, its starters, first milestones and exit triggers, its scorecard numbers, its review questions and its usual deal flow), the example market, the
 search prompts and the agents' prompts, the program catalog (benefits, Preferred requirements, the partner types'
 descriptions, who invoices, payment models), and the links to the guides they come from.
 

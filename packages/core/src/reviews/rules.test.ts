@@ -261,6 +261,19 @@ describe('closeReviewChanges', () => {
       ]);
     });
 
+    // A guard that passes before the method's code exists: the extra argument is ignored, today's three come back.
+    it('in horizon 1 is marked achieved for a MAP of every category', () => {
+      for (const partnerType of ['technology', 'content', 'managed', 'reseller'] as const) {
+        const milestones = suggestedMilestones(START, partnerType).map((m, i) => makeMilestone({ id: `m_${i}`, name: m.name, targetDate: m.targetDate, criteria: m.criteria }));
+        const base = makePlan({ people: [owner], reviews: [makeReview()], milestones });
+        const plan = makePlan({ people: [owner], reviews: [makeReview()], milestones, info: { ...base.info, partnerType } });
+        const result = closeReviewChanges(plan, input);
+        expect(result.ok && milestoneUpdates(result.changes), partnerType).toEqual([
+          { kind: 'update', entity: 'milestone', id: 'm_2', patch: { achievedDate: HELD_ON } },
+        ]);
+      }
+    });
+
     it('marks none when two milestones carry its name (a copy made in the sheet): the store would refuse the whole close', () => {
       const made = madeFor(2);
       const copy = makeMilestone({ id: 'm_copy', name: 'Horizon 2: business review ' });

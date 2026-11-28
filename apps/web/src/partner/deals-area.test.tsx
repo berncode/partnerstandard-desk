@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealChange, type Registration } from '@partner-desk/core';
+import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealBookChange, type DealChange, type DealFlow, type DealFlowLeads, type Registration } from '@partner-desk/core';
 import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
 import { COPY, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -30,16 +30,16 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     stage: 'registered', stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    lead: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 
 /** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
-function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registrations: Registration[] = []) {
-  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations };
+function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registrations: Registration[] = [], dealFlows: DealFlow[] = []) {
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations, dealFlows };
   let second = 0;
   let ids = 0;
-  const write = (change: DealChange) => {
+  const write = (change: DealBookChange) => {
     const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna', newId: () => `d_new00${++ids}` };
     const out = applyDealChange(book, change, stamp);
     if (!out.ok) return { ok: false as const, error: out.error, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
@@ -50,6 +50,7 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
     load: vi.fn(async ({ partnerId }: { partnerId: string }): Promise<Awaited<ReturnType<ComponentProps<typeof DealsArea>['load']>>> => ({
       ok: true as const, deals: book.deals.filter((d) => d.partnerId === partnerId), currency,
       registrations: book.registrations.filter((r) => r.partnerId === partnerId), rules: { protect: 90, extend: 30, answer: 48, conflict: 'first' as const },
+      flows: book.dealFlows.filter((f) => f.partnerId === partnerId),
     })),
     extend: vi.fn(async (input: { id: string; expectedUpdatedAt: string | null }) => {
       const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna' };
@@ -64,6 +65,7 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
     }),
     change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input })),
     remove: vi.fn(async ({ id }: { id: string }) => write({ kind: 'delete', id })),
+    setFlow: vi.fn(async (input: { partnerId: string; leads: DealFlowLeads; expectedUpdatedAt: string | null }) => write({ kind: 'setFlow', ...input })),
     importDeals: vi.fn(async ({ changes }: { partnerId: string; changes: DealChange[] }) => {
       for (const change of changes) write(change);
       return { ok: true as const, snapshot: { value: book, issues: [] }, added: changes.length };
@@ -73,7 +75,7 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
 
 type Server = ReturnType<typeof server>;
 const ui = (s: Server, recreate: ComponentProps<typeof DealsArea>['recreate'] = vi.fn()) => (
-  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} extend={s.extend} />
+  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} extend={s.extend} setFlow={s.setFlow} />
 );
 const rowOf = async (customer: string) => {
   const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
@@ -286,7 +288,9 @@ describe('DealsArea: the deals', () => {
     expect(s.change).toHaveBeenLastCalledWith({ id: 'd_aaaaaa', patch: { status: 'open', stage: 'registered' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` });
   });
 
-  it('keeps every field in the same place for an open and a won deal, Closed on’s place empty while open', async () => {
+  // Rewritten on purpose (operating models, pre-flight finding 7): Who leads this stage is an open row's tenth field, after
+  // Next step; a won row keeps that place empty, so no field moves.
+  it('keeps every field in the same place for an open and a won deal, Closed on’s place empty while open and Who leads’ once won', async () => {
     renderPartner(ui(server([deal(), deal({ id: 'd_bbbbbb', customer: 'Moss Cafe', status: 'won', closedOn: '2026-11-02' })])), signed);
     const labels = (row: HTMLElement) => [...row.querySelectorAll('dt')].map((dt) => dt.textContent);
     const places = (row: HTMLElement) => row.querySelector('dl')!.children.length;
@@ -298,9 +302,10 @@ describe('DealsArea: the deals', () => {
       COPY.DEAL_FIELD_OUR_OWNER, COPY.DEAL_FIELD_PARTNER_OWNER, COPY.DEAL_FIELD_NEXT_STEP,
     ];
     expect(labels(won)).toEqual(order);
-    expect(labels(open)).toEqual(order.filter((label) => label !== COPY.DEAL_FIELD_CLOSED_ON));
-    expect(places(open)).toBe(9);
-    expect(places(won)).toBe(9);
+    expect(labels(open)).toEqual([...order.filter((label) => label !== COPY.DEAL_FIELD_CLOSED_ON), COPY.DEAL_FIELD_LEAD]);
+    expect(places(open)).toBe(10);
+    expect(places(won)).toBe(10);
+    expect(won.querySelector('dl')!.children[9]).toHaveAttribute('aria-hidden');
   });
 
   it('a won deal without a close date (a hand edit) offers to set one, and saves it', async () => {
@@ -461,6 +466,166 @@ describe('DealsArea: the deals', () => {
     await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
     expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
     expect(s.remove).toHaveBeenCalledWith({ id: 'd_aaaaaa' });
+  });
+});
+
+describe('DealsArea: the deal-flow agreement', () => {
+  const NONE: DealFlowLeads = { registered: null, first_call: null, demo: null, negotiation: null };
+  const flow = (over: Partial<DealFlow> = {}): DealFlow => ({
+    id: 'df_aaaaaa', partnerId: 'p_abc123', ...NONE, registered: 'partner', demo: 'together', updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
+  });
+  const TITLE = COPY.DEAL_FLOW_TITLE('Acme GmbH');
+  const leadOf = (row: HTMLElement) => within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_LEAD });
+  const choice = (stage: string) => screen.getByRole('combobox', { name: COPY.DEAL_FLOW_STAGE(stage) });
+  const AT_DEMO = deal({ stage: 'demo' });
+
+  it('the agreement first, each row its stage’s lead', async () => {
+    const s = server([
+      AT_DEMO,
+      deal({ id: 'd_bbbbbb', customer: 'Moss Cafe', stage: 'registered', lead: 'us' }),
+      deal({ id: 'd_cccccc', customer: 'Fabrikam', status: 'won', closedOn: '2026-11-02' }),
+      // Another partner type's agreement is not this one's.
+    ], 'EUR', [], [flow(), flow({ id: 'df_bbbbbb', partnerId: 'p_other1', demo: 'us' })]);
+    renderPartner(ui(s), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    const line = await within(region).findByRole('group', { name: TITLE });
+    expect(line.compareDocumentPosition(within(region).getAllByRole('listitem')[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(line).getByText('Demo', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Together');
+    expect(leadOf(await rowOf('Northwind'))).toHaveDisplayValue('As agreed (Together)');
+    const moss = await rowOf('Moss Cafe');
+    expect(leadOf(moss)).toHaveDisplayValue('We lead');
+    expect(within(moss).getByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+    expect(within(moss).getByRole('option', { name: 'As agreed (Partner leads)' })).toBeInTheDocument();
+    expect(within(await rowOf('Fabrikam')).queryByRole('combobox', { name: COPY.DEAL_FIELD_LEAD })).toBeNull();
+  });
+
+  it('a set’s answer replaces the agreement and the rows follow', async () => {
+    const s = server([AT_DEMO], 'EUR', [], [flow()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.click(await screen.findByRole('button', { name: COPY.DEAL_FLOW_EDIT }));
+    await user.selectOptions(choice('Demo'), 'partner');
+    await waitFor(() => expect(leadOf(row)).toHaveDisplayValue('As agreed (Partner leads)'));
+    expect(s.setFlow).toHaveBeenCalledWith({
+      partnerId: 'p_abc123', leads: { registered: 'partner', first_call: null, demo: 'partner', negotiation: null }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z',
+    });
+    // The next pick is sent with the time the server answered.
+    await user.selectOptions(choice('Demo'), '');
+    await waitFor(() => expect(leadOf(row)).toHaveDisplayValue('As agreed (not set)'));
+    expect(s.setFlow).toHaveBeenLastCalledWith(expect.objectContaining({ leads: { ...NONE, registered: 'partner' }, expectedUpdatedAt: `${SERVER_TODAY}T09:00:01.000Z` }));
+    await user.click(screen.getByRole('button', { name: COPY.DONE }));
+    const line = screen.getByRole('group', { name: TITLE });
+    expect(within(line).getByText('Demo', { selector: 'dt' }).nextElementSibling).toHaveTextContent(COPY.DEAL_FLOW_NOT_SET);
+  });
+
+  it('a deal change’s answer brings the agreement as it is now', async () => {
+    const s = server([AT_DEMO], 'EUR', [], [flow()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    // Set elsewhere meanwhile: the next answer this page gets carries it.
+    await s.setFlow({ partnerId: 'p_abc123', leads: { ...NONE, demo: 'us' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }), 'us');
+    await waitFor(() => expect(leadOf(row)).toHaveDisplayValue('As agreed (We lead)'));
+  });
+
+  it('a lead picked on a row saves the deal’s own; As agreed clears it', async () => {
+    const s = server([AT_DEMO], 'EUR', [], [flow()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.selectOptions(leadOf(row), 'us');
+    expect(await within(row).findByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { lead: 'us' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+    await user.selectOptions(leadOf(row), '');
+    await waitFor(() => expect(within(row).queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull());
+    expect(s.change).toHaveBeenLastCalledWith(expect.objectContaining({ patch: { lead: null } }));
+  });
+
+  it('a stage picked on a changed row shows the agreement once saved', async () => {
+    const s = server([deal({ stage: 'registered', lead: 'us' })], 'EUR', [], [flow()]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    expect(within(row).getByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    await waitFor(() => expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)'));
+    expect(within(row).queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull();
+    expect(s.change).toHaveBeenCalledWith({ id: 'd_aaaaaa', patch: { status: 'open', stage: 'demo' }, expectedUpdatedAt: '2026-11-20T09:00:00.000Z' });
+  });
+
+  it('a stage picked on a changed row shows the agreement at once, while the save is on its way (final review C5)', async () => {
+    const s = server([deal({ stage: 'registered', lead: 'us' })], 'EUR', [], [flow()]);
+    const real = s.change.getMockImplementation()!;
+    let answer: () => void = () => {};
+    s.change.mockImplementationOnce((input) => new Promise((resolve) => { answer = () => resolve(real(input)); }));
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    expect(s.change).toHaveBeenCalledTimes(1);
+    // Core's outcome, not the patch laid over the deal: the move clears the deal's own lead, so no flash of "changed".
+    expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)');
+    expect(within(row).queryByText(COPY.DEAL_LEAD_CHANGED)).toBeNull();
+    answer();
+    await waitFor(() => expect(within(row).getByText('since 27 Nov 2026')).toBeInTheDocument());
+    expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)');
+  });
+
+  it('a refused stage pick puts back what core changed with it, the deal’s own lead too', async () => {
+    const s = server([deal({ stage: 'registered', lead: 'us' })], 'EUR', [], [flow()]);
+    s.change.mockResolvedValueOnce({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { stage: 'Not that stage.' } });
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'demo');
+    expect(await within(row).findByText('Not that stage.')).toBeInTheDocument();
+    expect(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toHaveValue('registered');
+    expect(leadOf(row)).toHaveDisplayValue('We lead');
+    expect(within(row).getByText(COPY.DEAL_LEAD_CHANGED)).toBeInTheDocument();
+  });
+
+  // Carried from Task 7's review, as the coordinator ruled: an unreadable cell shows once, in the section's note.
+  it('an unreadable Who leads cell: its issue in the note, kept after a save; the row reads As agreed and nothing says it was cleared', async () => {
+    const s = server([AT_DEMO], 'EUR', [], [flow()]);
+    const unreadable = { tab: 'Deals', row: 2, message: 'Who leads must be one of We lead, Partner leads, Together' };
+    const dealFlowIssue = { tab: 'Deal flow', row: 3, message: 'Demo must be one of We lead, Partner leads, Together' };
+    s.load.mockImplementationOnce(async () => ({ ok: true, deals: [AT_DEMO], currency: 'EUR', flows: [flow()], issues: [unreadable, dealFlowIssue] }) as never);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    const note = within(screen.getByRole('region', { name: COPY.DEALS_AREA_TITLE })).getByRole('note');
+    expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Deals', 2)}: ${unreadable.message}`);
+    // [builder's call] The Deal flow tab's issues show in the same note.
+    expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Deal flow', 3)}: ${dealFlowIssue.message}`);
+    expect(leadOf(row)).toHaveDisplayValue('As agreed (Together)');
+    await user.selectOptions(within(row).getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE }), 'negotiation');
+    await waitFor(() => expect(s.change).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(leadOf(row)).toHaveDisplayValue('As agreed (not set)'));
+    expect(note).toHaveTextContent(`${COPY.ISSUE_WHERE('Deals', 2)}: ${unreadable.message}`);
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('before signing with no deal yet: the agreement, then that deals start at signing', async () => {
+    renderPartner(ui(server([], 'EUR', [], [flow()])), unsigned);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    const line = await within(region).findByRole('group', { name: TITLE });
+    expect(within(region).getByText(COPY.DEALS_TAB_EMPTY)).toBeInTheDocument();
+    expect(line.compareDocumentPosition(within(region).getByText(COPY.DEALS_TAB_EMPTY)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(line).getByRole('button', { name: COPY.DEAL_FLOW_EDIT })).toBeInTheDocument();
+  });
+
+  it('a viewer, or a page that needs a new sign-in, reads the agreement and the leads as text', async () => {
+    const s = server([deal({ stage: 'demo', lead: 'partner' })], 'EUR', [], [flow()]);
+    renderPartner(<StorageProvider storage="database" viewer>{ui(s)}</StorageProvider>, signed, { readOnly: true });
+    const row = await rowOf('Northwind');
+    const line = screen.getByRole('group', { name: TITLE });
+    expect(within(line).getByText('Registered', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Partner leads');
+    expect(within(row).getByText('Partner leads · changed for this deal')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: COPY.DEALS_AREA_TITLE })).queryAllByRole('button')).toEqual([]);
   });
 });
 

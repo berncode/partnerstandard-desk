@@ -1,7 +1,7 @@
 import { COPY } from '@partner-desk/copy';
 import {
   BookOpen, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Compass, Handshake, LayoutDashboard, Layers, ListChecks, Phone,
-  Settings, Store, Users, Workflow, type LucideIcon,
+  Settings, Shapes, Store, Users, Workflow, type LucideIcon,
 } from 'lucide-react';
 
 // The sidebar's links, apart from its components, so the part store and the switch read them without importing the
@@ -44,6 +44,8 @@ export const NAV_PARTS: Record<NavPart, { label: string; home: string; Icon: Luc
       { href: '/overview', label: COPY.NAV_OVERVIEW, Icon: LayoutDashboard },
       { href: '/markets', label: COPY.NAV_MARKETS, Icon: Store },
       { href: '/programs', label: COPY.NAV_PROGRAMS, Icon: Layers },
+      // [builder's call] The icon (Shapes). Costs one import if wrong.
+      { href: '/operating-models', label: COPY.NAV_OPERATING_MODELS, Icon: Shapes },
     ],
   },
 };

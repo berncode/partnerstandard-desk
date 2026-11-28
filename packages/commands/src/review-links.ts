@@ -3,10 +3,10 @@
 // `openSharedCase` in cases.ts): a random token, its hash in our database, one working link per review. The summary
 // holds only what spec 5.6 allows, built here on the server.
 import {
-  categoryNumberOf, currentHorizon, horizonWork, joinPlan, mapValidationFor, randomSuffix, reviewDateOf, SCORE_KEYS,
-  type CategoryNumber, type Currency, type IsoDate, type JoinedPlan, type MapPlan, type MapRecord, type MapReview, type ScoreKey,
+  currentHorizon, horizonWork, joinPlan, mapValidationFor, randomSuffix, reviewDateOf, scoreKeysOf,
+  type Currency, type IsoDate, type JoinedPlan, type MapPlan, type MapRecord, type MapReview, type ScoreKey,
 } from '@partner-desk/core';
-import { type PartnerType } from '@partner-desk/method';
+import { categoryOf, type PartnerCategory, type PartnerType } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { ReconnectRequired, StoreFailure, type MapFileChange, type MapStore } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -171,10 +171,10 @@ export interface SummaryView {
   commitments: Array<{ title: string; side: Side | null; owner: string | null; dueDate: IsoDate | null }>;
   blockers: Array<{ title: string; side: Side | null; note: string }>;
   nextReview: IsoDate | null;
-  /** Null unless the scorecard is on the summary. */
+  /** Null unless the scorecard is on the summary. The partner type's numbers, in screen order (`scoreKeysOf`). */
   scorecard: Array<{ key: ScoreKey; actual: number | null; target: number | null }> | null;
-  /** The number by partner category's name, for its label; null for a category without one. */
-  categoryNumber: CategoryNumber | null;
+  /** The partner type's category, for its numbers' names; null for Other. */
+  category: PartnerCategory | null;
   /**
    * The currency of the business case the review checks against, for its money: only with the scorecard, and null
    * when there is no case or it can't be read now.
@@ -335,7 +335,7 @@ function summaryOf(
   const work = horizonWork(horizon.plan, horizon.until);
   const reasons = items('notDone');
   const personName = (personId: string | null) => (personId ? joined.people.find((p) => p.id === personId)?.name ?? null : null);
-  const category = categoryNumberOf(at.entry.partnerType);
+  const category = categoryOf(at.entry.partnerType);
   const numbers = joined.reviewNumbers.filter((n) => n.reviewId === review.id);
   return {
     heldOn: review.heldOn!,
@@ -353,12 +353,12 @@ function summaryOf(
     blockers: items('blocker').map((b) => ({ title: b.title, side: b.side, note: b.note })),
     nextReview: nextReviewOf(joined, review),
     scorecard: review.includeScorecard
-      ? SCORE_KEYS.filter((key) => key !== 'categoryNumber' || category !== null).map((key) => {
+      ? scoreKeysOf(category).map((key) => {
         const row = numbers.find((n) => n.key === key);
         return { key, actual: row?.actual ?? null, target: row?.target ?? null };
       })
       : null,
-    categoryNumber: category,
+    category,
     currency: at.currency,
   };
 }

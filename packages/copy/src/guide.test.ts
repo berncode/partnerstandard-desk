@@ -14,8 +14,8 @@ import {
   ui,
   type GuideSection,
 } from './guide';
-import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
+import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import { CLOSED_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -102,6 +102,7 @@ describe('the How it works guide', () => {
       '/overview': COPY.NAV_OVERVIEW,
       '/markets': COPY.NAV_MARKETS,
       '/programs': COPY.NAV_PROGRAMS,
+      '/operating-models': COPY.NAV_OPERATING_MODELS,
       '/business-cases': COPY.NAV_BUSINESS_CASES,
       '/plans': COPY.NAV_PLANS,
       '/deals': COPY.NAV_DEALS,
@@ -390,7 +391,9 @@ describe('the guide after the Strategy overview', () => {
   const lines = (id: string) => texts(section(id));
 
   it('puts All partners at once right after Programs, on the Overview page, with its hub page', () => {
-    expect(GUIDE_SECTION_IDS.indexOf('overview')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    // Operating models sit between Programs and the Overview (the operating-models plan, task 10: changed on purpose).
+    expect(GUIDE_SECTION_IDS.indexOf('operating-models')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    expect(GUIDE_SECTION_IDS.indexOf('overview')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 2);
     expect(GUIDE_PAGES).toContain('/overview');
     const overview = section('overview');
     expect(overview.title).toBe('All partners at once');
@@ -419,7 +422,7 @@ describe('the guide after the Strategy overview', () => {
   it('tells the two parts of the sidebar in the idea', () => {
     expect(lines('the-idea')).toContain(
       `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
-        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)} and ${ui(COPY.NAV_PROGRAMS)}. `
+        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)}, ${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}. `
         + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
     );
   });
@@ -551,5 +554,101 @@ describe('the guide names the tab of the partner page where each step is', () =>
     for (const section of GUIDE_SECTIONS) expect(texts(section).join('\n'), section.id).not.toMatch(/in the tab /i);
     const yours = text('your-partner');
     expect(yours).toContain(`under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.CHANGE_PEOPLE_BUTTON)}, then click ${ui(COPY.ACCESS_BUTTON)}`);
+  });
+});
+
+describe('the guide after the operating models', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const lines = (id: string) => texts(section(id));
+  const text = (id: string) => lines(id).join('\n');
+  const M = OPERATING_MODELS;
+  const L = DEAL_LEAD_LABELS;
+  const THREE_AREAS = `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category.`;
+
+  it('Operating models come right after Programs, on their page, with the operating model’s hub', () => {
+    expect(GUIDE_SECTION_IDS.indexOf('operating-models')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    expect(GUIDE_PAGES).toContain('/operating-models');
+    const s = section('operating-models');
+    expect(s.title).toBe(COPY.NAV_OPERATING_MODELS);
+    expect(s.where).toEqual([{ page: '/operating-models', trail: [COPY.NAV_OPERATING_MODELS] }]);
+    expect(s.hub).toBe(MAP_LEARN_MORE.map);
+    expect(s.steps[0]).toBe(`On ${ui(COPY.NAV_OPERATING_MODELS)}, pick ${ui(M.channel.title)}, ${ui(M.service.title)}, ${ui(M.marketing.title)} or ${ui(M.product.title)}.`);
+    expect(s.appDoes).toHaveLength(4);
+  });
+
+  it('Operating models says where to read a model, which three areas ask, and the partner type’s link (final review C1, C4)', () => {
+    const s = section('operating-models');
+    expect(s.why).toContain(`and you read it on ${ui(COPY.NAV_OPERATING_MODELS)}.`);
+    expect(s.appDoes[2]).toBe(`${THREE_AREAS.replace('.', ', under the area’s title.')} Your answers go in the area: a note, a blocker or a commitment.`);
+    expect(s.appDoes[3]).toContain(`On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}.`);
+    expect(text('operating-models')).not.toMatch(/today|you read it here/);
+  });
+
+  it('the idea names it under Strategy', () => {
+    expect(lines('the-idea').join('\n')).toContain(`${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}.`);
+  });
+
+  it('Markets says markets are for channel and service partners', () => {
+    expect(lines('markets')).toContain(
+      `Markets are for channel and service partners. A product, marketing or Other partner has no market, and its ${ui(COPY.MARKETS_TITLE)} says so.`,
+    );
+    expect(COPY.MARKETS_FOR_CHANNEL_SERVICE).toBe('Markets are for channel and service partners.');
+  });
+
+  it('map and onboarding say the suggestions follow the category', () => {
+    const line = 'The suggested activities, milestones and exit triggers follow the partner’s category, as its operating model lists them.';
+    expect(section('map').appDoes).toContain(line);
+    expect(section('onboarding').appDoes).toContain(line);
+  });
+
+  it('reviews names the category’s numbers, a share, the questions and the sellers', () => {
+    const body = text('reviews');
+    // Changed on purpose (final review C1): the two numbers, then the rate worked out from them; only three areas ask.
+    expect(body).toContain(`The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)} and ${ui(M.channel.scorecard[1]!.name)}, then ${ui(M.channel.scorecard[2]!.name)}, worked out from the two.`);
+    expect(body).toContain(THREE_AREAS);
+    expect(body).not.toContain('Each area shows');
+    expect(body).toContain(`Set the ticks in People with ${ui(COPY.REVIEW_SELLERS_CHANGE)} before you use the number. A held review keeps the number, not the names.`);
+    // After the step about the deals' numbers, before the hypothesis step.
+    const at = (start: string) => section('reviews').steps.findIndex((l) => l.startsWith(start));
+    expect(at('The ')).toBeGreaterThan(at('For the deals'));
+    expect(at('In a channel review')).toBe(at('The ') + 1);
+  });
+
+  it('deals tells the agreement, a stage’s lead and one deal’s change', () => {
+    const body = text('deals');
+    expect(body).toContain(`click ${ui(COPY.EDIT)} and set who leads each stage: ${ui(L.us)}, ${ui(L.partner)} or ${ui(L.together)}. Closing goes with ${ui(DEAL_STAGE_LABELS.negotiation)}.`);
+    expect(body).toContain(`pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`);
+    // Only the partner's Deals tab rows and the board's cards show the lead (final review C3), not the Deals list's rows.
+    expect(body).toContain(`Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now.`);
+  });
+
+  it('your-partner: the agreement on their page, the numbers only with the scorecard', () => {
+    expect(lines('your-partner')).toContain(
+      `With ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}, their page shows how you work deals together and who leads each open deal’s stage, in their words. They change neither. `
+        + `A summary sent with ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} shows the category’s numbers and shares; the questions and the seller list stay with you.`,
+    );
+  });
+
+  it('agents names get_operating_model, get_deal_flow and set_deal_flow', () => {
+    const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
+    const joined = (may.lines ?? []).join('\n');
+    for (const tool of ['get_operating_model', 'get_deal_flow', 'set_deal_flow']) expect(joined).toContain(tool);
+    expect(joined).toContain('A review’s numbers must be the partner category’s: another is refused.');
+  });
+
+  it('never calls a deal’s stage a partner’s stage, and uses no em dash', () => {
+    for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/—/);
+    // The check the title promises (final review C9): these sections speak of a deal's stage, never of a partner's.
+    for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/partner[’']s stage/i);
+    expect(text('operating-models')).not.toMatch(/candidate/i);
+  });
+
+  it('guideNames holds the models’ titles and scorecard names and the lead labels', () => {
+    const names = guideNames();
+    for (const m of Object.values(M)) {
+      expect(names.has(m.title)).toBe(true);
+      for (const n of m.scorecard) expect(names.has(n.name), n.name).toBe(true);
+    }
+    for (const l of Object.values(L)) expect(names.has(l)).toBe(true);
   });
 });

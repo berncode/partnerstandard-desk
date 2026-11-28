@@ -11,7 +11,7 @@ class DatabaseDealBookStore extends DatabaseWorkbookStore<DealBook, DealBookChan
   }
 
   create(_owner: OwnerContext, companyId: string): Promise<CreatedFile> {
-    const book: DealBook = { companyId, deals: [], registrations: [] };
+    const book: DealBook = { companyId, deals: [], registrations: [], dealFlows: [] };
     return this.createFile(companyId, encodeDeals(book, { appUrl: `${this.appBaseUrl}/deals` }));
   }
 }

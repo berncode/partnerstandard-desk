@@ -85,7 +85,8 @@ describe('Google MAP files', () => {
       ['People', 5, 'Executive Sponsor|Partner Manager|Sales Lead|Marketing Lead|Technical Lead|Other'],
       ['Exit Triggers', 2, 'OK|Watch|Triggered'],
       ['Reviews', 2, 'Prep started|Held'],
-      ['Review numbers', 2, 'Deals won|We bill|The partner earns|Open deals|Open deals value|Number by partner category|Would recommend us (0 to 10)'],
+      ['Review numbers', 2, 'Deals won|We bill|The partner earns|Open deals|Open deals value|Number by partner category|Would recommend us (0 to 10)|' +
+        'Sellers at the partner|Projects delivered|Customer satisfaction with delivery (%)|Leads referred|Shared customers|Integration uptime (%)'],
       ['Review numbers', 5, 'Assumption|Finance|Sales|Partner|Other'],
       ['Review items', 2, 'Not done|Blocker|Commitment|Hypothesis'],
       ['Review items', 5, 'Us|Partner|Joint'],
@@ -217,7 +218,8 @@ describe('Google MAP files', () => {
       .map((v) => [sheet.sheets.find((s) => s.sheetId === v.range.sheetId)!.title, v.range.startColumnIndex, v.rule.condition.values.map((c) => c.userEnteredValue).join('|')]);
     expect(lists).toEqual([
       ['Reviews', 2, 'Prep started|Held'],
-      ['Review numbers', 2, 'Deals won|We bill|The partner earns|Open deals|Open deals value|Number by partner category|Would recommend us (0 to 10)'],
+      ['Review numbers', 2, 'Deals won|We bill|The partner earns|Open deals|Open deals value|Number by partner category|Would recommend us (0 to 10)|' +
+        'Sellers at the partner|Projects delivered|Customer satisfaction with delivery (%)|Leads referred|Shared customers|Integration uptime (%)'],
       ['Review numbers', 5, 'Assumption|Finance|Sales|Partner|Other'],
       ['Review items', 2, 'Not done|Blocker|Commitment|Hypothesis'],
       ['Review items', 5, 'Us|Partner|Joint'],

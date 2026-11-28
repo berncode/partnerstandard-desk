@@ -132,3 +132,16 @@ describe('who can see the shared deals', () => {
     expect(COPY.DEALS_SEEN_BY([])).toBe('');
   });
 });
+
+describe('a channel review’s seller line (final review C8)', () => {
+  it('is the name, then the rest from " · " on, with what the seller did in a fixed order, or that nothing happened', () => {
+    expect(COPY.REVIEW_SELLER_LINE('Lena Ortiz', true, { registered: 2, open: ['Demo'], won: [], lost: [] }))
+      .toEqual({ name: 'Lena Ortiz', rest: ' · Active seller · registered 2 deals, owns 1 open deal (Demo)' });
+    expect(COPY.REVIEW_SELLER_LINE('Ben Kim', false, { registered: 0, open: [], won: [], lost: [] }))
+      .toEqual({ name: 'Ben Kim', rest: ' · no deal in this period' });
+    const sam = COPY.REVIEW_SELLER_LINE('Sam Lee', false, {
+      registered: 1, open: ['First call', 'Negotiation'], won: ['10 Oct 2026', '1 Sep 2026'], lost: ['15 Sep 2026'],
+    });
+    expect(sam.rest).toBe(' · registered 1 deal, owns 2 open deals (First call, Negotiation), owns 2 deals won, the last on 10 Oct 2026, owns 1 deal lost on 15 Sep 2026');
+  });
+});

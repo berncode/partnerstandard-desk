@@ -32,7 +32,7 @@ const link = (over: Partial<PersonLinkView> = {}): PersonLinkView => ({
 });
 const deals = {
   load: vi.fn(async () => ({ ok: true as const, deals: [], currency: 'EUR' as const, registrations: [] })),
-  add: vi.fn(), change: vi.fn(), remove: vi.fn(), importDeals: vi.fn(), recreate: vi.fn(), extend: vi.fn(),
+  add: vi.fn(), change: vi.fn(), remove: vi.fn(), importDeals: vi.fn(), recreate: vi.fn(), extend: vi.fn(), setFlow: vi.fn(),
 };
 const Deals = () => <DealsArea {...deals} />;
 const dealsRegion = () => screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });

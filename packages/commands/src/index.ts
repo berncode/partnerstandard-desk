@@ -10,7 +10,7 @@ export * from './deps';
 export * from './result';
 export * from './partners';
 // `dealsEntry` and `ensureDealBook` are for the commands' own modules, not part of the package.
-export { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal, type DealsRead } from './deals';
+export { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal, setDealFlow, type DealsRead } from './deals';
 export * from './markets';
 export * from './programs';
 export * from './cases';

@@ -2,25 +2,65 @@
 // domain in core (maps/content.test.ts).
 import { describe, expect, it } from 'vitest';
 import { MAP_LEARN_MORE } from '../links';
-import { PARTNER_TYPES } from '../partner-types';
+import { PARTNER_TYPES, categoryOf } from '../partner-types';
 import { STAGES } from '../stages';
-import { EXAMPLE_EXIT_TRIGGERS, MOMENTUM_NEXT_STEPS, exampleObjectives, horizonMilestones, suggestedMilestones } from './examples';
+import { EXAMPLE_EXIT_TRIGGERS, MOMENTUM_NEXT_STEPS, exampleObjectives, exitTriggerExamples, horizonMilestones, suggestedMilestones } from './examples';
 import { GUIDED_STEPS } from './guided-steps';
 import { buildSampleRecord, buildSamplePlan } from './sample-plan';
 import { reviewActivities, starterActivities, typeStarters } from './starters';
 
 describe('recruitment suggestions', () => {
-  it('are the onboarding plan agreed before signing: a short recruitment set, then the onboarding starters', () => {
+  // Rewritten on purpose (operating models, task 1): a reseller's Recruitment starts with Channel's own five, then
+  // the Onboarding starters, so the plan agreed before signing is the onboarding plan. The old list is gone.
+  it('are the onboarding plan agreed before signing: the category’s recruitment set, then its onboarding starters', () => {
     const titles = starterActivities('reseller', 'recruitment').map((s) => s.title);
-    expect(titles.slice(0, 6)).toEqual([
+    expect(titles.slice(0, 5)).toEqual([
       'Agree on seller activation targets',
       'Agree on the training plan',
-      'Plan the launch marketing',
-      'Name the partner’s sales and marketing leads',
+      'Name the partner’s sales lead and the sellers who will sell',
       'Discuss exit triggers and what we do not want',
       'Sign the partnership agreement',
     ]);
-    for (const onboarding of starterActivities('reseller', 'onboarding').slice(0, -2)) expect(titles).toContain(onboarding.title);
+    const own = typeStarters('reseller').map((s) => s.title);
+    for (const onboarding of starterActivities('reseller', 'onboarding').map((s) => s.title).filter((t) => !own.includes(t))) {
+      expect(titles).toContain(onboarding);
+    }
+  });
+});
+
+describe('starters by category', () => {
+  it('gives the category’s own Recruitment, Onboarding and Growth; Expansion and Exit stay shared; Other as today', () => {
+    expect(starterActivities('technology', 'growth')[0]!.title).toBe('Share the roadmap with the partner each quarter');
+    expect(starterActivities('affiliate', 'expansion').slice(0, 4)).toEqual(starterActivities('reseller', 'expansion').slice(0, 4));
+    expect(starterActivities('affiliate', 'exit').slice(0, 4)).toEqual(starterActivities('reseller', 'exit').slice(0, 4));
+    expect(starterActivities('other', 'onboarding').slice(0, 2).map((s) => s.title)).toEqual([
+      'Kickoff with both executive sponsors', 'Sales enablement session for partner sellers',
+    ]);
+    expect(starterActivities('other', 'recruitment')[0]!.title).toBe('Agree on seller activation targets');
+  });
+
+  it('offers no selling starter to a product, marketing or service type', () => {
+    // Today's shared selling starters: the stage lists' sales activities, as Other still gets them (Review Focus 5).
+    const stages = ['recruitment', 'onboarding', 'growth'] as const;
+    const sharedSelling = new Set(stages.flatMap((stage) => starterActivities('other', stage).filter((s) => s.category === 'sales').map((s) => s.title)));
+    expect(sharedSelling.size).toBeGreaterThan(0);
+    for (const type of PARTNER_TYPES) {
+      if (!['product', 'marketing', 'service'].includes(categoryOf(type) ?? '')) continue;
+      for (const stage of stages) {
+        for (const starter of starterActivities(type, stage)) {
+          expect(starter.title, `${type}/${stage}`).not.toMatch(/seller/i);
+          expect(sharedSelling.has(starter.title), `${type}/${stage}: ${starter.title}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('shows a stage starter that is also the type’s own once, last', () => {
+    for (const [type, title] of [['technology', 'Scope and build the integration'], ['system-integrator', 'Certify the partner’s delivery team']] as const) {
+      const onboarding = starterActivities(type, 'onboarding').map((s) => s.title);
+      expect(onboarding.filter((t) => t === title), type).toHaveLength(1);
+      expect(onboarding.indexOf(title), type).toBe(onboarding.length - 2);
+    }
   });
 });
 
@@ -80,6 +120,20 @@ describe('examples', () => {
 
   it('suggests day 30, 60 and 90 check-ins, day 1 being the start date, so day 90 is the horizon’s last day', () => {
     expect(suggestedMilestones('2026-10-01').map((m) => m.targetDate)).toEqual(['2026-10-30', '2026-11-29', '2026-12-29']);
+  });
+
+  it('suggests the category’s milestones and exit triggers; no type, Other and a reseller get today’s', () => {
+    const day = (type?: Parameters<typeof suggestedMilestones>[1]) => suggestedMilestones('2026-10-01', type);
+    expect(day('technology').map((m) => [m.name, m.targetDate])).toEqual([
+      ['Day 30: Integration scoped', '2026-10-30'], ['Day 60: Integration live', '2026-11-29'], ['Day 90: First business review', '2026-12-29'],
+    ]);
+    expect(day('technology')[0]).toEqual({ name: 'Day 30: Integration scoped', targetDate: '2026-10-30', criteria: 'Sandbox access live and the scope agreed', achievedDate: null });
+    for (const type of [undefined, 'other', 'reseller'] as const) {
+      expect(day(type).map((m) => m.name), String(type)).toEqual(['Day 30: Partner enabled', 'Day 60: First joint opportunity', 'Day 90: First business review']);
+    }
+    expect(exitTriggerExamples('content')[0]).toBe('No tracked lead within 90 days');
+    expect(exitTriggerExamples('other')).toBe(EXAMPLE_EXIT_TRIGGERS);
+    expect(exitTriggerExamples('reseller')).toEqual(EXAMPLE_EXIT_TRIGGERS);
   });
 
   it('suggests check-ins every 30 days and a business review at the end of each horizon length', () => {

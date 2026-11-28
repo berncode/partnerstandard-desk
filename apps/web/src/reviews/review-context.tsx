@@ -18,6 +18,8 @@ export interface ReviewContextValue {
   /** Held: only notes, reasons and numbers can still change (spec 5.3). */
   held: boolean;
   today: IsoDate;
+  /** The partner's page, where People is changed; null when its partner type is gone. */
+  partnerHref: string | null;
   names: SideNames;
   /** Closing's field errors, by item id, `heldOn` or `nextHorizonDays`. */
   errors: Record<string, string>;

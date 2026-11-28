@@ -30,7 +30,7 @@ export const viewOf = (over: Partial<PartnerView> = {}): PartnerView => ({
 
 export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
   id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', name: 'Support plan', value: 12000, status: 'open', stage: 'registered', closedOn: null,
-  broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, ...over,
+  broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, lead: null, ...over,
 });
 
 export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => ({
@@ -40,7 +40,7 @@ export const sharedRegistration = (over: Partial<SharedRegistration> = {}): Shar
 export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({
   partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',
   partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }, { partnerId: 'p_ref001', partnerType: 'referral' }],
-  deals: [sharedDeal()], registrations: [sharedRegistration()], ...over,
+  deals: [sharedDeal()], registrations: [sharedRegistration()], flows: [], ...over,
 });
 
 export const caseRow = (over: Partial<SharedCaseRow> = {}): SharedCaseRow => ({
@@ -58,7 +58,7 @@ export const summaryRow = (over: Partial<SentSummaryRow> = {}): SentSummaryRow =
 export const summaryView = (over: Partial<SummaryView> = {}): SummaryView => ({
   heldOn: '2026-11-20', horizon: 2, partnerName: 'Litware Group', partnerType: 'reseller', ourName: 'Contoso',
   done: [{ title: 'Sign the reseller terms', side: 'partner' }], notDone: [], commitments: [], blockers: [], nextReview: '2027-01-25',
-  scorecard: null, categoryNumber: null, currency: null, ...over,
+  scorecard: null, category: null, currency: null, ...over,
 });
 
 /** A held review's deal line as a person at the partner reads it: open at Demo since 20 Nov 2026, moved from First call. */

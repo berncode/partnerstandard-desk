@@ -1,8 +1,8 @@
 // The row workbooks' layouts. The Recruitment app's tabs and columns, split over the Partners workbook and the market
 // workbook, and the Deals workbook.
-import type { DealEntity, MarketEntity, PartnerEntity } from '@partner-desk/core';
+import { DEAL_STAGES, type DealEntity, type MarketEntity, type PartnerEntity } from '@partner-desk/core';
 import { CASO_HELP, CASO_LETTERS, TOPICS, TOPIC_TITLES } from '@partner-desk/method';
-import { SHEET_COPY } from '@partner-desk/copy';
+import { DEAL_STAGE_LABELS, SHEET_COPY } from '@partner-desk/copy';
 import {
   checkAgainColumn, fourCColumns, idColumn, stampColumns, type ColumnDef, type InfoFieldDef,
 } from './columns';
@@ -246,18 +246,21 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
 };
 
 /**
- * The Deals workbook (format version 2), one per company using the app: one row per deal, of every partner. Partner and
+ * The Deals workbook (format version 3), one per company using the app: one row per deal, of every partner. Partner and
  * Partner's owner hold ids of rows in the Partners workbook (a Partners row, a People row), as its Market links tab holds
  * a market's id: this file never has those rows. The company id is the book's, from `_meta`. Version 2 added a deal's
- * Stage and In this stage since (version.ts). `Registrations` holds what people at the partners registered and the
- * answers: Registered by is a People id of the Partners file, Deal ID a row of the Deals tab. It came without a new
- * version (`addedTabs`): a file without it reads as having none, at any version.
+ * Stage and In this stage since, version 3 its Who leads (version.ts). `Registrations` holds what people at the partners
+ * registered and the answers: Registered by is a People id of the Partners file, Deal ID a row of the Deals tab.
+ * `Deal flow` holds one row per partner type (its Partner, a Partners id), who leads each of its deals' four stages.
+ * Both tabs are `addedTabs`: a file without one reads as having none there, at any version, and gets it on its next save.
+ * [builder's call] (plan decision 12) Deal flow is an added tab rather than a part of the version 3 migration, so a
+ * person's own tab of that name gets the rename message. Costs if wrong: the tab moved into the migration.
  */
 export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
-  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, meta: META_TAB },
-  tabOrder: [TABS.start, TABS.deals, TABS.registrations, META_TAB],
-  entityOrder: ['deal', 'registration'],
-  addedTabs: ['registration'],
+  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, dealFlow: TABS.dealFlow, meta: META_TAB },
+  tabOrder: [TABS.start, TABS.deals, TABS.registrations, TABS.dealFlow, META_TAB],
+  entityOrder: ['deal', 'registration', 'dealFlow'],
+  addedTabs: ['registration', 'dealFlow'],
   columns: {
     deal: [
       idColumn,
@@ -279,6 +282,10 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       { key: 'ourOwner', header: H.ourOwner, kind: 'text' },
       { key: 'partnerOwnerId', header: H.partnerOwner, kind: 'ref' },
       { key: 'nextStep', header: H.nextStep, kind: 'text' },
+      // Version 3. A new file has it after Next step; an upgraded file after its last column in use (version.ts). An
+      // unreadable Who leads is held empty and the row kept with an issue, as a Stage: the deal reads as agreed, and only
+      // a lead set writes over the cell.
+      { key: 'lead', header: H.dealLead, kind: 'enum', enumName: 'dealLead' },
       ...stampColumns,
     ],
     registration: [
@@ -305,6 +312,14 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       { key: 'protectedUntil', header: RH.protectedUntil, kind: 'date' },
       { key: 'extendedOn', header: RH.extendedOn, kind: 'date' },
       { key: 'dealId', header: RH.dealId, kind: 'ref' },
+      ...stampColumns,
+    ],
+    // One column per stage, named as the stage. An unreadable lead is held empty and the row kept with an issue (that
+    // stage not set), as a deal's Who leads.
+    dealFlow: [
+      idColumn,
+      { key: 'partnerId', header: H.partner, kind: 'ref' },
+      ...DEAL_STAGES.map((stage): ColumnDef => ({ key: stage, header: DEAL_STAGE_LABELS[stage], kind: 'enum', enumName: 'dealLead' })),
       ...stampColumns,
     ],
   },

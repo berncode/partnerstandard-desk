@@ -128,8 +128,10 @@ export const MARKET_SPEC: WorkbookSpec<Market, MarketChange, MarketEntity> = {
 };
 
 /**
- * Partner, Partner's owner and Registered by hold ids of the Partners file's rows (DEALS_LAYOUT); a registration's Deal
- * ID is the one field that holds an id of this file.
+ * Partner, Partner's owner and Registered by, and a Deal flow row's Partner, hold ids of the Partners file's rows
+ * (DEALS_LAYOUT); a registration's Deal ID is the one field that holds an id of this file. A Deal flow row is found by
+ * its id as any row is: an agreement's set changes its partner type's first row only (core's `applyDealFlowChange`),
+ * so a second row for that partner, typed by hand, is never written.
  */
 export const DEALS_SPEC: WorkbookSpec<DealBook, DealBookChange, DealEntity> = {
   layout: DEALS_LAYOUT, decode: decodeDeals, collection: DEAL_COLLECTION, refKeys: ['dealId'],

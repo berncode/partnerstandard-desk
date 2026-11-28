@@ -13,7 +13,7 @@ const book = {
   companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }],
   people: [{ id: 'e_1', accountId: 'a_1', name: 'Lena Ortiz', email: 'lena.ortiz@example.com', role: 'seller' }],
 } as unknown as PartnerBook;
-const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [], currency: undefined } };
+const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [] }, issues: [], currency: undefined } };
 const dealIssue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
 const partnerIssue = { tab: 'People', row: 2, message: 'Email isn’t an email' };
 
@@ -40,14 +40,20 @@ describe('dealsPageData', () => {
   it('with both reads answered gives the deals, no currency as null, and the partners', () => {
     expect(dealsPageData(dealsOk, { ok: true, value: { value: book, issues: [] } })).toEqual({
       ok: true, deals: [], currency: null, partners: [{ id: 'p_1', accountId: 'a_1', company: 'Northwind', partnerType: 'reseller' }],
-      dealIssues: [], partnerIssues: [], registrations: [], rules: DEFAULT_REGISTRATION_RULES, people: [{ id: 'e_1', name: 'Lena Ortiz' }],
+      dealIssues: [], partnerIssues: [], registrations: [], flows: [], rules: DEFAULT_REGISTRATION_RULES, people: [{ id: 'e_1', name: 'Lena Ortiz' }],
     });
+  });
+
+  it('gives the deal-flow agreements the read answered, for the board’s leads', () => {
+    const flow = { id: 'df_aaaaaa', partnerId: 'p_1', registered: 'partner', first_call: null, demo: 'together', negotiation: null, updatedAt: null, updatedBy: '' };
+    const deals = { ok: true as const, value: { value: { ...dealsOk.value.value, dealFlows: [flow] }, issues: [] } };
+    expect(dealsPageData(deals as never, { ok: true, value: { value: book, issues: [] } })).toMatchObject({ ok: true, flows: [flow] });
   });
 
   it('gives the registrations and the rules the read answered, and only the people’s names and ids, never their addresses', () => {
     const rules = { protect: 60, extend: 15, answer: 24, conflict: 'case' as const };
     const row = { id: 'dr_a00001' };
-    const deals = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [row] }, issues: [], rules } };
+    const deals = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [row], dealFlows: [] }, issues: [], rules } };
     const data = dealsPageData(deals as never, { ok: true, value: { value: book, issues: [] } });
     expect(data).toMatchObject({ ok: true, registrations: [row], rules });
     expect(JSON.stringify(data)).not.toContain('example.com');

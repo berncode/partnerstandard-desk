@@ -2,8 +2,12 @@
 
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
 // and removed. Shown in full for a signed partner type, and for one not signed yet that already has a deal; one not signed
-// with no deal says deals start at signing.
-import { applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, sharedDealsViewers, sortDeals, type Currency, type Deal, type DealBook, type Registration, type RegistrationRules } from '@partner-desk/core';
+// with no deal says deals start at signing. Atop it the partner type's deal-flow agreement (operating models, point 12),
+// and on each open deal who leads its stage.
+import {
+  applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, dealFlowOf, leadsOf, openStage, sharedDealsViewers, sortDeals, type Currency, type Deal,
+  type DealBook, type DealFlow, type DealFlowLeads, type Registration, type RegistrationRules,
+} from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
@@ -25,35 +29,57 @@ import type { CommitOutcome } from '@/ui/inline-text';
 import { Section } from '@/ui/pieces';
 import { usePreviewPathname } from '@/ui/preview';
 import { useAccess } from './access-context';
+import { DealFlowLine } from './deal-flow';
 import { usePartner } from './partner-context';
 
 export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true }) => Promise<RemoteOutcome<{
-  deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
+  deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[];
 }>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 export type { ExtendRegistration, ImportDeals, RecreateDeals };
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+/** Sets a partner type's deal-flow agreement: all four stages, from a read at `expectedUpdatedAt` (null: none yet). */
+export type SetDealFlow = (input: { partnerId: string; leads: DealFlowLeads; expectedUpdatedAt: string | null }) =>
+  Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 
 type List =
   | { status: 'failed'; error: string; message: string }
-  | { status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[]; registrations: Registration[]; extendDays: number };
+  | {
+    status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[]; registrations: Registration[]; extendDays: number;
+    /** This partner type's deal-flow agreement, as last read or answered. */
+    flow: DealFlow | null;
+  };
 
-/** The rows of the Deals tab the store couldn't read: one may be this partner's deal, so the section says so. */
-const dealsTabIssues = (issues: readonly RowIssue[] = []) => issues.filter((issue) => issue.tab === SHEET_COPY.TABS.deals);
+/**
+ * The rows of the Deals and the Deal flow tabs the store couldn't read: one may be this partner's deal or agreement, so
+ * the section says so, once, as for every unreadable cell (an issue names a tab and a row, never a deal). An unreadable
+ * Who leads is held empty: the row reads "As agreed (…)", and its issue stays here after any save, since only picking a
+ * lead writes over the cell. [builder's call] The Deal flow tab's too. Costs if wrong: the note names a Deal flow row of
+ * another partner type, as it does a Deals row.
+ */
+const dealsTabIssues = (issues: readonly RowIssue[] = []) =>
+  issues.filter((issue) => issue.tab === SHEET_COPY.TABS.deals || issue.tab === SHEET_COPY.TABS.dealFlow);
 
 const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
 /** A refusal that means the list on screen is out of date: it is read again. */
 const STALE = new Set(['conflict', 'not_found']);
 
 /**
- * What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent. The
- * business review's section Deals checks its lines' changes with it too.
+ * What a patch would make of `deal` by core's rules: a field that can't be saved says why before anything is sent, and
+ * a patch that can is answered with the deal as core makes it (a stage move clears the deal's own lead, Won sets Closed
+ * on), for the screen to show until the server answers (final review C5). [builder's call] That deal keeps its Updated
+ * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
-export function checkDealPatch(deal: Deal, patch: DealPatch): CommitOutcome {
-  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
-  return out.ok ? { ok: true } : { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+export function checkDealPatch(deal: Deal, patch: DealPatch): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
+  return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
+
+/** The fields of `next` that differ from `deal`'s: what a change touched, the ones core changed with it included. */
+const changedFields = (deal: Deal, next: Deal): Array<keyof Deal> =>
+  (Object.keys(next) as Array<keyof Deal>).filter((field) => next[field] !== deal[field]);
 
 /** Runs a write, answering a failure when the server can't be reached. */
 const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Promise<RemoteOutcome<V>> => write().catch(() => FAILED);
@@ -63,8 +89,9 @@ const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Prom
  * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
  * server last answered it; a refused save puts the field back and says why at it.
  */
-export function DealsArea({ load, add, change, remove, importDeals, recreate, extend }: {
+export function DealsArea({ load, add, change, remove, importDeals, recreate, extend, setFlow }: {
   load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals; recreate: RecreateDeals; extend: ExtendRegistration;
+  setFlow: SetDealFlow;
 }) {
   const { account, partner, book, readOnly, today } = usePartner();
   const partnerId = partner.id;
@@ -104,7 +131,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     load({ partnerId, withCurrency: true, withRules: true })
       .then((answer): List => (answer.ok
         ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues),
-          registrations: answer.registrations ?? [], extendDays: (answer.rules ?? DEFAULT_REGISTRATION_RULES).extend }
+          registrations: answer.registrations ?? [], extendDays: (answer.rules ?? DEFAULT_REGISTRATION_RULES).extend,
+          flow: dealFlowOf({ dealFlows: answer.flows ?? [] }, partnerId) }
         : { status: 'failed', error: answer.error, message: answer.message }))
       .catch((): List => ({ status: 'failed', error: 'unavailable', message: COPY.ACTION_FAILED }))
       .then((next) => {
@@ -128,6 +156,16 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     return { partnerId, list: { ...before.list, deals, hadDeals: before.list.hadDeals || deals.length > 0 } };
   });
   const replace = (id: string, next: (deal: Deal) => Deal) => setDeals((deals) => deals.map((d) => (d.id === id ? next(d) : d)));
+  /**
+   * A write's answer brings the agreement as the file holds it now (decision 16): a set's, and a deal change's after a set
+   * made elsewhere. The rows follow, each showing its stage's lead from it.
+   */
+  const takeFlow = (snapshot: Snapshot<DealBook>) => {
+    const flow = dealFlowOf(snapshot.value, partnerId);
+    setRead((before) => (before && before.partnerId === partnerId && before.list.status === 'ready'
+      ? { partnerId, list: { ...before.list, flow } }
+      : before));
+  };
   const setFieldErrors = (id: string, fields: Record<string, string> | null, clear: readonly string[] = []) => setErrors((before) => {
     const kept = Object.fromEntries(Object.entries(before[id] ?? {}).filter(([field]) => !clear.includes(field)));
     return { ...before, [id]: { ...kept, ...(fields ?? {}) } };
@@ -145,7 +183,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     const checked = checkDealPatch(before, patch);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
-    replace(id, (d) => ({ ...d, ...patch }));
+    // On screen as core makes it, not the patch laid over the deal, so a stage move never shows the old lead as changed.
+    const touched = [...new Set([...fields as Array<keyof Deal>, ...changedFields(before, checked.deal)])];
+    replace(id, (d) => ({ ...d, ...Object.fromEntries(touched.map((field) => [field, checked.deal[field]])) }));
     setFieldErrors(id, null, fields);
     // A step that fails here never stops the saves after it: it says something went wrong, and the list is read again
     // so the screen shows what was saved [builder's call: costs if wrong, one read].
@@ -159,10 +199,12 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
           confirmed.current.set(id, saved.updatedAt);
           replace(id, () => saved);
         }
+        takeFlow(answer.snapshot);
         return;
       }
-      // Refused: the fields go back to what was saved, and the field says why (or a toast, for no field of the row).
-      replace(id, (d) => ({ ...d, ...Object.fromEntries(fields.map((field) => [field, before[field as keyof Deal]])) }));
+      // Refused: the fields go back to what was saved, those core changed with them too, and the field says why (or a
+      // toast, for no field of the row).
+      replace(id, (d) => ({ ...d, ...Object.fromEntries(touched.map((field) => [field, before[field]])) }));
       const own = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).filter(([field]) => field in before));
       if (Object.keys(own).length > 0 && !STALE.has(answer.error)) setFieldErrors(id, own);
       else sayRefused(answer);
@@ -171,6 +213,27 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       reload();
     });
     return { ok: true };
+  };
+
+  /**
+   * Sets the agreement's four leads, after the saves before it, with `base`: the Updated of the agreement the line built
+   * them from. Never a time a later answer brought (a deal change's after a set made elsewhere): leads from an older
+   * agreement sent with a newer time would undo that set without a word (Task 8 review). So a stale pick is a conflict,
+   * said and read again, as any other. The line waits for the answer. A refusal for a stage is the line's to say; any
+   * other the section says, and a stale screen reads the list again.
+   */
+  const saveFlow = (leads: DealFlowLeads, base: string | null): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> => {
+    const step = queue.current.then(async () => {
+      const answer = await attempt(() => setFlow({ partnerId, leads, expectedUpdatedAt: base }));
+      if (answer.ok) takeFlow(answer.snapshot);
+      else if (!Object.keys(answer.fieldErrors ?? {}).some((field) => field in leads) || STALE.has(answer.error)) sayRefused(answer);
+      return answer;
+    });
+    queue.current = step.then(() => undefined, () => {
+      toast.error(COPY.SOMETHING_WRONG);
+      reload();
+    });
+    return step.catch(() => FAILED);
   };
 
   /**
@@ -211,12 +274,18 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       </Section>
     );
   }
+  // The partner type's agreement, first in the section once the list is read (a viewer reads it as text).
+  const flowLine = list.status === 'ready'
+    ? <DealFlowLine flow={list.flow} partnerName={account.company} readOnly={locked} onSave={saveFlow} />
+    : null;
   // [builder's call] An unsigned partner type whose read finds no deal shows its section (it is a tab now) with the line
   // that deals start at signing. Costs if wrong: one line. A list that can't be read says why, also on an unsigned type
-  // (final review: a failed read must not say deals start later).
+  // (final review: a failed read must not say deals start later). [builder's call] The agreement shows above that line:
+  // it is agreed before the first deal arrives. Costs if wrong: one condition.
   if (list.status === 'ready' && partner.signedDate === null && !list.hadDeals) {
     return (
       <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
+        {flowLine}
         <p className="text-sm text-ink-3">{COPY.DEALS_TAB_EMPTY}</p>
       </Section>
     );
@@ -248,6 +317,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
         : <p role="alert" className="text-sm text-danger">{list.message}</p>)}
       {list.status === 'ready' && (
         <>
+          {flowLine}
           <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={list.issues} />
           {adding && !locked && (
             <AddDealForm partnerId={partnerId} add={add} onClose={() => setAdding(false)}
@@ -259,6 +329,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {list.deals.map((deal) => (
                   <DealRow key={deal.id} deal={deal} currency={list.currency} people={people} readOnly={locked} errors={errors[deal.id]}
+                    agreed={agreedFor(deal, list.flow)}
                     onChange={(patch) => update(deal.id, patch)} onRemove={() => setRemoving(deal)}
                     registration={registrationOfRow(deal, list.registrations, book.people, today, list.extendDays, locked ? undefined : (row) => void extendProtection(row), extending)} />
                 ))}
@@ -277,6 +348,12 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   );
 }
 
+/** The agreement's lead for an open deal's stage; null once won or lost (the row keeps its Who leads place empty). */
+function agreedFor(deal: Deal, flow: DealFlow | null) {
+  const stage = openStage(deal);
+  return stage === null ? null : leadsOf(flow)[stage];
+}
+
 /**
  * Add deal: the customer is all it needs [builder's call: the other fields are then filled in on the row]. Escape or
  * Cancel closes it; a refusal says why at the field.
@@ -292,7 +369,7 @@ function AddDealForm({ partnerId, add, onAdded, onClose }: {
   const submit = async () => {
     if (pending) return;
     const values = { partnerId, customer: customer.trim() };
-    const checked = applyDealChange({ companyId: '', deals: [], registrations: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    const checked = applyDealChange({ companyId: '', deals: [], registrations: [], dealFlows: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
     if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
     setPending(true);
     const answer = await attempt(() => add({ values }));

@@ -141,11 +141,11 @@ export function encodeMarket(market: Market, meta: WorkbookMeta): Workbook {
   });
 }
 
-/** A company's Deals file: the Start here tab, the Deals and Registrations tabs and the company in `_meta`. */
+/** A company's Deals file: the Start here tab, the Deals, Registrations and Deal flow tabs and the company in `_meta`. */
 export function encodeDeals(book: DealBook, meta: WorkbookMeta): Workbook {
   const layout = DEALS_LAYOUT;
   return inOrder(layout.tabOrder, {
-    [layout.tabs.start]: startHereRows(meta.appUrl, S.openDeals, [S.keepIds, S.deals, S.dealLists, S.dealValue, S.registrations, S.dates]),
+    [layout.tabs.start]: startHereRows(meta.appUrl, S.openDeals, [S.keepIds, S.deals, S.dealLists, S.dealValue, S.registrations, S.dealFlow, S.dates]),
     ...entityTabs(layout, (entity) => book[DEAL_COLLECTION[entity]]),
     [layout.tabs.meta]: metaRows('deals', [['companyId', book.companyId]]),
   });

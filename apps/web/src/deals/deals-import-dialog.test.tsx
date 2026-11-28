@@ -12,7 +12,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: PARTNER, customer: 'Northwind', customerWebsite: '', name: 'Renewal', value: null, status: 'open',
     stage: 'registered', stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    updatedAt: null, updatedBy: 'Anna', ...over,
+    lead: null, updatedAt: null, updatedBy: 'Anna', ...over,
   };
 }
 
@@ -20,7 +20,7 @@ const TABLE = ['Customer,Deal,Value,Status,Closed on', 'Contoso,Rollout,12000,Op
 
 function setup(options: { deals?: Deal[]; importDeals?: ImportDeals } = {}) {
   const importDeals: ImportDeals = options.importDeals ?? vi.fn(async (input) => ({
-    ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [] }, issues: [] }, added: (input.changes as unknown[]).length,
+    ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [] }, issues: [] }, added: (input.changes as unknown[]).length,
   }));
   const onOpenChange = vi.fn();
   const onImported = vi.fn();

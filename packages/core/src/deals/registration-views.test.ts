@@ -37,12 +37,12 @@ function deal(over: Partial<Deal>): Deal {
   return {
     id: 'd_own001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null,
     status: 'open', stage: 'registered', stageSince: '2026-11-27', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null,
-    nextStep: '', updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
+    nextStep: '', lead: null, updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)', ...over,
   };
 }
 
-const book = (...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals: [], registrations });
-const bookWith = (deals: Deal[], ...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals, registrations });
+const book = (...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals: [], registrations, dealFlows: [] });
+const bookWith = (deals: Deal[], ...registrations: Registration[]): DealBook => ({ companyId: 'co_test000001', deals, registrations, dealFlows: [] });
 const LENA = { registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example' };
 
 describe('earlierRegistration', () => {
@@ -86,7 +86,7 @@ describe('registrationConflicts', () => {
   const own = deal({ id: 'd_own001' });
   const tal = deal({ id: 'd_tal001', partnerId: 'p_tal001', customerWebsite: 'www.northwind.example', status: 'won', closedOn: '2026-10-01' });
   const con = deal({ id: 'd_con001', customer: 'Contoso', customerWebsite: 'contoso.example' });
-  const full: DealBook = { companyId: 'co_test000001', deals: [own, tal, con], registrations: [a, b, c] };
+  const full: DealBook = { companyId: 'co_test000001', deals: [own, tal, con], registrations: [a, b, c], dealFlows: [] };
 
   it('lists the other deals and registrations of the same customer, not the deal it became', () => {
     expect(registrationConflicts(full, 'dr_a00001')).toEqual({ deals: [tal], registrations: [b] });
@@ -94,7 +94,7 @@ describe('registrationConflicts', () => {
   it('counts another partner’s accepted registration and the deal it became as one claim: the registration’s line', () => {
     const subject = reg({ id: 'dr_new001', partnerId: 'p_fab001', registeredById: 'e_sara01', registeredAt: '2026-11-27T10:00:00.000Z' });
     const theirs = reg({ id: 'dr_old001', state: 'accepted', dealId: 'd_tal001', registeredAt: '2026-11-20T09:30:00.000Z' });
-    const out = registrationConflicts({ companyId: 'co_test000001', deals: [tal, con], registrations: [subject, theirs] }, 'dr_new001');
+    const out = registrationConflicts({ companyId: 'co_test000001', deals: [tal, con], registrations: [subject, theirs], dealFlows: [] }, 'dr_new001');
     expect(out).toEqual({ deals: [], registrations: [theirs] });
   });
   it('is null for an unknown id', () => {
@@ -111,7 +111,7 @@ describe('registrationConflicts', () => {
 
 describe('registrationOfDeal', () => {
   const a = reg({ id: 'dr_a00001', state: 'accepted', dealId: 'd_own001' });
-  const full: DealBook = { companyId: 'co_test000001', deals: [deal({ id: 'd_own001' }), deal({ id: 'd_tal001' })], registrations: [a] };
+  const full: DealBook = { companyId: 'co_test000001', deals: [deal({ id: 'd_own001' }), deal({ id: 'd_tal001' })], registrations: [a], dealFlows: [] };
   it('finds the registration a deal came from', () => {
     expect(registrationOfDeal(full, 'd_own001')).toBe(a);
     expect(registrationOfDeal(full, 'd_tal001')).toBeNull();
@@ -119,7 +119,7 @@ describe('registrationOfDeal', () => {
   it('a registration whose deal id was edited by hand to another partner’s deal is not that deal’s', () => {
     const edited = reg({ id: 'dr_e00001', state: 'accepted', dealId: 'd_fab001', protectedUntil: '2027-02-25' });
     const theirs = deal({ id: 'd_fab001', partnerId: 'p_fab001' });
-    expect(registrationOfDeal({ companyId: 'co_test000001', deals: [theirs], registrations: [edited] }, 'd_fab001')).toBeNull();
+    expect(registrationOfDeal({ companyId: 'co_test000001', deals: [theirs], registrations: [edited], dealFlows: [] }, 'd_fab001')).toBeNull();
   });
 });
 

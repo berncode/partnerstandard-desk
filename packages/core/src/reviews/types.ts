@@ -28,7 +28,15 @@ export interface MapReview {
   updatedBy: string | null;
 }
 
-export const SCORE_KEYS = ['dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'categoryNumber', 'recommend'] as const;
+/**
+ * The scorecard's numbers, in the order the file's Number dropdown lists them: the deals and money, the number by partner
+ * category, Would recommend us, then the operating models' own numbers (packages/method, operating-models.ts; a test in
+ * maps/content.test.ts keeps them equal). The screens' order is `scorecardLines`'.
+ */
+export const SCORE_KEYS = [
+  'dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'categoryNumber', 'recommend',
+  'sellersAtPartner', 'projectsDelivered', 'deliverySatisfaction', 'leadsReferred', 'sharedCustomers', 'integrationUptime',
+] as const;
 export type ScoreKey = (typeof SCORE_KEYS)[number];
 
 /** One scorecard line of a review: what happened against what the case planned, and the next target. */

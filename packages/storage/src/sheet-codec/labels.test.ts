@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, CASE_SOURCES, CATEGORIES, EXIT_STATUSES, HYPOTHESIS_ANSWERS, REVIEW_ITEM_KINDS, REVIEW_STATES, ROLES,
   SCORE_KEYS, SIDES,
-  CALL_KINDS, CASO_ANSWERS, CHANGE_ENTITIES, CLOSED_AS, DEAL_BROUGHT_BY, DEAL_STAGES, DEAL_STATUSES, DECLINE_REASONS, REGISTRATION_STATES, HOW_MARKET_BUYS, HYPOTHESIS_STATUSES, LEVELS, MAP_HEALTHS,
+  CALL_KINDS, CASO_ANSWERS, CHANGE_ENTITIES, CLOSED_AS, DEAL_BROUGHT_BY, DEAL_LEADS, DEAL_STAGES, DEAL_STATUSES, DECLINE_REASONS, REGISTRATION_STATES, HOW_MARKET_BUYS, HYPOTHESIS_STATUSES, LEVELS, MAP_HEALTHS,
   MARKET_STATUSES,
   PERSON_ROLES, PROPOSAL_FIELDS, PROPOSAL_ITEM_STATUSES, PROPOSAL_KINDS, SOURCES, STAGE_CHOICES, TARGET_CUSTOMER_TYPES, VALUE_KINDS, VALUE_STATES,
 } from '@partner-desk/core';
@@ -29,7 +29,7 @@ describe('labels', () => {
       mapRole: ROLES, mapExitStatus: EXIT_STATUSES, reviewState: REVIEW_STATES, scoreKey: SCORE_KEYS, reviewItemKind: REVIEW_ITEM_KINDS,
       hypothesisAnswer: HYPOTHESIS_ANSWERS, caseSource: CASE_SOURCES, reviewDealStage: STAGE_CHOICES,
       proposalKind: PROPOSAL_KINDS, proposalField: PROPOSAL_FIELDS, proposalStatus: PROPOSAL_ITEM_STATUSES,
-      dealStatus: DEAL_STATUSES, dealStage: DEAL_STAGES, dealBroughtBy: DEAL_BROUGHT_BY, registrationState: REGISTRATION_STATES,
+      dealStatus: DEAL_STATUSES, dealStage: DEAL_STAGES, dealBroughtBy: DEAL_BROUGHT_BY, dealLead: DEAL_LEADS, registrationState: REGISTRATION_STATES,
       declineReason: DECLINE_REASONS,
     };
     expect(Object.keys(ENUM_LABELS).sort()).toEqual(Object.keys(domain).sort());
@@ -53,6 +53,8 @@ describe('labels', () => {
     ]);
     expect(labelsOf('proposalStatus')).toEqual(['Waiting', 'Accepted', 'Rejected', 'Withdrawn', 'Replaced', 'Expired', 'Not sent']);
     expect(labelsOf('dealStage')).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);
+    // Who leads a stage of a deal: the Deals tab's Who leads and the Deal flow tab's four stages.
+    expect(labelsOf('dealLead')).toEqual(['We lead', 'Partner leads', 'Together']);
     // A held review's deal line: the row's six choices, as the Stage control shows them.
     expect(labelsOf('reviewDealStage')).toEqual(['Registered', 'First call', 'Demo', 'Negotiation', 'Won', 'Lost']);
     expect(labelsOf('registrationState')).toEqual(['Waiting', 'Accepted', 'Declined']);

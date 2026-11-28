@@ -2,7 +2,7 @@
 import { changePartner, readPartners, startMap, type Actor, type ReviewRead } from '@partner-desk/commands';
 import { makeTestDeps } from '@partner-desk/commands/testing';
 import { liveDealLines } from '@partner-desk/core';
-import { makeMapPlan, makePerson, makeRecord, makeReview, makeReviewItem } from '@partner-desk/core/test-builders';
+import { makeMapPlan, makePerson, makeRecord, makeReview, makeReviewItem, makeReviewNumber } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,6 +20,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), toast) }));
 
 const { ReviewPage } = await import('./review-page');
 const { loadReview } = await import('./review-loader');
+const { ReviewPresent } = await import('./review-present');
 const { StorageProvider } = await import('@/storage-context');
 
 const AREAS = [
@@ -65,7 +66,7 @@ beforeEach(() => {
 const DEAL = {
   id: 'd_north1', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: 'Core rollout', value: null, status: 'open' as const,
   stage: 'demo' as const, stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner' as const, ourOwner: '', partnerOwnerId: null,
-  nextStep: '', updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'Anna Keller',
+  nextStep: '', lead: null, updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'Anna Keller',
 };
 const liveDeals = (): ReviewRead['deals'] => {
   const input = { deals: [DEAL], partnerId: 'p_abc123', from: '2026-09-01', partnerOwners: {}, previous: [] };
@@ -140,6 +141,146 @@ describe('the section Deals on the page', () => {
   });
 });
 
+describe('the scorecard by category', () => {
+  /** The scorecard's lines by name: each row's first span. */
+  const scorecardNames = () => {
+    const table = screen.getByRole('heading', { name: COPY.REVIEW_SCORECARD }).parentElement!.querySelector('table')!;
+    return within(table).getAllByRole('rowheader').map((th) => th.querySelector('span')?.textContent ?? th.textContent);
+  };
+  const SHARE = { label: 'Active seller rate', hint: 'Active sellers out of sellers at the partner.' };
+
+  it('a channel review lists its three lines first, then deals and money', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(scorecardNames()).toEqual([
+      'Active sellers', 'Sellers at the partner', SHARE.label, 'Deals won', 'We bill', 'The partner earns', 'Open deals', 'Open deals value',
+      'Would recommend us (0 to 10)', COPY.REVIEW_MAP_DONE,
+    ]);
+    expect(screen.getByText(SHARE.hint)).toBeInTheDocument();
+  });
+
+  it('the rate shows once both actuals are typed and is never saved', async () => {
+    const { actions, user } = renderPage(makeMapPlan({ reviews: [PREP] }));
+    const rate = () => screen.getByRole('row', { name: new RegExp(`^${SHARE.label}`) });
+    expect(rate()).not.toHaveTextContent('%');
+    await user.type(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Active sellers') }), '2{Enter}');
+    expect(rate()).not.toHaveTextContent('%');
+    await user.type(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Sellers at the partner') }), '4{Enter}');
+    await waitFor(() => expect(rate()).toHaveTextContent('50%'));
+    expect(within(rate()).queryByRole('textbox')).not.toBeInTheDocument();
+    const keys = vi.mocked(actions.change).mock.calls.map(([input]) => (input.change as unknown as { values: { key: string } }).values.key);
+    expect(keys).toEqual(['categoryNumber', 'sellersAtPartner']);
+  });
+
+  it('a product review asks Shared customers and Integration uptime (%)', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: 'product' });
+    expect(scorecardNames().slice(0, 5)).toEqual([
+      'Customers using the integration', 'Shared customers', 'Shared customers using it (%)', 'Integration uptime (%)', 'Deals won',
+    ]);
+    expect(screen.getByRole('textbox', { name: COPY.REVIEW_ACTUAL_OF('Integration uptime (%)') })).toBeInTheDocument();
+  });
+
+  it('Next quarter’s targets list the numbers, no share', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(screen.queryAllByRole('textbox', { name: /: next target$/ }).map((f) => f.getAttribute('aria-label'))).toContain(COPY.REVIEW_NEXT_TARGET_OF('Sellers at the partner'));
+    expect(screen.queryByRole('textbox', { name: COPY.REVIEW_NEXT_TARGET_OF(SHARE.label) })).not.toBeInTheDocument();
+    const next = screen.getByRole('heading', { name: COPY.REVIEW_TARGETS_NEXT }).parentElement!;
+    expect(within(next).queryByText(SHARE.label)).not.toBeInTheDocument();
+  });
+
+  it('the present view shows the shares read only', () => {
+    const plan = makeMapPlan({
+      reviews: [PREP],
+      reviewNumbers: [
+        makeReviewNumber({ id: 'rn_1', reviewId: 'rv_1', key: 'categoryNumber', actual: 3, target: 4 }),
+        makeReviewNumber({ id: 'rn_2', reviewId: 'rv_1', key: 'sellersAtPartner', actual: 4, target: 5 }),
+      ],
+    });
+    render(<ReviewPresent read={reviewRead(plan)} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    const rate = screen.getByRole('row', { name: new RegExp(`^${SHARE.label}`) });
+    expect(rate).toHaveTextContent('75%');
+    expect(rate).toHaveTextContent('80%');
+    expect(within(rate).getByText(SHARE.hint)).toBeInTheDocument();
+    expect(within(rate).queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('the category’s question in each area', () => {
+  const CHANNEL = {
+    results: 'Which sellers sold for us in this period, by name, and who did not?',
+    blockers: 'What holds the other sellers back: knowing the product, a reason to sell it, or quick help from us?',
+    next: 'Which accounts does each active seller work next?',
+  };
+  const areaOf = (title: string) => screen.getByRole('heading', { level: 2, name: title }).closest('section')!;
+  const questionIn = (title: string) => within(areaOf(title)).queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL });
+
+  it('each area shows its question right under its title, in prep and held', () => {
+    for (const review of [PREP, makeReview({ id: 'rv_1', horizon: 1, state: 'held', heldOn: '2026-10-20', updatedAt: '2026-10-16T09:00:00.000Z' })]) {
+      renderPage(makeMapPlan({ reviews: [review] }));
+      for (const [title, text] of [[COPY.REVIEW_AREA_RESULTS, CHANNEL.results], [COPY.REVIEW_AREA_BLOCKERS, CHANNEL.blockers], [COPY.REVIEW_AREA_NEXT, CHANNEL.next]] as const) {
+        const question = questionIn(title);
+        expect(question, title).toHaveTextContent(text);
+        // Before the area's first sub-heading, and the area's first child.
+        const firstH3 = areaOf(title).querySelector('h3');
+        if (firstH3) expect(question!.compareDocumentPosition(firstH3) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      expect(areaOf(COPY.REVIEW_AREA_RESULTS).querySelector('h3')).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a service review asks the service questions', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: 'service' });
+    expect(questionIn(COPY.REVIEW_AREA_BLOCKERS)).toHaveTextContent('Who needs certifying or recertifying? Which escalations came to us?');
+  });
+
+  it('an Other review shows none', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: null });
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(4);
+    expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+  });
+
+  it('the present view shows the three', () => {
+    render(<ReviewPresent read={reviewRead(makeMapPlan({ reviews: [PREP] }))} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    for (const [title, text] of [[COPY.REVIEW_AREA_RESULTS, CHANNEL.results], [COPY.REVIEW_AREA_BLOCKERS, CHANNEL.blockers], [COPY.REVIEW_AREA_NEXT, CHANNEL.next]] as const) {
+      const h2 = screen.getByRole('heading', { level: 2, name: title });
+      const question = within(h2.closest('section')!).getByRole('note', { name: COPY.REVIEW_QUESTION_LABEL });
+      expect(question).toHaveTextContent(text);
+      expect(h2.nextElementSibling).toBe(question);
+    }
+  });
+
+  it('the present view of an Other review shows none', () => {
+    render(<ReviewPresent read={reviewRead(makeMapPlan({ reviews: [PREP] }), undefined, { category: null })} today={REVIEW_TODAY} ourName="Halden" ownerName="Anna Keller" />);
+    expect(screen.getByRole('heading', { level: 2, name: COPY.REVIEW_AREA_RESULTS })).toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+  });
+});
+
+describe('the sellers on the page', () => {
+  const sellers: ReviewRead['sellers'] = { kind: 'live', company: 'Litware Group', lines: [
+    { personId: 'e_lena01', name: 'Lena Ortiz', activeSeller: true, registered: 1, open: [], won: [], lost: [] },
+  ] };
+
+  it('sit under the scorecard, above the case against actual, and Change on People opens the partner’s page', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { sellers });
+    const scorecard = screen.getByRole('heading', { level: 3, name: COPY.REVIEW_SCORECARD });
+    const list = screen.getByRole('heading', { level: 3, name: 'Sellers at Litware Group · 1 named' });
+    expect(scorecard.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Change on People' })).toHaveAttribute('href', '/partners/acc_1?type=reseller');
+    expect(screen.getByText('Lena Ortiz')).toBeInTheDocument();
+  });
+
+  it('a viewer reads them, with the link', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }), { sellers }, undefined, 'database', true);
+    expect(screen.getByText(/registered 1 deal/)).toBeInTheDocument();
+  });
+
+  it('none without sellers in the read (a held review, another category)', () => {
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(screen.queryByRole('heading', { name: /named$/ })).toBeNull();
+  });
+});
+
 describe('the review page', () => {
   it('before prep it shows the review date and Start the prep only', async () => {
     const { actions, user } = renderPage();
@@ -180,6 +321,21 @@ describe('the review page', () => {
     expect(screen.getByText('Next horizon: 90 days')).toBeInTheDocument();
     // The first review leads with activation (spec 5.1).
     expect(screen.getByText(COPY.REVIEW_FIRST_ACTIVATION)).toBeInTheDocument();
+  });
+
+  it('a channel partner’s scorecard and next targets start with its numbers; Other’s have neither', () => {
+    const actuals = () => screen.getAllByRole('textbox', { name: /: actual$/ }).map((f) => f.getAttribute('aria-label'));
+    const nextTargets = () => screen.getAllByRole('textbox', { name: /: next target$/ }).map((f) => f.getAttribute('aria-label'));
+    const channel = [
+      'Active sellers', 'Sellers at the partner', 'Deals won', 'We bill', 'The partner earns', 'Open deals', 'Open deals value', 'Would recommend us (0 to 10)',
+    ];
+    renderPage(makeMapPlan({ reviews: [PREP] }));
+    expect(actuals()).toEqual(channel.map(COPY.REVIEW_ACTUAL_OF));
+    expect(nextTargets()).toEqual(channel.map(COPY.REVIEW_NEXT_TARGET_OF));
+    cleanup();
+    renderPage(makeMapPlan({ reviews: [PREP] }), { category: null });
+    expect(actuals()).toEqual(channel.slice(2).map(COPY.REVIEW_ACTUAL_OF));
+    expect(nextTargets()).toEqual(channel.slice(2).map(COPY.REVIEW_NEXT_TARGET_OF));
   });
 
   it('the date field writes the MAP’s next review date', async () => {

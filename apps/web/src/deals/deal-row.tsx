@@ -3,10 +3,14 @@
 // One deal as a row: the customer, then its fields with their labels beside them. Each field saves on its own when it
 // changes. With `readOnly` the row shows its values as text, with no control: for a viewer and a page that needs a new
 // sign-in. Every field has its own place, the same in every row at every width: in a wide row three columns, Deal,
-// Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step. In a narrow one
-// (a phone, or a tablet with the sidebar shown) they stack in that order.
-import { dayLabel, DEAL_BROUGHT_BY, isUnclearNumber, parseNumber, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf, type Currency, type Deal, type DealBroughtBy, type IsoDate, type Person, type Protection, type StageChoice } from '@partner-desk/core';
-import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
+// Value and Status; Customer website, Brought by and Closed on; Our owner, Partner's owner and Next step; then, where
+// the row is given its partner type's agreement (`agreed`), Who leads this stage. In a narrow one (a phone, or a tablet
+// with the sidebar shown) they stack in that order.
+import {
+  dayLabel, DEAL_BROUGHT_BY, DEAL_LEADS, isUnclearNumber, parseNumber, shownLeadFor, stageChoiceOf, stageChoicePatch, STAGE_CHOICES, stageSinceOf,
+  type Currency, type Deal, type DealBroughtBy, type DealLead, type IsoDate, type Person, type Protection, type StageChoice,
+} from '@partner-desk/core';
+import { COPY, DEAL_BROUGHT_BY_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { DateField, PillSelect } from '@/maps/pieces';
 import { formatDate } from '@/partners/partners-model';
@@ -48,6 +52,11 @@ export interface DealRowProps {
   onRemove?: () => void;
   /** Set when the deal came from a registration: the row then says who registered it and until when it is protected. */
   registration?: DealRegistration;
+  /**
+   * The deal-flow agreement's lead for the deal's stage (null: none set, or the deal is won or lost). Given, the row has
+   * Who leads this stage as its last field, an open deal's control and a closed deal's empty place; left out, no field.
+   */
+  agreed?: DealLead | null;
 }
 
 /** The Stage control's six choices: the four stages, then Won and Lost. */
@@ -55,6 +64,9 @@ const STAGE_LABELS: Record<StageChoice, string> = DEAL_STAGE_CHOICE_LABELS;
 /** The Stage control's options, also for the business review's deal lines. */
 export const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, DEAL_STAGE_CHOICE_LABELS[choice]] as const);
 const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
+/** Who leads this stage: "As agreed (…)" (the deal follows the agreement, its lead null), then the three leads. */
+const leadOptions = (agreed: DealLead | null) =>
+  [['', COPY.DEAL_LEAD_AS_AGREED(agreed === null ? null : DEAL_LEAD_LABELS[agreed])] as const, ...DEAL_LEADS.map((lead) => [lead, DEAL_LEAD_LABELS[lead]] as const)];
 
 /** A deal's value as the row shows it: in the currency when known, else a plain number. */
 export const dealValue = (value: number, currency: Currency | null): string =>
@@ -116,11 +128,13 @@ export function Pair({ label, error, children }: { label: string; error?: string
   );
 }
 
-export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration }: DealRowProps) {
+export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration, agreed }: DealRowProps) {
   const save = (patch: DealPatch): CommitOutcome => onChange?.(patch) ?? { ok: true };
   const owner = people.find((p) => p.id === deal.partnerOwnerId) ?? null;
   // Shown while the deal is open only; the stored day stays, unshown, once it is won or lost.
   const since = stageSinceOf(deal);
+  // Who leads its stage: none once won or lost, or with nothing set.
+  const shown = agreed === undefined ? null : shownLeadFor(deal, agreed);
 
   if (readOnly) {
     // Text only. [builder's call] A field with nothing to say leaves its place empty, as Closed on does on an open deal,
@@ -135,6 +149,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
       [COPY.DEAL_FIELD_OUR_OWNER, deal.ourOwner],
       [COPY.DEAL_FIELD_PARTNER_OWNER, owner?.name ?? ''],
       [COPY.DEAL_FIELD_NEXT_STEP, deal.nextStep],
+      ...(agreed === undefined ? [] : [[COPY.DEAL_FIELD_LEAD, shown ? COPY.DEAL_LEAD_SHOWN(DEAL_LEAD_LABELS[shown.lead], shown.changed) : '']] as Array<[string, string]>),
     ];
     return (
       <li className="@container grid gap-2 px-3 py-2">
@@ -204,6 +219,18 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
             onChange={(id) => save({ partnerOwnerId: id === '' ? null : id })} />
         </Pair>
         {text('nextStep', COPY.DEAL_FIELD_NEXT_STEP)}
+        {/* [builder's call] (operating models, decision 16) The last field, after Next step, so no field moves; open deals
+            only, a won or lost one keeps its place empty. "changed for this deal" sits beside the control as since does
+            beside the stage. Costs if wrong: a grid place. */}
+        {agreed !== undefined && (deal.status === 'open' ? (
+          <Pair label={COPY.DEAL_FIELD_LEAD} error={errors.lead}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <PillSelect label={COPY.DEAL_FIELD_LEAD} value={deal.lead ?? ''} options={leadOptions(agreed)} className="h-7"
+                onChange={(lead) => save({ lead: lead === '' ? null : lead as DealLead })} />
+              {shown?.changed && <span className="text-xs text-ink-3">{COPY.DEAL_LEAD_CHANGED}</span>}
+            </div>
+          </Pair>
+        ) : <EmptyPlace />)}
       </dl>
       <LastUpdatedBy deal={deal} />
     </li>

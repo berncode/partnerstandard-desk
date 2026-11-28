@@ -1,9 +1,9 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
-  DEAL_STATUSES, type DealLines, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime,
+  DEAL_STATUSES, type Deal, type DealBook, dealFlowOf, type DealLines, leadsOf, shownLead, type ShownLead, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime,
   type PartnerBook, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
-import { PARTNER_TYPES, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
+import { OPERATING_MODELS, PARTNER_CATEGORIES, PARTNER_TYPES, partnerTypesIn, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { z } from 'zod';
 import { listCases, readCase, type CaseRead } from '../cases';
@@ -31,9 +31,24 @@ function shownDeals(deals: ReviewDeals): { kind: ReviewDeals['kind']; lines?: De
   return deals.kind === 'live' || deals.kind === 'kept' ? { kind: deals.kind, lines: deals.lines } : { kind: deals.kind };
 }
 
-/** A review as an agent reads it (`get_review`, `prepare_review`): the section Deals in its shown form. */
+/**
+ * A review as an agent reads it (`get_review`, `prepare_review`): the section Deals in its shown form, and the review's
+ * three questions for the partner's category (null for Other). [builder's call] (decision 9) The questions are a field of
+ * the answer, read from the method's constants. Costs if wrong: a field.
+ */
 export function reviewForAgent(read: ReviewRead) {
-  return { ...read, deals: shownDeals(read.deals) };
+  return { ...read, deals: shownDeals(read.deals), questions: read.category === null ? null : OPERATING_MODELS[read.category].questions };
+}
+
+/**
+ * A deal as an agent or the API reads it: its stage and day as the screens show them, its own lead only while it is open
+ * (a lead typed by hand on a won or lost deal never reaches an agent), and `shownLead`, who leads its current stage, as
+ * the screens show it (null once won or lost, or when nothing is set).
+ */
+export function dealForAgent(deal: Deal, book: Pick<DealBook, 'dealFlows'>): Deal & { shownLead: ShownLead | null } {
+  const shown = withShownStage(deal);
+  const lead = shown.stage === null ? null : deal.lead;
+  return { ...shown, lead, shownLead: shownLead(deal, dealFlowOf(book, deal.partnerId)) };
 }
 
 /** The commands' id pattern. */
@@ -284,6 +299,7 @@ export const READ_TOOLS: readonly AgentTool[] = [
     description: 'The deals we work on together with partners: open ones first, then won, then lost, each with its dealId, partnerId, '
       + 'updatedAt, and its stage (registered, first_call, demo or negotiation) and stageSince while it is open; both are null once it is '
       + 'won or lost, and stageSince is also null for an open deal saved before deals had a stage. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
+      + 'Each deal\'s shownLead is who leads its current stage (the agreement\'s, or the deal\'s own with changed true), null once won or lost or when nothing is set. '
       + 'Paged: pass nextCursor as cursor. Pass a deal\'s dealId and updatedAt to update_deal. A person adds deals in PartnerStandard Desk.',
     input: z.object({ partnerId: id.optional(), status: z.enum(DEAL_STATUSES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {
@@ -292,8 +308,36 @@ export const READ_TOOLS: readonly AgentTool[] = [
       // An unknown partnerId is an empty list, not an error [builder's call]: the filter is the tool's, after one read.
       const wanted = read.value.value.deals.filter((d) =>
         (input.partnerId === undefined || d.partnerId === input.partnerId) && (input.status === undefined || d.status === input.status));
-      return paged(ok(sortDeals(wanted).map(withShownStage)), input);
+      return paged(ok(sortDeals(wanted).map((d) => dealForAgent(d, read.value.value))), input);
     },
+  }),
+  // [builder's call] (decision 15) A read tool the spec table doesn't name: setting the agreement needs its updatedAt, and the
+  // paged list_deals can't carry it. An unknown partnerId answers nulls, as list_deals answers an empty list for one.
+  // Costs if wrong: one tool in every agent's list.
+  tool({
+    name: 'get_deal_flow', title: 'Get a deal flow', level: 'read', rest: { method: 'GET', path: '/deal-flows/{partnerId}' },
+    description: 'Who leads each stage of a partner type\'s deals, as agreed with that partner: registered, first_call, demo and negotiation, '
+      + 'each us, partner, together or null for not set; closing goes with negotiation. Send its updatedAt to set_deal_flow. '
+      + 'All null, and updatedAt null, when nothing is agreed.',
+    input: z.object({ partnerId: id }).strict(),
+    run: async (ctx, input) => {
+      const read = await readDeals(ctx.deps, ctx.actor, companyOnly(ctx));
+      if (!read.ok) return read;
+      const flow = dealFlowOf(read.value.value, input.partnerId);
+      return ok({ partnerId: input.partnerId, leads: leadsOf(flow), updatedAt: flow?.updatedAt ?? null });
+    },
+  }),
+  // [builder's call] (decision 15) Reads the method's constants, no command: the same in every company, nothing of the
+  // company's. Costs if wrong: none a command would add (no access check, no event).
+  tool({
+    name: 'get_operating_model', title: 'Get an operating model', level: 'read', rest: { method: 'GET', path: '/operating-models/{category}' },
+    description: 'PartnerStandard\'s operating model for one partner category (channel, service, marketing or product): what the partnership is '
+      + 'for, who does what on each side, the starter activities for Recruitment, Onboarding and Growth, the first milestones, the exit '
+      + 'triggers, the scorecard\'s numbers with what each counts (a share is worked out from two numbers and never sent), the three '
+      + 'questions a review asks, the usual deal flow, its partner types, and the Knowledge Hub pages it rests on, each with its title '
+      + 'and url. The same in every company. Other has no model.',
+    input: z.object({ category: z.enum(PARTNER_CATEGORIES) }).strict(),
+    run: async (_ctx, input) => ok({ ...OPERATING_MODELS[input.category], types: partnerTypesIn(input.category) }),
   }),
   tool({
     name: 'list_registrations', title: 'List deal registrations', level: 'read', rest: { method: 'GET', path: '/registrations' },
@@ -387,7 +431,9 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'from list_reviews for a held one. It also has the review\'s deal lines: the open deals by stage and those won or lost since '
       + 'the last review, as the prep shows them or as a held review kept them. Its deals.kind says which: live (the prep), kept (the copy a held review '
       + 'kept), noLines (a held review with no lines: the partner type had nothing to list, it was held before lines were kept, or '
-      + 'the Deals file could not be read when it closed), unavailable (the prep could not read the Deals file) or none (no review yet).',
+      + 'the Deals file could not be read when it closed), unavailable (the prep could not read the Deals file) or none (no review yet). '
+      + 'questions holds the review\'s three questions for the partner\'s category (null for Other); sellers lists, in a channel prep, '
+      + 'each seller with what the deals list shows for the period.',
     input: z.object({ mapId: id, reviewId: id.optional() }).strict(),
     run: async (ctx, input) => {
       const read = await readReview(ctx.deps, ctx.actor, input.reviewId === undefined ? { mapId: input.mapId } : input);

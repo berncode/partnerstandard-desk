@@ -1,7 +1,7 @@
 'use server';
 
-import { addDeal, changeDeal, importDeals, invalid, readDeals, recreateDealBook, removeDeal } from '@partner-desk/commands';
-import type { Currency, Deal, DealBook, Registration, RegistrationRules } from '@partner-desk/core';
+import { addDeal, changeDeal, importDeals, invalid, readDeals, recreateDealBook, removeDeal, setDealFlow } from '@partner-desk/commands';
+import type { Currency, Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { RemoteOutcome } from '@/editor/remote';
@@ -16,6 +16,7 @@ const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpda
 const removeInput = z.object({ id: z.unknown() }).strict();
 const recreateInput = z.object({}).strict();
 const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).strict();
+const setFlowInput = z.object({ partnerId: z.unknown(), leads: z.unknown(), expectedUpdatedAt: z.unknown() }).strict();
 
 /**
  * The company's deals (of one partner type with `partnerId`), and the rows of the file the store couldn't read (all of
@@ -25,9 +26,11 @@ const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).s
  * for it, so removing a partner type, which only counts the deals, costs no second read].
  * With `withRules`, also the registrations (of the same partner type when `partnerId` is given) and the rules of
  * Company facts they are answered by: the Deals page reads again with it after an answer that came too late.
+ * Always the deal-flow agreements too (of the same partner type when `partnerId` is given): each open deal shows its
+ * stage's lead from them.
  */
 export async function dealsRead(input: unknown): Promise<RemoteOutcome<{
-  deals: Deal[]; issues: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
+  deals: Deal[]; issues: RowIssue[]; flows: DealFlow[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
 }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = readInput.safeParse(input ?? {});
@@ -38,8 +41,9 @@ export async function dealsRead(input: unknown): Promise<RemoteOutcome<{
     const { value, issues, currency, rules } = read.value;
     const deals = partnerId === undefined ? value.deals : value.deals.filter((d) => d.partnerId === partnerId);
     const registrations = withRules ? value.registrations.filter((r) => partnerId === undefined || r.partnerId === partnerId) : undefined;
+    const flows = value.dealFlows.filter((f) => partnerId === undefined || f.partnerId === partnerId);
     return {
-      ok: true, deals, issues, ...(currency !== undefined ? { currency } : {}),
+      ok: true, deals, issues, flows, ...(currency !== undefined ? { currency } : {}),
       ...(registrations ? { registrations } : {}), ...(rules ? { rules } : {}),
     };
   });
@@ -63,6 +67,19 @@ export async function dealChange(input: unknown): Promise<RemoteOutcome<{ snapsh
     return done(await changeDeal(deps, actor, {
       companyId: await companyId(), id, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}),
     }));
+  });
+}
+
+/**
+ * Sets a partner type's deal-flow agreement (`{ partnerId, leads, expectedUpdatedAt }`): all four stages, from a read at
+ * `expectedUpdatedAt` (null: it had none); a conflict when it changed since. Before the first deal it makes the Deals file.
+ */
+export async function dealFlowSet(input: unknown): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = setFlowInput.safeParse(input);
+    if (!parsed.success) return refused(invalid());
+    const { partnerId, leads, expectedUpdatedAt } = parsed.data;
+    return done(await setDealFlow(deps, actor, { companyId: await companyId(), partnerId, leads, expectedUpdatedAt }));
   });
 }
 

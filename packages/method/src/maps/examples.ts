@@ -1,4 +1,5 @@
 import { categoryOf, type PartnerCategory, type PartnerType } from '../partner-types';
+import { OPERATING_MODELS, operatingModelOf } from '../operating-models';
 import { horizonDayDate } from './dates';
 
 type IsoDate = string;
@@ -94,12 +95,13 @@ export function exampleObjectives(type: PartnerType): ExampleObjectives {
   return BY_TYPE[type] ?? BY_SET[categoryOf(type) ?? 'other'];
 }
 
-export const EXAMPLE_EXIT_TRIGGERS: string[] = [
-  'No qualified opportunity registered within 90 days',
-  'The named sales lead leaves and is not replaced within 30 days',
-  'Committed activities stay overdue for more than 30 days',
-  'The partner starts promoting a directly competing product',
-];
+/** Other's defaults, and the ones a MAP without a type gets, are Channel's today. */
+export const EXAMPLE_EXIT_TRIGGERS: string[] = OPERATING_MODELS.channel.exitTriggers;
+
+/** The exit triggers suggested for the type: its category's, or the defaults for Other. */
+export function exitTriggerExamples(type: PartnerType): string[] {
+  return operatingModelOf(type)?.exitTriggers ?? EXAMPLE_EXIT_TRIGGERS;
+}
 
 export const MOMENTUM_NEXT_STEPS: string[] = [
   'Book a check-in with both executive sponsors',
@@ -108,13 +110,14 @@ export const MOMENTUM_NEXT_STEPS: string[] = [
   'Revisit the objectives: are they still what both sides want?',
 ];
 
-/** The first horizon's check-ins. Day 1 is the start date, so day 90 is a 90-day horizon's last day. */
-export function suggestedMilestones(startDate: IsoDate): SuggestedMilestone[] {
-  return [
-    { name: 'Day 30: Partner enabled', targetDate: horizonDayDate(startDate, 30), criteria: 'Sellers trained and tools access live', achievedDate: null },
-    { name: 'Day 60: First joint opportunity', targetDate: horizonDayDate(startDate, 60), criteria: 'At least one opportunity worked together', achievedDate: null },
-    { name: 'Day 90: First business review', targetDate: horizonDayDate(startDate, 90), criteria: 'Results reviewed against both sides’ objectives', achievedDate: null },
-  ];
+/**
+ * The first horizon's check-ins: the type's category's three, or Channel's (today's) for no type and for Other. Day 1 is
+ * the start date, so day 90 is a 90-day horizon's last day. Every category's last is "Day 90: First business review",
+ * which closing a review marks achieved.
+ */
+export function suggestedMilestones(startDate: IsoDate, type?: PartnerType): SuggestedMilestone[] {
+  const model = (type && operatingModelOf(type)) || OPERATING_MODELS.channel;
+  return model.milestones.map((m) => ({ name: m.name, targetDate: horizonDayDate(startDate, m.day), criteria: m.criteria, achievedDate: null }));
 }
 
 export interface HorizonMilestoneSuggestion {

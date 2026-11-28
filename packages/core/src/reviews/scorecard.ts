@@ -1,24 +1,53 @@
-// The review scorecard (spec 5.4, 5.5): targets from the business case, prefill from deals won, and the case against
-// actual. Pure: no I/O. A missing or broken case (no case, a type the offer no longer has) reads like no case; nothing
-// here divides, so nothing is NaN.
-import { categoryOf, type PartnerType } from '@partner-desk/method';
+// The review scorecard (spec 5.4, 5.5): its lines by partner category (the operating models), targets from the
+// business case, prefill from deals won, and the case against actual. Pure: no I/O. A missing or broken case (no case, a
+// type the offer no longer has) reads like no case; only `shareOf` divides, never by 0, so nothing is NaN.
+import {
+  categoryOf, OPERATING_MODEL_ORDER, OPERATING_MODELS, type ModelShareKey, type PartnerCategory, type PartnerType,
+} from '@partner-desk/method';
 import { leadShare, type BusinessCase } from '../cases';
 import { simulateCase, type CaseResult } from '../cases/simulate';
 import { daysBetween } from '../maps/dates';
 import type { IsoDate } from '../partners/types';
 import { SCORE_KEYS, type MapReview, type ReviewNumber, type ScoreKey } from './types';
 
-export type CategoryNumber = 'activeSellers' | 'certifiedPeople' | 'integrationCustomers' | 'referredCustomers';
+/** A share the scorecard works out from two of its numbers (operating models): shown, never kept or sent. */
+export type ShareKey = ModelShareKey;
 
-/** The one number each partner category adds to the scorecard (spec 5.4). Other has none. */
-export function categoryNumberOf(type: PartnerType): CategoryNumber | null {
-  switch (categoryOf(type)) {
-    case 'channel': return 'activeSellers';
-    case 'service': return 'certifiedPeople';
-    case 'product': return 'integrationCustomers';
-    case 'marketing': return 'referredCustomers';
-    default: return null;
-  }
+/** One line of a scorecard on screen: a number the person types, or a share worked out from two of them. */
+export type ScorecardLine = { kind: 'number'; key: ScoreKey } | { kind: 'share'; key: ShareKey; part: ScoreKey; whole: ScoreKey };
+
+/** The deal and money numbers every partner type's scorecard has, after its category's own. */
+export const DEAL_SCORE_KEYS = ['dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue'] as const satisfies readonly ScoreKey[];
+
+/** The numbers kept as a percent (the models' `percent`), in the models' order: the screens show them with "%". */
+export const PERCENT_KEYS: readonly ScoreKey[] = OPERATING_MODEL_ORDER.flatMap((category) =>
+  OPERATING_MODELS[category].scorecard.flatMap((line) => (line.kind === 'number' && line.percent ? [line.key] : [])));
+
+/**
+ * A scorecard's lines in screen order (operating models, decision 6): the category's model, its own number first, then
+ * the deals and money, then Would recommend us. Other (no category): the deals, the money and Would recommend us, as
+ * before the models.
+ */
+export function scorecardLines(category: PartnerCategory | null): ScorecardLine[] {
+  const model: ScorecardLine[] = category === null ? [] : OPERATING_MODELS[category].scorecard.map((line) =>
+    line.kind === 'number' ? { kind: 'number', key: line.key } : { kind: 'share', key: line.key, part: line.part, whole: line.whole });
+  const number = (key: ScoreKey): ScorecardLine => ({ kind: 'number', key });
+  return [...model, ...DEAL_SCORE_KEYS.map(number), number('recommend')];
+}
+
+/** The numbers of a category's scorecard, in screen order: its lines without the shares. */
+export function scoreKeysOf(category: PartnerCategory | null): ScoreKey[] {
+  return scorecardLines(category).flatMap((line) => (line.kind === 'number' ? [line.key] : []));
+}
+
+/**
+ * A share of two numbers in a whole percent, as the screens show it: none without both, or of a whole of 0 (nothing
+ * divides by zero). [builder's call] A whole below 0 counts as 0, as `percentOf` on the review page counts a target.
+ * Costs if wrong: none, a number is never below 0.
+ */
+export function shareOf(part: number | null, whole: number | null): number | null {
+  if (part === null || whole === null || whole <= 0) return null;
+  return Math.round((part / whole) * 100);
 }
 
 const YEAR_DAYS = 365;
@@ -84,7 +113,8 @@ export const RECOMMEND_TARGET = 8;
 
 /**
  * What a review's scorecard checks: the previous review's next targets, else the business case's forecast for the
- * horizon (deals and money rounded to whole numbers) and 8 for how likely the partner would recommend us.
+ * horizon (deals and money rounded to whole numbers) and 8 for how likely the partner would recommend us. Every key: a
+ * review keeps those of its partner type's scorecard (`scoreKeysOf`).
  */
 export function targetsFor(input: {
   previous: ReviewNumber[] | null;
@@ -114,7 +144,10 @@ export function targetsFor(input: {
 /** Rounded half up to a whole number, never below 0; a sum's float noise (2.4999999999 for 2.5) doesn't count. */
 const whole = (n: number): number => Math.max(0, Math.round(Math.round(n * 1e6) / 1e6));
 
-/** The numbers to prefill from what the person typed: the category number and the money of the deals won. */
+/**
+ * The numbers to prefill from what the person typed: the category number and the money of the deals won. Only Channel's
+ * category number is offered (active sellers, from the ticks in People); the others are typed.
+ */
 export function prefill(input: {
   activeSellers: number;
   type: PartnerType;

@@ -3,13 +3,15 @@
 // beside the next step of a deal whose owner at the partner the person is (joint pipeline, decision 12, `NextStepLine`).
 // Everything shown is a field of `readSharedDeals`' answer: the command decides what the person may read, and whether
 // they may change a next step. No directive: it renders on the server on the Deals page, and inside the register page's
-// client part next to the form.
+// client part next to the form. Above the deals, the company's deal-flow agreements, and on each open deal who leads its
+// stage, in the partner's words (operating models, decision 17); the person changes neither.
 import type { SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
-import { dayLabel, formatMoney, type Currency } from '@partner-desk/core';
-import { COPY, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { DEAL_STAGES, dayLabel, formatMoney, type Currency, type DealLead } from '@partner-desk/core';
+import { COPY, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import type { ReactNode } from 'react';
 import { todayIn } from '@/ui/dates';
-import { ByType } from './by-type';
+import { ByType, type HeadingLevel } from './by-type';
 import { DealRowAnchor } from './deal-row-anchor';
 import { SHARED_DEALS_HEADING_ID } from './focus-after-read';
 import { RegistrationRow } from './my-registrations';
@@ -17,6 +19,60 @@ import { NextStepLine } from './next-step';
 
 /** A value in the company's currency (the Deals page's format), else a plain number. */
 const valueOf = (value: number, currency: Currency | null): string => (currency ? formatMoney(value, currency) : value.toLocaleString('en-US'));
+
+/**
+ * Who leads, from the partner's side, as "Brought by" names the companies: "Contoso leads" for us, "Litware Group leads"
+ * for the partner, "Together" as it is. [builder's call] (operating models, decision 17) Costs if wrong: two strings.
+ */
+const leadWords = (lead: DealLead, shared: SharedDeals, companyName: string): string =>
+  (lead === 'together' ? DEAL_LEAD_LABELS.together : COPY.DEAL_LEAD_BY(lead === 'us' ? companyName : shared.partnerName));
+
+/** An open deal's stage, with who leads it when that is set: "Demo · Contoso leads"; else its status. */
+function stageLine(deal: SharedDeal, shared: SharedDeals, companyName: string): string {
+  if (deal.stage === null) return DEAL_STATUS_LABELS[deal.status];
+  const stage = DEAL_STAGE_LABELS[deal.stage];
+  return deal.lead === null ? stage : COPY.SHARED_STAGE_LEAD(stage, COPY.DEAL_LEAD_SHOWN(leadWords(deal.lead.lead, shared, companyName), deal.lead.changed));
+}
+
+/**
+ * The company's deal-flow agreements, above the deals: "How we work deals with Contoso", then each agreement's four
+ * stages with who leads each, the labels beside the values ("Not set" where none is). Nothing without one. [builder's
+ * call] Each agreement under its partner type's label when the company has two or more partner types, so one agreement
+ * is never read as every type's. Costs if wrong: one heading.
+ */
+function DealFlows({ shared, companyName, level }: { shared: SharedDeals; companyName: string; level: 2 | 3 }) {
+  if (shared.flows.length === 0) return null;
+  const Title = `h${level}` as const;
+  const TypeHeading = `h${(level + 1) as HeadingLevel}` as const;
+  const labelled = shared.partnerTypes.length > 1;
+  return (
+    <section aria-labelledby="shared-deal-flow" className="mb-8">
+      <Title id="shared-deal-flow" className="text-sm font-semibold">{COPY.PARTNER_DEAL_FLOW_TITLE(companyName)}</Title>
+      {shared.flows.map((flow) => {
+        const type = shared.partnerTypes.find((t) => t.partnerId === flow.partnerId);
+        const headingId = `shared-deal-flow-${flow.partnerId}`;
+        const stages = (
+          <dl className="mt-2 grid gap-x-6 gap-y-1 rounded-lg border border-line bg-surface px-3 py-2 sm:grid-cols-2">
+            {DEAL_STAGES.map((stage) => (
+              <div key={stage} className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-2">
+                <dt className="text-xs text-ink-3">{DEAL_STAGE_LABELS[stage]}</dt>
+                <dd className="min-w-0 text-sm break-words">
+                  {flow.leads[stage] === null ? COPY.DEAL_FLOW_NOT_SET : leadWords(flow.leads[stage], shared, companyName)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        );
+        return labelled && type ? (
+          <div key={flow.partnerId} role="group" aria-labelledby={headingId} className="mt-3">
+            <TypeHeading id={headingId} className="text-xs font-medium text-ink-3">{PARTNER_TYPE_LABELS[type.partnerType]}</TypeHeading>
+            {stages}
+          </div>
+        ) : <div key={flow.partnerId}>{stages}</div>;
+      })}
+    </section>
+  );
+}
 
 /**
  * One deal, from the partner's side: "Brought by" and the two owners name the companies, never "Us" or "The partner"
@@ -33,7 +89,7 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
           {deal.name && <span className="text-ink-2"> · {deal.name}</span>}
           {deal.value !== null && <span className="text-ink-2"> · {valueOf(deal.value, shared.currency)}</span>}
         </p>
-        <p className="text-sm font-medium">{deal.stage ? DEAL_STAGE_LABELS[deal.stage] : DEAL_STATUS_LABELS[deal.status]}</p>
+        <p className="text-sm font-medium">{stageLine(deal, shared, companyName)}</p>
       </div>
       <div className="flex flex-wrap gap-x-3 text-xs text-ink-3">
         <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>
@@ -63,6 +119,7 @@ export function SharedDealsList({ shared, companyName, level }: { shared: Shared
   const Title = `h${level}` as const;
   return (
     <>
+      <DealFlows shared={shared} companyName={companyName} level={level} />
       <section aria-label={COPY.DEALS_LIST}>
         {/* `readSharedDeals` guarantees every deal and every registration is of one of `partnerTypes` (both come from the
             same partner types of the person's company), so grouping by them leaves no row out. */}

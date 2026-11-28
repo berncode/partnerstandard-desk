@@ -1,4 +1,4 @@
-import { DEFAULT_REGISTRATION_RULES, type Currency, type Deal, type PartnerBook, type Registration, type RegistrationRules } from '@partner-desk/core';
+import { DEFAULT_REGISTRATION_RULES, type Currency, type Deal, type DealFlow, type PartnerBook, type Registration, type RegistrationRules } from '@partner-desk/core';
 import type { RowIssue } from '@partner-desk/storage';
 import type { DealPartner } from './deals-page';
 import type { DealPerson } from './registration-rows';
@@ -15,6 +15,8 @@ export type DealsPageData =
   | {
     ok: true; deals: Deal[]; currency: Currency | null; partners: DealPartner[]; dealIssues: RowIssue[]; partnerIssues: RowIssue[];
     registrations: Registration[]; rules: RegistrationRules;
+    /** The partner types' deal-flow agreements, for who leads each board card's stage. */
+    flows: DealFlow[];
     /** The page names who registered: names and ids only, never an address. */
     people: DealPerson[];
   };
@@ -24,7 +26,7 @@ export type DealsPageData =
  * first; a refused Partner book is the Partners file's.
  */
 export function dealsPageData(
-  deals: Read<{ value: { deals: Deal[]; registrations: Registration[] }; issues: RowIssue[]; currency?: Currency | null; rules?: RegistrationRules }>,
+  deals: Read<{ value: { deals: Deal[]; registrations: Registration[]; dealFlows: DealFlow[] }; issues: RowIssue[]; currency?: Currency | null; rules?: RegistrationRules }>,
   book: Read<{ value: PartnerBook; issues: RowIssue[] }>,
 ): DealsPageData {
   if (!deals.ok) return { ok: false, failure: deals, partnersFile: false };
@@ -36,7 +38,7 @@ export function dealsPageData(
   return {
     ok: true, deals: deals.value.value.deals, currency: deals.value.currency ?? null, partners,
     dealIssues: deals.value.issues, partnerIssues: book.value.issues,
-    registrations: deals.value.value.registrations, rules: deals.value.rules ?? DEFAULT_REGISTRATION_RULES,
+    registrations: deals.value.value.registrations, flows: deals.value.value.dealFlows, rules: deals.value.rules ?? DEFAULT_REGISTRATION_RULES,
     people: book.value.value.people.map((p) => ({ id: p.id, name: p.name })),
   };
 }

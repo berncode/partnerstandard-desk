@@ -2,7 +2,7 @@
 
 // New for PartnerStandard Desk: one partner, several markets (spec §3.2). Each market link names the partner hypothesis it
 // matches in that market; the hypotheses themselves live in the market.
-import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { PARTNER_TYPE_LABELS, RECRUITMENT_PARTNER_TYPES } from '@partner-desk/method';
 import { COPY, HYPOTHESIS_STATUS_LABELS } from '@partner-desk/copy';
 import Link from 'next/link';
 import { useId, useState } from 'react';
@@ -31,6 +31,13 @@ export function HypothesisLine({ state, hypothesisId }: { state: MarketState; hy
   );
 }
 
+/**
+ * Ruled (operating models, decision 11): the line "Markets are for channel and service partners." shows for every type
+ * no market can have, Other too, not only product and marketing: Other showed the same dead end before
+ * (RECRUITMENT_PARTNER_TYPES leaves it out). Costs: a condition.
+ */
+const noMarketFor = (partnerType: string) => !(RECRUITMENT_PARTNER_TYPES as readonly string[]).includes(partnerType);
+
 /** *Add to a market*: one of the company's open markets for this partner's type that it is not in yet. */
 function AddToMarket() {
   const { partner, book, markets } = usePartner();
@@ -39,6 +46,7 @@ function AddToMarket() {
   const selectId = useId();
   const offered = marketsToAdd(book, markets, partner);
 
+  if (noMarketFor(partner.partnerType)) return <p className="mt-3 text-sm text-ink-3">{COPY.MARKETS_FOR_CHANNEL_SERVICE}</p>;
   if (offered.length === 0) {
     return (
       <p className="mt-3 text-sm text-ink-3">
@@ -70,6 +78,15 @@ function AddToMarket() {
 export function MarketLinks() {
   const { partner, book, markets, marketStates, readOnly } = usePartner();
   const links = book.marketLinks.filter((l) => l.partnerId === partner.id);
+  // A type no market can have, in none: that one line only, read only too (final review C2), not "Not in a market yet".
+  // [builder's call] The card keeps its title and description, as every card does. Costs if wrong: one description.
+  if (links.length === 0 && noMarketFor(partner.partnerType)) {
+    return (
+      <Section title={COPY.MARKETS_TITLE} description={COPY.MARKETS_TEXT}>
+        <p className="text-sm text-ink-3">{COPY.MARKETS_FOR_CHANNEL_SERVICE}</p>
+      </Section>
+    );
+  }
   return (
     <Section title={COPY.MARKETS_TITLE} description={COPY.MARKETS_TEXT}>
       {links.length === 0 ? <p className="text-sm text-ink-3">{COPY.MARKETS_EMPTY}</p> : (

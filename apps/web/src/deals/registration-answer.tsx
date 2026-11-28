@@ -69,7 +69,7 @@ export function RegistrationAnswer({
   const groupId = useId();
 
   const person = people.find((p) => p.id === registration.registeredById);
-  const conflicts = registrationConflicts({ companyId: '', deals: [...deals], registrations: [...registrations] }, registration.id) ?? { deals: [], registrations: [] };
+  const conflicts = registrationConflicts({ companyId: '', deals: [...deals], registrations: [...registrations], dealFlows: [] }, registration.id) ?? { deals: [], registrations: [] };
   const partnerOf = (id: string) => partners.find((p) => p.id === id);
   const claims = conflicts.deals.length + conflicts.registrations.length;
 

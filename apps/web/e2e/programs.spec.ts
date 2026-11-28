@@ -19,7 +19,7 @@ test('the sidebar has Programs in Strategy and Company facts at the bottom; the 
   await page.waitForLoadState('networkidle');
   await sidebar.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
   await expect(page).toHaveURL(/\/overview$/);
-  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'Operating models', 'How it works', 'Call guide', 'Company facts', 'Settings']);
 
   await sidebar.getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page).toHaveURL(/\/programs$/);

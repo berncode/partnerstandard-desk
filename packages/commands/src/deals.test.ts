@@ -4,7 +4,7 @@ import { COPY } from '@partner-desk/copy';
 import { StoreFailure } from '@partner-desk/storage';
 import { ownerOf, type Actor } from './actor';
 import type { PartnerLink } from './directory';
-import { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal } from './deals';
+import { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal, setDealFlow } from './deals';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN, NOT_FOUND_FILE } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -71,7 +71,7 @@ describe('readDeals', () => {
     let created = 0;
     const create = deps.dealBooks.create.bind(deps.dealBooks);
     deps.dealBooks.create = async (...args) => { created++; return create(...args); };
-    expect(await readDeals(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await readDeals(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     expect(await deps.directory.dealBook(companyId)).toBeNull();
     expect(created).toBe(0);
     expect(deps.events.events).toEqual([]);
@@ -110,7 +110,7 @@ describe('readDeals', () => {
     const factsRead = vi.spyOn(deps.companyFacts, 'read');
     const factsEntry = vi.spyOn(deps.directory, 'companyFacts');
     const r = await readDeals(deps, owner, { companyId, withCurrency: true });
-    expect(r).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [], currency: null } });
+    expect(r).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [], currency: null } });
     expect(factsRead).not.toHaveBeenCalled();
     expect(factsEntry).not.toHaveBeenCalled();
   });
@@ -302,6 +302,146 @@ describe('changeDeal', () => {
   });
 });
 
+describe('setDealFlow', () => {
+  const NONE = { registered: null, first_call: null, demo: null, negotiation: null };
+  const input = (partnerId: string, leads: Record<string, unknown> = {}, expectedUpdatedAt: string | null = null) =>
+    ({ companyId, partnerId, leads: { ...NONE, ...leads }, expectedUpdatedAt });
+  async function flowsIn(world: World) {
+    const entry = await world.deps.directory.dealBook(companyId);
+    if (!entry) return null;
+    const read = await world.deps.dealBooks.read({ fileId: entry.fileId });
+    if (!read.ok) throw new Error('unreadable');
+    return read.snapshot.value.dealFlows;
+  }
+
+  it('setDealFlow records deals.setFlow with the partner’s id only', async () => {
+    const world = await withDeal();
+    const r = await setDealFlow(world.deps, owner, input(world.partnerId, { registered: 'partner', demo: 'together', negotiation: 'us' }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const [flow] = r.value.snapshot.value.dealFlows;
+    expect(flow).toEqual({
+      id: expect.stringMatching(/^df_/), partnerId: world.partnerId, registered: 'partner', first_call: null, demo: 'together', negotiation: 'us',
+      updatedAt: TEST_NOW, updatedBy: 'Ruth',
+    });
+    expect(r.value.snapshot.value.companyId).toBe(companyId);
+    expect(await flowsIn(world)).toEqual([flow]);
+    expect(world.deps.events.events).toEqual([expect.objectContaining({
+      command: 'deals.setFlow', actorKind: 'owner', fileId: world.fileId, entityIds: [world.partnerId],
+    })]);
+    const json = JSON.stringify(world.deps.events.events);
+    for (const word of ['together', 'partner"', 'Kestrel', flow!.id]) expect(json).not.toContain(word);
+    // From its own time, the same row again.
+    const again = await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'us' }, flow!.updatedAt));
+    expect(again.ok && again.value.snapshot.value.dealFlows).toEqual([{ ...flow, registered: null, demo: 'us', negotiation: null }]);
+  });
+
+  it('a stale expectedUpdatedAt is a conflict, nothing written', async () => {
+    const world = await withDeal();
+    const first = await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'us' }));
+    if (!first.ok) throw new Error('setup');
+    world.deps.events.events.length = 0;
+    const before = await flowsIn(world);
+    // The same read again (no agreement then), and a time that isn't the row's.
+    expect(await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'partner' }))).toMatchObject({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    expect(await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'partner' }, '2020-01-01T00:00:00.000Z')))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    expect(await flowsIn(world)).toEqual(before);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('a partner not in Partners is refused at partnerId', async () => {
+    const world = await withDeal();
+    expect(await setDealFlow(world.deps, owner, input('p_nothere', { demo: 'us' })))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { partnerId: COPY.PARTNER_GONE } });
+    expect(await flowsIn(world)).toEqual([]);
+    expect(world.deps.events.events).toEqual([]);
+    // Before the first deal too, and then no file is made.
+    const empty = await setup();
+    expect(await setDealFlow(empty.deps, owner, input('p_nothere', { demo: 'us' })))
+      .toMatchObject({ ok: false, error: 'invalid', fieldErrors: { partnerId: COPY.PARTNER_GONE } });
+    expect(await empty.deps.directory.dealBook(companyId)).toBeNull();
+  });
+
+  it('before the first deal the owner’s set makes the file, an agent’s answers not_found with a message of its own', async () => {
+    const agentWorld = await setup();
+    // Changed on purpose (final review B1): still file_not_found, so the API's 404 stays, but the message says what to do.
+    expect(await setDealFlow(agentWorld.deps, agent('change'), input(agentWorld.partnerId, { demo: 'us' })))
+      .toEqual({ ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL });
+    expect(await agentWorld.deps.directory.dealBook(companyId)).toBeNull();
+    expect(agentWorld.deps.events.events).toEqual([]);
+
+    const world = await setup();
+    // A set core refuses makes no file.
+    expect(await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'us' }, '2020-01-01T00:00:00.000Z'))).toMatchObject({ ok: false, error: 'conflict' });
+    expect(await world.deps.directory.dealBook(companyId)).toBeNull();
+    const r = await setDealFlow(world.deps, owner, input(world.partnerId, { demo: 'us' }));
+    expect(r.ok && r.value.snapshot.value).toMatchObject({ companyId, deals: [], registrations: [], dealFlows: [{ partnerId: world.partnerId, demo: 'us' }] });
+    const entry = await world.deps.directory.dealBook(companyId);
+    expect(entry).toMatchObject({ ownerUserId: 'u1' });
+    expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.setFlow', fileId: entry!.fileId, entityIds: [world.partnerId] })]);
+    // Then the agent may.
+    const agentSet = await setDealFlow(world.deps, agent('change'), input(world.partnerId, { demo: 'together' }, TEST_NOW));
+    expect(agentSet.ok && agentSet.value.snapshot.value.dealFlows[0]).toMatchObject({ demo: 'together', updatedBy: 'Desk Agent for Ruth' });
+  });
+
+  it('agent at change yes, at read no; a viewer no', async () => {
+    const world = await withDeal();
+    for (const level of ['change', 'propose'] as const) {
+      world.deps.events.events.length = 0;
+      const current = (await flowsIn(world))![0];
+      const r = await setDealFlow(world.deps, agent(level), input(world.partnerId, { demo: level === 'change' ? 'us' : 'partner' }, current?.updatedAt ?? null));
+      expect(r.ok, level).toBe(true);
+      expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.setFlow', actorKind: 'agent', entityIds: [world.partnerId] })]);
+    }
+    world.deps.events.events.length = 0;
+    const before = await flowsIn(world);
+    const stale = before![0]!.updatedAt;
+    expect(await setDealFlow(world.deps, agent('read'), input(world.partnerId, { demo: 'together' }, stale))).toEqual(FORBIDDEN);
+    expect(await setDealFlow(world.deps, viewer, input(world.partnerId, { demo: 'together' }, stale))).toEqual(FORBIDDEN);
+    expect(await setDealFlow(world.deps, link, input(world.partnerId, { demo: 'together' }, stale))).toEqual(FORBIDDEN);
+    expect(await setDealFlow(world.deps, { kind: 'owner', userId: 'u2', displayName: 'Anna' }, input(world.partnerId, { demo: 'together' }, stale))).toEqual(FORBIDDEN);
+    expect(await setDealFlow(world.deps, { kind: 'owner', userId: 'u3', displayName: 'Ida' }, input(world.partnerId, { demo: 'together' }, stale))).toEqual(NOT_FOUND_FILE);
+    expect(await flowsIn(world)).toEqual(before);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('strict input', async () => {
+    const world = await withDeal();
+    const good = input(world.partnerId, { demo: 'us' });
+    const refused: unknown[] = [
+      { ...good, extra: 1 },
+      { ...good, leads: { ...good.leads, won: 'us' } },
+      { ...good, leads: { registered: null, first_call: null, demo: 'us' } },
+      { ...good, leads: { ...good.leads, demo: 'boss' } },
+      { ...good, leads: { ...good.leads, demo: 'We lead' } },
+      { ...good, expectedUpdatedAt: undefined },
+      { ...good, expectedUpdatedAt: 'x'.repeat(65) },
+      { ...good, partnerId: '' },
+      { ...good, partnerId: 'p'.repeat(65) },
+      { companyId, partnerId: world.partnerId, leads: good.leads },
+    ];
+    for (const bad of refused) expect(await setDealFlow(world.deps, owner, bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await flowsIn(world)).toEqual([]);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('changeDeal takes a lead; a move clears it', async () => {
+    const world = await withDeal();
+    const r = await changeDeal(world.deps, owner, { companyId, id: world.dealId, patch: { lead: 'partner' } });
+    expect(r.ok && r.value.snapshot.value.deals[0]).toMatchObject({ stage: 'registered', lead: 'partner' });
+    expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.change', entityIds: [world.dealId] })]);
+    expect(JSON.stringify(world.deps.events.events)).not.toContain('partner"');
+    const agentChange = await changeDeal(world.deps, agent('change'), { companyId, id: world.dealId, patch: { lead: 'us' } });
+    expect(agentChange.ok && agentChange.value.snapshot.value.deals[0]).toMatchObject({ lead: 'us' });
+    const moved = await changeDeal(world.deps, owner, { companyId, id: world.dealId, patch: { stage: 'demo' } });
+    expect(moved.ok && moved.value.snapshot.value.deals[0]).toMatchObject({ stage: 'demo', lead: null });
+    const won = await changeDeal(world.deps, owner, { companyId, id: world.dealId, patch: { status: 'won', lead: 'us' } });
+    expect(won).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { lead: COPY.DEAL_LEAD_CLOSED } });
+    expect((await dealsIn(world))![0]).toMatchObject({ status: 'open', lead: null });
+  });
+});
+
 describe('removeDeal', () => {
   it('removes a deal with an id-only event', async () => {
     const world = await withDeal();
@@ -338,10 +478,10 @@ describe('recreateDealBook', () => {
   it('removes the pointer to a gone file, records one id-only event, and the next deal makes a new file', async () => {
     const world = await gone();
     expect(await readDeals(world.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'file_not_found' });
-    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     expect(await world.deps.directory.dealBook(companyId)).toBeNull();
     expect(world.deps.events.events).toEqual([expect.objectContaining({ command: 'deals.recreate', fileId: world.fileId, entityIds: [] })]);
-    expect(await readDeals(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await readDeals(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     const added = await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) });
     expect(added.ok).toBe(true);
     const entry = await world.deps.directory.dealBook(companyId);
@@ -367,7 +507,7 @@ describe('recreateDealBook', () => {
   it('makes the new file at once when a live personal link ticks Register deals, so the person can register again', async () => {
     const world = await gone();
     await partnerLink(world, { id: 'pl_lena000000000001' });
-    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     const entry = await world.deps.directory.dealBook(companyId);
     expect(entry?.fileId).toBeTruthy();
     expect(entry?.fileId).not.toBe(world.fileId);
@@ -404,7 +544,7 @@ describe('recreateDealBook', () => {
 
   it('answers an empty list for a company without a Deals file, and records nothing', async () => {
     const { deps } = await setup();
-    expect(await recreateDealBook(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await recreateDealBook(deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     expect(deps.events.events).toEqual([]);
   });
 
@@ -449,7 +589,7 @@ describe('recreateDealBook', () => {
     const world = await gone();
     const remove = world.deps.directory.removeDealBook.bind(world.deps.directory);
     world.deps.directory.removeDealBook = async (entry) => { await remove(entry); return false; };
-    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [] }, issues: [] } });
+    expect(await recreateDealBook(world.deps, owner, { companyId })).toEqual({ ok: true, value: { value: { companyId, deals: [], registrations: [], dealFlows: [] }, issues: [] } });
     expect(world.deps.events.events).toEqual([]);
   });
 });

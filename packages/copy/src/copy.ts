@@ -33,6 +33,12 @@ function inThePeriod(period: OverviewPeriodKey): string {
   return { quarter: 'this quarter', 'last-quarter': 'last quarter', 'last-12-months': 'in the last 12 months' }[period];
 }
 
+/**
+ * What a channel review's seller did in the period, in the screens' words (operating models, decision 10): how many deals
+ * they registered, the stage names of the open deals they own, and the days their deals were won and lost, newest first.
+ */
+export interface SellerDidWords { registered: number; open: readonly string[]; won: readonly string[]; lost: readonly string[] }
+
 /** Every message a user reads from core and commands. One place, so the owner can review the words. */
 export const COPY = {
   ONE_STEP: 'Move one step at a time.',
@@ -86,6 +92,8 @@ export const COPY = {
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
   DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',
+  /** A lead set for a deal that is won or lost: a lead holds for an open deal's stage only. */
+  DEAL_LEAD_CLOSED: 'A won or lost deal has no lead.',
   /** A partner registers a deal: the customer's website is needed to tell customers apart. */
   REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
   /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
@@ -328,6 +336,13 @@ export const COPY = {
   SHARED_OWNER_LINE: (company: string, name: string) => `Owner at ${company}: ${name}`,
   /** ... a deal's next step: "Next step: Demo on Friday". */
   SHARED_NEXT_STEP: (step: string) => `Next step: ${step}`,
+  /**
+   * ... the deal-flow agreement above the deals, our company named (operating models, decision 17), a lead in the
+   * partner's words ("Contoso leads", "Litware Group leads"; Together as it is), and an open deal's stage with its lead.
+   */
+  PARTNER_DEAL_FLOW_TITLE: (company: string) => `How we work deals with ${company}`,
+  DEAL_LEAD_BY: (company: string) => `${company} leads`,
+  SHARED_STAGE_LEAD: (stage: string, lead: string) => `${stage} · ${lead}`,
   /** ... the day a won or lost deal closed: "Closed on 10 Nov 2026". */
   SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
   /** A registration whose registering person isn't one of the reader's company any more. */
@@ -407,6 +422,11 @@ export const COPY = {
   AGENT_STEP_FAILED: 'PartnerStandard Desk couldn’t save it just now. Read it again before you send the rest.',
   /** A change tool was sent nothing to change. */
   AGENT_NOTHING_TO_CHANGE: 'Send at least one field to change.',
+  /**
+   * set_deal_flow before the company's first deal (operating models, decision 14): there is no Deals file yet, and only
+   * a person's first deal makes it. Its own words, not the file-in-the-trash ones (final review B1).
+   */
+  AGENT_DEAL_FLOW_FIRST_DEAL: 'A person adds the first deal in PartnerStandard Desk before an agent can set the deal flow.',
   /** An agent's request or tool failed on our side (a database failure, a bug): no detail, ids go to the log. */
   AGENT_TRY_AGAIN: 'PartnerStandard Desk couldn’t do this just now. Try again in a minute.',
   /** A tool met the person's Google access gone (agents spec 5.6): only the person can connect it again. */
@@ -1339,6 +1359,7 @@ export const COPY = {
   REVIEW_AREA_RESULTS: 'Last quarter’s results',
   REVIEW_AREA_HYPOTHESIS: 'Is the partner hypothesis still valid?',
   REVIEW_AREA_NEXT: 'Next quarter',
+  REVIEW_QUESTION_LABEL: 'A question for this review',
   // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
   REVIEW_AREA_DEALS: 'Deals',
   REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
@@ -1354,6 +1375,31 @@ export const COPY = {
   // kept, or closed while the Deals file couldn't be read, and a later read can't tell them apart. Costs if wrong: the owner rewords it.
   REVIEW_DEALS_NOT_KEPT: 'No deals were listed at this review.',
   REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
+  // The sellers of a channel review's prep (operating models, task 5). Whole sentences here, never assembled in markup.
+  REVIEW_SELLERS_TITLE: (company: string, count: number) => `Sellers at ${company} · ${count} named`,
+  /**
+   * A seller's line on a channel review, in two parts so the screen sets the name apart: the name, then the rest from
+   * " · " on (final review C8). What they did is each of the four below that applies, in this order, or that nothing did.
+   */
+  REVIEW_SELLER_LINE: (name: string, active: boolean, did: SellerDidWords): { name: string; rest: string } => {
+    const done = [
+      ...(did.registered > 0 ? [COPY.REVIEW_SELLER_REGISTERED(did.registered)] : []),
+      ...(did.open.length > 0 ? [COPY.REVIEW_SELLER_OPEN(did.open.length, did.open)] : []),
+      ...(did.won.length > 0 ? [COPY.REVIEW_SELLER_WON(did.won.length, did.won[0]!)] : []),
+      ...(did.lost.length > 0 ? [COPY.REVIEW_SELLER_LOST(did.lost.length, did.lost[0]!)] : []),
+    ];
+    const rest = [...(active ? ['Active seller'] : []), done.length > 0 ? done.join(', ') : COPY.REVIEW_SELLER_NOTHING];
+    return { name, rest: ` · ${rest.join(' · ')}` };
+  },
+  REVIEW_SELLER_REGISTERED: (n: number) => `registered ${n} ${n === 1 ? 'deal' : 'deals'}`,
+  REVIEW_SELLER_OPEN: (n: number, stages: readonly string[]) => `owns ${n} open ${n === 1 ? 'deal' : 'deals'} (${stages.join(', ')})`,
+  REVIEW_SELLER_WON: (n: number, day: string) => (n === 1 ? `owns 1 deal won on ${day}` : `owns ${n} deals won, the last on ${day}`),
+  REVIEW_SELLER_LOST: (n: number, day: string) => (n === 1 ? `owns 1 deal lost on ${day}` : `owns ${n} deals lost, the last on ${day}`),
+  REVIEW_SELLER_NOTHING: 'no deal in this period',
+  REVIEW_SELLERS_CHANGE: 'Change on People',
+  REVIEW_SELLERS_NONE: 'No sellers named in People yet.',
+  REVIEW_SELLERS_UNAVAILABLE: 'The deals can’t be read right now, so what each seller did can’t be shown.',
+  REVIEW_SELLERS_HELP: 'Tick Active seller in People for each seller who took a selling step in this period, then use the number.',
   REVIEW_AREA_BLOCKERS: 'Enablement and blockers',
   REVIEW_AREA_RELATIONSHIP: 'The relationship',
   REVIEW_FIRST_ACTIVATION: 'The first review closes onboarding. Start with activation: training done, first customer engagement, first deal.',
@@ -1387,19 +1433,23 @@ export const COPY = {
     return `${won} on the deals list, ${by}`;
   },
   REVIEW_NOT_A_NUMBER: 'Type a number, like 12000 or 12.5.',
+  /** A percent number of a review (Customer satisfaction with delivery, Integration uptime) above 100 (final review A2). */
+  REVIEW_PERCENT_MAX: 'Use a number from 0 to 100.',
   REVIEW_NO_CASE: 'No business case',
   REVIEW_NO_CASE_TEXT: 'There are no targets from a business case. Type them yourself.',
   REVIEW_CASE: 'Business case for the targets',
   REVIEW_MAP_DONE: 'MAP: activities done',
   REVIEW_MAP_DONE_VALUE: (done: number, total: number) => `${done} of ${total}`,
+  /**
+   * The scorecard numbers every partner type has, by their names on screen. A category's own numbers, its category number
+   * among them, are named by its operating model (packages/method, operating-models.ts).
+   */
   REVIEW_NUMBER_LABELS: {
     dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
     categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
   },
-  REVIEW_CATEGORY_LABELS: {
-    activeSellers: 'Active sellers', certifiedPeople: 'Certified people', integrationCustomers: 'Customers using the integration',
-    referredCustomers: 'Customers referred',
-  },
+  /** A review number of another partner category, or the category number for Other (an agent's or a stale page's). */
+  REVIEW_NUMBER_NOT_FOR_TYPE: 'This number isn’t on the scorecard of this partner type.',
   REVIEW_SOURCE_LABELS: { assumption: 'A guess', finance: 'Finance', sales: 'Sales', partner: 'The partner', other: 'Other' },
   REVIEW_CASE_AGAINST_ACTUAL: 'Case against actual',
   REVIEW_SINCE_SIGNING: 'Since signing',
@@ -2074,6 +2124,30 @@ export const COPY = {
   NAV_PROGRAMS: 'Programs',
   NAV_COMPANY_FACTS: 'Company facts',
   NAV_ADD_PROGRAM: 'Add a program',
+  /** Strategy's Operating models (plan operating-models, Task 6): the sidebar link, the list's and a model's page. */
+  NAV_OPERATING_MODELS: 'Operating models',
+  OPERATING_MODELS_SUBTITLE: 'How each kind of partner works with you, from PartnerStandard’s method. Each plan and review of a partner starts from its model.',
+  OPERATING_MODEL_NAME: (title: string) => `${title} operating model`,
+  OPERATING_MODEL_TOP: (shortName: string) =>
+    `This is PartnerStandard’s operating model for ${shortName}s. Each plan and review of a ${shortName.toLowerCase()} starts from it. You change a plan or a review on the partner.`,
+  OM_ALL: 'All operating models',
+  OM_TYPES: 'Partner types',
+  OM_PURPOSE: 'What it is for',
+  OM_WHO: 'Who does what',
+  OM_OUR_SIDE: 'Our side',
+  OM_PARTNER_SIDE: 'The partner’s side',
+  OM_STARTERS: 'The starter plan',
+  OM_STARTERS_TEXT: 'Suggested on the partner’s MAP, by stage. One click adds one. Expansion and Exit use the starters every partner gets.',
+  OM_MILESTONES: 'First milestones',
+  OM_SCORECARD_TEXT: 'Shown first in each review of these partners, before the deal and money numbers every review has.',
+  OM_SHARE: 'Worked out from the two numbers. Not typed.',
+  OM_REVIEW_ASKS: 'What the review asks',
+  OM_DEAL_FLOW: 'Who leads each deal stage',
+  OM_DEAL_FLOW_TEXT: 'You agree it with each partner on its Deals.',
+  /** A program step's line under its heading: the program's partners follow the model of their category. */
+  PROGRAM_FOLLOWS_MODEL: (title: string) => `Partners in this program follow the ${title} operating model.`,
+  /** A partner's Markets card, for a type no market can have (technology, data, integration, marketing and Other). */
+  MARKETS_FOR_CHANNEL_SERVICE: 'Markets are for channel and service partners.',
   /** Business cases (plan 7, spec 5.1, 5.5, 6): the sidebar group and link, and the Business cases page's title. */
   NAV_BUSINESS_CASES: 'Business cases',
   /** A partner type named the way a case's header and card name it: "Acme as reseller", "Acme as OEM partner". */
@@ -2132,6 +2206,24 @@ export const COPY = {
   DEAL_FIELD_OUR_OWNER: 'Our owner',
   DEAL_FIELD_PARTNER_OWNER: 'Partner’s owner',
   DEAL_FIELD_NEXT_STEP: 'Next step',
+  /**
+   * The deal-flow agreement atop a partner's Deals section (operating models, point 12): its title, the help line under its
+   * four stages, a stage nobody is set for, the line when none is, Edit's name, and each of its four choices' names.
+   */
+  DEAL_FLOW_TITLE: (partner: string) => `How we work deals with ${partner}`,
+  DEAL_FLOW_TEXT: 'Who leads each stage of a deal with this partner. Closing goes with Negotiation. A deal handled differently is changed on its row.',
+  DEAL_FLOW_NOT_SET: 'Not set',
+  DEAL_FLOW_NONE: 'Nothing agreed yet.',
+  DEAL_FLOW_EDIT: 'Edit the deal flow',
+  DEAL_FLOW_STAGE: (stage: string) => `Who leads ${stage}`,
+  /** An open deal's own field for the agreement's lead of its stage: "As agreed (…)" first, then the three leads. */
+  DEAL_FIELD_LEAD: 'Who leads this stage',
+  DEAL_LEAD_AS_AGREED: (lead: string | null) => (lead ? `As agreed (${lead})` : 'As agreed (not set)'),
+  /** Beside a deal's lead that differs from the agreement's for its stage, and after it where it is read. */
+  DEAL_LEAD_CHANGED: 'changed for this deal',
+  DEAL_LEAD_SHOWN: (lead: string, changed: boolean) => (changed ? `${lead} · ${COPY.DEAL_LEAD_CHANGED}` : lead),
+  /** A card's last line on the Deals board: "since 3 Dec · Together"; `since` is the day. */
+  DEAL_CARD_SINCE_LEAD: (since: string, lead: string) => `${COPY.DEAL_STAGE_SINCE(since)} · ${lead}`,
   /** Partner's owner when it names nobody, or someone no longer among the partner's people. */
   DEAL_NOBODY: 'Nobody',
   DEAL_REMOVE_TITLE: 'Remove this deal?',
@@ -2792,6 +2884,8 @@ export const SHEET_COPY = {
     deals: 'Deals',
     /** The Deals file: what people at the partners registered, and the answers. */
     registrations: 'Registrations',
+    /** The Deals file (format version 3): one row per partner type, who leads each stage of its deals. */
+    dealFlow: 'Deal flow',
   },
   HEADERS: {
     id: 'ID',
@@ -2877,6 +2971,8 @@ export const SHEET_COPY = {
      */
     partnerOwner: 'Partner’s owner',
     nextStep: 'Next step',
+    /** On the Deals tab (format version 3): who leads the deal's current stage, as a change from the agreement; empty: as agreed. */
+    dealLead: 'Who leads',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -2920,10 +3016,13 @@ export const SHEET_COPY = {
     openDeals: 'Open your deals in PartnerStandard Desk:',
     // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
     deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
-    dealLists: '• Use the dropdowns for Status, Stage and Brought by.',
+    // Who leads named with the other lists (final review B6): its column on Deals has one, as the Deal flow tab's stages do.
+    dealLists: '• Use the dropdowns for Status, Stage, Brought by and Who leads.',
     dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
     // [builder's call] A bullet, as the lines above it have, before the line about dates.
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
+    // [builder's call] After the Registrations line, as the tab comes after that tab, and before the line about dates.
+    dealFlow: '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -3097,6 +3196,11 @@ export const SHEET_COPY = {
       number: {
         dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
         categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
+        // The operating models' numbers (packages/method, operating-models.ts), as the file names them: never renamed, so a
+        // file keeps reading when a name on screen changes.
+        sellersAtPartner: 'Sellers at the partner', projectsDelivered: 'Projects delivered',
+        deliverySatisfaction: 'Customer satisfaction with delivery (%)', leadsReferred: 'Leads referred', sharedCustomers: 'Shared customers',
+        integrationUptime: 'Integration uptime (%)',
       },
       itemKind: { notDone: 'Not done', blocker: 'Blocker', commitment: 'Commitment', hypothesis: 'Hypothesis' },
       answer: { holds: 'Holds', changed: 'Changed', doesnt_hold: 'Doesn’t hold' },

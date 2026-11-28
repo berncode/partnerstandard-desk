@@ -22,7 +22,7 @@ const PARTNER = 'p_abc123';
 const deal = (over: Partial<Deal>): Deal => ({
   id: 'd_aaaaaa', partnerId: PARTNER, customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
   stageSince: '2026-12-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-  updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'Anna Keller', ...over,
+  lead: null, updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'Anna Keller', ...over,
 });
 const TAILSPIN = deal({ id: 'd_tail01', customer: 'Tailspin', stageSince: '2026-12-02' });
 const NORTHWIND = deal({

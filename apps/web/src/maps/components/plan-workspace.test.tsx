@@ -240,6 +240,16 @@ describe('People, milestones and exit triggers', () => {
   });
 });
 
+describe('suggestions by category', () => {
+  it('a content partner’s plan suggests Marketing’s milestones and triggers', () => {
+    const plan = makeMapPlan({ info: { ...makeMapPlan().info, partnerType: 'content' } });
+    renderWorkspace(plan, { ...SAMPLE_RECORD, partnerType: 'content' });
+    expect(screen.getByRole('button', { name: 'Day 30: Tracking live' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Day 30: Partner enabled' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'No tracked lead within 90 days' })).toBeInTheDocument();
+  });
+});
+
 describe('a person with a link (task 7 builds their page)', () => {
   it('edits their own side only: no plan details, no deletes, nothing on the other side', () => {
     renderWorkspace(SAMPLE_PLAN, SAMPLE_RECORD, { actor: LINK_PARTNER });

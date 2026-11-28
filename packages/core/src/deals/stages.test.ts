@@ -39,7 +39,7 @@ describe('the row’s stage choices', () => {
 describe('openByStage', () => {
   const d = (id: string, over: Partial<Deal>): Deal => ({
     id, partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null,
-    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
+    closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   });
   it('openByStage: four columns in order, open deals only, none reads as the first, each newest first', () => {
     const deals = [
@@ -58,7 +58,7 @@ describe('openByStage', () => {
 describe('withShownStage', () => {
   const deal = (over: Partial<Deal>): Deal => ({
     id: 'd_one001', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: 'Pilot', value: 5000, status: 'open', stage: null, stageSince: '2026-12-03',
-    closedOn: null, broughtBy: 'partner', ourOwner: 'Ruth', partnerOwnerId: null, nextStep: 'Call', updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
+    closedOn: null, broughtBy: 'partner', ourOwner: 'Ruth', partnerOwnerId: null, nextStep: 'Call', lead: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', ...over,
   });
   it('withShownStage: an open deal with no stage shows the first, with its day as stored', () => {
     const open = deal({});

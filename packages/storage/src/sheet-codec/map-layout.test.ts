@@ -297,6 +297,24 @@ describe('decodeMap', () => {
     expect(decoded.unreadable.get(NUMBERS[0]!.id)).toEqual(new Set(['actual']));
   });
 
+  // The six numbers of the operating models are new names in the Number column, not a new format (spec, point 16).
+  // [builder's call] Here, beside decodeMap's other cases, not in decode.test.ts (the Partners and Deals workbooks').
+  // Costs if wrong: a file.
+  it('Sellers at the partner reads as sellersAtPartner, the MAP stays at version 3', () => {
+    const plan: MapPlan = {
+      // Changed on purpose (final review A2): a percent number is at most 100 now, so the second row's actual is one.
+      ...reviewed(), reviewNumbers: [{ ...NUMBERS[0]!, key: 'sellersAtPartner' }, { ...NUMBERS[1]!, key: 'deliverySatisfaction', actual: 92.5 }],
+    };
+    const wb = encoded(plan);
+    expect(wb[T.reviewNumber]!.slice(1).map((row) => row[2])).toEqual(['Sellers at the partner', 'Customer satisfaction with delivery (%)']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(decodeOk(wb)).toMatchObject({ value: plan, issues: [], upgrade: [] });
+    // Typed by hand, in any case, as the other names.
+    setCell(wb, T.reviewNumber, 1, 'Number', 'sellers at the PARTNER');
+    expect(decodeOk(wb).value.reviewNumbers[0]!.key).toBe('sellersAtPartner');
+    expect(CURRENT_SCHEMA_VERSIONS.map).toBe(3);
+  });
+
   it('reads numbers loosely: a number cell, decimals and a label in any case', () => {
     const wb = encoded(reviewed());
     setCell(wb, T.reviewNumber, 2, 'Target', ' 12000.75 ');

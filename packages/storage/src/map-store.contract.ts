@@ -457,6 +457,33 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
           expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
         });
 
+        // An earlier version of Desk reads a file with one of the six new numbers this way; this version a name it doesn't
+        // know, such as a number a later version adds (design "operating models", the live check by reading the code).
+        it('a number row named as this version doesn’t know is left out with its issue and never written over, as an earlier version treats a new number', async (ctx) => {
+          const seed = await edited(ctx);
+          const { store, ref, raw, review, numbers, items } = await withReview(seed);
+          await raw.typeCell(ref.fileId, 'reviewNumber', numbers[0]!, 'key', 'Marketplace rating');
+          const typed = await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!);
+          const read = snapshotOf(await store.read(ref));
+          expect(read.value.reviewNumbers.map((n) => n.id)).toEqual([numbers[1]]);
+          expect(read.issues).toEqual([{ tab: 'Review numbers', row: 2, message: expect.stringMatching(/^Number must be one of /) }]);
+          expect(read.issues[0]!.message).toContain('Integration uptime (%)');
+          expect(read.issues[0]!.message).not.toContain('Marketplace rating');
+          expect(await store.apply(ref, change({ kind: 'update', entity: 'reviewNumber', id: numbers[0]!, patch: { note: 'x' } }), stamp))
+            .toMatchObject({ ok: false, error: 'not_found' });
+
+          await apply(store, ref, { kind: 'update', entity: 'reviewNumber', id: numbers[1]!, patch: { note: 'From the invoice list' } });
+          await apply(store, ref, { kind: 'update', entity: 'review', id: review, patch: { decisions: 'Webinar in March' } });
+          await apply(store, ref, { kind: 'update', entity: 'reviewItem', id: items[1]!, patch: { answer: 'holds' } });
+          const added = expectOk(await store.applyMany(ref, [number(review, { key: 'sellersAtPartner', actual: 12 })], stamp)).entityIds[0]!;
+          expect(added).not.toBe(numbers[0]);
+          expect(await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!)).toEqual(typed);
+          // Deleting its review deletes the rows the plan has, never this one.
+          await apply(store, ref, { kind: 'delete', entity: 'review', id: review });
+          expect(await raw.rowIds(ref.fileId, 'reviewNumber')).toEqual([numbers[0]]);
+          expect(await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!)).toEqual(typed);
+        });
+
         it('items whose review row is gone are left out of the plan and never deleted by a save', async (ctx) => {
           const seed = await edited(ctx);
           const { store, ref, raw, plan, review, numbers, items } = await withReview(seed);

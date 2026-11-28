@@ -21,7 +21,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'webhooks.turnOff', 'webhooks.turnOn', 'webhooks.resend',
   'proposals.create', 'proposals.list', 'proposals.withdraw', 'proposals.accept', 'proposals.reject', 'files.export',
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.read', 'maps.notifyRead',
-  'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate',
+  'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate', 'deals.setFlow',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
@@ -165,8 +165,8 @@ describe('can', () => {
     expect(can(link, 'files.export', { ...mine, mapId: 'map_1' })).toBe(false);
   });
 
-  it('lets an agent read deals at any level and change one from level change; adding, importing, removing and starting a new file are the person’s', () => {
-    for (const command of ['deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate'] as const) {
+  it('lets an agent read deals at any level and change one, or set a deal-flow agreement, from level change; adding, importing, removing and starting a new file are the person’s', () => {
+    for (const command of ['deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate', 'deals.setFlow'] as const) {
       expect(can(owner, command, mine)).toBe(true);
       expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);
       expect(can({ ...owner, userId: 'u2' }, command, mine)).toBe(false);
@@ -174,9 +174,12 @@ describe('can', () => {
     for (const level of ['read', 'change', 'propose'] as const) {
       expect(can(agent(level), 'deals.read', mine)).toBe(true);
       expect(can(agent(level), 'deals.change', mine)).toBe(level !== 'read');
+      expect(can(agent(level), 'deals.setFlow', mine)).toBe(level !== 'read');
       for (const command of ['deals.add', 'deals.import', 'deals.remove', 'deals.recreate'] as const) expect(can(agent(level), command, mine)).toBe(false);
     }
     expect(READ_COMMANDS).toContain('deals.read');
+    expect(READ_COMMANDS).not.toContain('deals.setFlow');
+    expect(OWNER_ONLY_COMMANDS).not.toContain('deals.setFlow');
     for (const command of ['deals.add', 'deals.import', 'deals.remove', 'deals.recreate'] as const) expect(OWNER_ONLY_COMMANDS).toContain(command);
   });
 

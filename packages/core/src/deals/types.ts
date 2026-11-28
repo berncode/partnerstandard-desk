@@ -1,5 +1,6 @@
 import type { RegistrationIdKind } from '../ids';
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import type { DealFlow, DealLead } from './deal-flow';
 import type { Registration } from './registrations';
 
 export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
@@ -9,8 +10,11 @@ export const DEAL_STAGES = ['registered', 'first_call', 'demo', 'negotiation'] a
 export type DealStage = (typeof DEAL_STAGES)[number];
 export const DEAL_BROUGHT_BY = ['partner', 'us'] as const;
 export type DealBroughtBy = (typeof DEAL_BROUGHT_BY)[number];
-/** The Deals file's rows: a deal on the Deals tab, a registration on the Registrations tab. */
-export type DealEntity = 'deal' | RegistrationIdKind;
+/**
+ * The Deals file's rows: a deal on the Deals tab, a registration on the Registrations tab, a partner type's deal-flow
+ * agreement on the Deal flow tab.
+ */
+export type DealEntity = 'deal' | RegistrationIdKind | 'dealFlow';
 
 export interface Deal {
   /** 'd_' + 6 characters. */
@@ -42,6 +46,11 @@ export interface Deal {
   partnerOwnerId: string | null;
   /** One line, at most 300. */
   nextStep: string;
+  /**
+   * Who leads this deal's current stage, as a change for this deal from its partner type's agreement (deal-flow.ts).
+   * Null: as agreed. It holds for the stage it was set at: a move, Won, Lost or reopening clears it (changes.ts).
+   */
+  lead: DealLead | null;
   updatedAt: IsoDateTime | null;
   updatedBy: string;
 }
@@ -50,4 +59,6 @@ export interface DealBook {
   companyId: string;
   deals: Deal[];
   registrations: Registration[];
+  /** One row per partner type that has a deal-flow agreement; a second row for one, typed by hand, is never set. */
+  dealFlows: DealFlow[];
 }

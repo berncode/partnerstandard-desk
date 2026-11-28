@@ -1,9 +1,11 @@
 // Spec 5.3: the partner record owns the name, stage, signing and closing, so there is no `signAgreement` and
 // `updateInfo` has no stage or closing rules. `applyMapChange` joins the record in, applies the MAP app's change, and keeps what the MAP file stores.
 import type { z } from 'zod';
-import { type Stage } from '@partner-desk/method';
+import { categoryOf, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import { scoreKeysOf } from '../reviews/scorecard';
+import type { ScoreKey } from '../reviews/types';
 import { toFieldErrors } from '../shared/schemas';
 import { horizonDayDate, toIsoDate } from './dates';
 import { newMapEntityId } from './ids';
@@ -179,6 +181,22 @@ function commitmentOnHeldReview(plan: Plan, entity: EntityKind, row: Entity): bo
   return plan.reviews.some((r) => r.id === row.reviewId && r.state === 'held');
 }
 
+/**
+ * A review number that isn't on the partner type's scorecard (operating models, decision 8): another category's, or the
+ * category number for Other. Checked on an add and on an update that names `key`; a row of another key typed by hand
+ * still takes its other changes. [builder's call] Checked after the row's schema, so a name no scorecard has keeps the
+ * schema's own message; an update naming `key` is refused even when it names the row's own key. Costs if wrong: such an
+ * update must leave `key` out.
+ */
+function numberNotForType(plan: Plan, entity: EntityKind, row: Entity): boolean {
+  if (entity !== 'reviewNumber') return false;
+  return !scoreKeysOf(categoryOf(plan.info.partnerType)).includes(row.key as ScoreKey);
+}
+
+const NUMBER_NOT_FOR_TYPE: Failure = {
+  ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { key: COPY.REVIEW_NUMBER_NOT_FOR_TYPE },
+};
+
 function parse(entity: EntityKind, row: Record<string, unknown>): { ok: true; value: Entity } | { ok: false; outcome: Failure } {
   const result = MAP_ENTITY_SCHEMAS[entity].safeParse(row);
   return result.success ? { ok: true, value: result.data as Entity } : { ok: false, outcome: invalid(result.error) };
@@ -264,6 +282,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
       if (commitmentOnHeldReview(plan, change.entity, parsed.value)) {
         return { ok: false, error: 'conflict', message: COPY.REVIEW_ERR_HELD_NO_COMMITMENT };
       }
+      if (numberNotForType(plan, change.entity, parsed.value)) return NUMBER_NOT_FOR_TYPE;
       return {
         ok: true,
         plan: withList(plan, change.entity, [...list(plan, change.entity), parsed.value]),
@@ -293,6 +312,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
       if (!parsed.ok) return parsed.outcome;
       const clash = duplicateName(plan, change.entity, parsed.value);
       if (clash) return clash;
+      if ('key' in change.patch && numberNotForType(plan, change.entity, parsed.value)) return NUMBER_NOT_FOR_TYPE;
 
       const nextItems = items.slice();
       nextItems[index] = parsed.value;

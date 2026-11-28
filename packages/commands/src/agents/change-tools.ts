@@ -4,23 +4,24 @@
 // those fields, so an agent's input never reaches a command with one, whatever `can` would allow.
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, ACTIVITY_TITLE_MAX, CALL_KINDS, CASE_SOURCES, CATEGORIES, caseSchema, companyFactsSchema,
-  DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STAGES, DEAL_STATUSES, DEAL_WEBSITE_MAX,
-  HOW_MARKET_BUYS, isoDateSchema, PERSON_ROLES, SCORE_KEYS, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX, withShownStage,
+  dealFlowOf, DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_LEADS, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STAGES, DEAL_STATUSES, DEAL_WEBSITE_MAX,
+  HOW_MARKET_BUYS, isoDateSchema, leadsOf, PERSON_ROLES, SCORE_KEYS, scoreKeysOf, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX,
+  type DealFlowLeads,
   type Activity, type CaseSource, type Call, type Deal, type Hypothesis, type MapChange, type MarketInfo, type Milestone, type PartnerBook,
   type PartnerChange, type ScoreKey,
 } from '@partner-desk/core';
-import { PARTNER_TYPES, TOPICS, type Topic } from '@partner-desk/method';
+import { categoryOf, PARTNER_TYPES, TOPICS, type Topic } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { z } from 'zod';
 import { readCase, saveCase } from '../cases';
-import { changeDeal } from '../deals';
+import { changeDeal, readDeals, setDealFlow } from '../deals';
 import { changeMap } from '../maps';
 import { changeMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
 import { readCompanyFacts, saveCompanyFacts } from '../programs';
 import { ok, type CommandResult, type Failure } from '../result';
 import { openReview, readReview } from '../reviews';
-import { reviewForAgent } from './read-tools';
+import { dealForAgent, reviewForAgent } from './read-tools';
 import type { AgentContext } from './context';
 import type { AgentTool } from './tools';
 
@@ -276,14 +277,16 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       + 'expectedUpdatedAt: if it changed since, the answer is a conflict and nothing is written; read the deals again. '
       + 'Answers the deal. Setting status to won or lost without closedOn uses today\'s date; pass closedOn to give another date. '
       + 'Setting status to open clears closedOn. A stage (registered, first_call, demo or negotiation) moves an open deal; on a won or lost '
-      + 'deal it opens it again at that stage. Setting status to won or lost keeps the stage it had.',
+      + 'deal it opens it again at that stage. Setting status to won or lost keeps the stage it had. '
+      + 'lead sets who leads the deal\'s current stage when it differs from the agreement (us, partner or together); null goes back to the agreement. '
+      + 'A lead holds for the stage the deal is at: moving, winning or losing the deal clears it.',
     input: z.object({
       dealId: id, expectedUpdatedAt: z.string().max(64).optional().describe('The updatedAt of the deal, as list_deals gave it.'),
       customer: z.string().min(1).max(DEAL_CUSTOMER_MAX).optional(), customerWebsite: z.string().max(DEAL_WEBSITE_MAX).optional(),
       name: z.string().max(DEAL_NAME_MAX).optional(), value: z.number().min(0).nullable().optional(),
       status: z.enum(DEAL_STATUSES).optional(), stage: z.enum(DEAL_STAGES).optional(), closedOn: date.optional(), broughtBy: z.enum(DEAL_BROUGHT_BY).optional(),
       ourOwner: z.string().max(DEAL_OWNER_MAX).optional(), partnerOwnerId: id.nullable().optional(),
-      nextStep: z.string().max(DEAL_NEXT_STEP_MAX).optional(),
+      nextStep: z.string().max(DEAL_NEXT_STEP_MAX).optional(), lead: z.enum(DEAL_LEADS).nullable().optional(),
     }).strict().refine(setsSomething(['dealId', 'expectedUpdatedAt']), nothing),
     run: async (ctx, input): Promise<CommandResult<{ deal: Deal }>> => {
       const out = forAgent(await changeDeal(ctx.deps, ctx.actor, {
@@ -292,8 +295,34 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       }));
       if (!out.ok) return out;
       const deal = out.value.snapshot.value.deals.find((d) => d.id === input.dealId);
-      // The stage and its day as the screens show them (none once won or lost), as list_deals answers them.
-      return deal ? ok({ deal: withShownStage(deal) }) : NOT_THERE;
+      // The stage, its day and the lead as the screens show them (none once won or lost), as list_deals answers them.
+      return deal ? ok({ deal: dealForAgent(deal, out.value.snapshot.value) }) : NOT_THERE;
+    },
+  }),
+  // [builder's call] (decision 15) Stages left out keep their lead: the tool reads the agreement, merges and sends all four
+  // to the command, which takes the four whole. The merge is of the agreement as it is now; a stale expectedUpdatedAt is
+  // the command's conflict. Costs if wrong: one read of the Deals file.
+  tool({
+    name: 'set_deal_flow', title: 'Set a deal flow', level: 'change', rest: { method: 'PATCH', path: '/deal-flows/{partnerId}' },
+    description: 'Sets who leads each stage of a partner type\'s deals (us, partner, together, or null for not set). Stages you leave out keep '
+      + 'their lead. Send the updatedAt get_deal_flow gave as expectedUpdatedAt (null when nothing is agreed yet): if it changed since, '
+      + 'the answer is a conflict and nothing is written. Before the company\'s first deal the answer is file_not_found: a person adds '
+      + 'the first deal first. Answers the agreement.',
+    input: z.object({
+      partnerId: id, expectedUpdatedAt: z.string().max(64).nullable(),
+      registered: z.enum(DEAL_LEADS).nullable().optional(), first_call: z.enum(DEAL_LEADS).nullable().optional(),
+      demo: z.enum(DEAL_LEADS).nullable().optional(), negotiation: z.enum(DEAL_LEADS).nullable().optional(),
+    }).strict().refine(setsSomething(['partnerId', 'expectedUpdatedAt']), nothing),
+    run: async (ctx, input): Promise<CommandResult<{ partnerId: string; leads: DealFlowLeads; updatedAt: string | null }>> => {
+      const read = await readDeals(ctx.deps, ctx.actor, { companyId: ctx.companyId });
+      if (!read.ok) return read;
+      const leads = { ...leadsOf(dealFlowOf(read.value.value, input.partnerId)), ...given(input, ['partnerId', 'expectedUpdatedAt']) } as DealFlowLeads;
+      const out = forAgent(await setDealFlow(ctx.deps, ctx.actor, {
+        companyId: ctx.companyId, partnerId: input.partnerId, leads, expectedUpdatedAt: input.expectedUpdatedAt,
+      }));
+      if (!out.ok) return out;
+      const flow = dealFlowOf(out.value.snapshot.value, input.partnerId);
+      return ok({ partnerId: input.partnerId, leads: leadsOf(flow), updatedAt: flow?.updatedAt ?? null });
     },
   }),
   tool({
@@ -318,7 +347,8 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       + 'commitments for the next horizon. A reason or a number given again replaces the one there. Changes are saved one '
       + 'after another; if one fails, the answer says how many were saved. Answers the review as get_review does, with its deal '
       + 'lines (deals.kind: live, kept, noLines, unavailable or none, as get_review says). Never holds '
-      + 'the review: the person does that.',
+      + 'the review: the person does that. A number must be one of the partner type\'s scorecard (get_operating_model lists its '
+      + 'category\'s); another is refused before anything is saved.',
     input: z.object({
       mapId: id,
       reasons: z.array(z.object({ activityId: id, reason: text }).strict()).max(50)
@@ -330,6 +360,15 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
     }).strict(),
     run: async (ctx, input) => {
       const { mapId } = input;
+      // [builder's call] (decision 8) Every number is checked against the partner type's scorecard after one read and before
+      // the prep is opened or anything is written, for an update of a row typed by hand as for a new number. Costs if
+      // wrong: one read of the review.
+      if ((input.numbers ?? []).length > 0) {
+        const before = await readReview(ctx.deps, ctx.actor, { mapId });
+        if (!before.ok) return forAgent(before);
+        const own = scoreKeysOf(categoryOf(before.value.partnerType));
+        if (input.numbers!.some((n) => !own.includes(n.key))) return { ok: false, error: 'invalid', message: COPY.REVIEW_NUMBER_NOT_FOR_TYPE };
+      }
       const opened = forAgent(await openReview(ctx.deps, ctx.actor, { mapId }));
       if (!opened.ok) return opened;
       const read = opened.value;
