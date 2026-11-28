@@ -1,6 +1,6 @@
 'use client';
 
-// The Mutual Action Plan area of a partner type's tab (spec 5.1, 5.4), in place of the Recruitment app's MAP card. Its numbers are the Plans page's card's.
+// The Mutual Action Plan tab of a partner type (spec 5.1, 5.4), in place of the Recruitment app's MAP card. Its numbers are the Plans page's card's.
 import type { Partner, PartnerChange } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { Map as MapIcon } from 'lucide-react';
@@ -129,8 +129,9 @@ export function MapAreaProvider({ load, start, remove, signMovingDates, settled 
  * The Mutual Action Plan area (spec 5.1): the MAP's health, the current horizon and its days left, the next milestone,
  * overdue activities and Open the MAP; without one, Start the MAP from the MAP step on. The yes/no stays a person's
  * answer (spec 5.4). The old "MAP link" field and the link to the MAP app are gone (owner, 2026-10-31): the Partner
- * record and the Partners tab keep the link as it is, unshown. It shows from the MAP step on, after signing, and
- * whenever the partner type has a MAP.
+ * record and the Partners tab keep the link as it is, unshown. From the MAP step on, after signing, and whenever the
+ * partner type has a MAP, it shows the MAP or Start the MAP. Before the step MAP with no MAP, it says when the plan starts,
+ * once the read finds none (while it reads, the loading line; a failed read says why).
  */
 export function MapArea() {
   const { partner, readOnly } = usePartner();

@@ -1,8 +1,9 @@
 'use client';
 
-// One company, with a tab for each partner type. The company facts and the people sit above the tabs.
-// The open type holds the stepper, the end of the partnership, its program and level, its business cases, its MAP, the
-// deals it works on with us, its markets and the recruitment work.
+// One company, with a tab for each partner type. The company line and the People line sit above the tabs. The open type
+// shows its header (the stepper, the end of the partnership, Remove) and its review to date, then its work in six tabs:
+// Recruitment (the desk check, calls, the partner hypothesis, qualification, markets and where it came from), Mutual Action
+// Plan, Business cases, Program, Deals and Business reviews.
 import {
   applyPartnerChanges, deleteSectionChanges, proposalViews, sectionsOf,
   type PartnerBook, type PartnerChange, type ProposalHead, type ProposalView,
@@ -127,7 +128,9 @@ function BackToPartners() {
 }
 
 /**
- * One company. The address is the company's id, and `?type=` opens one partner type. With none, the first type opens.
+ * One company. The address is the company's id; `?type=` opens one partner type (with none, the first type opens) and
+ * `?tab=` one of its tabs (with none, or one the type doesn't have, the tab its stage is at: `firstTab`). A click on a type
+ * or a tab puts it into the address with pushState, so Back and Forward go through them.
  * `proposals`: the person's agents' proposals for this company, from our index (ids, codes and times); their content
  * is the Partner book's Proposals tab, so the cards follow the book on screen.
  */
