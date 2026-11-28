@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Deal } from '../deals/types';
 import { makeReview, makeReviewDeal } from '../maps/test-builders';
 import { dealLineRows, keptDealLines, liveDealLines, previousKept } from './deal-lines';
@@ -39,6 +39,23 @@ describe('liveDealLines', () => {
     expect(lines.closed.map((l) => [l.dealId, l.stage, l.since, l.change])).toEqual([
       ['d_won001', 'won', '2026-10-01', null], ['d_lost01', 'lost', '2026-09-20', null],
     ]);
+  });
+
+  it('closed on the same day: by customer, in the same order on the server and in a browser of any language', () => {
+    // A browser in Swedish, where Å comes after Z: a comparison that names no language takes the browser's.
+    const compare = String.prototype.localeCompare;
+    const swedish = vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (this: string, that, locales, options) {
+      return compare.call(this, that, locales ?? 'sv', options);
+    });
+    try {
+      const lines = liveDealLines(input([
+        deal('d_zeta01', { customer: 'Zeta', status: 'won', closedOn: '2026-10-01' }),
+        deal('d_angs01', { customer: 'Ångström', status: 'lost', closedOn: '2026-10-01' }),
+      ]));
+      expect(lines.closed.map((l) => l.customer)).toEqual(['Ångström', 'Zeta']);
+    } finally {
+      swedish.mockRestore();
+    }
   });
 
   it('has no last day: a deal closed after the horizon’s last day is listed', () => {

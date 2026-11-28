@@ -81,7 +81,9 @@ export function liveDealLines(input: LiveDealLinesInput): DealLines {
   const listedBefore = (d: Deal, stage: StageChoice) => previous.some((p) => p.dealId === d.id && p.stage === stage && p.since === d.closedOn);
   const closed = deals
     .filter((d) => d.status !== 'open' && d.closedOn !== null && d.closedOn >= from && !listedBefore(d, stageChoiceOf(d)))
-    .sort((a, b) => b.closedOn!.localeCompare(a.closedOn!) || a.customer.localeCompare(b.customer))
+    // The customers compared in English, never the reader's language: the lines are made on the server and again in the
+    // browser, and closing keeps them in the order the person saw.
+    .sort((a, b) => b.closedOn!.localeCompare(a.closedOn!) || a.customer.localeCompare(b.customer, 'en'))
     .map((d) => line({ ...base(d), stage: stageChoiceOf(d), since: d.closedOn }, null));
   return { open, closed };
 }
