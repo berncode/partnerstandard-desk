@@ -105,7 +105,7 @@ describe('the quiet partners section', () => {
       expect(change).not.toHaveBeenCalled();
     });
 
-    it('a refused save brings the line back and shows the message', async () => {
+    it('a refused save brings the line back, shows the message and reads the page again', async () => {
       change.mockResolvedValue({ ok: false, error: 'forbidden', message: 'You can’t change this MAP.' });
       const user = userEvent.setup();
       show();
@@ -113,6 +113,7 @@ describe('the quiet partners section', () => {
       await user.type(screen.getByLabelText('Activity'), 'Joint webinar');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('You can’t change this MAP.'));
+      expect(router.refresh).toHaveBeenCalled();
       expect(screen.getByRole('link', { name: /Northwind/ })).toBeInTheDocument();
       expect(toasts.undo).not.toHaveBeenCalled();
     });
@@ -158,13 +159,14 @@ describe('the quiet partners section', () => {
       await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: null } } }));
     });
 
-    it('a refused save brings the line back and shows the message', async () => {
+    it('a refused save brings the line back, shows the message and reads the page again', async () => {
       change.mockResolvedValue({ ok: false, error: 'invalid', message: 'Pick a real date.' });
       const user = userEvent.setup();
       show();
       await user.click(screen.getByRole('button', { name: 'Schedule a business review for Northwind' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Pick a real date.'));
+      expect(router.refresh).toHaveBeenCalled();
       expect(screen.getByRole('link', { name: /Northwind/ })).toBeInTheDocument();
     });
   });
@@ -203,13 +205,14 @@ describe('the quiet partners section', () => {
       expect(change).not.toHaveBeenCalled();
     });
 
-    it('a refusal brings the line back and shows the message', async () => {
+    it('a refusal brings the line back, shows the message and reads the page again', async () => {
       partner.mockResolvedValue({ ok: false, error: 'invalid', message: 'This partner can’t move to Exit.' });
       const user = userEvent.setup();
       show();
       const dialog = await open(user);
       await user.click(within(dialog).getByRole('button', { name: 'Start the exit' }));
       await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('This partner can’t move to Exit.'));
+      expect(router.refresh).toHaveBeenCalled();
       expect(screen.getByRole('link', { name: /Northwind/ })).toBeInTheDocument();
       expect(toasts.undo).not.toHaveBeenCalled();
     });

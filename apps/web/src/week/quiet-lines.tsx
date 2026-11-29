@@ -42,6 +42,8 @@ function QuietRow({ line, today, readOnly, busy, onStep, onReview, onExit }: {
   const [asking, setAsking] = useState(false);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState<string>(addDays(today, AHEAD_DAYS));
+  // [builder's call] Opening one form closes the other (one `form` state). Costs if wrong: a typed step is lost on a click of
+  // "Schedule a business review".
   const toggle = (next: Exclude<Form, null>) => {
     setForm((now) => (now === next ? null : next));
     setDate(addDays(today, AHEAD_DAYS));
@@ -49,6 +51,8 @@ function QuietRow({ line, today, readOnly, busy, onStep, onReview, onExit }: {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    // [builder's call] Save is disabled for an empty step or date (below), and this guard says the same. Costs if wrong: no message
+    // says why Save is grey; the field itself is the cue.
     if (form === 'step' && title.trim()) onStep(line, title.trim(), date || null);
     if (form === 'review' && date) onReview(line, date);
   };
@@ -116,11 +120,17 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
   });
 
   const refused = (result: Extract<QuietAnswer, { ok: false }>) => {
+    // [builder's call] An `auth` refusal shows Reconnect Google and the line stays; Mark done doesn't do this. Costs if wrong: a
+    // reconnect banner on a page whose lines did not change.
     if (result.error === 'auth') onReconnect();
     else if (result.error === 'conflict') {
       sonnerNotify.info(result.message);
       refresh();
-    } else sonnerNotify.error(result.message);
+    } else {
+      // Plan decision 9: a refusal shows the action's message and the page reads again, as a conflict does.
+      sonnerNotify.error(result.message);
+      refresh();
+    }
   };
 
   /** The one flow of the three buttons: the line goes, the save runs, and on success an Undo toast. */
