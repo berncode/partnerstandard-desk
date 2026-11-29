@@ -35,6 +35,13 @@ describe('the app’s words', () => {
     expect(COPY.DEAL_IMPORT_BAD_VALUE('12k')).toBe('We couldn’t read “12k” as a number. Use a number, like 12000.');
   });
 
+  it('says why a CRM can’t be connected: its version, the key, the address', () => {
+    expect(COPY.CRM_OLD_VERSION(CRM_NAMES.twenty, '2.49.9')).toBe('This Twenty is version 2.49.9. PartnerStandard Desk needs 2.50 or newer.');
+    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.twenty)).toBe('Twenty didn’t accept the key. Paste a new one on Settings, under CRM.');
+    expect(COPY.CRM_UNREACHABLE(CRM_NAMES.twenty)).toBe('PartnerStandard Desk couldn’t reach Twenty at this address.');
+    expect(COPY.CRM_ADDRESS).toBe('PartnerStandard Desk can only connect to a public https address.');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');

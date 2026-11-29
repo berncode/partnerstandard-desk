@@ -3,6 +3,7 @@ import { COPY } from '@partner-desk/copy';
 import type { TursoAgentGrants } from '../db/turso-agent-grants';
 import type { TursoApiKeys } from '../db/turso-api-keys';
 import type { TursoCompanies } from '../db/turso-companies';
+import type { TursoCrmConnections } from '../db/turso-crm-connections';
 import type { TursoDirectory } from '../db/turso-directory';
 import type { TursoEventSink } from '../db/turso-events';
 import type { TursoFolderStore } from '../db/turso-folders';
@@ -25,6 +26,8 @@ export interface AccountDeps {
   agentGrants: Pick<TursoAgentGrants, 'deleteForUser'>;
   /** The person's webhooks, the deliveries waiting for them, and the marks of events sent once. */
   webhooks: Pick<TursoWebhooks, 'deleteForUser'>;
+  /** The person's CRM connection: its address and encrypted key. What Desk added to the CRM stays there. */
+  crmConnections: Pick<TursoCrmConnections, 'deleteForUser'>;
   /** The index of agents' proposals for the person (ids, codes and times). The Proposals tab stays in their Drive. */
   proposals: Pick<TursoProposals, 'deleteForUser'>;
   directory: Pick<TursoDirectory, 'fileIdsForOwner' | 'mapIdsForOwner' | 'deleteForOwner'>;
@@ -62,8 +65,8 @@ export const DELETE_FAILED = COPY.DELETE_ACCOUNT_FAILED;
  *
  * The directory is read first, to name the files; the owner's API keys and agent grants go next, so no agent acts for
  * the account while it is deleted (the OAuth provider's rows also have to go before the user row: their links to it
- * don't cascade), and its webhooks with their queue, so no event goes out for it, and the index of its agents'
- * proposals (the Proposals tab stays in the owner's Drive); then the owner's share links, review summary links MAP links and the personal links of people at partners (with
+ * don't cascade), and its webhooks with their queue, so no event goes out for it, and its CRM connection with the
+ * encrypted key, so no read runs for it, and the index of its agents' proposals (the Proposals tab stays in the owner's Drive); then the owner's share links, review summary links MAP links and the personal links of people at partners (with
  * their sessions) go next, so no link to a case, a review or a MAP outlives the account; the email log's rows and the link holders' changes of the owner's
  * MAPs, and the rows tied to those files, follow; the directory rows go
  * after them, so a failure part-way still leaves the file ids to find on a retry. The user goes last, so the person
@@ -81,6 +84,8 @@ export async function deleteAccount(deps: AccountDeps, userId: string, { member 
     await deps.agentGrants.deleteForUser(userId);
     step = 'webhooks';
     await deps.webhooks.deleteForUser(userId);
+    step = 'crm_connections';
+    await deps.crmConnections.deleteForUser(userId);
     step = 'proposals';
     await deps.proposals.deleteForUser(userId);
     step = 'share_links';

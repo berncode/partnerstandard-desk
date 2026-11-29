@@ -148,6 +148,13 @@
       "when": 1795778888962,
       "tag": "0020_partner_links",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795919637336,
+      "tag": "0021_crm_connections",
+      "breakpoints": true
     }
   ]
 }

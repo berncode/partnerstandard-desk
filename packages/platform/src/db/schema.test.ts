@@ -69,6 +69,12 @@ describe('schema', () => {
       webhooks: ['created_at', 'events', 'first_failure_at', 'id', 'secret_enc', 'status', 'turned_on_at', 'url', 'user_id'],
       webhook_deliveries: ['attempts', 'data', 'done_at', 'given_up_at', 'id', 'last_status', 'next_try_at', 'occurred_at', 'type', 'webhook_id'],
       webhook_marks: ['at', 'key', 'user_id'],
+      // A company's CRM connection: the address, the key encrypted and its last four characters, a status, the read cursor
+      // (a time and a deal id) and times. Never a deal's name, value or stage, nor a company's name.
+      crm_connections: [
+        'base_url', 'company_id', 'created_at', 'cursor_at', 'cursor_id', 'id', 'key_enc', 'key_last4', 'kind', 'last_full_at', 'last_read_at', 'matched_at',
+        'status', 'user_id',
+      ],
       // A company server's workspace (plan 15): its key, its members' ids and roles, and the invited addresses until the
       // first sign-in. Hosted never writes these.
       workspace: ['created_at', 'id', 'slot'],

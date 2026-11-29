@@ -2,7 +2,7 @@ import type { Deps, WebhookStore } from '@partner-desk/commands';
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
-  SqliteTrash, TursoCompanies, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions,
+  SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions,
   TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
 import {
@@ -206,6 +206,8 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     events: new TursoEventSink(wiring.db, wiring.log),
     webhooks: webhookStore(wiring),
     proposals: new TursoProposals(wiring.db),
+    // The CRM keys are encrypted with the key that encrypts the webhook secrets and the Google tokens.
+    crmConnections: new TursoCrmConnections(wiring.db, { key: wiring.webhooks.key }),
     clock: () => new Date().toISOString(),
     log: wiring.log,
     ids: { event: () => `ev_${randomSuffix(16)}` },

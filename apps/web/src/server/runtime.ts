@@ -6,7 +6,7 @@ import {
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
   TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoNotificationLog,
-  TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
+  TursoCrmConnections, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
 } from '@partner-desk/platform';
 import {
@@ -235,6 +235,7 @@ export function accountDeps(): AccountDeps {
     apiKeys: new TursoApiKeys(db),
     agentGrants: new TursoAgentGrants(db),
     webhooks: new TursoWebhooks(db, { key: serverEnv().BETTER_AUTH_SECRET, allowPrivate: serverEnv().WEBHOOKS_ALLOW_PRIVATE }),
+    crmConnections: new TursoCrmConnections(db, { key: serverEnv().BETTER_AUTH_SECRET }),
     proposals: new TursoProposals(db),
     directory: new TursoDirectory(db),
     shareLinks: new TursoShareLinks(db),

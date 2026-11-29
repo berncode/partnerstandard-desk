@@ -476,6 +476,16 @@ describe('buildDeps for anyone', () => {
     expect(sendSoon).toHaveBeenCalledWith(anna.userId);
   });
 
+  it('keeps the company’s CRM connection in Turso, its key encrypted with the key that encrypts the webhook secrets', async () => {
+    const deps = buildDeps(wiring, { userId: anna.userId, storage: 'memory' });
+    const saved = await deps.crmConnections.save({ userId: anna.userId, companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-wxyz' });
+    const [row] = await db.select().from(schema.crmConnections);
+    expect(row).toMatchObject({ id: saved.id, companyId: COMPANY, keyLast4: 'wxyz' });
+    expect(row!.keyEnc).not.toContain('twenty-key');
+    const later = buildDeps(wiring, { userId: anna.userId, storage: 'google' });
+    expect(await later.crmConnections.key(saved.id)).toBe('twenty-key-wxyz');
+  });
+
   it('a failure to schedule the sending is logged and never fails the signing', async () => {
     wiring.webhooks = { ...wiring.webhooks, afterEnqueue: () => { throw new Error('after() outside a request'); } };
     const deps = buildDeps(wiring, { userId: anna.userId, storage: 'memory' });

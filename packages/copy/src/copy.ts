@@ -88,9 +88,17 @@ export const COPY = {
   DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
   DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
-  /** A deal stays with the partner it was added to. */
   /** A field the CRM holds, on a deal that comes from it. */
   CRM_HELD: (crm: string) => `Change this in ${crm}.`,
+  /** A connected CRM older than PartnerStandard Desk supports. `version` as the CRM gives it, without a leading v. */
+  CRM_OLD_VERSION: (crm: string, version: string) => `This ${crm} is version ${version}. PartnerStandard Desk needs 2.50 or newer.`,
+  /** The CRM refused the key (it was revoked, mistyped, or may not do what is needed). */
+  CRM_KEY_REFUSED: (crm: string) => `${crm} didn’t accept the key. Paste a new one on Settings, under CRM.`,
+  /** The CRM didn't answer, or answered in a way PartnerStandard Desk can't read. */
+  CRM_UNREACHABLE: (crm: string) => `PartnerStandard Desk couldn’t reach ${crm} at this address.`,
+  /** Hosted: a CRM address that isn't public https (a private network, plain http, another scheme). */
+  CRM_ADDRESS: 'PartnerStandard Desk can only connect to a public https address.',
+  /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
   DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',

@@ -1,0 +1,302 @@
+import { COPY } from '@partner-desk/copy';
+import type { CrmAdapter, CrmCursor, CrmDeal } from '@partner-desk/core';
+import { runCrmContract } from '@partner-desk/core/crm-contract';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createTwentyAdapter, type TwentyOptions } from './adapter';
+import { startFakeTwenty, type FakeTwenty, type FakeTwentyOptions } from './fake-server';
+
+const fakes: FakeTwenty[] = [];
+afterEach(async () => {
+  await Promise.all(fakes.splice(0).map((fake) => fake.close()));
+});
+
+async function twenty(options: FakeTwentyOptions = {}): Promise<FakeTwenty> {
+  const fake = await startFakeTwenty(options);
+  fakes.push(fake);
+  return fake;
+}
+const adapterOn = (fake: FakeTwenty, over: Partial<TwentyOptions> = {}): CrmAdapter =>
+  createTwentyAdapter({ baseUrl: fake.url, key: fake.key, allowPrivate: true, ...over });
+
+runCrmContract('twenty', async () => {
+  const fake = await twenty();
+  return { crm: adapterOn(fake), seed: fake.seed };
+});
+
+// Twenty's own pages smaller than Desk's: every list is read over several of them.
+runCrmContract('twenty, two records a page', async () => {
+  const fake = await twenty({ maxPageSize: 2 });
+  return { crm: adapterOn(fake), seed: fake.seed };
+});
+
+const NORTHWIND = { id: 'company-northwind', name: 'Northwind Traders', website: 'northwind.example' };
+const aDeal = (id: string, updatedAt: string, over: Partial<CrmDeal> = {}): CrmDeal => ({
+  id, name: `Deal ${id}`, company: NORTHWIND, partnerCompanyIds: ['company-fabrikam'], stage: 'NEW', stageChangedAt: null,
+  amount: { value: 1000, currency: 'EUR' }, closeDate: null, ownerName: 'Ruth Meyer', updatedAt, deletedAt: null, ...over,
+});
+
+async function readAll(crm: CrmAdapter, cursor: CrmCursor | null, limit: number): Promise<CrmDeal[]> {
+  const deals: CrmDeal[] = [];
+  let next = cursor;
+  for (let page = 0; page < 20; page += 1) {
+    const out = await crm.changedSince(next, limit);
+    if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+    deals.push(...out.value.deals);
+    next = out.value.next;
+    if (next === null) return deals;
+  }
+  throw new Error('changedSince never said that nothing is left');
+}
+
+const calls = (fake: FakeTwenty, path: string, method = 'GET') => fake.requests.filter((r) => r.path === path && r.method === method);
+
+describe('the Twenty adapter', () => {
+  it('refuses a Twenty older than 2.50 with its version, and takes 2.50.0 and later, with a v or without', async () => {
+    const old = await twenty({ version: 'v2.49.9' });
+    const crm = adapterOn(old);
+    const refused = { ok: false, error: 'old_version', message: 'This Twenty is version 2.49.9. PartnerStandard Desk needs 2.50 or newer.' };
+    expect(await crm.check()).toEqual(refused);
+    expect(refused.message).toBe(COPY.CRM_OLD_VERSION('Twenty', '2.49.9'));
+    expect(await crm.inspect()).toEqual(refused);
+    expect(await crm.changedSince(null, 10)).toEqual(refused);
+    expect(await crm.partnerDealIds()).toEqual(refused);
+    expect(old.requests.filter((r) => r.path.startsWith('/rest/'))).toEqual([]);
+
+    for (const [version, shown] of [['v2.50.0', '2.50.0'], ['2.51.3', '2.51.3'], ['v3.0.0', '3.0.0']] as const) {
+      const fake = await twenty({ version });
+      expect(await adapterOn(fake).check()).toEqual({ ok: true, value: { version: shown } });
+    }
+  });
+
+  it('a key Twenty refuses is auth, with the words for it, and never the key in an answer', async () => {
+    const fake = await twenty();
+    const wrong = 'pd-wrong-key-7f3a9c';
+    const crm = adapterOn(fake, { key: wrong });
+    const refused = { ok: false, error: 'auth', message: COPY.CRM_KEY_REFUSED('Twenty') };
+    const answers = [
+      await crm.check(), await crm.inspect(), await crm.setUp({ partnerLink: true, lostStage: true }), await crm.changedSince(null, 10),
+      await crm.partnerDealIds(), await crm.findCompanies({ website: 'northwind.example', name: 'Northwind' }),
+    ];
+    expect(answers).toEqual(answers.map(() => refused));
+    expect(JSON.stringify(answers)).not.toContain(wrong);
+  });
+
+  it('reads client-config once, without the key, and sends the key only with the /rest calls', async () => {
+    const fake = await twenty();
+    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const crm = adapterOn(fake);
+    expect((await crm.check()).ok).toBe(true);
+    expect((await crm.inspect()).ok).toBe(true);
+    expect((await crm.changedSince(null, 10)).ok).toBe(true);
+    expect(calls(fake, '/client-config')).toEqual([expect.objectContaining({ hadKey: false })]);
+    const rest = fake.requests.filter((r) => r.path.startsWith('/rest/'));
+    expect(rest.length).toBeGreaterThan(0);
+    expect(rest.every((r) => r.hadKey)).toBe(true);
+  });
+
+  it('a 403 on setup is forbidden, and from then on the key may not change the data model', async () => {
+    const fake = await twenty({ mayChangeModel: false });
+    const crm = adapterOn(fake);
+    expect(await crm.inspect()).toMatchObject({ ok: true, value: { partnerLink: 'missing', mayChangeModel: null } });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false })).toEqual({ ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(await crm.inspect()).toMatchObject({ ok: true, value: { partnerLink: 'missing', lostStage: false, mayChangeModel: false } });
+    // The Lost stage alone is refused the same way.
+    const other = adapterOn(fake);
+    expect(await other.setUp({ partnerLink: false, lostStage: true })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await other.inspect()).toMatchObject({ ok: true, value: { lostStage: false, mayChangeModel: false } });
+  });
+
+  it('a field named partner of another type is wrong_type, and setup leaves it as it is', async () => {
+    const fake = await twenty();
+    fake.addField({ name: 'partner', type: 'TEXT', label: 'Partner' });
+    const crm = adapterOn(fake);
+    expect(await crm.inspect()).toMatchObject({ ok: true, value: { partnerLink: 'wrong_type' } });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false })).toMatchObject({ ok: true, value: { partnerLink: 'wrong_type', mayChangeModel: null } });
+    expect(calls(fake, '/rest/metadata/fields', 'POST')).toEqual([]);
+
+    // A link to people, or a link turned off, is no link to a company either.
+    for (const field of [
+      { name: 'partner', type: 'RELATION', settings: { relationType: 'MANY_TO_ONE' }, relationTargetObjectMetadataId: 'person-object-id' },
+      { name: 'partner', type: 'RELATION', settings: { relationType: 'ONE_TO_MANY' } },
+      { name: 'partner', type: 'RELATION', isActive: false },
+    ]) {
+      const other = await twenty();
+      other.addField(field);
+      expect(await adapterOn(other).inspect()).toMatchObject({ ok: true, value: { partnerLink: 'wrong_type' } });
+    }
+  });
+
+  it('a field made meanwhile elsewhere: a taken name counts as present only once its type is read again', async () => {
+    const fake = await twenty();
+    fake.onRequest = (request) => {
+      if (request.method === 'POST' && request.path === '/rest/metadata/fields') fake.addPartnerRelation();
+    };
+    expect(await adapterOn(fake).setUp({ partnerLink: true, lostStage: false })).toMatchObject({ ok: true, value: { partnerLink: 'present' } });
+    expect(calls(fake, '/rest/metadata/objects')).toHaveLength(2);
+
+    const text = await twenty();
+    text.onRequest = (request) => {
+      if (request.method === 'POST' && request.path === '/rest/metadata/fields') text.addField({ name: 'partner', type: 'TEXT' });
+    };
+    expect(await adapterOn(text).setUp({ partnerLink: true, lostStage: false })).toMatchObject({ ok: true, value: { partnerLink: 'wrong_type' } });
+  });
+
+  it('adds the partner field with its approved words, and Lost with every stage option sent back with its id and color', async () => {
+    const fake = await twenty();
+    const crm = adapterOn(fake);
+    expect(await crm.setUp({ partnerLink: true, lostStage: true })).toMatchObject({ ok: true, value: { partnerLink: 'present', lostStage: true, mayChangeModel: true } });
+    const [field] = calls(fake, '/rest/metadata/fields', 'POST');
+    expect(field!.body).toEqual({
+      objectMetadataId: '4a52d8b4-92cb-4d0b-bd55-eccb3388233e', type: 'RELATION', name: 'partner', label: 'Partner', icon: 'IconAffiliate',
+      description: 'Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.', isNullable: true,
+      relationCreationPayload: {
+        type: 'MANY_TO_ONE', targetObjectMetadataId: expect.any(String), targetFieldLabel: 'Partner opportunities', targetFieldIcon: 'IconAffiliate',
+      },
+    });
+    const [stage] = fake.requests.filter((r) => r.method === 'PATCH');
+    expect(stage!.path).toBe('/rest/metadata/fields/132bc1d5-063e-4fcd-a610-94c6df74b6f3');
+    expect(stage!.body).toEqual({
+      options: [
+        { id: '20202020-8e01-4afd-9c39-d2063097587a', color: 'red', label: 'New', value: 'NEW', position: 0 },
+        { id: '20202020-e685-4671-ac32-26d304dacb6e', color: 'purple', label: 'Screening', value: 'SCREENING', position: 1 },
+        { id: '20202020-dde9-4acc-b5ca-f6531a8ecb4a', color: 'sky', label: 'Meeting', value: 'MEETING', position: 2 },
+        { id: '20202020-696e-4f6b-91bc-f413e9b2f654', color: 'turquoise', label: 'Proposal', value: 'PROPOSAL', position: 3 },
+        { id: '20202020-0bb5-4a6f-a8b2-774bbad21104', color: 'yellow', label: 'Customer', value: 'CUSTOMER', position: 4 },
+        { label: 'Lost', value: 'LOST', position: 5, color: 'gray' },
+      ],
+    });
+  });
+
+  it('reads a deal as Desk needs it: the amount from micros, the owner’s name, the bare website, the close day, no company', async () => {
+    const fake = await twenty();
+    const deals = [
+      aDeal('deal-a', '2026-11-01T09:00:00.000Z', { amount: { value: 12000.5, currency: 'USD' }, closeDate: '2026-12-31', ownerName: 'Mary Ann Smith' }),
+      aDeal('deal-b', '2026-11-01T10:00:00.000Z', { company: null, amount: null, ownerName: '', stage: 'PROPOSAL' }),
+    ];
+    for (const deal of deals) await fake.seed.deal(deal);
+    expect(await readAll(adapterOn(fake), null, 10)).toEqual(deals);
+    // As Twenty keeps them: micros, and a website without its scheme or www.
+    const [listed] = calls(fake, '/rest/opportunities').filter((r) => r.query.depth === '1');
+    expect(listed!.query).toMatchObject({ order_by: 'updatedAt[AscNullsFirst]' });
+    await fake.seed.company({ id: 'company-contoso', name: 'Contoso', website: 'https://www.contoso.example/' });
+    expect(await adapterOn(fake).findCompanies({ website: 'contoso.example', name: '' })).toEqual({
+      ok: true, value: [{ id: 'company-contoso', name: 'Contoso', website: 'contoso.example' }],
+    });
+  });
+
+  it('finds a company by its name, whatever legal form and punctuation it carries, and only that one', async () => {
+    const fake = await twenty();
+    await fake.seed.company({ id: 'company-gmbh', name: 'Northwind Traders GmbH', website: '' });
+    await fake.seed.company({ id: 'company-other', name: 'Northwind Logistics', website: 'logistics.example' });
+    expect(await adapterOn(fake).findCompanies({ website: '', name: 'Northwind Traders' })).toEqual({
+      ok: true, value: [{ id: 'company-gmbh', name: 'Northwind Traders GmbH', website: '' }],
+    });
+    expect(await adapterOn(fake).findCompanies({ website: '', name: '' })).toEqual({ ok: true, value: [] });
+  });
+
+  it('dates the stage from its history: one call for each deal on the page that names a partner, none for others', async () => {
+    const fake = await twenty();
+    await fake.seed.deal(aDeal('deal-p', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    await fake.seed.deal(aDeal('deal-n', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
+    await fake.seed.deal(aDeal('deal-t', '2026-11-01T11:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
+    await fake.seed.remove('deal-t', 'trash');
+    const crm = adapterOn(fake);
+    const read = await readAll(crm, null, 10);
+    expect(read.map((d) => [d.id, d.stageChangedAt])).toEqual([['deal-p', '2026-10-20T08:00:00.000Z'], ['deal-n', null], ['deal-t', null]]);
+    const history = calls(fake, '/rest/timelineActivities');
+    expect(history.map((r) => r.query)).toEqual([{ filter: 'targetOpportunityId[eq]:"deal-p"', order_by: 'happensAt[DescNullsLast]', limit: '50' }]);
+
+    await fake.seed.update('deal-p', { stage: 'PROPOSAL' });
+    const [moved] = await readAll(crm, { updatedAt: read.at(-1)!.updatedAt, id: read.at(-1)!.id }, 10);
+    expect(moved).toMatchObject({ id: 'deal-p', stage: 'PROPOSAL' });
+    expect(moved!.stageChangedAt).toBe(moved!.updatedAt);
+  });
+
+  it('a stage history Twenty can’t give now leaves the date unknown, asks no more for that page, and the read goes on', async () => {
+    const fake = await twenty();
+    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    await fake.seed.deal(aDeal('deal-b', '2026-11-01T10:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
+    fake.failNext('/rest/timelineActivities', 429);
+    const out = await adapterOn(fake).changedSince(null, 10);
+    expect(out).toMatchObject({ ok: true, value: { next: null } });
+    if (!out.ok) return;
+    expect(out.value.deals.map((d) => [d.id, d.stageChangedAt])).toEqual([['deal-a', null], ['deal-b', null]]);
+    expect(calls(fake, '/rest/timelineActivities')).toHaveLength(1);
+  });
+
+  it('pages deals that share a millisecond in Twenty’s finer order without losing one', async () => {
+    // Twenty orders by microseconds and shows milliseconds: deal-b comes first in its pages, deal-a first in Desk's order.
+    const fake = await twenty({ maxPageSize: 1 });
+    const at = '2026-11-02T09:00:00.000Z';
+    await fake.seed.deal(aDeal('deal-a', at));
+    await fake.seed.deal(aDeal('deal-b', at));
+    fake.setSubMillisecond('deal-a', 500);
+    fake.setSubMillisecond('deal-b', 14);
+    expect((await readAll(adapterOn(fake), null, 1)).map((d) => d.id)).toEqual(['deal-a', 'deal-b']);
+  });
+
+  it('merges the deals moved to the trash into the changed ones, in order, cut at the limit', async () => {
+    const fake = await twenty();
+    for (const id of ['deal-a', 'deal-b', 'deal-c', 'deal-d']) await fake.seed.deal(aDeal(id, '2026-11-01T09:00:00.000Z'));
+    const crm = adapterOn(fake);
+    const first = await readAll(crm, null, 10);
+    const cursor = { updatedAt: first.at(-1)!.updatedAt, id: first.at(-1)!.id };
+    await fake.seed.remove('deal-c', 'trash');
+    await fake.seed.update('deal-a', { name: 'Renamed' });
+    await fake.seed.remove('deal-b', 'trash');
+    await fake.seed.update('deal-d', { stage: 'MEETING' });
+    const page = await crm.changedSince(cursor, 3);
+    if (!page.ok) throw new Error(page.message);
+    expect(page.value.deals.map((d) => [d.id, d.deletedAt !== null])).toEqual([['deal-c', true], ['deal-a', false], ['deal-b', true]]);
+    expect(page.value.next).toEqual({ updatedAt: page.value.deals[2]!.updatedAt, id: 'deal-b' });
+    expect(await crm.changedSince(page.value.next, 3)).toMatchObject({ ok: true, value: { deals: [expect.objectContaining({ id: 'deal-d' })], next: null } });
+  });
+
+  it('Twenty down, or an answer Desk can’t read, is unavailable; a missing page is not_found; a refused request is invalid', async () => {
+    const fake = await twenty();
+    const crm = adapterOn(fake);
+    const down = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
+    fake.failNext('/rest/opportunities', 503);
+    expect(await crm.changedSince(null, 10)).toEqual(down);
+    fake.failNext('/rest/opportunities', 400);
+    expect(await crm.partnerDealIds()).toEqual({ ...down, error: 'invalid' });
+    const other = await twenty();
+    other.failNext('/client-config', 404);
+    expect(await adapterOn(other).check()).toEqual({ ...down, error: 'not_found' });
+    const weird = await twenty();
+    weird.config = { ...weird.config, appVersion: undefined as unknown as string };
+    expect(await adapterOn(weird).check()).toEqual(down);
+  });
+
+  it('never gives part of the partner deals: a page that fails fails the list', async () => {
+    const fake = await twenty({ maxPageSize: 1 });
+    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.deal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+    fake.failNext('/rest/opportunities', 500, 1);
+    expect(await adapterOn(fake).partnerDealIds()).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(await adapterOn(fake).partnerDealIds()).toEqual({ ok: true, value: ['deal-a', 'deal-b'] });
+  });
+
+  it('hosted, refuses a private address before any call, and the API address Twenty names passes the same guard', async () => {
+    const fake = await twenty();
+    const refused = { ok: false, error: 'address', message: COPY.CRM_ADDRESS };
+    expect(await adapterOn(fake, { allowPrivate: false }).check()).toEqual(refused);
+    expect(fake.requests).toEqual([]);
+
+    fake.config = { ...fake.config, serverUrl: 'ftp://127.0.0.1/' };
+    expect(await adapterOn(fake).check()).toEqual(refused);
+    expect(fake.requests.filter((r) => r.path.startsWith('/rest/'))).toEqual([]);
+  });
+
+  it('calls /rest where client-config says, and links each deal to the address the person typed', async () => {
+    const app = await twenty();
+    const api = await twenty();
+    app.config = { ...app.config, serverUrl: `${api.url}/` };
+    const crm = adapterOn(app, { baseUrl: `${app.url}/` });
+    expect(await crm.check()).toMatchObject({ ok: true });
+    expect(app.requests.map((r) => r.path)).toEqual(['/client-config']);
+    expect(api.requests.map((r) => r.path)).toEqual(['/rest/opportunities']);
+    expect(crm.dealUrl('74f50301-acfe-4e5f-a842-cc352bb7bbb7')).toBe(`${app.url}/object/opportunity/74f50301-acfe-4e5f-a842-cc352bb7bbb7`);
+    expect(crm.kind).toBe('twenty');
+  });
+});

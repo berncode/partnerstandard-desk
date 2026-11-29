@@ -1,0 +1,452 @@
+// The Twenty adapter: the CRM contract (core/crm/contract.ts) over Twenty's REST API, from version 2.50.0, as the live
+// check of Twenty v2.50.1 found it (fixtures/). Every call goes through crmRequest, so hosted reaches only public https
+// addresses. The key goes only with the /rest calls, never into an answer or a message: failures carry the copy texts.
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
+import {
+  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeal, type CrmError, type CrmFailure, type CrmResult,
+  type CrmSetup, type CrmStage,
+} from '@partner-desk/core';
+import { crmRequest, type CrmResponse } from '../request';
+
+export interface TwentyOptions {
+  /** The address the person typed: where they open Twenty. Its client-config says where the API is. */
+  baseUrl: string;
+  key: string;
+  /** A company server and the tests: http and private addresses. Hosted: never. */
+  allowPrivate: boolean;
+  /** Each call at most [builder's call: 10 seconds, as a webhook delivery]. */
+  timeoutMs?: number;
+  /** Replaces DNS in tests. */
+  resolve?: (host: string) => Promise<string[]>;
+}
+
+const NAME = CRM_NAMES.twenty;
+const OLDEST: readonly [number, number, number] = [2, 50, 0];
+const TIMEOUT_MS = 10_000;
+/** Twenty's largest page. */
+const PAGE = 200;
+/** An answer's body at most [builder's call]: a page of 200 deals with their companies is well under 1 MB. */
+const MAX_BYTES = 8 * 1024 * 1024;
+/** The data model of every object with its fields is the largest answer [builder's call]. */
+const MODEL_MAX_BYTES = 32 * 1024 * 1024;
+/** Pages of one list in one `changedSince` [builder's call]: 10,000 deals changed within one millisecond stop the read. */
+const LIST_PAGES = 50;
+/** Pages of partner deals [builder's call]: 20,000 partner deals; more fail the full pass rather than give part of it. */
+const ID_PAGES = 100;
+/** The newest entries of a deal's history read for its last stage change [builder's call]. */
+const HISTORY = 50;
+
+/**
+ * What Desk writes into the customer's Twenty, as the owner approved it (design point 11): the field Partner on
+ * opportunities, its company side, and the stage Lost.
+ */
+const PARTNER_FIELD = {
+  name: 'partner', label: 'Partner', icon: 'IconAffiliate',
+  description: 'Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.',
+  targetFieldLabel: 'Partner opportunities',
+} as const;
+const LOST = { label: 'Lost', value: 'LOST', color: 'gray' } as const;
+
+type Json = Record<string, unknown>;
+const asJson = (value: unknown): Json | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Json : null);
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const time = (value: string): number => Date.parse(value);
+const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
+const fail = (error: CrmError, message: string): CrmFailure => ({ ok: false, error, message });
+const unreachable = (): CrmFailure => fail('unavailable', COPY.CRM_UNREACHABLE(NAME));
+const withoutSlash = (address: string) => address.trim().replace(/\/+$/, '');
+
+/** Why a call failed, in Desk's words; never the CRM's own text, which may echo what was sent. */
+function failureOf(res: CrmResponse): CrmFailure {
+  if (res.status === 0 && 'reason' in res) return res.reason === 'address' ? fail('address', COPY.CRM_ADDRESS) : unreachable();
+  if (res.status === 401) return fail('auth', COPY.CRM_KEY_REFUSED(NAME));
+  if (res.status === 403) return fail('forbidden', COPY.CRM_KEY_REFUSED(NAME));
+  if (res.status === 404) return fail('not_found', COPY.CRM_UNREACHABLE(NAME));
+  if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
+  return unreachable();
+}
+
+const succeeded = (res: CrmResponse): boolean => res.status >= 200 && res.status < 300;
+
+/** "v2.50.1" and "2.50.1" are 2.50.1 (Ruling K); false for anything that isn't a version. */
+function atLeastOldest(version: string): boolean {
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(version);
+  if (!match) return false;
+  const parts = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
+  for (let i = 0; i < OLDEST.length; i += 1) if (parts[i] !== OLDEST[i]) return parts[i]! > OLDEST[i]!;
+  return true;
+}
+
+/** A query string, every value encoded: Twenty's filters hold brackets, quotes and colons. */
+const query = (params: Record<string, string | null>) => Object.entries(params)
+  .filter((entry): entry is [string, string] => entry[1] !== null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+
+/** One page of a Twenty list (`{ data: { [plural]: [] }, pageInfo }`); null when the answer isn't one. */
+function pageOf(json: unknown, plural: string): { records: Json[]; endCursor: string | null; hasNextPage: boolean } | null {
+  const body = asJson(json);
+  const records = asJson(body?.data)?.[plural];
+  if (!Array.isArray(records)) return null;
+  const info = asJson(body?.pageInfo);
+  return { records: records.map(asJson).filter((r): r is Json => r !== null), endCursor: text(info?.endCursor), hasNextPage: info?.hasNextPage === true };
+}
+
+const companyOf = (record: Json): CrmCompany | null => {
+  const id = text(record.id);
+  if (id === null) return null;
+  return { id, name: text(record.name) ?? '', website: domainOf(text(asJson(record.domainName)?.primaryLinkUrl) ?? '') ?? '' };
+};
+
+/** Twenty's opportunity (read with depth=1) as Desk's deal; its stage history comes after. Null: no id or no time. */
+function dealOf(record: Json): CrmDeal | null {
+  const id = text(record.id);
+  const updatedAt = text(record.updatedAt);
+  if (id === null || updatedAt === null || !Number.isFinite(time(updatedAt))) return null;
+  const related = asJson(record.company);
+  const companyId = text(record.companyId);
+  const company = related ? companyOf(related) : companyId !== null ? { id: companyId, name: '', website: '' } : null;
+  const partnerId = text(record.partnerId) ?? text(asJson(record.partner)?.id);
+  const amount = asJson(record.amount);
+  // A number, or a string for a big one.
+  const rawMicros = amount?.amountMicros;
+  const micros = typeof rawMicros === 'number' ? rawMicros : typeof rawMicros === 'string' && rawMicros.trim() !== '' ? Number(rawMicros) : NaN;
+  const currency = text(amount?.currencyCode);
+  const closeDate = text(record.closeDate);
+  const owner = asJson(asJson(record.owner)?.name);
+  return {
+    id, name: text(record.name) ?? '', company, partnerCompanyIds: partnerId === null ? [] : [partnerId], stage: text(record.stage) ?? '',
+    stageChangedAt: null,
+    amount: Number.isFinite(micros) && currency !== null && currency !== '' ? { value: micros / 1_000_000, currency } : null,
+    closeDate: closeDate !== null && /^\d{4}-\d{2}-\d{2}/.test(closeDate) ? closeDate.slice(0, 10) : null,
+    ownerName: [text(owner?.firstName), text(owner?.lastName)].filter((part): part is string => part !== null && part.trim() !== '').join(' ').trim(),
+    updatedAt, deletedAt: text(record.deletedAt),
+  };
+}
+
+/** Desk's order: (`updatedAt`, `id`), the times as instants. */
+const compare = (a: CrmCursor, b: CrmCursor): number => (time(a.updatedAt) - time(b.updatedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** The newest stage change in a deal's history; null when it has none. */
+function stageChangeOf(json: unknown): string | null {
+  const page = pageOf(json, 'timelineActivities');
+  let newest: string | null = null;
+  for (const entry of page?.records ?? []) {
+    const moved = asJson(asJson(asJson(entry.properties)?.diff)?.stage);
+    const at = text(entry.happensAt);
+    if (moved === null || at === null || !Number.isFinite(time(at))) continue;
+    if (newest === null || time(at) > time(newest)) newest = at;
+  }
+  return newest;
+}
+
+interface Model {
+  opportunityId: string;
+  companyId: string;
+  stageFieldId: string;
+  /** The stage options as Twenty has them, every property kept, to be sent back as they are. */
+  options: Json[];
+  partnerLink: CrmSetup['partnerLink'];
+}
+
+/** The field partner, as Desk can use it: a link from many deals to one company, turned on. */
+function partnerLinkOf(field: Json | undefined, companyObjectId: string): CrmSetup['partnerLink'] {
+  if (field === undefined) return 'missing';
+  if (field.type !== 'RELATION' || field.isActive === false) return 'wrong_type';
+  const relationType = asJson(field.settings)?.relationType;
+  if (relationType !== undefined && relationType !== 'MANY_TO_ONE') return 'wrong_type';
+  const target = text(field.relationTargetObjectMetadataId);
+  return target !== null && target !== companyObjectId ? 'wrong_type' : 'present';
+}
+
+/** Twenty answered that the name partner is taken (create-field-duplicate.json). */
+function nameTaken(res: CrmResponse): boolean {
+  if (res.status !== 400 || !('json' in res)) return false;
+  const fields = asJson(asJson(res.json)?.errors)?.fieldMetadata;
+  return Array.isArray(fields) && fields.some((f) => {
+    const errors = asJson(f)?.errors;
+    return Array.isArray(errors) && errors.some((e) => asJson(e)?.code === 'NOT_AVAILABLE' && asJson(e)?.value === PARTNER_FIELD.name);
+  });
+}
+
+/** The longest word of a company name, to search by: the name is then compared as Desk compares names. */
+const searchWord = (name: string): string => (name.match(/[\p{L}\p{N}]+/gu) ?? []).reduce((longest, word) => (word.length > longest.length ? word : longest), '');
+
+export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
+  const typed = withoutSlash(options.baseUrl);
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  /** What `inspect` says of the key: not known until a setup tried to change the data model. */
+  let mayChangeModel: boolean | null = null;
+  let config: Promise<CrmResult<{ version: string; api: string }>> | null = null;
+
+  const send = (url: string, method: 'GET' | 'POST' | 'PATCH', init: { key: boolean; body?: unknown; maxBytes?: number }) => crmRequest(url, {
+    method, headers: init.key ? { authorization: `Bearer ${options.key}` } : {}, ...(init.body === undefined ? {} : { body: init.body }),
+    timeoutMs, allowPrivate: options.allowPrivate, maxBytes: init.maxBytes ?? MAX_BYTES, ...(options.resolve ? { resolve: options.resolve } : {}),
+  });
+
+  /** client-config, once per adapter (Ruling H): the version, and where the API is. A failure to reach it is tried again. */
+  function ready(): Promise<CrmResult<{ version: string; api: string }>> {
+    config ??= readConfig().then((out) => {
+      if (!out.ok && (out.error === 'unavailable' || out.error === 'not_found')) config = null;
+      return out;
+    });
+    return config;
+  }
+
+  async function readConfig(): Promise<CrmResult<{ version: string; api: string }>> {
+    const res = await send(`${typed}/client-config`, 'GET', { key: false });
+    if (!succeeded(res) || !('json' in res)) return failureOf(res);
+    const body = asJson(res.json);
+    const raw = text(body?.appVersion)?.trim() ?? '';
+    if (raw === '') return unreachable();
+    const version = raw.replace(/^v/i, '');
+    if (!atLeastOldest(version)) return fail('old_version', COPY.CRM_OLD_VERSION(NAME, version));
+    const server = text(body?.serverUrl)?.trim() ?? '';
+    const api = server === '' ? typed : withoutSlash(server);
+    // The same guard as the typed address: here its form, at each call the address it leads to.
+    let parsed: URL;
+    try {
+      parsed = new URL(api);
+    } catch {
+      return fail('address', COPY.CRM_ADDRESS);
+    }
+    const allowed = parsed.protocol === 'https:' || (options.allowPrivate && parsed.protocol === 'http:');
+    if (!allowed || parsed.username !== '' || parsed.password !== '') return fail('address', COPY.CRM_ADDRESS);
+    return ok({ version, api });
+  }
+
+  /** One /rest call with the key, after client-config. Gives the raw answer, for a caller that reads a refusal. */
+  async function restRaw(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number): Promise<CrmResult<CrmResponse>> {
+    const cfg = await ready();
+    if (!cfg.ok) return cfg;
+    return ok(await send(`${cfg.value.api}${path}`, method, { key: true, ...(body === undefined ? {} : { body }), ...(maxBytes ? { maxBytes } : {}) }));
+  }
+
+  async function rest(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number): Promise<CrmResult<unknown>> {
+    const out = await restRaw(method, path, body, maxBytes);
+    if (!out.ok) return out;
+    return succeeded(out.value) && 'json' in out.value ? ok(out.value.json) : failureOf(out.value);
+  }
+
+  /** The opportunity and company objects, the stage field and the field partner. */
+  async function readModel(): Promise<CrmResult<Model>> {
+    const objects: Json[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const out = await rest('GET', `/rest/metadata/objects${after === null ? '' : `?${query({ starting_after: after })}`}`, undefined, MODEL_MAX_BYTES);
+      if (!out.ok) return out;
+      const body = asJson(out.value);
+      if (!Array.isArray(body?.data)) return unreachable();
+      objects.push(...body.data.map(asJson).filter((o): o is Json => o !== null));
+      const info = asJson(body.pageInfo);
+      const found = ['opportunity', 'company'].every((name) => objects.some((o) => o.nameSingular === name));
+      if (found || info?.hasNextPage !== true || text(info.endCursor) === null) break;
+      after = text(info.endCursor);
+    }
+    const opportunity = objects.find((o) => o.nameSingular === 'opportunity');
+    const company = objects.find((o) => o.nameSingular === 'company');
+    const opportunityId = text(opportunity?.id);
+    const companyId = text(company?.id);
+    const fields = Array.isArray(opportunity?.fields) ? opportunity.fields.map(asJson).filter((f): f is Json => f !== null) : [];
+    const stage = fields.find((f) => f.name === 'stage' && f.type === 'SELECT');
+    const stageFieldId = text(stage?.id);
+    if (opportunityId === null || companyId === null || stageFieldId === null) return fail('not_found', COPY.CRM_UNREACHABLE(NAME));
+    const options = Array.isArray(stage!.options) ? stage!.options.map(asJson).filter((o): o is Json => o !== null) : [];
+    return ok({ opportunityId, companyId, stageFieldId, options, partnerLink: partnerLinkOf(fields.find((f) => f.name === PARTNER_FIELD.name), companyId) });
+  }
+
+  const stagesOf = (model: Model): CrmStage[] => model.options
+    .map((o, i) => ({ value: text(o.value) ?? '', label: text(o.label) ?? '', position: typeof o.position === 'number' ? o.position : i }))
+    .filter((s) => s.value !== '').sort((a, b) => a.position - b.position);
+
+  const setupOf = (model: Model): CrmSetup => {
+    const stages = stagesOf(model);
+    return { partnerLink: model.partnerLink, stages, lostStage: stages.some((s) => s.value === LOST.value), mayChangeModel };
+  };
+
+  /**
+   * One list of deals read from Twenty's pages, those after `cursor` kept. Twenty orders by microseconds and shows
+   * milliseconds, so a deal may come after another of the same millisecond in Twenty's order and before it in Desk's:
+   * `horizon` is the millisecond of the last deal read from an unfinished list, and only deals before it are certain.
+   * Pages are read until `limit` of those are, or the list ends.
+   */
+  async function collect(filter: string | null, cursor: CrmCursor | null, limit: number):
+    Promise<CrmResult<{ deals: CrmDeal[]; horizon: number | null }>> {
+    const deals: CrmDeal[] = [];
+    let after: string | null = null;
+    let horizon = -Infinity;
+    for (let page = 0; page < LIST_PAGES; page += 1) {
+      const out = await rest('GET', `/rest/opportunities?${query({
+        filter, order_by: 'updatedAt[AscNullsFirst]', depth: '1', limit: String(Math.min(PAGE, limit)), starting_after: after,
+      })}`);
+      if (!out.ok) return out;
+      const list = pageOf(out.value, 'opportunities');
+      if (list === null) return unreachable();
+      for (const record of list.records) {
+        const deal = dealOf(record);
+        if (deal === null) continue;
+        horizon = Math.max(horizon, time(deal.updatedAt));
+        if (cursor === null || compare(deal, cursor) > 0) deals.push(deal);
+      }
+      if (!list.hasNextPage) return ok({ deals, horizon: null });
+      if (list.endCursor === null) return unreachable();
+      if (deals.filter((d) => time(d.updatedAt) < horizon).length >= limit) break;
+      after = list.endCursor;
+    }
+    return ok({ deals, horizon });
+  }
+
+  return {
+    kind: 'twenty',
+
+    async check() {
+      const cfg = await ready();
+      if (!cfg.ok) return cfg;
+      const out = await rest('GET', `/rest/opportunities?${query({ limit: '1' })}`);
+      return out.ok ? ok({ version: cfg.value.version }) : out;
+    },
+
+    async inspect() {
+      const model = await readModel();
+      return model.ok ? ok(setupOf(model.value)) : model;
+    },
+
+    async setUp(wanted) {
+      const read = await readModel();
+      if (!read.ok) return read;
+      let model = read.value;
+      let wrote = false;
+      if (wanted.partnerLink && model.partnerLink === 'missing') {
+        const out = await restRaw('POST', '/rest/metadata/fields', {
+          objectMetadataId: model.opportunityId, type: 'RELATION', name: PARTNER_FIELD.name, label: PARTNER_FIELD.label, icon: PARTNER_FIELD.icon,
+          description: PARTNER_FIELD.description, isNullable: true,
+          relationCreationPayload: {
+            type: 'MANY_TO_ONE', targetObjectMetadataId: model.companyId, targetFieldLabel: PARTNER_FIELD.targetFieldLabel, targetFieldIcon: PARTNER_FIELD.icon,
+          },
+        });
+        if (!out.ok) return out;
+        if (succeeded(out.value)) wrote = true;
+        else if (!nameTaken(out.value)) {
+          if (out.value.status === 403) mayChangeModel = false;
+          return failureOf(out.value);
+        }
+        // Made meanwhile, or made now: present only once its type is read again.
+        const again = await readModel();
+        if (!again.ok) return again;
+        // A name Twenty says is taken by a field Desk can't see is one Desk can't use either.
+        model = !wrote && again.value.partnerLink === 'missing' ? { ...again.value, partnerLink: 'wrong_type' } : again.value;
+      }
+      if (wanted.lostStage && !model.options.some((o) => o.value === LOST.value)) {
+        const position = model.options.reduce((next, o) => (typeof o.position === 'number' ? Math.max(next, o.position + 1) : next), model.options.length);
+        // Every option sent back as it is, with its id: Twenty keeps those it gets, and only those.
+        const out = await restRaw('PATCH', `/rest/metadata/fields/${encodeURIComponent(model.stageFieldId)}`, {
+          options: [...model.options, { label: LOST.label, value: LOST.value, position, color: LOST.color }],
+        });
+        if (!out.ok) return out;
+        if (!succeeded(out.value)) {
+          if (out.value.status === 403) mayChangeModel = false;
+          return failureOf(out.value);
+        }
+        wrote = true;
+        const again = await readModel();
+        if (!again.ok) return again;
+        model = again.value;
+      }
+      if (wrote) mayChangeModel = true;
+      return ok(setupOf(model));
+    },
+
+    async findCompanies({ website, name }) {
+      const cfg = await ready();
+      if (!cfg.ok) return cfg;
+      const domain = domainOf(website);
+      const key = companyKey(name);
+      const word = searchWord(name);
+      const searches = [
+        ...(domain === null ? [] : [`domainName.primaryLinkUrl[ilike]:"%${domain}%"`]),
+        ...(key === '' || word === '' ? [] : [`name[ilike]:"%${word}%"`]),
+      ];
+      const found = new Map<string, CrmCompany>();
+      for (const filter of searches) {
+        const out = await rest('GET', `/rest/companies?${query({ filter, limit: '60' })}`);
+        if (!out.ok) return out;
+        const list = pageOf(out.value, 'companies');
+        if (list === null) return unreachable();
+        for (const record of list.records) {
+          const company = companyOf(record);
+          if (company === null || found.has(company.id)) continue;
+          if ((domain !== null && domainOf(company.website) === domain) || (key !== '' && companyKey(company.name) === key)) found.set(company.id, company);
+        }
+      }
+      return ok([...found.values()]);
+    },
+
+    async changedSince(cursor, limit) {
+      const cfg = await ready();
+      if (!cfg.ok) return cfg;
+      const take = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1;
+      const from = cursor !== null && Number.isFinite(time(cursor.updatedAt)) ? cursor : null;
+      // A millisecond early: Twenty keeps microseconds, so a deal shown at the cursor's millisecond may lie just before it.
+      const since = from === null ? null : new Date(time(from.updatedAt) - 1).toISOString();
+      // Two lists (Ruling D): a normal list never holds a deal in the trash; one in the trash shows only when asked for.
+      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take);
+      if (!live.ok) return live;
+      const trashed = await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take);
+      if (!trashed.ok) return trashed;
+
+      // A deal deleted between the two reads is in both: its later state wins.
+      const latest = new Map<string, CrmDeal>();
+      for (const deal of [...live.value.deals, ...trashed.value.deals]) {
+        const known = latest.get(deal.id);
+        if (known === undefined || compare(deal, known) > 0) latest.set(deal.id, deal);
+      }
+      const horizons = [live.value.horizon, trashed.value.horizon].filter((h): h is number => h !== null);
+      const certain = horizons.length === 0 ? Infinity : Math.min(...horizons);
+      const merged = [...latest.values()].sort(compare);
+      const page = merged.filter((deal) => time(deal.updatedAt) < certain).slice(0, take);
+      const more = merged.length > page.length || horizons.length > 0;
+      const last = page.at(-1);
+      if (more && last === undefined) return unreachable();
+
+      // When each deal last moved stage: at most one call per deal on the page, only for those that name a partner and
+      // aren't in the trash (Desk reads no other's stage). A history Twenty can't give now leaves the date unknown, and
+      // the rest of the page asks no more, so a busy Twenty isn't asked again and again.
+      let history = true;
+      for (const deal of page) {
+        if (!history || deal.deletedAt !== null || deal.partnerCompanyIds.length === 0 || !/^[A-Za-z0-9_-]+$/.test(deal.id)) continue;
+        const out = await rest('GET', `/rest/timelineActivities?${query({
+          filter: `targetOpportunityId[eq]:"${deal.id}"`, order_by: 'happensAt[DescNullsLast]', limit: String(HISTORY),
+        })}`);
+        if (!out.ok) {
+          if (out.error === 'auth' || out.error === 'address') return out;
+          history = false;
+          continue;
+        }
+        deal.stageChangedAt = stageChangeOf(out.value);
+      }
+      return ok({ deals: page, next: more && last ? { updatedAt: last.updatedAt, id: last.id } : null });
+    },
+
+    async partnerDealIds() {
+      const ids = new Set<string>();
+      let after: string | null = null;
+      for (let page = 0; page < ID_PAGES; page += 1) {
+        const out = await rest('GET', `/rest/opportunities?${query({
+          filter: 'partnerId[is]:NOT_NULL', order_by: 'updatedAt[AscNullsFirst]', limit: String(PAGE), starting_after: after,
+        })}`);
+        if (!out.ok) return out;
+        const list = pageOf(out.value, 'opportunities');
+        if (list === null) return unreachable();
+        for (const record of list.records) {
+          const id = text(record.id);
+          if (id !== null && text(record.partnerId) !== null && text(record.deletedAt) === null) ids.add(id);
+        }
+        if (!list.hasNextPage) return ok([...ids]);
+        if (list.endCursor === null) return unreachable();
+        after = list.endCursor;
+      }
+      // Never part of the list: the full pass would take what it didn't see for removed.
+      return unreachable();
+    },
+
+    dealUrl: (id) => `${typed}/object/opportunity/${encodeURIComponent(id)}`,
+  };
+}
