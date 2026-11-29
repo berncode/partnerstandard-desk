@@ -1187,6 +1187,37 @@ describe('an Undo of a save puts back the dates the save replaced (issue 16, dec
     expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
   });
 
+  it('a save that lands while the Undo writes is never hidden: the date goes back only if it still is the one the save wrote', async () => {
+    const { deps, m } = await augustMap();
+    const saved = await addWebinar(deps, m.mapId);
+    deps.clock = () => LATER;
+    // Someone else's save lands during the Undo's own write, after its first check.
+    const apply = deps.maps.apply.bind(deps.maps);
+    vi.spyOn(deps.maps, 'apply').mockImplementationOnce(async (ref, c, stamp) => {
+      await deps.directory.setMapLastChange(m.mapId, '2026-10-29T09:00:00.000Z');
+      return apply(ref, c, stamp);
+    });
+    const undone = value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(undone.snapshot.value.activities.map((a) => a.id)).not.toContain(saved.entityId);
+    // The Undo counts as a save now, as any change, and the partner row says so.
+    expect(undone.lastProgressAt).toBe(LATER);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
+    expect(await partnerRow(deps, m.partnerId)).toMatchObject({ mapHealth: 'on_track' });
+  });
+
+  it('a put back that fails is logged with ids only, and the Undo counts as a save now', async () => {
+    const { deps, m } = await augustMap();
+    const log = vi.fn();
+    deps.log = log;
+    const saved = await addWebinar(deps, m.mapId);
+    deps.clock = () => LATER;
+    vi.spyOn(deps.directory, 'setMapLastChangeIf').mockRejectedValueOnce(new Error('Acme SECRET'));
+    const undone = value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(undone.lastProgressAt).toBe(LATER);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
+    expect(log).toHaveBeenCalledWith('map_last_change_failed', { mapId: m.mapId });
+  });
+
   it('Mark done, then its Undo with the row: the activity has its old stamp again, and the MAP its 1 August', async () => {
     const { deps, m } = await augustMap();
     // Its last stamp is an agent's, so the name put back is told apart from the person who undoes.

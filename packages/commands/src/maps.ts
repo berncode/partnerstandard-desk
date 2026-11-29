@@ -17,7 +17,7 @@ import { type Deps, wordsOf } from './deps';
 import { DuplicateEntry, type MapEntry, type MapEvent } from './directory';
 import {
   dropMaps, isMapProgress, lastProgress, mapActorOf, MAX_NAME, moveOffered, moveOpenDates, noteChange, noteMoveFailed, ownerTimeZone, ownerToday, ownMap,
-  plannedStart, recordFor, revokeMapAccess, setSummary, startedOn, TYPE_GONE, writeSummary,
+  plannedStart, putBackChange, recordFor, revokeMapAccess, setSummary, startedOn, TYPE_GONE, writeSummary,
 } from './map-shared';
 import type { FileRead } from './programs';
 import { logQuietly, refused } from './shared';
@@ -323,18 +323,33 @@ export interface MapChanged {
   replacedProgressAt: IsoDateTime;
 }
 
+/** The date an Undo may put back as the MAP's last progress (`at`), while its last progress is still `expected`. */
+type PutBack = { expected: IsoDateTime; at: IsoDateTime };
+
 /**
  * The date an Undo puts back as the MAP's last progress (issue 16, decision 3), or null when it puts none back and
- * counts as a save now, as any change does. Only while the MAP's last progress, as read before the write, is still the
- * one the save being undone wrote: a save since by anyone (another tab, a colleague, the partner, an agent) really
- * happened. Agents have no Undo (owner, 2026-11-29), and a change to a review moves no date at all.
+ * counts as a save now, as any change does. Only while the MAP's last progress is still the one the save being undone
+ * wrote: a save since by anyone (another tab, a colleague, the partner, an agent) really happened. This is the first
+ * check, on the entry read before the write, which the row's stamp waits for too (`rowPutBack`); the directory checks
+ * again as it writes (`noteProgress`). Agents have no Undo (owner, 2026-11-29), and a change to a review moves no date.
  * [builder's call] Nor for a new horizon, which has no Undo on any page (`inverseOf`), nor for a date before the MAP was
  * started, which it never had. Costs if wrong: such an Undo counts as a save now; no page sends one.
  */
-function progressPutBack(actor: Actor, entry: MapEntry, change: MapChange, undo: UndoInput | undefined): IsoDateTime | null {
+function progressPutBack(actor: Actor, entry: MapEntry, change: MapChange, undo: UndoInput | undefined): PutBack | null {
   if (!undo || actor.kind === 'agent' || change.kind === 'startHorizon' || !isMapProgress(change)) return null;
   if (lastProgress(entry) !== undo.wrote) return null;
-  return Date.parse(undo.restore) < Date.parse(entry.createdAt) ? null : undo.restore;
+  return Date.parse(undo.restore) < Date.parse(entry.createdAt) ? null : { expected: undo.wrote, at: undo.restore };
+}
+
+/**
+ * Records a change that is progress as the MAP's last change, and answers the date written: an Undo's date put back,
+ * in one compare and set, only if nothing was saved meanwhile, even during the Undo's own write (coordinator,
+ * 2026-11-29); else now, as any save.
+ */
+async function noteProgress(deps: Deps, mapId: string, putBack: PutBack | null, now: IsoDateTime): Promise<IsoDateTime> {
+  if (putBack && (await putBackChange(deps, mapId, putBack.expected, putBack.at))) return putBack.at;
+  await noteChange(deps, mapId, now);
+  return now;
 }
 
 /**
@@ -354,7 +369,7 @@ function rowPutBack(change: MapChange, undo: UndoInput | undefined, putBack: boo
  * type's exit only reads (spec 5.3). For them the change is checked against the MAP as read now, and an activity
  * update must find the row as it was checked. After a good write the health and next milestone go onto the partner
  * type's row, best effort. With `undo`, the change is a page's Undo of one of its saves: it may put back what that save
- * replaced (`progressPutBack`, `rowPutBack`). No agent tool sends one.
+ * replaced (`progressPutBack`, `rowPutBack`, `noteProgress`). No agent tool sends one.
  */
 export async function changeMap(
   deps: Deps, actor: Actor, input: unknown,
@@ -395,8 +410,8 @@ export async function changeMap(
     if (!decision.allowed) return { ok: false, error: 'forbidden', message: decision.reason };
   }
 
-  // An Undo of a save puts back what that save replaced, when nothing was saved since (issue 16): the MAP's date, and
-  // the activity's stamp.
+  // An Undo of a save puts back what that save replaced, when nothing was saved since (issue 16): the activity's stamp
+  // with this write, and the MAP's date after it (`noteProgress`).
   const replaced = lastProgress(entry);
   const putBack = progressPutBack(actor, entry, change, parsed.data.undo);
   const restoreRow = rowPutBack(change, parsed.data.undo, putBack !== null);
@@ -410,8 +425,7 @@ export async function changeMap(
   await record(deps, acting, 'maps.change', entry.fileId, eventIds(acting, touched ? [mapId, touched] : [mapId]));
   if (acting.kind === 'link' && touched) await noteLinkChange(deps, mapId, acting, change, touched, now);
   // A review's prep isn't MAP progress (owner, 2026-11-01): the MAP's last change stays where it was.
-  const progressAt = isMapProgress(change) ? putBack ?? now : replaced;
-  if (isMapProgress(change)) await noteChange(deps, mapId, progressAt);
+  const progressAt = isMapProgress(change) ? await noteProgress(deps, mapId, putBack, now) : replaced;
   await writeSummary(deps, acting, { mapId, entry, read: facts }, out.snapshot.value, progressAt);
   return ok({
     snapshot: linkView(acting, out.snapshot), entityId: out.entityId, info: planInfoFor(out.snapshot.value.info, facts.record, startedOn(entry)),

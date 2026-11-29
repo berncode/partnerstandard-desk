@@ -170,6 +170,12 @@ export interface Directory {
   setMapDatesMoved(mapId: string, state: { movedFor?: IsoDate | null; failedFor: IsoDate | null }): Promise<void>;
   /** Records a change to the MAP made through PartnerStandard Desk at `at`. An unknown id changes nothing. */
   setMapLastChange(mapId: string, at: IsoDateTime): Promise<void>;
+  /**
+   * Writes `at` as the MAP's last change only while its last progress (`lastChangeAt ?? createdAt`) is still `expected`,
+   * in one write: an Undo's put back (issue 16), never over a save that landed meanwhile. True when it wrote; an unknown
+   * id writes nothing.
+   */
+  setMapLastChangeIf(mapId: string, expected: IsoDateTime, at: IsoDateTime): Promise<boolean>;
   /** The MAP's email state (task 8). Null for an unknown id. */
   mapNotifyState(mapId: string): Promise<MapNotifyState | null>;
   /** Changes the MAP's email state; what is left out stays. An unknown id changes nothing. */

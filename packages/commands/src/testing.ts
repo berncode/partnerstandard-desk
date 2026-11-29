@@ -178,6 +178,12 @@ export function createMemoryDirectory(): MemoryDirectory {
       const entry = maps.get(mapId);
       if (entry) entry.lastChangeAt = at;
     },
+    async setMapLastChangeIf(mapId, expected, at) {
+      const entry = maps.get(mapId);
+      if (!entry || (entry.lastChangeAt ?? entry.createdAt) !== expected) return false;
+      entry.lastChangeAt = at;
+      return true;
+    },
     async mapNotifyState(mapId) {
       const entry = maps.get(mapId);
       return entry ? structuredClone(entry.notify) : null;
