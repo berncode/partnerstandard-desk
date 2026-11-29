@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./env": "./src/env.ts",
     "./startup": "./src/db/startup.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./fake-twenty": "./src/crm/twenty/fake-server.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

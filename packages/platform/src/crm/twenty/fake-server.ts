@@ -10,6 +10,7 @@
 // that leaves out an existing option is refused.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { CrmCompany, CrmDeal, CrmSeeder } from '@partner-desk/core';
@@ -23,7 +24,8 @@ const OPPORTUNITY_OBJECT_ID = '4a52d8b4-92cb-4d0b-bd55-eccb3388233e';
 const COMPANY_OBJECT_ID = 'a9b0c1d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
 const WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
 
-const fixture = (name: string): Json => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')) as Json;
+// `__dirname`, not `import.meta.url`: Playwright loads this file as CommonJS (the end-to-end checks), Vitest gives it too.
+const fixture = (name: string): Json => JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf8')) as Json;
 const asJson = (value: unknown): Json | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Json : null);
 
 export interface FakeTwentyOptions {
@@ -65,6 +67,8 @@ export interface FakeTwenty {
   readonly requests: FakeTwentyRequest[];
   /** What `client-config` answers; a test may change it (another API address, another version). */
   config: { appVersion: string; serverUrl: string; frontDomain: string };
+  /** Revokes the key, as a person would in Twenty: every /rest call after it is a 401. */
+  revokeKey(): void;
   /** Adds a field to the opportunity object, as a person would by hand. */
   addField(field: FakeTwentyField): void;
   /** Adds the partner relation as Desk's setup makes it, as a second tab would. */
@@ -117,6 +121,7 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
   const key = options.key ?? FAKE_TWENTY_KEY;
   const maxPageSize = options.maxPageSize ?? 200;
   const mayChangeModel = options.mayChangeModel ?? true;
+  let revoked = false;
   const requests: FakeTwentyRequest[] = [];
   const failures: Array<{ path: string; status: number; skip: number }> = [];
   const companies = new Map<string, Company>();
@@ -374,7 +379,7 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
 
     if (method === 'GET' && url.pathname === '/client-config') return send(res, 200, fake.config);
     if (!url.pathname.startsWith('/rest/')) return send(res, 404, { statusCode: 404, error: 'Not Found', messages: [`Cannot ${method} ${url.pathname}`] });
-    if (req.headers.authorization !== `Bearer ${key}`) return send(res, 401, fixture('unauthorized').body);
+    if (revoked || req.headers.authorization !== `Bearer ${key}`) return send(res, 401, fixture('unauthorized').body);
 
     try {
       if (method === 'GET' && url.pathname === '/rest/metadata/objects') return send(res, 200, objectsAnswer());
@@ -550,6 +555,9 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
   const fake: FakeTwenty = {
     url, key, seed, requests,
     config: { appVersion: options.version ?? 'v2.50.1', serverUrl: url, frontDomain: `127.0.0.1:${port}` },
+    revokeKey() {
+      revoked = true;
+    },
     addField(field) {
       opportunityFields.push({
         id: randomUUID(), name: field.name, label: field.label ?? field.name, type: field.type, isActive: field.isActive ?? true, options: null,
