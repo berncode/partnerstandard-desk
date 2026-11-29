@@ -53,6 +53,16 @@ export interface CrmDeal {
   deletedAt: IsoDateTime | null;
 }
 
+/**
+ * Until when a read may ask the CRM: `until` in milliseconds on `now`'s clock (Date.now when not given). Past it the
+ * read asks nothing more, and no call waits past it: the scheduled job and a person's "Read now" never hang on a slow
+ * CRM.
+ */
+export interface CrmDeadline {
+  until: number;
+  now?: () => number;
+}
+
 /** A place in the CRM's deals, ordered by (`updatedAt`, `id`). */
 export interface CrmCursor {
   updatedAt: IsoDateTime;
@@ -80,13 +90,18 @@ export interface CrmAdapter {
   findCompanies(query: { website: string; name: string }): Promise<CrmResult<CrmCompany[]>>;
   /**
    * Every deal changed after `cursor` (null: from the start), with or without a partner, deleted ones too, ordered by
-   * (`updatedAt`, `id`), at most `limit`. `next` is where the next page starts; null when nothing is left.
+   * (`updatedAt`, `id`), at most `limit`. `next` is where the next page starts; null when nothing is left. At the
+   * `deadline` it gives the deals it is sure of so far (fewer, with `next`), each stage date it hasn't read left unknown;
+   * with none, `unavailable`.
    */
-  changedSince(cursor: CrmCursor | null, limit: number): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
-  /** One deal by its id, as `changedSince` gives it. Null: the CRM has no such deal, or it is in the trash. */
-  deal(id: string): Promise<CrmResult<CrmDeal | null>>;
-  /** The ids of every deal that names a partner, none in the trash. */
-  partnerDealIds(): Promise<CrmResult<string[]>>;
+  changedSince(cursor: CrmCursor | null, limit: number, deadline?: CrmDeadline): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
+  /**
+   * One deal by its id, as `changedSince` gives it. Null: the CRM has no such deal, or it is in the trash. At the
+   * `deadline`, `unavailable`, or its stage date left unknown.
+   */
+  deal(id: string, deadline?: CrmDeadline): Promise<CrmResult<CrmDeal | null>>;
+  /** The ids of every deal that names a partner, none in the trash. At the `deadline`, `unavailable`: never part of them. */
+  partnerDealIds(deadline?: CrmDeadline): Promise<CrmResult<string[]>>;
   /** Where a person opens the deal in the CRM. */
   dealUrl(id: string): string;
 }

@@ -13,7 +13,7 @@ import {
   type NotifySettings, type NudgeItem, type RecipientBundle,
 } from '@partner-desk/core';
 import { COPY, MAP_HEALTH_LABELS } from '@partner-desk/copy';
-import { RESOLVE_TIMEOUT_MS } from '@partner-desk/platform';
+import { CRM_CALL_TIMEOUT_MS, RESOLVE_TIMEOUT_MS } from '@partner-desk/platform';
 import { formatMapDate } from '@/maps/format';
 import { digestEmail, type DigestAudience, type DigestEmailSection } from './emails/digest';
 import { momentumEmail } from './emails/momentum';
@@ -81,6 +81,11 @@ export const SEND_RESERVE_MS = 15_000;
 export const TICK_DEADLINE_MS = 50_000;
 /** Kept free after the webhook sends, inside the job's deadline, for the hourly clean-up the route runs next [builder's call]. */
 export const CLEANUP_RESERVE_MS = 5_000;
+/**
+ * Kept after a CRM read's last call to the CRM, before the sends' reserve, for its files: the Partners file, Company facts
+ * and the Deals file read, then the one write [builder's call].
+ */
+export const CRM_FILES_RESERVE_MS = 10_000;
 
 interface Job {
   map: JobMap; settings: NotifySettings; local: LocalTime; daily: boolean; digest: boolean; alerts: AlertEvent[];
@@ -225,7 +230,9 @@ async function queueWebhooks(tick: Tick, loaded: Loaded[]): Promise<void> {
  * After the MAPs, before the webhook sends: one read of each CRM connection due (read 15 minutes ago or more, matched,
  * its key not refused), one after another, each as its owner through the commands (`crmSync`: one page, the full pass
  * once a day). The commands' clock is the run's: a read is dated when the run began, so the next run 15 minutes later
- * finds it due again. A read never starts in the time kept for the sends; those left wait for the next run.
+ * finds it due again. Each read's calls to the CRM stop at its budget, which ends the files' reserve before the sends'
+ * (`CRM_FILES_RESERVE_MS`, then `SEND_RESERVE_MS`); a read starts only with time for one whole call before it. Those left
+ * wait for the next run, as does a full pass that didn't fit.
  */
 async function readCrms(tick: Tick): Promise<void> {
   const { deps } = tick;
@@ -236,9 +243,9 @@ async function readCrms(tick: Tick): Promise<void> {
     deps.log('crm_due_failed', {});
     return;
   }
-  const until = tick.started + deps.deadlineMs - SEND_RESERVE_MS;
+  const until = tick.started + deps.deadlineMs - SEND_RESERVE_MS - CRM_FILES_RESERVE_MS;
   for (const connection of due) {
-    if (late(tick, SEND_RESERVE_MS)) {
+    if (late(tick, SEND_RESERVE_MS + CRM_FILES_RESERVE_MS + CRM_CALL_TIMEOUT_MS)) {
       tick.counts.cutShort = true;
       return;
     }

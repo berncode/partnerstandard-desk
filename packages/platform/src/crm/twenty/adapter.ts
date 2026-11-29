@@ -3,8 +3,8 @@
 // addresses. The key goes only with the /rest calls, never into an answer or a message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
-  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeal, type CrmError, type CrmFailure, type CrmResult,
-  type CrmSetup, type CrmStage,
+  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmError, type CrmFailure,
+  type CrmResult, type CrmSetup, type CrmStage,
 } from '@partner-desk/core';
 import { crmRequest, type CrmResponse } from '../request';
 
@@ -22,7 +22,8 @@ export interface TwentyOptions {
 
 const NAME = CRM_NAMES.twenty;
 const OLDEST: readonly [number, number, number] = [2, 50, 0];
-const TIMEOUT_MS = 10_000;
+/** One call at most, by default (`timeoutMs`); the scheduled job keeps time for one past a read's budget. */
+export const CRM_CALL_TIMEOUT_MS = 10_000;
 /** Twenty's largest page. */
 const PAGE = 200;
 /** An answer's body at most [builder's call]: a page of 200 deals with their companies is well under 1 MB. */
@@ -55,6 +56,11 @@ const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
 const fail = (error: CrmError, message: string): CrmFailure => ({ ok: false, error, message });
 const unreachable = (): CrmFailure => fail('unavailable', COPY.CRM_UNREACHABLE(NAME));
 const withoutSlash = (address: string) => address.trim().replace(/\/+$/, '');
+
+/** What is left of a read's deadline, in milliseconds on its own clock; Infinity for a call without one. */
+type Left = () => number;
+const NO_DEADLINE: Left = () => Infinity;
+const leftOf = (deadline: CrmDeadline | undefined): Left => (deadline === undefined ? NO_DEADLINE : () => deadline.until - (deadline.now ?? Date.now)());
 
 /** Why a call failed, in Desk's words; never the CRM's own text, which may echo what was sent. */
 function failureOf(res: CrmResponse): CrmFailure {
@@ -188,27 +194,29 @@ const searchWord = (name: string): string => (name.match(/[\p{L}\p{N}]+/gu) ?? [
 
 export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   const typed = withoutSlash(options.baseUrl);
-  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? CRM_CALL_TIMEOUT_MS;
   /** What `inspect` says of the key: not known until a setup tried to change the data model. */
   let mayChangeModel: boolean | null = null;
   let config: Promise<CrmResult<{ version: string; api: string }>> | null = null;
 
-  const send = (url: string, method: 'GET' | 'POST' | 'PATCH', init: { key: boolean; body?: unknown; maxBytes?: number }) => crmRequest(url, {
+  /** One call; never longer than what is left of its read's deadline, so no call waits past it. */
+  const send = (url: string, method: 'GET' | 'POST' | 'PATCH', init: { key: boolean; body?: unknown; maxBytes?: number; left?: Left }) => crmRequest(url, {
     method, headers: init.key ? { authorization: `Bearer ${options.key}` } : {}, ...(init.body === undefined ? {} : { body: init.body }),
-    timeoutMs, allowPrivate: options.allowPrivate, maxBytes: init.maxBytes ?? MAX_BYTES, ...(options.resolve ? { resolve: options.resolve } : {}),
+    timeoutMs: Math.max(1, Math.min(timeoutMs, (init.left ?? NO_DEADLINE)())), allowPrivate: options.allowPrivate, maxBytes: init.maxBytes ?? MAX_BYTES,
+    ...(options.resolve ? { resolve: options.resolve } : {}),
   });
 
   /** client-config, once per adapter (Ruling H): the version, and where the API is (`apiOf`). A failure to reach it is tried again. */
-  function ready(): Promise<CrmResult<{ version: string; api: string }>> {
-    config ??= readConfig().then((out) => {
+  function ready(left: Left = NO_DEADLINE): Promise<CrmResult<{ version: string; api: string }>> {
+    config ??= readConfig(left).then((out) => {
       if (!out.ok && (out.error === 'unavailable' || out.error === 'not_found')) config = null;
       return out;
     });
     return config;
   }
 
-  async function readConfig(): Promise<CrmResult<{ version: string; api: string }>> {
-    const res = await send(`${typed}/client-config`, 'GET', { key: false });
+  async function readConfig(left: Left): Promise<CrmResult<{ version: string; api: string }>> {
+    const res = await send(`${typed}/client-config`, 'GET', { key: false, left });
     if (!succeeded(res) || !('json' in res)) return failureOf(res);
     const body = asJson(res.json);
     const raw = text(body?.appVersion)?.trim() ?? '';
@@ -238,15 +246,22 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     return withoutSlash(server);
   }
 
-  /** One /rest call with the key, after client-config. Gives the raw answer, for a caller that reads a refusal. */
-  async function restRaw(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number): Promise<CrmResult<CrmResponse>> {
-    const cfg = await ready();
+  /**
+   * One /rest call with the key, after client-config. Gives the raw answer, for a caller that reads a refusal. Past its
+   * read's deadline (`left`), before either call, `unavailable` without asking.
+   */
+  async function restRaw(
+    method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE,
+  ): Promise<CrmResult<CrmResponse>> {
+    if (left() <= 0) return unreachable();
+    const cfg = await ready(left);
     if (!cfg.ok) return cfg;
-    return ok(await send(`${cfg.value.api}${path}`, method, { key: true, ...(body === undefined ? {} : { body }), ...(maxBytes ? { maxBytes } : {}) }));
+    if (left() <= 0) return unreachable();
+    return ok(await send(`${cfg.value.api}${path}`, method, { key: true, left, ...(body === undefined ? {} : { body }), ...(maxBytes ? { maxBytes } : {}) }));
   }
 
-  async function rest(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number): Promise<CrmResult<unknown>> {
-    const out = await restRaw(method, path, body, maxBytes);
+  async function rest(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE): Promise<CrmResult<unknown>> {
+    const out = await restRaw(method, path, body, maxBytes, left);
     if (!out.ok) return out;
     return succeeded(out.value) && 'json' in out.value ? ok(out.value.json) : failureOf(out.value);
   }
@@ -291,17 +306,19 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
    * One list of deals read from Twenty's pages, those after `cursor` kept. Twenty orders by microseconds and shows
    * milliseconds, so a deal may come after another of the same millisecond in Twenty's order and before it in Desk's:
    * `horizon` is the millisecond of the last deal read from an unfinished list, and only deals before it are certain.
-   * Pages are read until `limit` of those are, or the list ends.
+   * Pages are read until `limit` of those are, or the list ends, or the read's deadline comes (`left`): then the list is
+   * unfinished, as after `limit`; before its first page, `unavailable`.
    */
-  async function collect(filter: string | null, cursor: CrmCursor | null, limit: number):
+  async function collect(filter: string | null, cursor: CrmCursor | null, limit: number, left: Left):
     Promise<CrmResult<{ deals: CrmDeal[]; horizon: number | null }>> {
     const deals: CrmDeal[] = [];
     let after: string | null = null;
     let horizon = -Infinity;
     for (let page = 0; page < LIST_PAGES; page += 1) {
+      if (page > 0 && left() <= 0) break;
       const out = await rest('GET', `/rest/opportunities?${query({
         filter, order_by: 'updatedAt[AscNullsFirst]', depth: '1', limit: String(Math.min(PAGE, limit)), starting_after: after,
-      })}`);
+      })}`, undefined, undefined, left);
       if (!out.ok) return out;
       const list = pageOf(out.value, 'opportunities');
       if (list === null) return unreachable();
@@ -323,10 +340,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
    * When a deal last moved to another stage, from its history: the newest entry that changed the stage. A history Twenty
    * can't give now is `unavailable` (or the error it gave); the caller leaves the date unknown, except for auth and address.
    */
-  async function stageChangedAtOf(id: string): Promise<CrmResult<string | null>> {
+  async function stageChangedAtOf(id: string, left: Left): Promise<CrmResult<string | null>> {
     const out = await rest('GET', `/rest/timelineActivities?${query({
       filter: `targetOpportunityId[eq]:"${id}"`, order_by: 'happensAt[DescNullsLast]', limit: String(HISTORY),
-    })}`);
+    })}`, undefined, undefined, left);
     return out.ok ? ok(stageChangeOf(out.value)) : out;
   }
 
@@ -415,8 +432,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return ok([...found.values()]);
     },
 
-    async changedSince(cursor, limit) {
-      const cfg = await ready();
+    async changedSince(cursor, limit, deadline) {
+      const left = leftOf(deadline);
+      if (left() <= 0) return unreachable();
+      const cfg = await ready(left);
       if (!cfg.ok) return cfg;
       const take = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1;
       const from = cursor !== null && Number.isFinite(time(cursor.updatedAt)) ? cursor : null;
@@ -425,9 +444,9 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       // Two lists (Ruling D): a normal list never holds a deal in the trash; one in the trash shows only when asked for.
       // The trash first: a deal changed while the lists are read then comes with the second, so the cursor never passes
       // a change it didn't read. A deal moved to the trash meanwhile is read next time, or by the full pass at the latest.
-      const trashed = await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take);
+      const trashed = await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take, left);
       if (!trashed.ok) return trashed;
-      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take);
+      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take, left);
       if (!live.ok) return live;
 
       // A deal taken out of the trash between the two reads is in both: its later state wins.
@@ -445,12 +464,12 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       if (more && last === undefined) return unreachable();
 
       // When each deal last moved stage: at most one call per deal on the page, only for those that name a partner and
-      // aren't in the trash (Desk reads no other's stage). A history Twenty can't give now leaves the date unknown, and
-      // the rest of the page asks no more, so a busy Twenty isn't asked again and again.
+      // aren't in the trash (Desk reads no other's stage). A history Twenty can't give now, or past the read's deadline,
+      // leaves the date unknown, and the rest of the page asks no more, so a busy Twenty isn't asked again and again.
       let history = true;
       for (const deal of page) {
         if (!history || deal.deletedAt !== null || deal.partnerCompanyIds.length === 0 || !ID.test(deal.id)) continue;
-        const out = await stageChangedAtOf(deal.id);
+        const out = await stageChangedAtOf(deal.id, left);
         if (!out.ok) {
           if (out.error === 'auth' || out.error === 'address') return out;
           history = false;
@@ -462,9 +481,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     },
 
     // `GET /rest/opportunities/{id}` answers `{ data: { opportunity } }`, and 404 for a deal in the trash too (live check).
-    async deal(id) {
+    async deal(id, deadline) {
       if (!ID.test(id)) return ok(null);
-      const out = await restRaw('GET', `/rest/opportunities/${encodeURIComponent(id)}?${query({ depth: '1' })}`);
+      const left = leftOf(deadline);
+      const out = await restRaw('GET', `/rest/opportunities/${encodeURIComponent(id)}?${query({ depth: '1' })}`, undefined, undefined, left);
       if (!out.ok) return out;
       if (out.value.status === 404) return ok(null);
       if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
@@ -472,22 +492,24 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       const deal = record === null ? null : dealOf(record);
       if (deal === null || deal.id !== id) return unreachable();
       if (deal.deletedAt !== null) return ok(null);
-      // Its stage date as a list's deal gets it: only for a deal that names a partner, and best effort.
+      // Its stage date as a list's deal gets it: only for a deal that names a partner, and best effort (the deadline too).
       if (deal.partnerCompanyIds.length > 0) {
-        const history = await stageChangedAtOf(deal.id);
+        const history = await stageChangedAtOf(deal.id, left);
         if (history.ok) deal.stageChangedAt = history.value;
         else if (history.error === 'auth' || history.error === 'address') return history;
       }
       return ok(deal);
     },
 
-    async partnerDealIds() {
+    async partnerDealIds(deadline) {
+      const left = leftOf(deadline);
       const ids = new Set<string>();
       let after: string | null = null;
       for (let page = 0; page < ID_PAGES; page += 1) {
+        // Past the deadline, `unavailable` (rest): never part of the list.
         const out = await rest('GET', `/rest/opportunities?${query({
           filter: 'partnerId[is]:NOT_NULL', order_by: 'updatedAt[AscNullsFirst]', limit: String(PAGE), starting_after: after,
-        })}`);
+        })}`, undefined, undefined, left);
         if (!out.ok) return out;
         const list = pageOf(out.value, 'opportunities');
         if (list === null) return unreachable();

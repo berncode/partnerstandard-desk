@@ -384,6 +384,24 @@ describe('crmSync', () => {
     expect((await bookOf(w)).deals.filter((d) => d.crmId === 'opp-5')).toHaveLength(1);
   });
 
+  it('asks the CRM with a deadline: the caller’s budget, else 25 seconds from when the read began', async () => {
+    const w = await connected();
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    const ids = vi.spyOn(w.crm, 'partnerDealIds');
+    const budget = { until: 9_000, now: () => 1_000 };
+    value(await crmSync(w.deps, owner, { companyId, full: true }, budget));
+    expect(pages).toHaveBeenLastCalledWith(connection(w).cursor, CRM_PAGE, budget);
+    expect(ids).toHaveBeenLastCalledWith(budget);
+
+    const before = Date.now();
+    value(await crmSync(w.deps, owner, { companyId, full: true }));
+    const after = Date.now();
+    const given = pages.mock.lastCall![2]!;
+    expect(given.until).toBeGreaterThanOrEqual(before + 25_000);
+    expect(given.until).toBeLessThanOrEqual(after + 25_000);
+    expect(ids.mock.lastCall![0]).toBe(given);
+  });
+
   it('is refused before the stages are matched, and for an agent; never makes a Deals file for nothing', async () => {
     const w = await world();
     expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
@@ -423,7 +441,7 @@ describe('crmPickType', () => {
     const pages = vi.spyOn(w.crm, 'changedSince');
     const one = vi.spyOn(w.crm, 'deal');
     value(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-heron', partnerId: w.fabReferral }));
-    expect(one).toHaveBeenCalledWith('opp-heron');
+    expect(one).toHaveBeenCalledWith('opp-heron', { until: expect.any(Number) });
     expect(pages).not.toHaveBeenCalled();
     expect(connection(w).cursor).toEqual(cursor);
     expect((await bookOf(w)).deals.find((d) => d.crmId === 'opp-heron')).toMatchObject({ partnerId: w.fabReferral, stage: 'negotiation' });

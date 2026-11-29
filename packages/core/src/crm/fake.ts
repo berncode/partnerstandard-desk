@@ -111,6 +111,7 @@ export function createFakeCrm(
       const fits = (company: CrmCompany) => (domain !== null && domainOf(company.website) === domain) || (key !== '' && companyKey(company.name) === key);
       return ok([...companies.values()].filter(fits).map(copyCompany));
     }),
+    // The fake answers at once: a read's deadline never comes, so it takes none.
     changedSince: (cursor, limit) => answer(() => {
       const after = [...deals.values()].sort(compare).filter((deal) => cursor === null || compare(deal, cursor) > 0);
       const page = after.slice(0, Math.max(1, Math.floor(limit)));

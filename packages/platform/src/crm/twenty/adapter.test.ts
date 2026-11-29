@@ -1,8 +1,10 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
 import type { CrmAdapter, CrmCursor, CrmDeal } from '@partner-desk/core';
 import { runCrmContract } from '@partner-desk/core/crm-contract';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createTwentyAdapter, type TwentyOptions } from './adapter';
+import { createTwentyAdapter, CRM_CALL_TIMEOUT_MS, type TwentyOptions } from './adapter';
 import { startFakeTwenty, type FakeTwenty, type FakeTwentyOptions } from './fake-server';
 
 const fakes: FakeTwenty[] = [];
@@ -361,6 +363,79 @@ describe('the Twenty adapter', () => {
     expect(await crm.deal('deal-p')).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
     fake.failNext('/rest/timelineActivities', 429);
     expect(await crm.deal('deal-p')).toMatchObject({ ok: true, value: { id: 'deal-p', stageChangedAt: null } });
+  });
+
+  it('stops asking for stage histories at its deadline: the page as it is, the dates left unknown', async () => {
+    const fake = await twenty();
+    for (const [i, id] of ['deal-a', 'deal-b', 'deal-c', 'deal-d'].entries()) {
+      await fake.seed.putDeal(aDeal(id, `2026-11-01T0${i + 1}:00:00.000Z`, { stageChangedAt: `2026-10-2${i}T08:00:00.000Z` }));
+    }
+    // Each history answer takes 9 seconds on the deadline's clock.
+    let now = 0;
+    fake.onRequest = (request) => { if (request.path === '/rest/timelineActivities') now += 9_000; };
+    const out = await adapterOn(fake).changedSince(null, 10, { until: 20_000, now: () => now });
+    expect(out).toMatchObject({ ok: true, value: { next: null } });
+    if (!out.ok) return;
+    expect(out.value.deals.map((d) => [d.id, d.stageChangedAt])).toEqual([
+      ['deal-a', '2026-10-20T08:00:00.000Z'], ['deal-b', '2026-10-21T08:00:00.000Z'], ['deal-c', '2026-10-22T08:00:00.000Z'], ['deal-d', null],
+    ]);
+    expect(calls(fake, '/rest/timelineActivities')).toHaveLength(3);
+  });
+
+  it('a list read past its deadline gives the deals it is sure of so far, and where to go on', async () => {
+    const fake = await twenty({ maxPageSize: 2 });
+    for (const [i, id] of ['deal-a', 'deal-b', 'deal-c'].entries()) await fake.seed.putDeal(aDeal(id, `2026-11-01T0${i + 1}:00:00.000Z`, { partnerCompanyIds: [] }));
+    let now = 0;
+    fake.onRequest = (request) => { if (request.path === '/rest/opportunities') now += 10_000; };
+    const out = await adapterOn(fake).changedSince(null, 10, { until: 15_000, now: () => now });
+    expect(out).toEqual({ ok: true, value: { deals: [expect.objectContaining({ id: 'deal-a' })], next: { updatedAt: '2026-11-01T01:00:00.000Z', id: 'deal-a' } } });
+    const rest = await adapterOn(fake).changedSince({ updatedAt: '2026-11-01T01:00:00.000Z', id: 'deal-a' }, 10);
+    expect(rest.ok && rest.value.deals.map((d) => d.id)).toEqual(['deal-b', 'deal-c']);
+  });
+
+  it('the full pass stops at its deadline and answers unavailable: never part of the partner deals', async () => {
+    const fake = await twenty({ maxPageSize: 1 });
+    for (const id of ['deal-a', 'deal-b', 'deal-c']) await fake.seed.putDeal(aDeal(id, '2026-11-01T09:00:00.000Z'));
+    let now = 0;
+    fake.onRequest = (request) => { if (request.path === '/rest/opportunities') now += 10_000; };
+    const crm = adapterOn(fake);
+    expect(await crm.partnerDealIds({ until: 15_000, now: () => now })).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    expect(calls(fake, '/rest/opportunities')).toHaveLength(2);
+    fake.onRequest = null;
+    expect(await crm.partnerDealIds()).toMatchObject({ ok: true, value: ['deal-a', 'deal-b', 'deal-c'] });
+  });
+
+  it('past its deadline asks Twenty nothing; one deal’s history past it is left unknown', async () => {
+    const fake = await twenty();
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    const crm = adapterOn(fake);
+    const past = { until: 1_000, now: () => 1_001 };
+    const down = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
+    expect(await crm.changedSince(null, 10, past)).toEqual(down);
+    expect(await crm.deal('deal-a', past)).toEqual(down);
+    expect(await crm.partnerDealIds(past)).toEqual(down);
+    expect(fake.requests).toEqual([]);
+    let now = 0;
+    fake.onRequest = (request) => { if (request.path === '/rest/opportunities/deal-a') now += 10_000; };
+    expect(await crm.deal('deal-a', { until: 5_000, now: () => now })).toMatchObject({ ok: true, value: { id: 'deal-a', stageChangedAt: null } });
+    expect(calls(fake, '/rest/timelineActivities')).toEqual([]);
+  });
+
+  it(`a call never waits past its deadline, though a Twenty that never answers would hold it ${CRM_CALL_TIMEOUT_MS / 1000} seconds`, async () => {
+    // client-config answers; every /rest call is held open.
+    const server: Server = createServer((req, res) => {
+      if (req.url === '/client-config') res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ appVersion: 'v2.50.1' }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const crm = createTwentyAdapter({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'k', allowPrivate: true });
+      const started = Date.now();
+      expect(await crm.changedSince(null, 10, { until: started + 300 })).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('hosted, refuses a private address before any call', async () => {
