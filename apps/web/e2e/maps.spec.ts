@@ -397,8 +397,9 @@ test('Undo of a save leaves the MAP’s health as it was: an Off track MAP shows
   await expect(activityRow(page, 'Joint webinar')).toBeVisible();
   await saved;
 
-  // Undo: the save's own signed token puts the MAP's last change back. Any action's answer: Undo is the next one sent.
-  const undone = actionAnswer(page, '');
+  // Undo: the save's own signed token puts the MAP's last change back. The test goes on once the Undo's own answer is in:
+  // its request is the delete of the step.
+  const undone = actionAnswer(page, '"delete"');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await undone;
   await expect(activityRow(page, 'Joint webinar')).toHaveCount(0);

@@ -170,9 +170,9 @@ test('Undo of Add a step to the plan leaves the MAP as if the step was never sav
   await saved;
   await expect(quiet(page)).toHaveCount(0);
 
-  // Undo takes the step out and puts the MAP's last change back, so the partner is quiet again. Any action's answer: the
-  // save's own answer is in already, and Undo is the next action sent.
-  const undone = actionAnswer(page, '');
+  // Undo takes the step out and puts the MAP's last change back, so the partner is quiet again. The test goes on once the
+  // Undo's own answer is in: its request is the delete of the step.
+  const undone = actionAnswer(page, '"delete"');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await undone;
   await expect(line).toBeVisible();
