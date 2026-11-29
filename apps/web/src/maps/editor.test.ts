@@ -118,7 +118,7 @@ describe('editor state', () => {
   it('stamps activity updates with the server-confirmed updatedAt', () => {
     const state = initEditor(snapshot());
     expect(prepareForSend(state, item(1, { kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' } })))
-      .toEqual({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' }, expectedUpdatedAt: NOW, expected: { status: 'not_started' } });
+      .toEqual({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' }, expectedUpdatedAt: NOW, expected: { status: 'not_started', completedDate: null } });
     expect(prepareForSend(state, item(2, { kind: 'update', entity: 'person', id: 'p_1', patch: { name: 'X' } })))
       .toEqual({ kind: 'update', entity: 'person', id: 'p_1', patch: { name: 'X' } });
   });
@@ -160,10 +160,32 @@ describe('editor state', () => {
     for (const [seq, status] of [[1, 'in_progress'], [2, 'done']] as const) {
       state = editorReducer(state, { type: 'enqueue', item: { ...item(seq, edit(status)), base: NOW, expected: expectedFor(state, edit(status)) } });
     }
-    expect(state.queue.map((i) => i.expected)).toEqual([{ status: 'not_started' }, { status: 'not_started' }]);
+    expect(state.queue.map((i) => i.expected)).toEqual([{ status: 'not_started', completedDate: null }, { status: 'not_started', completedDate: null }]);
     const saved = snapshot(makeMapPlan({ activities: [makeActivity({ id: 'a_1', status: 'in_progress', updatedAt: '2026-10-16T10:05:00.000Z' })] }));
     state = editorReducer(state, { type: 'succeeded', seq: 1, snapshot: saved, entityId: null });
     expect(prepareForSend(state, state.queue[0]!)).toMatchObject({ expected: { status: 'in_progress' } });
+  });
+
+  it('a status patch also expects the completed date, the one field the server fills in from the status', () => {
+    const plan = makeMapPlan({ activities: [makeActivity({ id: 'a_1', status: 'done', completedDate: '2026-10-10', updatedAt: NOW })] });
+    const change: MapChange = { kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' } };
+    expect(expectedFor(initEditor(snapshot(plan)), change)).toEqual({ status: 'done', completedDate: '2026-10-10' });
+    expect(expectedFor(initEditor(snapshot(plan)), { ...change, patch: { note: 'x' } })).toEqual({ note: '' });
+  });
+
+  it('rebaseAfterSuccess moves a waiting change’s expected completed date to the save’s answer, only when it shared the save’s', () => {
+    const patch = { status: 'done' };
+    const done: QueueItem = { ...item(1, { kind: 'update', entity: 'activity', id: 'a_1', patch }), base: NOW, expected: { status: 'not_started', completedDate: null } };
+    const waiting = (seq: number, completedDate: string | null): QueueItem => ({
+      ...item(seq, { kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'not_started', completedDate: null } }),
+      base: NOW, expected: { status: 'not_started', completedDate },
+    });
+    const server = snapshot(makeMapPlan({ activities: [makeActivity({ id: 'a_1', status: 'done', completedDate: '2026-10-16', updatedAt: '2026-10-16T10:05:00.000Z' })] }));
+    const out = rebaseAfterSuccess([waiting(2, null), waiting(3, '2026-10-01')], done, server, {});
+    expect(out.map((i) => i.expected)).toEqual([
+      { status: 'done', completedDate: '2026-10-16' },
+      { status: 'done', completedDate: '2026-10-01' },
+    ]);
   });
 
   it('sends no expected values for an activity it does not know yet', () => {

@@ -2,6 +2,7 @@ import type { MapActor, MapChange, MapPlan } from '@partner-desk/core';
 import { makeActivity, makeMapPlan, makeRecord, MAP_NOW as NOW, MAP_TODAY as TODAY } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyMapChange } from '@partner-desk/core';
 import { viewOf } from './editor';
 import { createEditorEngine } from './editor-engine';
 import type { MapSnapshot, RemoteResult, SaveBefore, SaveExtra, UndoInput } from './remote';
@@ -33,7 +34,7 @@ describe('editor engine: the conflict prompt', () => {
     const { engine, calls, notify } = setup();
     engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' } }, { label: 'Marked in progress' });
     await settle();
-    expect(calls[0]!.change).toEqual({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' }, expectedUpdatedAt: NOW, expected: { status: 'not_started' } });
+    expect(calls[0]!.change).toEqual({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' }, expectedUpdatedAt: NOW, expected: { status: 'not_started', completedDate: null } });
     const theirs = snapshot([makeActivity({ id: 'a_1', status: 'blocked', updatedAt: T1, updatedBy: 'Lena Ortiz' })]);
     calls[0]!.resolve({ ok: false, error: 'conflict', message: 'Updated by Lena Ortiz since you opened it', snapshot: theirs });
     await settle();
@@ -446,5 +447,87 @@ describe('editor engine: an Undo sends its save’s token (issue 16)', () => {
     vi.advanceTimersByTime(WINDOW + 1);
     await settle();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('editor engine: a quick Undo of a status change takes the completed date from its save’s answer', () => {
+  const DONE_ON = '2026-10-16';
+
+  /** A stand-in server: it applies each change with core's own check (and fills the completed date), then answers with its row. */
+  function serverSetup(first: Partial<ReturnType<typeof makeActivity>>) {
+    let row = makeActivity({ id: 'a_1', updatedAt: NOW, ...first });
+    let clock = 0;
+    const sent: MapChange[] = [];
+    const answers: Array<(r: RemoteResult) => void> = [];
+    const asSnapshot = (): MapSnapshot => snapshot([row]);
+    const remote = vi.fn((change: MapChange) => new Promise<RemoteResult>((resolve) => {
+      sent.push(change);
+      answers.push(() => {
+        clock += 1;
+        const now = `2026-10-16T10:0${clock + 6}:00.000Z`;
+        const out = applyMapChange(makeMapPlan({ activities: [row] }), change, { now, actorName: 'Anna Keller' }, record);
+        if (!out.ok) { resolve({ ok: false, error: 'conflict', message: out.message, snapshot: asSnapshot() }); return; }
+        row = (out.plan.activities as typeof row[])[0]!;
+        resolve({ ok: true, snapshot: asSnapshot(), entityId: null, undoToken: `T${clock}` });
+      });
+    }));
+    const notify = { undo: vi.fn(), dismissUndo: vi.fn(), error: vi.fn(), info: vi.fn() };
+    const engine = createEditorEngine({ initial: asSnapshot(), remote, notify, actor: owner, actorName: 'Anna Keller', undoWindowMs: WINDOW });
+    return { engine, notify, sent, answer: async (i: number) => { answers[i]!({ ok: true } as RemoteResult); await settle(); }, setRow: (patch: Partial<typeof row>) => { row = { ...row, ...patch }; }, row: () => row };
+  }
+
+  it('marked done, Undo before the answer: the Undo expects the date the save filled in, and the server takes it', async () => {
+    const s = serverSetup({});
+    s.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' } }, { label: 'Marked done' });
+    await settle();
+    s.notify.undo.mock.calls[0]![1]();
+    await settle();
+    await s.answer(0);
+    expect(s.row()).toMatchObject({ status: 'done', completedDate: DONE_ON });
+    expect(s.sent[0]).toMatchObject({ expected: { status: 'not_started', completedDate: null } });
+    expect(s.sent[1]).toMatchObject({ patch: { status: 'not_started', completedDate: null }, expected: { status: 'done', completedDate: DONE_ON } });
+    await s.answer(1);
+    expect(s.notify.info).not.toHaveBeenCalled();
+    expect(s.row()).toMatchObject({ status: 'not_started', completedDate: null });
+  });
+
+  it('moved back from done, Undo before the answer: the Undo expects the cleared date, and puts the status and date back', async () => {
+    const s = serverSetup({ status: 'done', completedDate: '2026-10-10' });
+    s.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' } }, { label: 'Moved back' });
+    await settle();
+    s.notify.undo.mock.calls[0]![1]();
+    await settle();
+    await s.answer(0);
+    expect(s.sent[1]).toMatchObject({ patch: { status: 'done', completedDate: '2026-10-10' }, expected: { status: 'in_progress', completedDate: null } });
+    await s.answer(1);
+    expect(s.notify.info).not.toHaveBeenCalled();
+    expect(s.row()).toMatchObject({ status: 'done', completedDate: '2026-10-10' });
+  });
+
+  it('Lena changes the activity’s due date after the save: the waiting Undo is still refused', async () => {
+    const s = serverSetup({});
+    s.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' } }, { label: 'Marked done' });
+    await settle();
+    s.notify.undo.mock.calls[0]![1]();
+    await settle();
+    await s.answer(0);
+    s.setRow({ dueDate: '2026-12-24', updatedAt: '2026-10-16T10:09:00.000Z', updatedBy: 'Lena Ortiz' });
+    await s.answer(1);
+    expect(s.row()).toMatchObject({ status: 'done', dueDate: '2026-12-24' });
+    expect(s.notify.info).toHaveBeenCalledWith(expect.stringContaining('latest version'));
+  });
+
+  it('two status changes in a row, then Undo of the second: the second goes back, the first stays', async () => {
+    const s = serverSetup({});
+    s.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'in_progress' } }, { label: 'One' });
+    s.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' } }, { label: 'Two' });
+    await settle();
+    s.notify.undo.mock.calls[1]![1]();
+    await settle();
+    await s.answer(0);
+    await s.answer(1);
+    await s.answer(2);
+    expect(s.notify.info).not.toHaveBeenCalled();
+    expect(s.row()).toMatchObject({ status: 'in_progress', completedDate: null });
   });
 });

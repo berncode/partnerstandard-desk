@@ -410,6 +410,46 @@ test('Undo of a save leaves the MAP’s health as it was: an Off track MAP shows
   await expect(main(page)).toContainText(MAP_HEALTH_LABELS.off_track);
 });
 
+test('a quick Undo of Marked done, pressed before the save answers, puts the activity back, with no "updated elsewhere"', async ({ page }) => {
+  await page.goto('/api/test-auth?name=Plan+Quick+Undo+Done&next=/partners');
+  const { mapId } = await seed<{ accountId: string; mapId: string }>(page, { fixture: 'quiet', quietMap: true, quietMilestone: true });
+  await page.goto(mapPath(mapId));
+  await page.waitForLoadState('networkidle');
+
+  await unscheduled(page).getByRole('button', { name: 'Add activity' }).click();
+  await unscheduled(page).getByRole('textbox', { name: 'Add activity' }).fill('Joint webinar');
+  const added = actionAnswer(page, '"Joint webinar"');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  const row = activityRow(page, 'Joint webinar');
+  await expect(row).toBeVisible();
+  await added;
+  await row.getByRole('button', { name: /^Status: Not started/ }).click();
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+  await waitUntilSaved(page);
+
+  // The save of "done" answers one second late, so the Undo is pressed while it is still on its way.
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST' && request.headers()['next-action'] !== undefined && (request.postData() ?? '').includes('"done"')) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    await route.continue();
+  });
+  await row.getByRole('button', { name: /^Status: In progress/ }).click();
+  await expect(row.getByRole('button', { name: /^Status: Done/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+  await waitUntilSaved(page);
+  await expect(page.getByText(/Updated elsewhere/)).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+
+  await page.unroute('**/*');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(activityRow(page, 'Joint webinar').getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+});
+
 test('the MAP page: objectives on both sides, people, an activity with an owner and a due date, a milestone, one-click status and filters', async ({ page }) => {
   const { partnerIds } = await signInWithSample(page, 'Plan Editor');
   const { mapId } = await seedMap(page, partnerIds[SAMPLE.litware]!);

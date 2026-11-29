@@ -112,9 +112,17 @@ export function expectedFor(state: EditorState, change: MapChange): Record<strin
   return current ? seenFields(current, mapped.patch) : undefined;
 }
 
+/**
+ * The values of the patched fields in `activity`, and of the fields the server fills in from them. A status patch also
+ * carries `completedDate` (`stampActivity` in core sets or clears it), so the save checks nobody changed it, and the
+ * rebase can move a waiting Undo onto the date the save's answer holds.
+ * [builder's call] Only `completedDate`: it is the one field the server derives from another. If one is added, it needs
+ * a line here; cost if forgotten: a quick Undo of that change is refused as "updated elsewhere", as this one was.
+ */
 const seenFields = (activity: object, patch: Record<string, unknown>): Record<string, unknown> => {
   const row = activity as Record<string, unknown>;
-  return Object.fromEntries(Object.keys(patch).map((field) => [field, row[field] ?? null]));
+  const fields = 'status' in patch ? [...Object.keys(patch), 'completedDate'] : Object.keys(patch);
+  return Object.fromEntries(fields.map((field) => [field, row[field] ?? null]));
 };
 
 const targetOf = (item: QueueItem, idMap: Record<string, string>) => {
