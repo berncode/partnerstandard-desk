@@ -2,7 +2,8 @@
 
 // The line under a list of deals that come from a connected CRM: where the stages and values come from and when they
 // were last read, with Read now. Opening the page reads once in the background when the last read is older than two
-// minutes, then the page takes the new read. A refused key replaces the line with where to paste a new one.
+// minutes, then the page takes the new read. A refused key replaces the line with where to paste a new one, and a
+// connection not matched yet with where to finish connecting.
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -59,10 +60,11 @@ export function CrmFreshness({ crm, canRead, read, onRead }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRead, refused, matched, lastReadAt]);
 
-  if (refused) {
+  // A refused key, or a connection not matched yet (final review, C2): the line says where to go on, no Read now.
+  if (refused || !matched) {
     return (
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
-        <span>{COPY.CRM_KEY_REFUSED(crm.name)}</span>
+        <span>{refused ? COPY.CRM_KEY_REFUSED(crm.name) : COPY.CRM_FINISH(crm.name)}</span>
         <Link href="/settings#crm" className="font-medium text-ink-2 underline underline-offset-2">{COPY.NAV_SETTINGS}</Link>
       </p>
     );

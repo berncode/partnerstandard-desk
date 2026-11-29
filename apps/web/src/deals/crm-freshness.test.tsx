@@ -60,6 +60,15 @@ describe('CrmFreshness', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it('connected but not matched: says to finish on Settings with a link there, and has no Read now', () => {
+    const { read } = show({ matched: false, lastReadAt: null });
+    expect(screen.getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+    expect(screen.queryByText(/Stages and values come from/)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('does not read before the stages are matched, or for someone who may not', () => {
     const before = show({ lastReadAt: null, matched: false });
     expect(before.read).not.toHaveBeenCalled();

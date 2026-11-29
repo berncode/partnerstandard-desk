@@ -649,6 +649,15 @@ describe('DealsPage with a connected CRM', () => {
     expect(screen.getByRole('button', { name: COPY.CRM_READ_NOW })).toBeInTheDocument();
   });
 
+  it('connected but not matched: says to finish connecting on Settings, with a link there, and has no Read now', () => {
+    const crmActions = actions();
+    setup({ crm: { ...CRM, matched: false, lastReadAt: null }, crmActions });
+    expect(screen.getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+    expect(crmActions.read).not.toHaveBeenCalled();
+  });
+
   it('still shows the note about a CRM when none is connected', () => {
     setup({ crmActions: actions() });
     expect(screen.getByText(COPY.DEALS_CRM_NOTE)).toBeInTheDocument();

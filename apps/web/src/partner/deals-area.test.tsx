@@ -862,6 +862,19 @@ describe('DealsArea with a connected CRM', () => {
     expect(within(region).getByText('Stages and values come from Twenty, last read 27 Nov, 10:29.')).toBeInTheDocument();
   });
 
+  it('connected but not matched: keeps Add deal and Paste a table, and says to finish connecting on Settings', async () => {
+    const s = server([deal()]);
+    s.crm.current = { ...CRM, matched: false, lastReadAt: null };
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByRole('button', { name: COPY.ADD_DEAL })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: COPY.DEALS_PASTE })).toBeInTheDocument();
+    expect(within(region).queryByText(COPY.CRM_ADD_THERE('Twenty'))).toBeNull();
+    expect(within(region).getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
+    expect(within(region).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(within(region).queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+  });
+
   it('keeps Add deal and Paste a table without a CRM', async () => {
     const s = server([deal()]);
     renderPartner(ui(s), signed);

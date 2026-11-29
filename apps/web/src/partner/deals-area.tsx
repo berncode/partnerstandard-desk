@@ -309,8 +309,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   // disabled controls. Costs if wrong: the rows render their controls disabled instead.
   return (
     <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}
-      actions={list.status === 'ready' && !viewer && !adding ? (list.crm ? (
-        // While a CRM is connected a new deal starts there: no Add deal and no Paste a table.
+      actions={list.status === 'ready' && !viewer && !adding ? (list.crm?.matched ? (
+        // Once a CRM is connected and matched a new deal starts there: no Add deal and no Paste a table. Before the match
+        // the list works as without a CRM (final review, C2).
         <p className="text-xs text-ink-3">{COPY.CRM_ADD_THERE(list.crm.name)}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
