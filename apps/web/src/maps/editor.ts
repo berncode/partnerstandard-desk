@@ -22,6 +22,11 @@ export interface QueueItem {
   expected?: Record<string, unknown>;
   /** For an Undo of a save whose answer carried a token: what the server needs to put the MAP's date back. */
   undo?: UndoInput;
+  /**
+   * For an Undo pressed before its save answered: that save's `seq`. It waits behind the save in the queue, and the save's
+   * answer gives it its token (`succeeded`, issue 16 final review). A save that fails gives none.
+   */
+  waitsFor?: number;
 }
 
 export interface EditorState {
@@ -46,7 +51,8 @@ export type EditorEvent =
   | { type: 'release'; seq: number }
   | { type: 'cancel'; seq: number }
   | { type: 'refresh'; snapshot: MapSnapshot }
-  | { type: 'succeeded'; seq: number; snapshot: MapSnapshot; entityId: string | null }
+  /** `undoToken`: the save's answer's token, for an Undo that waits for it (`QueueItem.waitsFor`). */
+  | { type: 'succeeded'; seq: number; snapshot: MapSnapshot; entityId: string | null; undoToken?: string | null }
   /** `fatal`: Google needs reconnecting; drop everything and stop saving. */
   | { type: 'failed'; seq: number; snapshot?: MapSnapshot; conflict?: boolean; fatal?: boolean };
 
@@ -258,8 +264,15 @@ export function editorReducer(state: EditorState, event: EditorEvent): EditorSta
       const idMap = Object.keys(confirmed).length > 0 ? { ...state.idMap, ...confirmed } : state.idMap;
       const remap = (i: QueueItem) => ({ ...i, change: remapChange(i.change, idMap) });
       const rebase = (items: QueueItem[]) => rebaseAfterSuccess(items.map(remap), head, event.snapshot, idMap);
+      // The Undo that waited for this answer goes with its token, on the stamp the save produced (`rebase`).
+      const answered = (i: QueueItem): QueueItem => {
+        if (i.waitsFor !== head.seq) return i;
+        const item: QueueItem = { ...i };
+        delete item.waitsFor;
+        return event.undoToken ? { ...item, undo: { token: event.undoToken } } : item;
+      };
       return {
-        ...state, confirmed: event.snapshot, queue: rebase(state.queue.slice(1)), deferred: rebase(state.deferred), idMap, lastSave: 'ok',
+        ...state, confirmed: event.snapshot, queue: rebase(state.queue.slice(1)).map(answered), deferred: rebase(state.deferred), idMap, lastSave: 'ok',
       };
     }
     case 'failed': {

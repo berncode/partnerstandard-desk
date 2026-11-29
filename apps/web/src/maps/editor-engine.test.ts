@@ -330,16 +330,64 @@ describe('editor engine: an Undo sends its save’s token (issue 16)', () => {
     expect(calls[2]!.undo).toMatchObject({ token: 'T2' });
   });
 
-  it('an Undo pressed before the answer sends no undo', async () => {
+  it('an Undo pressed before the answer waits behind its save, and goes with the token the answer brings, on the save’s new stamp', async () => {
     const { engine, calls, notify } = setup();
     engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } }, { label: 'One' });
     await settle();
     notify.undo.mock.calls[0]![1]();
     await settle();
+    expect(calls).toHaveLength(1);
     calls[0]!.resolve(ok(snapshot([makeActivity({ id: 'a_1', note: 'one', updatedAt: WROTE })]), 'T'));
     await settle();
     expect(calls).toHaveLength(2);
+    expect(calls[1]!.undo).toEqual({ token: 'T' });
+    expect(calls[1]!.change).toMatchObject({ kind: 'update', id: 'a_1', patch: { note: '' }, expectedUpdatedAt: WROTE });
+  });
+
+  it('an Undo of an add pressed before the answer deletes the row by the id the answer gave, with its token', async () => {
+    const { engine, calls, notify } = setup();
+    engine.dispatch({ kind: 'add', entity: 'activity', values: { title: 'New', side: 'us' } }, { label: 'Activity added' });
+    await settle();
+    notify.undo.mock.calls[0]![1]();
+    await settle();
+    calls[0]!.resolve(ok(snapshot([makeActivity({ id: 'a_1', updatedAt: NOW }), makeActivity({ id: 'a_new', title: 'New', updatedAt: WROTE })]), 'T', 'a_new'));
+    await settle();
+    expect(calls[1]!.change).toEqual({ kind: 'delete', entity: 'activity', id: 'a_new' });
+    expect(calls[1]!.undo).toEqual({ token: 'T' });
+  });
+
+  it('an Undo pressed before a save that answers no token goes without one', async () => {
+    const { engine, calls, notify } = setup();
+    engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } }, { label: 'One' });
+    await settle();
+    notify.undo.mock.calls[0]![1]();
+    await settle();
+    calls[0]!.resolve(ok(snapshot([makeActivity({ id: 'a_1', note: 'one', updatedAt: WROTE })]), null));
+    await settle();
     expect(calls[1]!.undo).toBeUndefined();
+  });
+
+  it('an Undo pressed before a save that fails gives no token: as ever, it goes without one, or is dropped with the row’s edits after a conflict', async () => {
+    const failed = setup();
+    failed.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } }, { label: 'One' });
+    await settle();
+    failed.notify.undo.mock.calls[0]![1]();
+    await settle();
+    failed.calls[0]!.resolve({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
+    await settle();
+    expect(failed.calls).toHaveLength(2);
+    expect(failed.calls[1]!.undo).toBeUndefined();
+    expect(failed.calls[1]!.change).toMatchObject({ kind: 'update', id: 'a_1', patch: { note: '' }, expectedUpdatedAt: NOW });
+
+    const conflict = setup();
+    conflict.engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } }, { label: 'One' });
+    await settle();
+    conflict.notify.undo.mock.calls[0]![1]();
+    await settle();
+    const theirs = snapshot([makeActivity({ id: 'a_1', note: 'theirs', updatedAt: T1, updatedBy: 'Lena Ortiz' })]);
+    conflict.calls[0]!.resolve({ ok: false, error: 'conflict', message: 'Updated by Lena Ortiz since you opened it', snapshot: theirs });
+    await settle();
+    expect(conflict.calls).toHaveLength(1);
   });
 
   it('a null token sends no undo', async () => {
