@@ -406,14 +406,47 @@ describe('CrmPanel', () => {
       expect(screen.queryByRole('button', { name: COPY.CRM_CONNECT })).toBeNull();
     });
 
-    it('a refusal keeps the summary and says why', async () => {
-      disconnect.mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED });
+    it('a refusal keeps the summary and says why in the command’s own words, never that Twenty was too slow (T6 M2)', async () => {
       const user = userEvent.setup();
       render(<CrmPanel admin connection={connection({ matched: true })} />);
-      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
-      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.CRM_DISCONNECT }));
-      expect(await screen.findByRole('alert')).toBeTruthy();
+      const tryIt = async () => {
+        await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.CRM_DISCONNECT }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        return screen.getByRole('alert').textContent;
+      };
+      // Disconnect never asks Twenty: an unavailable answer is the server's, as it says.
+      disconnect.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED });
+      expect(await tryIt()).toBe(COPY.ACTION_FAILED);
+      disconnect.mockResolvedValueOnce({ ok: false, error: 'not_found', message: COPY.GONE });
+      expect(await tryIt()).toBe(COPY.GONE);
+      // No answer at all: the server couldn't be reached.
+      disconnect.mockRejectedValueOnce(new Error('network'));
+      expect(await tryIt()).toBe(COPY.ACTION_FAILED);
+      expect(screen.queryByText(COPY.CRM_TOO_SLOW('Twenty'))).toBeNull();
       expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    });
+
+    it('a refused key offers Disconnect too, with the same question, so a Twenty that is gone is no dead end (ruling F5)', async () => {
+      disconnect.mockResolvedValue({ ok: true });
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
+      expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty'))).toBeTruthy();
+      await user.click(dialog.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      expect(await screen.findByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(COPY.CRM_DISCONNECTED('Twenty'));
+      expect(screen.queryByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeNull();
+      expect(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN })).toBeTruthy();
+      // Off, there is nothing left to disconnect; before any connection neither.
+      expect(screen.queryByRole('button', { name: COPY.CRM_DISCONNECT })).toBeNull();
+      cleanup();
+      render(<CrmPanel admin connection={null} />);
+      expect(screen.queryByRole('button', { name: COPY.CRM_DISCONNECT })).toBeNull();
     });
 
     it('a disconnected connection opens on the form with the address filled; a key at the same address returns to the summary', async () => {

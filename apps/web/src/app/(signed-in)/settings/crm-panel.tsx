@@ -39,6 +39,11 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
   const [step, setStep] = useState<Step>(connection === null || needsKey || startsOff ? 'form' : connection.matched ? 'matched' : 'loading');
   /** Disconnected: the form says so, with the address filled, and connects again (the matches stay). */
   const [off, setOff] = useState(startsOff);
+  /**
+   * The key was refused: the form, with Disconnect beside Connect (ruling F5), so a Twenty that is gone or a key that
+   * can't be had again is no dead end. A key that works, or the Disconnect, ends it.
+   */
+  const [refused, setRefused] = useState(needsKey);
   const [confirming, setConfirming] = useState(false);
   const [baseUrl, setBaseUrl] = useState(connection?.baseUrl ?? '');
   const [key, setKey] = useState('');
@@ -129,6 +134,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         setKey('');
         setSetup(out.setup);
         setOff(false);
+        setRefused(false);
         // A new key at the same address keeps the connection and its match (final review, B-C1): the summary again.
         // Another address is a new connection, set up and matched from the start.
         if (out.matched) setStep('matched');
@@ -257,13 +263,15 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     }
   });
 
+  // Disconnect never asks the CRM (T6 M2): a refusal is said in the command's own words, never as the CRM too slow, and
+  // a call that never answered says the server couldn't be reached.
   const disconnect = () => startBusy(async () => {
     setNote(null);
     try {
       const out = await crmDisconnectAction();
       if (!out.ok) {
         setConfirming(false);
-        return fail(out);
+        return void setNote({ ok: false, message: out.message || COPY.ACTION_FAILED });
       }
       setConfirming(false);
       toast.success(COPY.CRM_DISCONNECTED(NAME));
@@ -272,12 +280,17 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       setLast4('');
       setFirstRead(null);
       setOff(true);
+      setRefused(false);
       setStep('form');
     } catch {
       setConfirming(false);
-      wrong();
+      setNote({ ok: false, message: COPY.ACTION_FAILED });
     }
   });
+  const askDisconnect = (
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} busy={busy} title={COPY.CRM_DISCONNECT_TITLE(NAME)} text={COPY.CRM_DISCONNECT_TEXT(NAME)}
+      action={COPY.CRM_DISCONNECT} onConfirm={disconnect} />
+  );
 
   const message = note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'text-sm text-ink-2' : 'text-sm text-danger'}>{note.message}</p>;
 
@@ -295,8 +308,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>{COPY.CRM_DISCONNECT}</Button>
           {message}
         </div>
-        <ConfirmDialog open={confirming} onOpenChange={setConfirming} busy={busy} title={COPY.CRM_DISCONNECT_TITLE(NAME)} text={COPY.CRM_DISCONNECT_TEXT(NAME)}
-          action={COPY.CRM_DISCONNECT} onConfirm={disconnect} />
+        {askDisconnect}
       </div>
     );
   }
@@ -416,7 +428,11 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
           )}
         </Field>
       </div>
-      <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>{off ? COPY.CRM_CONNECT_AGAIN : COPY.CRM_CONNECT}</Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>{off ? COPY.CRM_CONNECT_AGAIN : COPY.CRM_CONNECT}</Button>
+        {refused && !off && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>{COPY.CRM_DISCONNECT}</Button>}
+      </div>
+      {refused && !off && askDisconnect}
     </form>
   );
 }
