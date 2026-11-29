@@ -35,6 +35,8 @@ const schema = z
     /** Self-hosted only: webhooks may go to http and to private or local addresses. Refused on Vercel. */
     WEBHOOKS_ALLOW_PRIVATE: z.preprocess((value) => (value === '' ? undefined : value), z.enum(['0', '1']).default('0'))
       .transform((value) => value === '1'),
+    /** Tests only: where HubSpot's API is (the test server). Without it the key goes to api.hubapi.com. Needs WEBHOOKS_ALLOW_PRIVATE. */
+    HUBSPOT_API_URL: z.preprocess((value) => (value === '' ? undefined : value), z.url({ protocol: /^https?$/ }).optional()),
     VERCEL_ENV: z.enum(['production', 'preview', 'development']).optional(),
     /** Which edition runs (spec 2026-11-07 §5): hosted (the default, Google Drive) or self-hosted (the work in this database). */
     EDITION: z.preprocess((value) => (value === '' ? undefined : value), z.enum(['hosted', 'self-hosted']).default('hosted')),
@@ -134,6 +136,9 @@ const schema = z
     // Hosted, a webhook must never reach Vercel's or anyone's inside network (agents spec 7.4).
     if (env.WEBHOOKS_ALLOW_PRIVATE && env.VERCEL_ENV !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['WEBHOOKS_ALLOW_PRIVATE'], message: 'WEBHOOKS_ALLOW_PRIVATE is for self-hosting only: never set it on Vercel' });
+    }
+    if (env.HUBSPOT_API_URL !== undefined && !env.WEBHOOKS_ALLOW_PRIVATE) {
+      ctx.addIssue({ code: 'custom', path: ['HUBSPOT_API_URL'], message: 'HUBSPOT_API_URL is for tests only: it needs WEBHOOKS_ALLOW_PRIVATE=1' });
     }
     if (onVercel && !env.APP_URL) {
       ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'APP_URL is required on Vercel (no localhost default)' });

@@ -99,7 +99,7 @@ describe('crmConnect', () => {
     const w = await world();
     const out = await connect(w);
     expect(out).toEqual({ ok: true, value: { setup: { partnerLink: 'missing', stages: expect.any(Array), lostStage: false, mayChangeModel: null }, matched: false } });
-    expect(w.crmFor).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS }, KEY);
+    expect(w.crmFor).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS, partnerField: null }, KEY);
     expect(w.deps.crmConnections.rows).toEqual([expect.objectContaining({
       userId: 'u1', companyId, kind: 'twenty', baseUrl: ADDRESS, keyLast4: '1234', status: 'active', matchedAt: null, cursor: null, key: KEY,
     })]);
@@ -248,8 +248,19 @@ describe('without a CRM adapter (crmFor)', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
+  it('gives one fake CRM of each kind in the commands’ test deps, the same every time, for a test to reach', () => {
+    const deps = makeTestDeps();
+    const twenty = deps.crmFor!({ kind: 'twenty', baseUrl: ADDRESS, partnerField: null }, KEY);
+    const hubspot = deps.crmFor!({ kind: 'hubspot', baseUrl: ADDRESS, partnerField: 'partnerstandard_desk_partner' }, KEY);
+    expect(twenty.kind).toBe('twenty');
+    expect(hubspot.kind).toBe('hubspot');
+    expect(twenty).toBe(deps.fakeCrms.twenty);
+    expect(hubspot).toBe(deps.fakeCrms.hubspot);
+    expect(deps.crmFor!({ kind: 'hubspot', baseUrl: ADDRESS, partnerField: null }, KEY)).toBe(hubspot);
+  });
+
   it('is the fake CRM in the commands’ test deps, set there on purpose', () => {
-    expect(makeTestDeps().crmFor?.({ kind: 'twenty', baseUrl: ADDRESS }, KEY)).toMatchObject({ kind: 'twenty', putDeal: expect.any(Function) });
+    expect(makeTestDeps().crmFor?.({ kind: 'twenty', baseUrl: ADDRESS, partnerField: null }, KEY)).toMatchObject({ kind: 'twenty', putDeal: expect.any(Function) });
   });
 });
 

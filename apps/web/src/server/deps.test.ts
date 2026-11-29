@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import {
   readPartners, changePartner, createCase, createWebhook, createProgram, deleteCase, deleteMap, deleteProgram, listMaps, listTrash, readCase,
   accessRemoved, changeMap, openMapLink, readCompanyFacts, readProgram, renameCompany, resendWebhookDelivery, restoreFromTrash, shareCase, shareMap, startMap,
@@ -488,7 +489,7 @@ describe('buildDeps for anyone', () => {
 
   it('reaches Twenty at the connection’s address: hosted only a public https one, a company server and WEBHOOKS_ALLOW_PRIVATE its own network too', async () => {
     // Nothing listens on port 9 here: a call that may go out fails to connect, one that may not is refused before.
-    const local = { kind: 'twenty', baseUrl: 'http://127.0.0.1:9' } as const;
+    const local = { kind: 'twenty', baseUrl: 'http://127.0.0.1:9', partnerField: null } as const;
     const hosted = buildDeps(wiring, { userId: anna.userId, storage: 'memory' }).crmFor!(local, 'twenty-key-wxyz');
     expect(await hosted.check()).toMatchObject({ ok: false, error: 'address', message: COPY.CRM_ADDRESS });
     expect(hosted.dealUrl('opp-1')).toBe('http://127.0.0.1:9/object/opportunity/opp-1');
@@ -496,6 +497,32 @@ describe('buildDeps for anyone', () => {
     expect(await companyServer.check()).toMatchObject({ ok: false, error: 'unavailable' });
     const allowed = buildDeps({ ...wiring, webhooks: { ...wiring.webhooks, allowPrivate: true } }, { userId: anna.userId, storage: 'google' }).crmFor!(local, 'k');
     expect(await allowed.check()).toMatchObject({ ok: false, error: 'unavailable' });
+  });
+
+  it('makes a HubSpot adapter for a HubSpot connection, with its field and its home, and the key only to the test server when HUBSPOT_API_URL is set', async () => {
+    const seen: Array<{ url: string; auth: string | undefined }> = [];
+    const server = createServer((req, res) => {
+      seen.push({ url: req.url ?? '', auth: req.headers.authorization });
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const apiUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const home = 'https://app.hubspot.com/contacts/123';
+      const connection = { kind: 'hubspot', baseUrl: home, partnerField: 'partnerstandard_desk_partner' } as const;
+      const hubspot = buildDeps({ ...wiring, webhooks: { ...wiring.webhooks, allowPrivate: true }, hubspotApiUrl: apiUrl }, { userId: anna.userId, storage: 'google' })
+        .crmFor!(connection, 'hubspot-key-wxyz');
+      expect(hubspot.kind).toBe('hubspot');
+      expect(hubspot.dealUrl('123')).toBe(`${home}/record/0-3/123`);
+      await hubspot.check();
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((r) => r.auth === 'Bearer hubspot-key-wxyz' || r.auth === undefined)).toBe(true);
+      // Twenty is as before: the same call with a Twenty connection makes a Twenty adapter.
+      const twenty = buildDeps(wiring, { userId: anna.userId, storage: 'memory' }).crmFor!({ kind: 'twenty', baseUrl: home, partnerField: null }, 'k');
+      expect(twenty.kind).toBe('twenty');
+    } finally {
+      server.close();
+    }
   });
 
   it('a failure to schedule the sending is logged and never fails the signing', async () => {

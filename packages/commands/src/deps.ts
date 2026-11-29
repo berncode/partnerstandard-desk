@@ -44,7 +44,7 @@ export interface Deps {
    * The CRM at a connection's address, with its key in plain: a saved connection, or the one being connected. Absent: the
    * fake CRM from core (tests).
    */
-  crmFor?: (connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string) => CrmAdapter;
+  crmFor?: (connection: Pick<CrmConnection, 'kind' | 'baseUrl' | 'partnerField'>, key: string) => CrmAdapter;
   clock: () => IsoDateTime;
   /**
    * The key that signs a save's Undo token (issue 16): the app secret's own HKDF key for it (`undoTokenKey`), derived

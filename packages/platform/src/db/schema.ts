@@ -386,6 +386,8 @@ export const crmConnections = sqliteTable('crm_connections', {
   lastTriedAt: text('last_tried_at'),
   /** When the first walk through the partner deals ended; null until then, and after a new match. */
   walkedAt: text('walked_at'),
+  /** The internal name of the deal field Desk uses in the CRM (HubSpot); a name of the CRM's own model, nothing of a deal. */
+  partnerField: text('partner_field'),
 }, (t) => [index('crm_connections_user_id_idx').on(t.userId)]);
 
 /**

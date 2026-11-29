@@ -2,7 +2,7 @@ import { undoTokenKey, type Deps, type WebhookStore } from '@partner-desk/comman
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
-  createTwentyAdapter, SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents,
+  createHubSpotAdapter, createTwentyAdapter, SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents,
   TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks,
   TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
@@ -37,6 +37,8 @@ export function storageFor({ hasGoogleAccount, testMode, edition }: {
 /** What the server holds once per process. runtime.ts makes it; tests pass their own. */
 export interface Wiring {
   db: Db;
+  /** HUBSPOT_API_URL: the test server standing in for HubSpot's API (tests and the e2e only). Absent: api.hubapi.com. */
+  hubspotApiUrl?: string;
   /** The app's public origin, for the link on each workbook's Start here tab. */
   appUrl: string;
   /** A Google client acting for this user, with their access token. */
@@ -211,9 +213,14 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     crmConnections: new TursoCrmConnections(wiring.db, { key: wiring.webhooks.key }),
     // A company server (its files in the database: `storageFor`) may reach a CRM on its own network, and so may a server
     // with WEBHOOKS_ALLOW_PRIVATE (self-hosting and the e2e only; refused on Vercel). Hosted: public https only.
-    crmFor: (connection, key) => createTwentyAdapter({
-      baseUrl: connection.baseUrl, key, allowPrivate: storage === 'database' || wiring.webhooks.allowPrivate,
-    }),
+    crmFor: (connection, key) => {
+      const allowPrivate = storage === 'database' || wiring.webhooks.allowPrivate;
+      // HubSpot's key goes only to api.hubapi.com, or to the test server when HUBSPOT_API_URL is set (the env refuses it without
+      // WEBHOOKS_ALLOW_PRIVATE). The connection's address is where a person opens HubSpot, never where a call goes.
+      return connection.kind === 'hubspot'
+        ? createHubSpotAdapter({ key, partnerField: connection.partnerField, home: connection.baseUrl, allowPrivate, apiUrl: wiring.hubspotApiUrl })
+        : createTwentyAdapter({ baseUrl: connection.baseUrl, key, allowPrivate });
+    },
     clock: () => new Date().toISOString(),
     // An Undo's token is signed with the app secret's own HKDF key for it (issue 16): BETTER_AUTH_SECRET, the key the
     // webhook secrets, the CRM keys and the Google tokens are encrypted with. No new setting, nothing stored.

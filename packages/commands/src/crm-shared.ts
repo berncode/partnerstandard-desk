@@ -30,8 +30,8 @@ export const pastOf = (deadline: CrmDeadline): boolean => (deadline.now ?? Date.
  * reached (final review, A4). Never a fake CRM: an empty one's full pass would remove every CRM deal. The commands'
  * test deps set the fake on purpose.
  */
-export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter | null {
-  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl }, key) : null;
+export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'> & { partnerField?: string | null }, key: string): CrmAdapter | null {
+  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl, partnerField: connection.partnerField ?? null }, key) : null;
 }
 /** No CRM adapter to call (`crmOf` null). */
 export const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
