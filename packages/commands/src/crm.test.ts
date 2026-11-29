@@ -753,7 +753,7 @@ function slowCrm(crm: CrmAdapter, clock: { at: number }, ms: number): CrmAdapter
     return call();
   };
   return {
-    kind: crm.kind, dealUrl: (id) => crm.dealUrl(id),
+    kind: crm.kind, traits: crm.traits, dealUrl: (id) => crm.dealUrl(id),
     check: (d) => slow(d, () => crm.check()),
     inspect: (d) => slow(d, () => crm.inspect()),
     setUp: (wanted, d) => slow(d, () => crm.setUp(wanted)),

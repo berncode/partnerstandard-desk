@@ -1,15 +1,24 @@
-// A CRM in memory that keeps the contract, for tests: Twenty's stages, a partner link to add, companies and deals.
-// Pure: it keeps its own clock, so a change made through its controls moves a deal's `updatedAt` one second past every
-// time it holds.
+// A CRM in memory that keeps the contract, for tests: as Twenty (the default), its stages and a partner link to add; as
+// HubSpot (`kind: 'hubspot'`), two pipelines and a dropdown field whose choices name the partners. Companies and deals
+// in both. Pure: it keeps its own clock, so a change made through its controls moves a deal's `updatedAt` one second
+// past every time it holds.
 import { companyKey, domainOf } from '../website';
-import type { CrmAdapter, CrmCompany, CrmCursor, CrmDeal, CrmDealAt, CrmError, CrmResult, CrmSeeder, CrmSetup, CrmStage } from './contract';
+import {
+  pipelineStageValue, type CrmAccountField, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeal,
+  type CrmDealAt, type CrmError, type CrmFailure, type CrmKind, type CrmResult, type CrmSeeder, type CrmSetup, type CrmStage,
+  type CrmTraits,
+} from './contract';
 
 export interface FakeCrmControls extends CrmSeeder {
   /** The company goes to the trash: no search finds it, and its website stays taken. */
   trashCompany(id: string): Promise<void>;
   /** The next call to the CRM fails with this error, once. */
   failNext(error: CrmError): void;
-  /** How many calls the CRM answered, failed ones too. */
+  /** The next call to the choices (a list or a put) fails with this error, once; no other call does. */
+  failChoicesNext(error: CrmError): void;
+  /** As HubSpot only: a field the account has. Its name replaces a field of the same name. */
+  accountField(field: CrmAccountField): Promise<void>;
+  /** How many calls the CRM answered, failed ones too. A put of choices that writes is two: the read and the write. */
   readonly requests: number;
 }
 
@@ -22,6 +31,36 @@ const TWENTY_STAGES: readonly CrmStage[] = [
   { value: 'CUSTOMER', label: 'Customer', position: 4 },
 ];
 const LOST_VALUE = 'LOST';
+
+/** HubSpot's pipelines: its default one, as a new account has it (live check), and a second of the fake's own. */
+const HUBSPOT_PIPELINES: readonly { id: string; label: string; stages: readonly (readonly [id: string, label: string, probability: number])[] }[] = [
+  {
+    id: 'default', label: 'Sales Pipeline', stages: [
+      ['appointmentscheduled', 'Appointment Scheduled', 0.2], ['qualifiedtobuy', 'Qualified To Buy', 0.4],
+      ['presentationscheduled', 'Presentation Scheduled', 0.6], ['decisionmakerboughtin', 'Decision Maker Bought-In', 0.8],
+      ['contractsent', 'Contract Sent', 0.9], ['closedwon', 'Closed Won', 1.0], ['closedlost', 'Closed Lost', 0.0],
+    ],
+  },
+  { id: 'p2', label: 'Renewals', stages: [['p2open', 'Renewal open', 0.5], ['p2won', 'Renewed', 1.0], ['p2lost', 'Not renewed', 0.0]] },
+];
+/** Every stage of every pipeline, in pipeline order then stage order; the outcome by HubSpot's probability. */
+const HUBSPOT_STAGES: readonly CrmStage[] = HUBSPOT_PIPELINES
+  .flatMap((pipeline) => pipeline.stages.map(([id, label, probability]) => ({ pipeline: pipeline.id, id, label, probability })))
+  .map(({ pipeline, id, label, probability }, position) => ({
+    value: pipelineStageValue(pipeline, id), label, position, pipelineId: pipeline, outcome: probability === 1 ? 'won' : probability === 0 ? 'lost' : 'open',
+  }));
+/** Where the fake HubSpot account opens, as `check` gives it (the live check's account, sanitized). */
+const HUBSPOT_HOME = 'https://app.hubspot.com/contacts/1234567';
+/** The internal name of the field Desk makes (owner, point 4). */
+const DESK_FIELD = 'partnerstandard_desk_partner';
+/** The right to change deal properties, as HubSpot names it. */
+const MODEL_RIGHT = 'crm.schemas.deals.write';
+
+const TRAITS: Record<CrmKind, CrmTraits> = {
+  twenty: { partners: 'companies', trashInChanges: true, uniqueWebsites: true },
+  hubspot: { partners: 'choices', trashInChanges: false, uniqueWebsites: false },
+};
+
 /** A search's words and answers at most, as the contract says. */
 const SEARCH_WORDS = 5;
 const SEARCH_MAX = 20;
@@ -32,8 +71,10 @@ const copyCompany = (company: CrmCompany): CrmCompany => ({ ...company });
 const copyDeal = (deal: CrmDeal): CrmDeal => ({
   ...deal, company: deal.company && copyCompany(deal.company), partnerCompanyIds: [...deal.partnerCompanyIds], amount: deal.amount && { ...deal.amount },
 });
+const copyChoice = (choice: CrmChoice): CrmChoice => ({ value: choice.value, label: choice.label, hidden: choice.hidden });
 
 const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
+const refused = (error: CrmError, message: string, extra: Pick<CrmFailure, 'right' | 'currency'> = {}): CrmFailure => ({ ok: false, error, message, ...extra });
 
 /** Orders by (`updatedAt`, `id`), the times as instants (as text when one isn't a time). */
 function compare(a: CrmCursor, b: CrmCursor): number {
@@ -43,10 +84,50 @@ function compare(a: CrmCursor, b: CrmCursor): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/** A field label as HubSpot compares labels for a field taken: trimmed, any case. */
+const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * `wanted` put into `kept`, as HubSpot keeps a dropdown's choices (live check): by value, labels unique in their exact
+ * text. A new choice whose label is taken is left out; a rename onto a taken label keeps the old one.
+ */
+function putChoices(kept: readonly CrmChoice[], wanted: readonly CrmChoice[]): CrmChoice[] {
+  const next = kept.map(copyChoice);
+  for (const choice of wanted) {
+    const at = next.findIndex((c) => c.value === choice.value);
+    const taken = next.some((c, i) => i !== at && c.label === choice.label);
+    if (at === -1) {
+      if (!taken) next.push(copyChoice(choice));
+    } else {
+      next[at] = { value: choice.value, label: taken ? next[at]!.label : choice.label, hidden: choice.hidden };
+    }
+  }
+  return next;
+}
+
+const sameChoices = (a: readonly CrmChoice[], b: readonly CrmChoice[]) =>
+  a.length === b.length && a.every((c, i) => c.value === b[i]!.value && c.label === b[i]!.label && c.hidden === b[i]!.hidden);
+
+interface Field {
+  name: string;
+  label: string;
+  type: 'select' | 'text';
+  choices: CrmChoice[];
+}
+
 export function createFakeCrm(
-  seed: { stages?: CrmStage[]; companies?: CrmCompany[]; deals?: CrmDeal[]; mayChangeModel?: boolean } = {},
+  seed: {
+    kind?: CrmKind; stages?: CrmStage[]; companies?: CrmCompany[]; deals?: CrmDeal[]; mayChangeModel?: boolean;
+    /** As HubSpot: a field the account has. */
+    accountField?: CrmAccountField;
+    /** As HubSpot: the account's currencies. Given, a deal in another one is refused; not given, any is taken. */
+    currencies?: string[];
+  } = {},
 ): CrmAdapter & FakeCrmControls {
-  const stages = (seed.stages ?? TWENTY_STAGES).map((stage) => ({ ...stage }));
+  const kind = seed.kind ?? 'twenty';
+  const hubspot = kind === 'hubspot';
+  const traits = TRAITS[kind];
+  const stages = (seed.stages ?? (hubspot ? HUBSPOT_STAGES : TWENTY_STAGES)).map((stage) => ({ ...stage }));
   const companies = new Map<string, CrmCompany>();
   const trashedCompanies = new Set<string>();
   /** The companies a search can find: none in the trash. */
@@ -54,10 +135,16 @@ export function createFakeCrm(
   let created = 0;
   const deals = new Map<string, CrmDeal>();
   const mayChangeModel = seed.mayChangeModel ?? true;
+  /** Twenty's partner link. */
   let partnerLink: CrmSetup['partnerLink'] = 'missing';
+  /** HubSpot's deal fields, by internal name: the account's own, and Desk's once made. */
+  const fields = new Map<string, Field>();
+  /** The field Desk uses, picked at setup; null: Desk's own, when it is there. */
+  let using: string | null = null;
   /** What `inspect` says of the key: not known until a setup is tried. */
   let shownMayChange: boolean | null = null;
   let failure: CrmError | null = null;
+  let choiceFailure: CrmError | null = null;
   let requests = 0;
   /** The latest time a deal has, or the fake gave one, in milliseconds. */
   let clock = 0;
@@ -69,6 +156,9 @@ export function createFakeCrm(
     const at = Date.parse(deal.updatedAt);
     if (Number.isFinite(at)) clock = Math.max(clock, at);
   };
+  const keepField = (field: CrmAccountField) => {
+    fields.set(field.name, { name: field.name, label: field.label, type: field.type, choices: (field.choices ?? []).map(copyChoice) });
+  };
   const tick = () => {
     clock += 1000;
     return new Date(clock).toISOString();
@@ -78,37 +168,124 @@ export function createFakeCrm(
     if (deal === undefined) throw new Error(`The fake CRM has no deal ${id}.`);
     return deal;
   };
+  /** The deals the CRM shows: as HubSpot, none in the trash. */
+  const shown = (deal: CrmDeal) => traits.trashInChanges || deal.deletedAt === null;
+  const namesPartner = (deal: CrmDeal) => deal.deletedAt === null && deal.partnerCompanyIds.length > 0;
+
+  /** As HubSpot: the dropdown Desk uses, if it is there. */
+  const fieldInUse = (): Field | undefined => {
+    const field = fields.get(using ?? DESK_FIELD);
+    return field?.type === 'select' ? field : undefined;
+  };
+  const isChoice = (value: string) => fieldInUse()?.choices.some((choice) => choice.value === value) ?? false;
+  const partnerNameOf = (deal: CrmDeal): string => {
+    if (!hubspot) return deal.partnerCompanyIds.map((id) => companies.get(id)?.name).find((name) => name !== undefined) ?? '';
+    const value = deal.partnerCompanyIds[0];
+    return fieldInUse()?.choices.find((choice) => choice.value === value)?.label ?? '';
+  };
 
   for (const company of seed.companies ?? []) keepCompany(company);
   for (const deal of seed.deals ?? []) keepDeal(deal);
+  if (seed.accountField !== undefined) {
+    if (!hubspot) throw new Error('The fake CRM has an account field only as HubSpot.');
+    keepField(seed.accountField);
+  }
 
-  /** Answers one call: counted, and failed instead when a failure is waiting. */
-  async function answer<T>(run: () => CrmResult<T>): Promise<CrmResult<T>> {
+  /** Answers one call: counted, and failed instead when a failure is waiting (for the choices, theirs first). */
+  async function answer<T>(run: () => CrmResult<T>, choicesCall = false): Promise<CrmResult<T>> {
     requests += 1;
+    if (choicesCall && choiceFailure !== null) {
+      const error = choiceFailure;
+      choiceFailure = null;
+      return refused(error, `The fake CRM failed with ${error}.`);
+    }
     if (failure === null) return run();
     const error = failure;
     failure = null;
-    return { ok: false, error, message: `The fake CRM failed with ${error}.` };
+    return refused(error, `The fake CRM failed with ${error}.`);
   }
 
-  const setup = (): CrmSetup => ({
-    partnerLink, stages: stages.map((stage) => ({ ...stage })), lostStage: stages.some((stage) => stage.value === LOST_VALUE), mayChangeModel: shownMayChange,
-  });
+  /** As HubSpot: the field Desk uses, else the account's own labeled Partner. */
+  const fieldSetup = (): Pick<CrmSetup, 'partnerLink' | 'partnerField'> => {
+    const inUse = fieldInUse();
+    if (inUse !== undefined) return { partnerLink: 'present', partnerField: { name: inUse.name, label: inUse.label, ours: inUse.name === DESK_FIELD } };
+    const labeled = [...fields.values()].filter((field) => sameLabel(field.label, 'Partner'));
+    const found = labeled.find((field) => field.type === 'select') ?? labeled[0];
+    if (found === undefined) return { partnerLink: 'missing' };
+    return { partnerLink: found.type === 'select' ? 'theirs' : 'wrong_type', partnerField: { name: found.name, label: found.label, ours: false } };
+  };
+  const setup = (): CrmSetup => {
+    const copied = stages.map((stage) => ({ ...stage }));
+    if (!hubspot) return { partnerLink, stages: copied, lostStage: stages.some((stage) => stage.value === LOST_VALUE), mayChangeModel: shownMayChange };
+    const { partnerLink: link, partnerField } = fieldSetup();
+    return {
+      partnerLink: link, stages: copied, lostStage: true, mayChangeModel: shownMayChange,
+      pipelines: HUBSPOT_PIPELINES.map((pipeline, position) => ({ id: pipeline.id, label: pipeline.label, position })),
+      ...(partnerField === undefined ? {} : { partnerField }),
+    };
+  };
+  const noModel = () => refused('forbidden', 'The fake CRM’s key may not change deal properties.', { right: MODEL_RIGHT });
+
+  /** As HubSpot: the field picked (or the one in use), Desk's made first when that is the pick. Lost is there already. */
+  function setUpHubSpot(wanted: Parameters<CrmAdapter['setUp']>[0]): CrmResult<CrmSetup> {
+    if (!wanted.partnerLink) return ok(setup());
+    const pick = wanted.field;
+    if (pick === undefined) return fieldInUse() === undefined ? refused('invalid', 'The fake HubSpot needs a field to name partners by.') : ok(setup());
+    if ('use' in pick) {
+      const field = fields.get(pick.use);
+      if (field?.type !== 'select') return refused('invalid', 'The fake HubSpot has no dropdown by this name.');
+      using = field.name;
+      return ok(setup());
+    }
+    if (pick.choices.length === 0) return refused('invalid', 'The fake HubSpot can’t make a dropdown with no choices.');
+    if (!fields.has(DESK_FIELD)) {
+      if ([...fields.values()].some((field) => sameLabel(field.label, pick.make))) return refused('conflict', 'The fake HubSpot has a field with this label.');
+      if (!mayChangeModel) return noModel();
+      keepField({ name: DESK_FIELD, label: pick.make, type: 'select', choices: putChoices([], pick.choices) });
+    }
+    using = DESK_FIELD;
+    return ok(setup());
+  }
+
+  const choices: NonNullable<CrmAdapter['choices']> = {
+    list: () => answer(() => {
+      const field = fieldInUse();
+      return field === undefined ? refused('not_found', 'The fake HubSpot has no field set up.') : ok(field.choices.map(copyChoice));
+    }, true),
+    put: (wanted) => answer(() => {
+      const field = fieldInUse();
+      if (field === undefined) return refused('not_found', 'The fake HubSpot has no field set up.');
+      const next = putChoices(field.choices, wanted);
+      if (!sameChoices(next, field.choices)) {
+        if (!mayChangeModel) return noModel();
+        // The write, after the read.
+        requests += 1;
+        field.choices = next;
+      }
+      return ok(next.map(copyChoice));
+    }, true),
+  };
 
   return {
-    kind: 'twenty',
+    kind,
+    traits: { ...traits },
+    ...(hubspot ? { choices } : {}),
     get requests() {
       return requests;
     },
     failNext(error) {
       failure = error;
     },
+    failChoicesNext(error) {
+      choiceFailure = error;
+    },
 
-    check: () => answer(() => ok({ version: '2.50.1' })),
+    check: () => answer(() => ok(hubspot ? { version: '2026-09', home: HUBSPOT_HOME } : { version: '2.50.1' })),
     inspect: () => answer(() => ok(setup())),
     setUp: (wanted) => answer(() => {
       shownMayChange = mayChangeModel;
-      if (!mayChangeModel) return { ok: false, error: 'forbidden', message: 'The fake CRM’s key may not change the data model.' };
+      if (hubspot) return setUpHubSpot(wanted);
+      if (!mayChangeModel) return refused('forbidden', 'The fake CRM’s key may not change the data model.');
       if (wanted.partnerLink) partnerLink = 'present';
       if (wanted.lostStage && !stages.some((stage) => stage.value === LOST_VALUE)) {
         const position = stages.reduce((last, stage) => Math.max(last, stage.position + 1), 0);
@@ -130,7 +307,7 @@ export function createFakeCrm(
     }),
     // The fake answers at once: a read's deadline never comes, so it takes none.
     changedSince: (cursor, limit, _deadline, options) => answer(() => {
-      const wanted = (deal: CrmDeal) => !options?.partnersOnly || (deal.deletedAt === null && deal.partnerCompanyIds.length > 0);
+      const wanted = (deal: CrmDeal) => shown(deal) && (!options?.partnersOnly || namesPartner(deal));
       const after = [...deals.values()].sort(compare).filter((deal) => wanted(deal) && (cursor === null || compare(deal, cursor) > 0));
       const page = after.slice(0, Math.max(1, Math.floor(limit)));
       const last = page.at(-1);
@@ -140,17 +317,15 @@ export function createFakeCrm(
       const deal = deals.get(id);
       return ok(deal === undefined || deal.deletedAt !== null ? null : copyDeal(deal));
     }),
-    partnerDealIds: () => answer(() => ok([...deals.values()].filter((deal) => deal.deletedAt === null && deal.partnerCompanyIds.length > 0).map((deal) => deal.id))),
+    partnerDealIds: () => answer(() => ok([...deals.values()].filter(namesPartner).map((deal) => deal.id))),
     dealsAt: (companyId) => answer(() => {
       const mine = [...deals.values()].filter((deal) => deal.deletedAt === null && deal.company?.id === companyId).sort((a, b) => compare(b, a));
-      return ok(mine.slice(0, DEALS_AT_MAX).map((deal): CrmDealAt => ({
-        ...copyDeal(deal), partnerName: deal.partnerCompanyIds.map((id) => companies.get(id)?.name).find((name) => name !== undefined) ?? '',
-      })));
+      return ok(mine.slice(0, DEALS_AT_MAX).map((deal): CrmDealAt => ({ ...copyDeal(deal), partnerName: partnerNameOf(deal) })));
     }),
     createCompany: (input) => answer(() => {
       const domain = domainOf(input.website);
-      if (domain !== null && [...companies.values()].some((company) => domainOf(company.website) === domain)) {
-        return { ok: false, error: 'conflict', message: 'The fake CRM has a company with this website.' };
+      if (traits.uniqueWebsites && domain !== null && [...companies.values()].some((company) => domainOf(company.website) === domain)) {
+        return refused('conflict', 'The fake CRM has a company with this website.');
       }
       created += 1;
       const company = { id: `fake-company-${created}`, name: input.name, website: domain ?? '' };
@@ -158,6 +333,11 @@ export function createFakeCrm(
       return ok(copyCompany(company));
     }),
     createDeal: (input) => answer(() => {
+      if (hubspot && !isChoice(input.partnerCompanyId)) return refused('invalid', 'The fake HubSpot’s field has no such choice.');
+      const currency = input.amount?.currency;
+      if (hubspot && currency !== undefined && seed.currencies !== undefined && !seed.currencies.includes(currency)) {
+        return refused('invalid', 'The fake HubSpot account doesn’t have this currency.', { currency });
+      }
       created += 1;
       const at = tick();
       const company = input.companyId === null ? null : companies.get(input.companyId) ?? null;
@@ -170,19 +350,23 @@ export function createFakeCrm(
     }),
     setPartner: (dealId, partnerCompanyId) => answer(() => {
       const current = deals.get(dealId);
-      if (current === undefined || current.deletedAt !== null) return { ok: false, error: 'not_found', message: 'The fake CRM has no such deal.' };
+      if (current === undefined || current.deletedAt !== null) return refused('not_found', 'The fake CRM has no such deal.');
+      if (hubspot && partnerCompanyId !== null && !isChoice(partnerCompanyId)) return refused('invalid', 'The fake HubSpot’s field has no such choice.');
       const next = { ...current, partnerCompanyIds: partnerCompanyId === null ? [] : [partnerCompanyId], updatedAt: tick() };
       keepDeal(next);
       return ok(copyDeal(next));
     }),
     trashDeal: (dealId) => answer(() => {
       const current = deals.get(dealId);
-      if (current === undefined || current.deletedAt !== null) return { ok: false, error: 'not_found', message: 'The fake CRM has no such deal.' };
+      if (current === undefined || current.deletedAt !== null) {
+        // HubSpot answers every delete as done (live check), a deal it doesn't have too.
+        return hubspot ? ok(null) : refused('not_found', 'The fake CRM has no such deal.');
+      }
       const at = tick();
       keepDeal({ ...current, updatedAt: at, deletedAt: at });
       return ok(null);
     }),
-    dealUrl: (id) => `https://crm.example.com/object/opportunity/${encodeURIComponent(id)}`,
+    dealUrl: (id) => (hubspot ? `${HUBSPOT_HOME}/record/0-3/${encodeURIComponent(id)}` : `https://crm.example.com/object/opportunity/${encodeURIComponent(id)}`),
 
     async trashCompany(id) {
       if (!companies.has(id)) throw new Error(`The fake CRM has no company ${id}.`);
@@ -191,13 +375,33 @@ export function createFakeCrm(
     async company(company) {
       keepCompany(company);
     },
+    async partner(p) {
+      if (!hubspot) {
+        keepCompany({ id: p.id, name: p.name, website: '' });
+        return;
+      }
+      let field = fieldInUse();
+      if (field === undefined) {
+        keepField({ name: DESK_FIELD, label: 'Partner', type: 'select' });
+        using = DESK_FIELD;
+        field = fieldInUse()!;
+      }
+      const choice = { value: p.id, label: p.name, hidden: false };
+      const at = field.choices.findIndex((c) => c.value === p.id);
+      if (at === -1) field.choices.push(choice);
+      else field.choices[at] = choice;
+    },
+    async accountField(field) {
+      if (!hubspot) throw new Error('The fake CRM has an account field only as HubSpot.');
+      keepField(field);
+    },
     async putDeal(deal) {
       keepDeal(deal);
     },
     async update(id, patch) {
       const current = dealOf(id);
       const updatedAt = patch.updatedAt ?? tick();
-      // As Twenty records it: a move to another stage is dated when it happens.
+      // As Twenty records it (and HubSpot's stage history): a move to another stage is dated when it happens.
       const moved = patch.stage !== undefined && patch.stage !== current.stage;
       keepDeal({ ...current, ...patch, id, updatedAt, stageChangedAt: patch.stageChangedAt !== undefined ? patch.stageChangedAt : moved ? updatedAt : current.stageChangedAt });
     },

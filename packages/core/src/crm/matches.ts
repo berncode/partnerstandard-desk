@@ -14,9 +14,43 @@ const TWENTY_PROPOSALS = new Map<string, CrmDeskStage>([
   ['NEW', 'registered'], ['SCREENING', 'first_call'], ['MEETING', 'demo'], ['PROPOSAL', 'negotiation'], ['CUSTOMER', 'won'], ['LOST', 'lost'],
 ]);
 
-/** Desk's proposal for each stage, by its value; null for a stage the person must match. */
+/**
+ * Desk's proposal for each stage, by its value; null for a stage the person must match. A stage with an outcome (HubSpot)
+ * by it: won and lost as they are, and the open ones of each pipeline in their order Registered, First call, Demo, then
+ * Negotiation for the rest. A stage without (Twenty) by Twenty's own stages.
+ */
 export function proposeStageMatch(stages: CrmStage[]): Record<string, CrmDeskStage | null> {
-  return Object.fromEntries(stages.map((stage) => [stage.value, TWENTY_PROPOSALS.get(stage.value) ?? null]));
+  const proposals = new Map<string, CrmDeskStage>();
+  const openSoFar = new Map<string, number>();
+  for (const stage of stages.slice().sort((a, b) => a.position - b.position)) {
+    if (stage.outcome === undefined) continue;
+    if (stage.outcome !== 'open') {
+      proposals.set(stage.value, stage.outcome);
+      continue;
+    }
+    const pipeline = stage.pipelineId ?? '';
+    const at = openSoFar.get(pipeline) ?? 0;
+    openSoFar.set(pipeline, at + 1);
+    proposals.set(stage.value, DEAL_STAGES[Math.min(at, DEAL_STAGES.length - 1)]!);
+  }
+  return Object.fromEntries(stages.map((stage) => [
+    stage.value, stage.outcome === undefined ? TWENTY_PROPOSALS.get(stage.value) ?? null : proposals.get(stage.value) ?? null,
+  ]));
+}
+
+/**
+ * The saved pipeline match: the pipelines ticked as holding partner deals, and the one new deals from Desk go to (the
+ * first row saying `new`; null when none does). A row naming neither is skipped.
+ */
+export function pipelineMatchOf(book: DealBook): { ticked: Set<string>; forNew: string | null } {
+  const ticked = new Set<string>();
+  let forNew: string | null = null;
+  for (const row of book.crm) {
+    if (row.kind !== 'pipeline' || (row.desk !== 'partners' && row.desk !== 'new')) continue;
+    ticked.add(row.crmId);
+    if (row.desk === 'new' && forNew === null) forNew = row.crmId;
+  }
+  return { ticked, forNew };
 }
 
 const isDeskStage = (value: string): value is CrmDeskStage => (CRM_DESK_STAGES as readonly string[]).includes(value);

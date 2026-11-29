@@ -407,6 +407,9 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
 
   return {
     kind: 'twenty',
+    // A deal names its partner by a company (the field Partner); Twenty lists its trash in its changes, and refuses a
+    // second company with one website (live check).
+    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true },
 
     async check(deadline) {
       const left = leftOf(deadline);

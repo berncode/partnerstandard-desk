@@ -370,7 +370,7 @@ export const crmConnections = sqliteTable('crm_connections', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
   companyId: text('company_id').notNull().unique(),
-  kind: text('kind', { enum: ['twenty'] }).notNull(),
+  kind: text('kind', { enum: ['twenty', 'hubspot'] }).notNull(),
   baseUrl: text('base_url').notNull(),
   keyEnc: text('key_enc').notNull(),
   keyLast4: text('key_last4').notNull(),

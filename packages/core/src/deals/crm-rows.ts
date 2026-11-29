@@ -10,9 +10,9 @@ import type { DealBook, DealStage } from './types';
 
 /**
  * Older files have no `kept` row (final review, A1): it came after the first three kinds and `problem`; nor a `made`
- * row, which came with writing to the CRM.
+ * row, which came with writing to the CRM; nor a `pipeline` row, which came with HubSpot.
  */
-export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem', 'kept', 'made'] as const;
+export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline'] as const;
 export type CrmRowKind = (typeof CRM_ROW_KINDS)[number];
 /** What a CRM stage means in Desk: one of the four open stages, or the end of the deal. */
 export type CrmDeskStage = DealStage | 'won' | 'lost';
@@ -21,13 +21,17 @@ export type CrmDeskStage = DealStage | 'won' | 'lost';
  * One row of the CRM tab. `desk` by kind: stage, a `CrmDeskStage`; partner, a Desk account id; pick, a Desk partner id
  * (a Partners row); problem, a problem code; kept, a CRM deal's Desk id and Desk-only fields while it is off the list
  * (JSON, read-plan.ts), given back when it comes back under the same partner type; made, the registration a CRM deal
- * Desk created came from, or '' (a deal Desk had before it was connected).
+ * Desk created came from, or '' (a deal Desk had before it was connected); pipeline, `partners` for a pipeline ticked
+ * as holding partner deals, or `new` for the ticked one new deals from Desk go to.
  */
 export interface CrmRow {
   /** 'cr_' + 6 characters. */
   id: string;
   kind: CrmRowKind;
-  /** The CRM's own id for the stage, the company, the pick, the deal the problem is about, or the deal Desk made. */
+  /**
+   * The CRM's own id for the stage, the company (or the choice's value, where partners are choices), the pick, the deal
+   * the problem is about, the deal Desk made, or the pipeline.
+   */
   crmId: string;
   /** The CRM's name for it, as the CRM shows it. */
   crmName: string;

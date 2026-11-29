@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CrmDeal } from './contract';
+import type { CrmChoice, CrmDeal, CrmResult } from './contract';
 import { runCrmContract } from './contract-suite';
 import { createFakeCrm } from './fake';
 import * as core from '../index';
@@ -8,6 +8,21 @@ runCrmContract('fake', async () => {
   const crm = createFakeCrm();
   return { crm, seed: crm };
 }, { writes: true });
+
+runCrmContract('fake hubspot', async () => {
+  const crm = createFakeCrm({ kind: 'hubspot' });
+  return { crm, seed: crm };
+}, { writes: true });
+
+const ACME: CrmChoice = { value: 'x1', label: 'Acme', hidden: false };
+const OLD: CrmChoice = { value: 'x2', label: 'Old', hidden: true };
+const THEIR_FIELD = { name: 'partner', label: 'Partner', type: 'select' as const, choices: [ACME, OLD] };
+const NORTHWIND_CHOICE: CrmChoice = { value: 'a_k3m9x2', label: 'Northwind', hidden: false };
+
+const must = <T>(out: CrmResult<T>): T => {
+  if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+  return out.value;
+};
 
 const DEAL: CrmDeal = {
   id: 'deal-a', name: 'Rollout', company: { id: 'company-northwind', name: 'Northwind', website: 'northwind.example' },
@@ -85,5 +100,165 @@ describe('the fake CRM', () => {
     await crm.trashCompany('company-old');
     expect(await crm.createCompany({ name: 'New', website: 'www.old.example' })).toMatchObject({ ok: false, error: 'conflict' });
     expect(await crm.findCompanies({ website: 'old.example', name: '' })).toEqual({ ok: true, value: [] });
+  });
+
+  it('names partners by company in Twenty’s way, and has no choices', async () => {
+    const crm = createFakeCrm();
+    expect(crm.kind).toBe('twenty');
+    expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true });
+    expect(crm.choices).toBeUndefined();
+    await crm.partner({ id: 'company-fabrikam', name: 'Fabrikam' });
+    expect(await crm.searchCompanies('fabrikam')).toEqual({ ok: true, value: [{ id: 'company-fabrikam', name: 'Fabrikam', website: '' }] });
+  });
+});
+
+describe('the fake CRM as HubSpot', () => {
+  it('has HubSpot’s traits, its home and where a deal opens', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot' });
+    expect(crm.kind).toBe('hubspot');
+    expect(crm.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false });
+    expect(crm.choices).toBeDefined();
+    expect(await crm.check()).toEqual({ ok: true, value: { version: expect.any(String), home: 'https://app.hubspot.com/contacts/1234567' } });
+    expect(crm.dealUrl('19')).toBe('https://app.hubspot.com/contacts/1234567/record/0-3/19');
+  });
+
+  it('has two pipelines with HubSpot’s stages, and Lost from the start', async () => {
+    const setup = must(await createFakeCrm({ kind: 'hubspot' }).inspect());
+    expect(setup.pipelines).toEqual([{ id: 'default', label: 'Sales Pipeline', position: 0 }, { id: 'p2', label: 'Renewals', position: 1 }]);
+    expect(setup.stages.map(({ value, pipelineId, outcome, position }) => [value, pipelineId, outcome, position])).toEqual([
+      ['default:appointmentscheduled', 'default', 'open', 0], ['default:qualifiedtobuy', 'default', 'open', 1],
+      ['default:presentationscheduled', 'default', 'open', 2], ['default:decisionmakerboughtin', 'default', 'open', 3],
+      ['default:contractsent', 'default', 'open', 4], ['default:closedwon', 'default', 'won', 5], ['default:closedlost', 'default', 'lost', 6],
+      ['p2:p2open', 'p2', 'open', 7], ['p2:p2won', 'p2', 'won', 8], ['p2:p2lost', 'p2', 'lost', 9],
+    ]);
+    expect(setup).toMatchObject({ partnerLink: 'missing', lostStage: true, mayChangeModel: null });
+    expect(setup.partnerField).toBeUndefined();
+  });
+
+  it('says what field it finds: missing, theirs, wrong type, ours', async () => {
+    expect(must(await createFakeCrm({ kind: 'hubspot' }).inspect()).partnerLink).toBe('missing');
+    expect(must(await createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD }).inspect())).toMatchObject({
+      partnerLink: 'theirs', partnerField: { name: 'partner', label: 'Partner', ours: false },
+    });
+    expect(must(await createFakeCrm({ kind: 'hubspot', accountField: { name: 'partner_text', label: ' partner ', type: 'text' } }).inspect())).toMatchObject({
+      partnerLink: 'wrong_type', partnerField: { name: 'partner_text', label: ' partner ', ours: false },
+    });
+    // A dropdown with another label is none of Desk's business.
+    expect(must(await createFakeCrm({ kind: 'hubspot', accountField: { ...THEIR_FIELD, label: 'Reseller' } }).inspect()).partnerLink).toBe('missing');
+
+    const crm = createFakeCrm({ kind: 'hubspot' });
+    const made = must(await crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Partner', choices: [NORTHWIND_CHOICE] } }));
+    expect(made).toMatchObject({ partnerLink: 'present', partnerField: { name: 'partnerstandard_desk_partner', label: 'Partner', ours: true } });
+    expect(await crm.inspect()).toEqual({ ok: true, value: made });
+    expect(await crm.choices!.list()).toEqual({ ok: true, value: [NORTHWIND_CHOICE] });
+  });
+
+  it('puts choices: adds and changes its own, keeps the others in place', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD });
+    expect(await crm.choices!.list()).toMatchObject({ ok: false, error: 'not_found' });
+    expect(await crm.choices!.put([NORTHWIND_CHOICE])).toMatchObject({ ok: false, error: 'not_found' });
+    const used = must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
+    expect(used).toMatchObject({ partnerLink: 'present', partnerField: { name: 'partner', label: 'Partner', ours: false } });
+
+    expect(await crm.choices!.put([NORTHWIND_CHOICE, { ...ACME }])).toEqual({ ok: true, value: [ACME, OLD, NORTHWIND_CHOICE] });
+    const renamed = { ...NORTHWIND_CHOICE, label: 'Northwind Traders', hidden: true };
+    expect(await crm.choices!.put([renamed])).toEqual({ ok: true, value: [ACME, OLD, renamed] });
+    expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD, renamed] });
+
+    const before = crm.requests;
+    expect(await crm.choices!.put([renamed, ACME])).toEqual({ ok: true, value: [ACME, OLD, renamed] });
+    expect(crm.requests).toBe(before + 1);
+    // A change is a read and a write.
+    expect(await crm.choices!.put([{ ...renamed, hidden: false }])).toMatchObject({ ok: true });
+    expect(crm.requests).toBe(before + 3);
+  });
+
+  it('keeps choice labels unique: a new choice with a label there is left out, a rename onto one keeps its old label', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD });
+    must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
+    // The exact text counts, a hidden choice's too: 'Acme ' and 'acme' are other labels than 'Acme'.
+    const put = await crm.choices!.put([
+      { value: 'a_1', label: 'Acme', hidden: false }, { value: 'a_2', label: 'Old', hidden: false }, { value: 'a_3', label: 'Acme ', hidden: false },
+      { value: 'a_4', label: 'acme', hidden: false }, { value: 'a_5', label: 'Acme ', hidden: false },
+    ]);
+    const acmeSpace = { value: 'a_3', label: 'Acme ', hidden: false };
+    const acmeLower = { value: 'a_4', label: 'acme', hidden: false };
+    expect(put).toEqual({ ok: true, value: [ACME, OLD, acmeSpace, acmeLower] });
+    expect(await crm.choices!.put([{ value: 'a_4', label: 'Old', hidden: true }])).toEqual({ ok: true, value: [ACME, OLD, acmeSpace, { ...acmeLower, hidden: true }] });
+
+    const made = createFakeCrm({ kind: 'hubspot' });
+    must(await made.setUp({ partnerLink: true, lostStage: false, field: { make: 'Partner', choices: [NORTHWIND_CHOICE, { value: 'a_2', label: 'Northwind', hidden: true }] } }));
+    expect(await made.choices!.list()).toEqual({ ok: true, value: [NORTHWIND_CHOICE] });
+  });
+
+  it('uses the account’s dropdown only by its name and only as a dropdown, and never makes an empty one', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: { name: 'partner_text', label: 'Partner', type: 'text' } });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner_text' } })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'unknown' } })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Desk partner', choices: [] } })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crm.setUp({ partnerLink: true, lostStage: false, field: { make: ' PARTNER ', choices: [NORTHWIND_CHOICE] } })).toMatchObject({ ok: false, error: 'conflict' });
+    expect(must(await crm.inspect()).partnerLink).toBe('wrong_type');
+    const made = must(await crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Desk partner', choices: [NORTHWIND_CHOICE] } }));
+    expect(made).toMatchObject({ partnerLink: 'present', partnerField: { name: 'partnerstandard_desk_partner', label: 'Desk partner', ours: true } });
+    // Once there, a setup needs no field.
+    expect(await crm.setUp({ partnerLink: true, lostStage: true })).toEqual({ ok: true, value: made });
+  });
+
+  it('refuses a key that may not change deal properties, naming the right, where it writes them', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD, mayChangeModel: false });
+    const refused = { ok: false, error: 'forbidden', right: 'crm.schemas.deals.write' };
+    expect(await crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Desk partner', choices: [NORTHWIND_CHOICE] } })).toMatchObject(refused);
+    expect(must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } })).partnerLink).toBe('present');
+    expect(await crm.choices!.put([NORTHWIND_CHOICE])).toMatchObject(refused);
+    expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD] });
+  });
+
+  it('fails the next choices call once when told, and no other call', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD });
+    crm.failChoicesNext('forbidden');
+    expect(await crm.check()).toMatchObject({ ok: true });
+    must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
+    expect(await crm.choices!.put([NORTHWIND_CHOICE])).toEqual({ ok: false, error: 'forbidden', message: expect.any(String) });
+    expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD] });
+  });
+
+  it('names a deal’s partner by a choice of the field it uses, and writes only a choice the field has', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', accountField: THEIR_FIELD });
+    must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
+    const deal = { name: 'Rollout', companyId: null, partnerCompanyId: 'x2', stage: 'default:appointmentscheduled', amount: null };
+    const made = must(await crm.createDeal(deal));
+    expect(made.partnerCompanyIds).toEqual(['x2']);
+    expect(await crm.createDeal({ ...deal, partnerCompanyId: 'a_unknown' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crm.setPartner(made.id, 'a_unknown')).toMatchObject({ ok: false, error: 'invalid' });
+    expect(must(await crm.setPartner(made.id, 'x1')).partnerCompanyIds).toEqual(['x1']);
+    expect(must(await crm.setPartner(made.id, null)).partnerCompanyIds).toEqual([]);
+    expect(await crm.partnerDealIds()).toEqual({ ok: true, value: [] });
+  });
+
+  it('refuses a deal in a currency the account lacks, when it is told which it has', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', currencies: ['USD', 'GBP'] });
+    await crm.partner({ id: 'a_1', name: 'Fabrikam' });
+    const deal = { name: 'Rollout', companyId: null, partnerCompanyId: 'a_1', stage: 'default:appointmentscheduled', amount: { value: 5000, currency: 'EUR' } };
+    expect(await crm.createDeal(deal)).toEqual({ ok: false, error: 'invalid', message: expect.any(String), currency: 'EUR' });
+    expect(must(await crm.createDeal({ ...deal, amount: { value: 5000, currency: 'GBP' } })).amount).toEqual({ value: 5000, currency: 'GBP' });
+    // Not told: any currency.
+    const any = createFakeCrm({ kind: 'hubspot' });
+    await any.partner({ id: 'a_1', name: 'Fabrikam' });
+    expect(must(await any.createDeal(deal)).amount).toEqual({ value: 5000, currency: 'EUR' });
+  });
+
+  it('keeps a deal in the trash out of its changes, and takes a second trash as done', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', deals: [DEAL] });
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+    expect(await crm.changedSince(null, 10)).toEqual({ ok: true, value: { deals: [], next: null } });
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+    expect(await crm.trashDeal('deal-unknown')).toEqual({ ok: true, value: null });
+    expect(await crm.setPartner('deal-a', null)).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('makes a second company with a website another has', async () => {
+    const crm = createFakeCrm({ kind: 'hubspot', companies: [{ id: 'company-old', name: 'Old', website: 'old.example' }] });
+    expect(must(await crm.createCompany({ name: 'New', website: 'www.old.example' }))).toMatchObject({ name: 'New', website: 'old.example' });
   });
 });

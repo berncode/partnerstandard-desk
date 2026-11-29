@@ -574,6 +574,10 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     async company(company) {
       keepCompany(company);
     },
+    // Twenty names a deal's partner by a company.
+    async partner(p) {
+      keepCompany({ id: p.id, name: p.name, website: '' });
+    },
     async putDeal(deal: CrmDeal) {
       if (deal.company !== null && !companies.has(deal.company.id)) keepCompany(deal.company);
       const opportunity: Opportunity = {
