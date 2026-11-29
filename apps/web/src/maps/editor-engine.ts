@@ -125,6 +125,14 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
       (result) => {
         sending = null;
         if (result.ok) {
+          // The row's stamp for an Undo is the one the server had before this save (the store's expectedUpdatedAt check guarantees
+          // the confirmed plan holds it now), never the browser's own stamp from the optimistic view.
+          if (undoOwner?.seq === head.seq && undoOwner.row !== undefined) {
+            const change = remapChange(head.change, state.idMap);
+            const was = isActivityUpdate(change) ? state.confirmed.value.activities.find((a) => a.id === change.id) : undefined;
+            if (was) undoOwner.row = { updatedAt: was.updatedAt, updatedBy: was.updatedBy };
+            else delete undoOwner.row;
+          }
           reduce({ type: 'succeeded', seq: head.seq, snapshot: result.snapshot, entityId: result.entityId });
           if (undoOwner?.seq === head.seq) {
             if (result.undoToken) undoOwner.undoToken = result.undoToken;

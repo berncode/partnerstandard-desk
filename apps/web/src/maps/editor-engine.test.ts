@@ -334,6 +334,23 @@ describe('editor engine: an Undo sends its save’s token (issue 16)', () => {
     expect(calls[1]!.undo).toBeUndefined();
   });
 
+  it.each([['succeeds', true], ['fails as unavailable', false]])('a second update made before the first is answered sends the server’s stamp as row when the first %s', async (_name, firstOk) => {
+    const { engine, calls, notify } = setup(snapshot([makeActivity({ id: 'a_1', updatedAt: NOW, updatedBy: 'Lena Ortiz' })]));
+    engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } });
+    engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { status: 'done' } }, { label: 'Marked done' });
+    await settle();
+    if (firstOk) calls[0]!.resolve(ok(snapshot([makeActivity({ id: 'a_1', note: 'one', updatedAt: WROTE, updatedBy: 'Anna Keller' })]), 'T1'));
+    else calls[0]!.resolve({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
+    await settle();
+    const second = calls[1]!;
+    second.resolve(ok(snapshot([makeActivity({ id: 'a_1', status: 'done', updatedAt: T1, updatedBy: 'Anna Keller' })]), 'T2'));
+    await settle();
+    notify.undo.mock.calls[0]![1]();
+    await settle();
+    const row = firstOk ? { updatedAt: WROTE, updatedBy: 'Anna Keller' } : { updatedAt: NOW, updatedBy: 'Lena Ortiz' };
+    expect(calls[2]!.undo).toEqual({ token: 'T2', row });
+  });
+
   it('a held-back delete cancelled in its window sends nothing', async () => {
     const { engine, calls, notify } = setup();
     engine.dispatch({ kind: 'delete', entity: 'activity', id: 'a_1' }, { label: 'Deleted' });
