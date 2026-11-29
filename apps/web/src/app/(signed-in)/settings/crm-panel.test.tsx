@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { COPY } from '@partner-desk/copy';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./crm-actions', () => ({
   crmConnectAction: vi.fn(), crmSetUpAction: vi.fn(), crmCandidatesAction: vi.fn(), crmMatchAction: vi.fn(), crmSyncAction: vi.fn(),
+  crmSearchCompaniesAction: vi.fn(),
 }));
 
 const { CrmPanel } = await import('./crm-panel');
@@ -15,6 +16,7 @@ const setUp = vi.mocked(actions.crmSetUpAction);
 const candidates = vi.mocked(actions.crmCandidatesAction);
 const match = vi.mocked(actions.crmMatchAction);
 const sync = vi.mocked(actions.crmSyncAction);
+const search = vi.mocked(actions.crmSearchCompaniesAction);
 
 afterEach(() => {
   cleanup();
@@ -25,8 +27,8 @@ const ADDRESS = 'https://crm.example.com';
 const stages = [{ value: 'NEW', label: 'New', position: 0 }, { value: 'MEETING', label: 'Meeting', position: 1 }, { value: 'CUSTOMER', label: 'Customer', position: 2 }];
 const setup = (partnerLink: 'present' | 'missing' | 'wrong_type', lostStage = false) => ({ partnerLink, stages, lostStage, mayChangeModel: null });
 const northwind = { id: 'cmp_1', name: 'Northwind Partners Ltd', website: 'northwind.example' };
-const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type'; current: { stages: Record<string, string>; partners: Record<string, string> } }> = {}) => ({
-  ok: true as const, setup: setup(over.partnerLink ?? 'present', true), stages,
+const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type'; lostStage: boolean; current: { stages: Record<string, string>; partners: Record<string, string> } }> = {}) => ({
+  ok: true as const, setup: setup(over.partnerLink ?? 'present', over.lostStage ?? true), stages,
   current: (over.current ?? { stages: {}, partners: {} }) as never,
   proposed: { NEW: 'registered', MEETING: null, CUSTOMER: 'won' } as const as Record<string, 'registered' | 'won' | null>,
   partners: (over.partners ?? [
@@ -87,7 +89,7 @@ describe('CrmPanel', () => {
   });
 
   it('the preview shows the field it adds and a Lost box that is not ticked', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    connect.mockResolvedValue({ ok: true, setup: setup('missing'), matched: false });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
@@ -99,7 +101,7 @@ describe('CrmPanel', () => {
   });
 
   it('adds the field, with the Lost stage only when ticked, then goes on to the stages', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    connect.mockResolvedValue({ ok: true, setup: setup('missing'), matched: false });
     setUp.mockResolvedValue({ ok: true, setup: setup('present', true) });
     candidates.mockResolvedValue(found());
     const user = userEvent.setup();
@@ -111,21 +113,29 @@ describe('CrmPanel', () => {
     expect(setUp).toHaveBeenCalledWith({ lostStage: true });
   });
 
-  it('a key that may not change the data model gets the steps to do by hand, and Check again', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+  it('a key that may not change the data model gets the steps to do by hand, and Check again goes on once the field is there', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing'), matched: false });
     setUp.mockResolvedValue({ ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED('Twenty') });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
     await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP }));
     expect(await screen.findByText(COPY.CRM_BY_HAND)).toBeTruthy();
-    candidates.mockResolvedValue(found());
+    // Not added yet: the steps stay.
+    candidates.mockResolvedValueOnce(found({ partnerLink: 'missing', lostStage: false }));
+    await user.click(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN }));
+    await waitFor(() => expect(candidates).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(COPY.CRM_BY_HAND)).toBeTruthy();
+    // A standard Twenty has no Lost: once the field is there, the stages, never the steps again.
+    candidates.mockResolvedValue(found({ lostStage: false }));
     await user.click(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN }));
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_BY_HAND)).toBeNull();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
   });
 
   it('a field named Partner that is not a link says to rename it', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('wrong_type') });
+    connect.mockResolvedValue({ ok: true, setup: setup('wrong_type'), matched: false });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
@@ -135,7 +145,7 @@ describe('CrmPanel', () => {
   });
 
   it('a field that is already there, and a Lost stage too, skips the preview and says so', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('present', true) });
+    connect.mockResolvedValue({ ok: true, setup: setup('present', true), matched: false });
     candidates.mockResolvedValue(found());
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
@@ -146,7 +156,7 @@ describe('CrmPanel', () => {
   });
 
   it('the field there but no Lost stage: the preview still shows, offering only the unticked Lost box', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('present', false) });
+    connect.mockResolvedValue({ ok: true, setup: setup('present', false), matched: false });
     setUp.mockResolvedValue({ ok: true, setup: setup('present', true) });
     candidates.mockResolvedValue(found());
     const user = userEvent.setup();
@@ -162,7 +172,7 @@ describe('CrmPanel', () => {
   });
 
   it('a new key for a matched connection returns to the matched summary, with no preview or match', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    connect.mockResolvedValue({ ok: true, setup: setup('missing'), matched: true });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
     await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'new-key-abcd');
@@ -171,6 +181,18 @@ describe('CrmPanel', () => {
     expect(screen.getByText(COPY.CRM_KEY_SHOWN('abcd'))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
     expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('a new key at another address starts over: the preview, though the old connection was matched', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing'), matched: false });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
+    await user.clear(screen.getByLabelText(COPY.CRM_ADDRESS_LABEL));
+    await user.type(screen.getByLabelText(COPY.CRM_ADDRESS_LABEL), 'https://twenty.example.org');
+    await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'other-key-5678');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_CONNECTED('Twenty'))).toBeNull();
   });
 
   it('Change the match starts from the saved match, not the proposals', async () => {
@@ -186,7 +208,7 @@ describe('CrmPanel', () => {
     expect(selected('Customer')).toBe('Won');
     // A Twenty stage with no saved match starts at Pick one.
     expect(selected('Meeting')).toBe(COPY.CRM_PICK_ONE);
-    match.mockResolvedValue({ ok: true });
+    match.mockResolvedValue({ ok: true, firstRead: { deals: 1, problems: 0 } });
     await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
     await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
     expect(selected('Contoso Group')).toBe('Northwind Partners Ltd (northwind.example)');
@@ -224,7 +246,7 @@ describe('CrmPanel', () => {
 
   it('the partner match shows the proposed company and No match yet, and saves both matches together', async () => {
     candidates.mockResolvedValue(found());
-    match.mockResolvedValue({ ok: true });
+    match.mockResolvedValue({ ok: true, firstRead: { deals: 2, problems: 1 } });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={connection()} />);
     await screen.findByText(COPY.CRM_STAGES_TITLE);
@@ -248,6 +270,51 @@ describe('CrmPanel', () => {
       ],
     });
     expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    // Once, what the first read brought.
+    expect(screen.getByText(COPY.CRM_FIRST_READ(2, 1))).toBeTruthy();
+    expect(screen.getByText('2 deals came in from Twenty. 1 needs you.')).toBeTruthy();
+  });
+
+  it('the first read’s line shows only right after the match, not on a later visit', () => {
+    render(<CrmPanel admin connection={connection({ matched: true })} />);
+    expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    expect(screen.queryByText(/came in from Twenty/)).toBeNull();
+  });
+
+  it('a partner row finds its company in Twenty by name, adds what it finds to its choices, and says when it finds none', async () => {
+    candidates.mockResolvedValue(found());
+    match.mockResolvedValue({ ok: true, firstRead: { deals: 0, problems: 0 } });
+    const litware = { id: 'cmp_9', name: 'Litware Holdings', website: 'litware-group.example' };
+    search.mockResolvedValueOnce({ ok: true, companies: [litware] });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection()} />);
+    await screen.findByText(COPY.CRM_STAGES_TITLE);
+    await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    const row = (company: string) => within(screen.getByLabelText(company).closest('li') as HTMLElement);
+    await screen.findByLabelText('Contoso Group');
+    const contoso = row('Contoso Group');
+    // One letter is too little: nothing is asked.
+    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND }), 'L{Enter}');
+    expect(search).not.toHaveBeenCalled();
+    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND }), 'itware{Enter}');
+    await waitFor(() => expect(search).toHaveBeenCalledWith({ query: 'Litware' }));
+    await user.selectOptions(screen.getByLabelText('Contoso Group'), 'Litware Holdings (litware-group.example)');
+    // The other row's choices are its own.
+    expect(Array.from((screen.getByLabelText('Northwind Partners') as HTMLSelectElement).options).map((o) => o.textContent)).not.toContain('Litware Holdings (litware-group.example)');
+
+    search.mockResolvedValueOnce({ ok: true, companies: [] });
+    const northwind = row('Northwind Partners');
+    await user.type(northwind.getByRole('searchbox', { name: COPY.CRM_FIND }), 'Nobody{Enter}');
+    expect(await northwind.findByText(COPY.CRM_FIND_NONE)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
+    await waitFor(() => expect(match).toHaveBeenCalledTimes(1));
+    expect((match.mock.calls[0]?.[0] as { partners: unknown }).partners).toEqual([
+      { crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_1' },
+      { crmCompanyId: 'cmp_9', crmName: 'Litware Holdings', accountId: 'ac_2' },
+    ]);
+    expect(await screen.findByText(COPY.CRM_FIRST_READ(0, 0))).toBeTruthy();
   });
 
   it('more partners: a button looks up the next ones after the last shown; a too slow answer stops and says so', async () => {

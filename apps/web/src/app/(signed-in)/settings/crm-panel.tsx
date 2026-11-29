@@ -3,12 +3,13 @@
 // Settings, "CRM" (design-crm-connection, "Connecting"): connect, preview what is added to the CRM, match the stages,
 // match the partners, then a summary. Every call goes through a server action; the key is typed once and never comes back.
 import { COPY, CRM_NAMES, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
-import type { CrmCandidates } from '@partner-desk/commands';
-import type { CrmSetup } from '@partner-desk/core';
+import type { CrmCandidates, CrmFirstRead } from '@partner-desk/commands';
+import type { CrmCompany, CrmSetup } from '@partner-desk/core';
+import { Search } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Field, fieldControl } from '@/markets/fields';
 import { Button } from '@/ui/button';
-import { crmCandidatesAction, crmConnectAction, crmMatchAction, crmSetUpAction, crmSyncAction } from './crm-actions';
+import { crmCandidatesAction, crmConnectAction, crmMatchAction, crmSearchCompaniesAction, crmSetUpAction, crmSyncAction } from './crm-actions';
 import type { CrmPanelConnection } from './crm-data';
 
 const NAME = CRM_NAMES.twenty;
@@ -48,10 +49,14 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
   const [partnerChoice, setPartnerChoice] = useState<Record<string, string>>({});
   const [more, setMore] = useState(false);
   const [slow, setSlow] = useState(false);
+  /** What a partner row's search found, by account: added to that row's choices (final review, C5). */
+  const [searched, setSearched] = useState<Record<string, CrmCompany[]>>({});
+  /** The rows whose last search found nothing. */
+  const [foundNone, setFoundNone] = useState<ReadonlySet<string>>(new Set());
+  /** What the first read after the match brought: shown once, right after it (C6). */
+  const [firstRead, setFirstRead] = useState<CrmFirstRead | null>(null);
   const [busy, startBusy] = useTransition();
   const started = useRef(false);
-  /** Whether this connection was matched before: a new key then never overwrites that match. */
-  const wasMatched = useRef(connection?.matched === true);
   /** The Lost stage was offered (or the match is being changed): the preview doesn't come back for it. */
   const lostAsked = useRef(false);
   /** Changing the match: the stage choices start from what is saved, not from the proposals. */
@@ -70,6 +75,8 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       return fail(out);
     }
     setSetup(out.setup);
+    // The field is there now, made by Desk or by hand: the steps to do by hand are done (final review, C1).
+    if (out.setup.partnerLink === 'present') setByHand(false);
     if (needsPreview(out.setup)) {
       setStep('preview');
       return;
@@ -81,6 +88,8 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       setStagesSaved(false);
       setPartners([]);
       setPartnerChoice({});
+      setSearched({});
+      setFoundNone(new Set());
     }
     setPartners((current) => [...current, ...out.partners.filter((p) => !current.some((c) => c.accountId === p.accountId))]);
     setPartnerChoice((current) => ({ ...Object.fromEntries(out.partners.map((p) => [p.accountId, p.proposal?.id ?? ''])), ...current }));
@@ -113,8 +122,9 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         setLast4(key.trim().slice(-4));
         setKey('');
         setSetup(out.setup);
-        // A new key for a connection that was matched keeps its match.
-        if (wasMatched.current) setStep('matched');
+        // A new key at the same address keeps the connection and its match (final review, B-C1): the summary again.
+        // Another address is a new connection, set up and matched from the start.
+        if (out.matched) setStep('matched');
         else if (needsPreview(out.setup)) setStep('preview');
         else await look();
       } catch {
@@ -141,6 +151,9 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
 
   const checkAgain = () => startBusy(async () => {
     setNote(null);
+    // After the steps by hand, the stage Lost was offered already (in the preview): once the field is there, the stages
+    // come next, as after a setup Desk made, and the preview never comes back for Lost (final review, C1).
+    if (byHand) lostAsked.current = true;
     try {
       await look();
     } catch {
@@ -150,6 +163,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
 
   const changeMatch = () => startBusy(async () => {
     setNote(null);
+    setFirstRead(null);
     setStep('loading');
     prefill.current = true;
     lostAsked.current = true;
@@ -175,6 +189,34 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     }
   });
 
+  /** A partner row's choices: the proposal, the candidates, then what its search found, each company once. */
+  const choicesOf = (p: Partner): CrmCompany[] => {
+    const all = [p.proposal, ...p.candidates, ...(searched[p.accountId] ?? [])].filter((c): c is CrmCompany => c !== null);
+    return all.filter((c, i) => all.findIndex((other) => other.id === c.id) === i);
+  };
+
+  /** Looks for a row's company in the CRM by name (C5): 2 characters at least, as the command takes. */
+  const find = (accountId: string, query: string) => {
+    const text = query.trim();
+    if (text.length < 2) return;
+    startBusy(async () => {
+      setNote(null);
+      try {
+        const out = await crmSearchCompaniesAction({ query: text });
+        if (!out.ok) return fail(out);
+        setSearched((all) => ({ ...all, [accountId]: [...(all[accountId] ?? []), ...out.companies] }));
+        setFoundNone((all) => {
+          const next = new Set(all);
+          if (out.companies.length === 0) next.add(accountId);
+          else next.delete(accountId);
+          return next;
+        });
+      } catch {
+        wrong();
+      }
+    });
+  };
+
   const savePartners = () => startBusy(async () => {
     setNote(null);
     if (stages.some((s) => !stageChoice[s.value])) return void setNote({ ok: false, message: COPY.CRM_STAGES_MISSING });
@@ -184,11 +226,12 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         // Only the partners loaded here, each with its choice; "No match yet" is an empty id, which clears that match.
         // The partners not loaded keep their saved match: the command changes only the accounts named.
         partners: partners.map((p) => {
-          const picked = [p.proposal, ...p.candidates].find((c) => c && c.id === partnerChoice[p.accountId]);
+          const picked = choicesOf(p).find((c) => c.id === partnerChoice[p.accountId]);
           return { crmCompanyId: picked?.id ?? '', crmName: picked?.name ?? '', accountId: p.accountId };
         }),
       });
       if (!out.ok) return fail(out);
+      setFirstRead(out.firstRead);
       setStep('matched');
     } catch {
       wrong();
@@ -213,6 +256,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     return (
       <div className="space-y-3">
         <p className="text-sm text-ink-2">{COPY.CRM_CONNECTED(NAME)}</p>
+        {firstRead && <p role="status" className="text-sm text-ink-2">{COPY.CRM_FIRST_READ(firstRead.deals, firstRead.problems)}</p>}
         <p className="flex flex-wrap gap-x-2 text-[13px] text-ink-3"><span>{baseUrl}</span><span>{COPY.CRM_KEY_SHOWN(last4)}</span></p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" disabled={busy} aria-busy={busy} onClick={readNow}>{COPY.CRM_READ_NOW}</Button>
@@ -278,19 +322,31 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
             <p className="text-[13px] text-ink-3">{COPY.CRM_PARTNERS_INTRO}</p>
             {partners.length > 0 && (
               <ul className="divide-y divide-line rounded-lg border border-line">
-                {partners.map((p) => {
-                  const choices = p.proposal && !p.candidates.some((c) => c.id === p.proposal?.id) ? [p.proposal, ...p.candidates] : p.candidates;
-                  return (
-                    <li key={p.accountId} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
-                      <span className="min-w-0 truncate">{p.company}</span>
+                {partners.map((p) => (
+                  <li key={p.accountId} className="grid gap-1 px-3 py-1.5 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <span id={`crm-partner-${p.accountId}`} className="min-w-0 truncate">{p.company}</span>
                       <select aria-label={p.company} className={`${fieldControl} h-8 max-w-64 py-0`} value={partnerChoice[p.accountId] ?? ''}
                         onChange={(e) => setPartnerChoice({ ...partnerChoice, [p.accountId]: e.target.value })}>
                         <option value="">{COPY.CRM_NO_MATCH}</option>
-                        {choices.map((c) => <option key={c.id} value={c.id}>{c.website ? `${c.name} (${c.website})` : c.name}</option>)}
+                        {choicesOf(p).map((c) => <option key={c.id} value={c.id}>{c.website ? `${c.name} (${c.website})` : c.name}</option>)}
                       </select>
-                    </li>
-                  );
-                })}
+                    </div>
+                    {/* A company with another website and another name in the CRM: found by its name there (C5). */}
+                    <form className="flex items-center justify-end gap-1"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        find(p.accountId, String(new FormData(event.currentTarget).get('query') ?? ''));
+                      }}>
+                      <input type="search" name="query" aria-label={COPY.CRM_FIND} aria-describedby={`crm-partner-${p.accountId}`} placeholder={COPY.CRM_FIND}
+                        maxLength={100} autoComplete="off" className={`${fieldControl} h-7 max-w-64 py-0 text-[13px]`} />
+                      <Button type="submit" variant="ghost" size="sm" className="h-7 px-2" disabled={busy} aria-label={COPY.CRM_FIND}>
+                        <Search className="h-4 w-4" aria-hidden />
+                      </Button>
+                    </form>
+                    {foundNone.has(p.accountId) && <p role="status" className="text-right text-xs text-ink-3">{COPY.CRM_FIND_NONE}</p>}
+                  </li>
+                ))}
               </ul>
             )}
             {slow && <p role="alert" className="text-sm text-danger">{COPY.CRM_TOO_SLOW(NAME)}</p>}

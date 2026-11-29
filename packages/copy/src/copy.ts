@@ -132,10 +132,19 @@ export const COPY = {
   CRM_PARTNERS_TITLE: 'Match the partners',
   CRM_PARTNERS_INTRO: 'PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.',
   CRM_NO_MATCH: 'No match yet',
+  /** A partner row's search for its company in the CRM by name, when its website and name differ there. */
+  CRM_FIND: 'Find in Twenty',
+  /** The search found nothing [builder's call: a line of its own, so a search never seems to do nothing]. */
+  CRM_FIND_NONE: 'Twenty has no company by that name.',
   CRM_PARTNERS_SAVE: 'Save the partners',
   CRM_PARTNERS_MORE: 'Look up more partners',
   CRM_TOO_SLOW: (crm: string) => `${crm} answered too slowly. Try again in a minute.`,
   CRM_CONNECTED: (crm: string) => `Connected to ${crm}. PartnerStandard Desk reads it every 15 minutes.`,
+  /** Once, right after the match: what its first read brought. The second sentence only when a deal needs a person. */
+  CRM_FIRST_READ: (deals: number, problems: number) => {
+    const came = deals === 0 ? 'No deals came in from Twenty yet.' : `${deals} ${deals === 1 ? 'deal' : 'deals'} came in from Twenty.`;
+    return problems === 0 ? came : `${came} ${problems} ${problems === 1 ? 'needs' : 'need'} you.`;
+  },
   CRM_KEY_SHOWN: (last4: string) => `Key ending in ${last4}`,
   CRM_READ_NOW: 'Read now',
   CRM_READ_DONE: 'Read.',
@@ -144,6 +153,8 @@ export const COPY = {
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
   CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
+  /** Connected but not matched yet: the Deals list works as without a CRM, and says where to finish. */
+  CRM_FINISH: (crm: string) => `Finish connecting ${crm} on Settings: match the stages and the partners.`,
   CRM_OPEN: (crm: string) => `Open in ${crm}`,
   CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
   CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,

@@ -49,6 +49,13 @@ describe('the app’s words', () => {
   });
 
   it('words the Settings CRM panel', () => {
+    expect(COPY.CRM_FIND).toBe('Find in Twenty');
+    expect(COPY.CRM_FIND_NONE).toBe('Twenty has no company by that name.');
+    expect(COPY.CRM_FIRST_READ(1, 1)).toBe('1 deal came in from Twenty. 1 needs you.');
+    expect(COPY.CRM_FIRST_READ(12, 3)).toBe('12 deals came in from Twenty. 3 need you.');
+    expect(COPY.CRM_FIRST_READ(2, 0)).toBe('2 deals came in from Twenty.');
+    expect(COPY.CRM_FIRST_READ(0, 0)).toBe('No deals came in from Twenty yet.');
+    expect(COPY.CRM_FIRST_READ(0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
     expect(COPY.CRM_TOO_SLOW(CRM_NAMES.twenty)).toBe('Twenty answered too slowly. Try again in a minute.');
     expect(COPY.CRM_CONNECTED(CRM_NAMES.twenty)).toBe('Connected to Twenty. PartnerStandard Desk reads it every 15 minutes.');
     expect(COPY.CRM_KEY_SHOWN('wxyz')).toBe('Key ending in wxyz');
@@ -57,6 +64,7 @@ describe('the app’s words', () => {
 
   it('words the Deals page while a CRM is connected', () => {
     const crm = CRM_NAMES.twenty;
+    expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');
     expect(COPY.CRM_LAST_READ(crm, '27 Nov, 10:00')).toBe('Stages and values come from Twenty, last read 27 Nov, 10:00.');
     expect(COPY.CRM_NOT_READ(crm)).toBe('Stages and values come from Twenty. Not read yet.');
     expect(COPY.CRM_OPEN(crm)).toBe('Open in Twenty');

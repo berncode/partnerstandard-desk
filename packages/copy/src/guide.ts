@@ -142,7 +142,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Set your ${ui(COPY.SETTINGS_TIME_ZONE)} and click ${ui(COPY.SETTINGS_TIME_ZONE_SAVE)}. Reminders and digests go out at 8:00 in it.`,
       `Under ${ui(COPY.SETTINGS_EMAILS)}, choose which emails you get.`,
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
-      `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners.`,
+      `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
+        + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`,
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,

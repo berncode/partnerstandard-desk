@@ -246,6 +246,10 @@ describe('the guide after personal links and deal registration', () => {
     for (const name of [COPY.MAP_SHARE, COPY.REVIEW_SUMMARY_SEND]) expect(body).toContain(ui(name));
   });
 
+  it('Set up once says how a partner whose Twenty company has another website and name is matched: Find in Twenty', () => {
+    expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`);
+  });
+
   it('no line says the partner can’t see the list; Deals says who sees what of it, and that the section says who', () => {
     for (const t of everyLine()) expect(t).not.toMatch(/Your partner can’t see the list/);
     const body = text('deals');
