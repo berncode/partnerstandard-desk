@@ -327,7 +327,7 @@ test('one company shows one header, one contacts list and a tab per partner type
   await expect(current(steps(page))).toHaveText('Discovery call');
 });
 
-test('a partner in Onboarding moves straight to Exit on the stepper, and moving back to Onboarding puts it back', async ({ page }) => {
+test('a partner in Onboarding moves straight to Exit on the stepper, and Undo puts it back in Onboarding', async ({ page }) => {
   const ids = await openPartner(page, 'tailspin');
   await page.waitForLoadState('networkidle');
   await expect(current(stages(page))).toContainText('Onboarding');
@@ -338,15 +338,12 @@ test('a partner in Onboarding moves straight to Exit on the stepper, and moving 
   await expect(current(stages(page))).toContainText('Exit');
   await expect(page.getByText('The exit is under way. Use Mark exited when it’s done.')).toBeVisible();
   await toExit;
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await expect(current(stages(page))).toContainText('Exit');
 
-  // Put it back: the stepper's own way back, a click on the stage it came from.
+  // Undo brings it back to Onboarding, as the toast of the move offers.
   const back = actionAnswer(page, '"to":"onboarding"');
-  await stages(page).getByRole('button', { name: 'Onboarding' }).click();
-  await expect(current(stages(page))).toContainText('Onboarding');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await back;
+  await expect(current(stages(page))).toContainText('Onboarding');
   await page.goto(`/partners/${ids.accountIds[SAMPLE.tailspin]}`);
   await page.waitForLoadState('networkidle');
   await expect(current(stages(page))).toContainText('Onboarding');
