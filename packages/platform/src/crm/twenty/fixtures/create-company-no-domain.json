@@ -1,0 +1,53 @@
+{
+  "status": 201,
+  "body": {
+    "data": {
+      "createCompany": {
+        "id": "c56eef61-f871-4b35-a0f7-2d82ff5d5819",
+        "createdAt": "2026-11-29T13:12:04.224Z",
+        "updatedAt": "2026-11-29T13:12:04.224Z",
+        "deletedAt": null,
+        "name": "Desk check no website A 084207 (test)",
+        "address": {
+          "addressStreet1": "",
+          "addressStreet2": "",
+          "addressCity": "",
+          "addressPostcode": "",
+          "addressState": "",
+          "addressCountry": "",
+          "addressLat": null,
+          "addressLng": null
+        },
+        "linkedinLink": {
+          "primaryLinkLabel": "",
+          "primaryLinkUrl": "",
+          "secondaryLinks": []
+        },
+        "annualRevenue": {
+          "amountMicros": null,
+          "currencyCode": null
+        },
+        "createdBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "updatedBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "domainName": {
+          "primaryLinkLabel": "",
+          "primaryLinkUrl": "",
+          "secondaryLinks": []
+        },
+        "position": -12,
+        "accountOwnerId": null,
+        "searchVector": "'084207':6 'a':5 'check':2 'desk':1 'no':3 'test':7 'website':4"
+      }
+    }
+  }
+}

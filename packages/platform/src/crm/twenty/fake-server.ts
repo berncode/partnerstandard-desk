@@ -505,12 +505,13 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
   /** `PATCH /rest/opportunities/{id}` of the partner, answered as update-opportunity.json, and noted in the history as Twenty does. */
   function patchOpportunity(res: ServerResponse, id: string, body: Json | null) {
     const o = opportunities.get(id);
-    // Assumed until the part 2 live check: a change of a deal Twenty doesn't have, or has in the trash, is a 404.
-    if (!o || o.deletedAt !== null) return send(res, 404, recordNotFound);
+    // Live check 2026-11-29 (patch-missing.json): a change of a deal Twenty doesn't have is a 404. One in the trash is
+    // changed, and answered 200 with its `deletedAt` set: the adapter's setPartner calls that not found.
+    if (!o) return send(res, 404, recordNotFound);
     const problem = body !== null && !('partnerId' in body) ? 'Nothing to change' : refusedDeal(body, ['partnerId']);
     if (problem !== null) return send(res, 400, badRequest(problem));
     const before = o.partnerId;
-    // Assumed until the part 2 live check: `partnerId: null` clears the partner, and the answer is as any change's.
+    // Live check 2026-11-29 (clear-partner.json): `partnerId: null` clears the partner, and the answer is as any change's.
     o.partnerId = body!.partnerId as string | null;
     o.updatedAt = tick();
     const diff = { partner: { after: { id: o.partnerId }, before: { id: before } } };
@@ -523,12 +524,12 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     // Without it Twenty deletes for good (live check); Desk never does, so the fake refuses it.
     if (query.get('soft_delete') !== 'true') return send(res, 400, badRequest('The fake Twenty never deletes a deal for good.'));
     const o = opportunities.get(id);
-    // Assumed until the part 2 live check: a soft delete of a deal Twenty doesn't have, or has in the trash already, is a 404.
+    // Live check 2026-11-29 (soft-delete-again.json, soft-delete-missing.json): a deal Twenty doesn't have, or has in the trash already, is a 404.
     if (!o || o.deletedAt !== null) return send(res, 404, recordNotFound);
     const at = tick();
     o.updatedAt = at;
     o.deletedAt = at;
-    // Assumed until the part 2 live check: a soft delete answers 200 with the deal's id.
+    // Live check 2026-11-29 (soft-delete.json): a soft delete answers 200 with the deal's id.
     return send(res, 200, { data: { deleteOpportunity: { id } } });
   }
 
