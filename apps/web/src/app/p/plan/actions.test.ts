@@ -44,30 +44,30 @@ describe('planInViewChange', () => {
       ok: true,
       value: {
         snapshot: { value: snapshot.value, issues: [] }, entityId: 'a_1', record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then',
-        replacedProgressAt: 'before', info: {},
+        undoToken: 'signed', info: {},
       },
     });
     expect(await planInViewChange({ mapId: MAP, change })).toEqual({
       ok: true, entityId: 'a_1', snapshot: { value: snapshot.value, issues: [], record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then' },
-      replacedProgressAt: 'before',
+      undoToken: 'signed',
     });
     expect(state.change).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP, change });
   });
 
-  it('passes an Undo’s dates on to the command as sent, which checks them (issue 16)', async () => {
+  it('passes an Undo’s token on to the command as sent, which checks it (issue 16)', async () => {
     state.change.mockResolvedValue({
       ok: true,
       value: {
         snapshot: { value: snapshot.value, issues: [] }, entityId: null, record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'before',
-        replacedProgressAt: 'then', info: {},
+        undoToken: null, info: {},
       },
     });
-    const undo = { wrote: '2026-11-27T10:00:00.000Z', restore: '2026-11-27T09:30:00.000Z' };
-    expect(await planInViewChange({ mapId: MAP, change, undo })).toMatchObject({ ok: true, snapshot: { lastProgressAt: 'before' } });
+    const undo = { token: 'signed', row: { updatedAt: null, updatedBy: null } };
+    expect(await planInViewChange({ mapId: MAP, change, undo })).toMatchObject({ ok: true, undoToken: null, snapshot: { lastProgressAt: 'before' } });
     expect(state.change).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP, change, undo });
   });
 
-  it('refuses anything but a MAP id, a change and an Undo’s dates, before any read', async () => {
+  it('refuses anything but a MAP id, a change and an Undo, before any read', async () => {
     for (const input of [{ mapId: 'nope', change }, { mapId: MAP, change, side: 'us' }, null]) {
       expect(await planInViewChange(input)).toMatchObject({ ok: false, error: 'invalid' });
     }

@@ -17,6 +17,8 @@ export * from './markets';
 export * from './programs';
 export * from './cases';
 export * from './share-tokens';
+// Only the key: an Undo token is signed and opened inside `changeMap` alone.
+export { undoTokenKey } from './undo-tokens';
 export * from './maps';
 export * from './map-links';
 export * from './link-times';

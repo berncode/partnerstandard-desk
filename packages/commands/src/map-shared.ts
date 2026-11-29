@@ -106,11 +106,11 @@ const REVIEW_ENTITIES: ReadonlySet<string> = new Set(['review', 'reviewNumber', 
 export const isMapProgress = (change: MapChange): boolean => !('entity' in change) || !REVIEW_ENTITIES.has(change.entity);
 
 /**
- * Puts `at` back as the MAP's last change, only while its last progress is still `expected` (an Undo, issue 16): one
- * compare and set in the directory, so a save that landed meanwhile is never hidden. False when nothing was written,
- * also when the write failed (logged with ids only).
+ * Records `at` as the MAP's last change only while its last progress is still `expected` (issue 16): one compare and
+ * set in the directory, so a save that landed meanwhile is never hidden, nor named as the one an Undo puts back. False
+ * when nothing was written, also when the write failed (logged with ids only).
  */
-export async function putBackChange(deps: Deps, mapId: string, expected: IsoDateTime, at: IsoDateTime): Promise<boolean> {
+export async function noteChangeIf(deps: Deps, mapId: string, expected: IsoDateTime, at: IsoDateTime): Promise<boolean> {
   try {
     return await deps.directory.setMapLastChangeIf(mapId, expected, at);
   } catch {

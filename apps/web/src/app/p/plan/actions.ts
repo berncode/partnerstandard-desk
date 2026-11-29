@@ -37,8 +37,8 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
   }
   const out: PlanInViewResult<MapChanged> = await guarded(() => changePlanInView(person.deps, person.actor, parsed.data));
   if (out.ok) {
-    const { snapshot, entityId, record, startedOn, lastProgressAt, replacedProgressAt } = out.value;
-    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, replacedProgressAt };
+    const { snapshot, entityId, record, startedOn, lastProgressAt, undoToken } = out.value;
+    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, undoToken };
   }
   // [builder's call] The access off answers `forbidden`, as part 1's register does, so the page can tell it from a plan
   // no longer shared (`auth`) without reading a message. Costs if wrong: one code.

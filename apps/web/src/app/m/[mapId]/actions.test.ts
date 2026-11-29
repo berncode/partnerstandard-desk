@@ -97,18 +97,18 @@ describe('mapLinkChange', () => {
     expect(activity).toMatchObject({ status: 'in_progress', updatedBy: 'Lena Ortiz (by link)' });
   });
 
-  it('answers the date the save replaced, and passes an Undo’s dates on, so Lena’s Undo puts that date back (issue 16)', async () => {
+  it('answers an Undo token with Lena’s save, and passes her Undo’s token on, so it puts the date back (issue 16)', async () => {
     await asLena();
     const entry = (await state.deps.directory.map(mapId))!;
     const replaced = entry.lastChangeAt ?? entry.createdAt;
     state.deps.clock = () => '2026-10-29T10:00:00.000Z';
     const out = await mapLinkChange({ mapId, change: { kind: 'update', entity: 'activity', id: ids.theirs, patch: { status: 'in_progress' } } });
     if (!out.ok) throw new Error(out.message);
-    expect(out).toMatchObject({ replacedProgressAt: replaced, snapshot: { lastProgressAt: '2026-10-29T10:00:00.000Z' } });
+    expect(out).toMatchObject({ undoToken: expect.any(String), snapshot: { lastProgressAt: '2026-10-29T10:00:00.000Z' } });
     const producedAt = out.snapshot.value.activities.find((a) => a.id === ids.theirs)!.updatedAt;
     const back = await mapLinkChange({
       mapId, change: { kind: 'update', entity: 'activity', id: ids.theirs, patch: { status: 'not_started' }, expectedUpdatedAt: producedAt },
-      undo: { wrote: out.snapshot.lastProgressAt, restore: out.replacedProgressAt },
+      undo: { token: out.undoToken },
     });
     expect(back).toMatchObject({ ok: true, snapshot: { lastProgressAt: replaced } });
     expect((await state.deps.directory.map(mapId))!.lastChangeAt).toBe(replaced);

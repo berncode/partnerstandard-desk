@@ -240,18 +240,17 @@ describe('mapChange and mapShiftDates: the MAP page', () => {
     expect(out.snapshot.lastProgressAt).toBe(read.value.lastProgressAt);
   });
 
-  it('answers the date the save replaced, and passes an Undo’s dates on, so the Undo puts that date back (issue 16)', async () => {
+  it('answers an Undo token with a save, and passes an Undo’s token on, so the Undo puts the date back (issue 16)', async () => {
     const { mapId } = await started();
     const createdAt = (await state.deps.directory.map(mapId))!.createdAt;
     state.deps.clock = () => '2026-10-29T10:00:00.000Z';
     const out = await mapChange({ mapId, change: { kind: 'add', entity: 'activity', values: { title: 'Kickoff', side: 'joint' } } });
     if (!out.ok) throw new Error(out.message);
-    expect(out).toMatchObject({ replacedProgressAt: createdAt, snapshot: { lastProgressAt: '2026-10-29T10:00:00.000Z' } });
-    const undo = { wrote: out.snapshot.lastProgressAt, restore: out.replacedProgressAt };
-    expect(await mapChange({ mapId, change: { kind: 'delete', entity: 'activity', id: out.entityId }, undo: { ...undo, restore: '2026-10-30T10:00:00.000Z' } }))
+    expect(out).toMatchObject({ undoToken: expect.any(String), snapshot: { lastProgressAt: '2026-10-29T10:00:00.000Z' } });
+    expect(await mapChange({ mapId, change: { kind: 'delete', entity: 'activity', id: out.entityId }, undo: { wrote: out.snapshot.lastProgressAt, restore: createdAt } }))
       .toMatchObject({ ok: false, error: 'invalid' });
-    const back = await mapChange({ mapId, change: { kind: 'delete', entity: 'activity', id: out.entityId }, undo });
-    expect(back).toMatchObject({ ok: true, replacedProgressAt: '2026-10-29T10:00:00.000Z', snapshot: { lastProgressAt: createdAt } });
+    const back = await mapChange({ mapId, change: { kind: 'delete', entity: 'activity', id: out.entityId }, undo: { token: out.undoToken } });
+    expect(back).toMatchObject({ ok: true, undoToken: null, snapshot: { lastProgressAt: createdAt } });
     const read = await readMap(state.deps, anna, { mapId });
     expect(read.ok && read.value.lastProgressAt).toBe(createdAt);
   });

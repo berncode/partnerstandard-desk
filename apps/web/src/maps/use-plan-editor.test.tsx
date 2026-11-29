@@ -33,7 +33,7 @@ describe('usePlanEditor', () => {
     expect(result.current.saveState).toBe('saving');
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]!.change).toMatchObject({ id: 'a_1', expectedUpdatedAt: NOW });
-    await act(async () => calls[0]!.resolve({ ok: true, snapshot: { ...snapshot([makeActivity({ id: 'a_1', status: 'done', updatedAt: T1 })]), lastProgressAt: T1 }, entityId: null, replacedProgressAt: NOW }));
+    await act(async () => calls[0]!.resolve({ ok: true, snapshot: { ...snapshot([makeActivity({ id: 'a_1', status: 'done', updatedAt: T1 })]), lastProgressAt: T1 }, entityId: null, undoToken: null }));
     expect(result.current.saveState).toBe('saved');
     expect(result.current.plan.activities[0]!.updatedAt).toBe(T1);
     expect(result.current.lastEventAt).toBe(T1);
@@ -64,7 +64,7 @@ describe('usePlanEditor', () => {
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     await waitFor(() => expect(calls).toHaveLength(1));
-    await act(async () => calls[0]!.resolve({ ok: true, snapshot: snapshot(), entityId: null, replacedProgressAt: NOW }));
+    await act(async () => calls[0]!.resolve({ ok: true, snapshot: snapshot(), entityId: null, undoToken: null }));
     const after = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);

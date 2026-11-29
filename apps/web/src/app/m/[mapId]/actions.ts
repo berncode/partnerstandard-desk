@@ -36,8 +36,8 @@ export async function mapLinkChange(input: unknown): Promise<RemoteResult> {
   }
   const out = await changeMap(holder.deps, holder.actor, parsed.data);
   if (out.ok) {
-    const { snapshot, entityId, record, startedOn, lastProgressAt, replacedProgressAt } = out.value;
-    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, replacedProgressAt };
+    const { snapshot, entityId, record, startedOn, lastProgressAt, undoToken } = out.value;
+    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, undoToken };
   }
   if (out.error === 'file_not_found') {
     await endHere(parsed.data.mapId, holder.sessionToken);

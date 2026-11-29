@@ -27,9 +27,8 @@ export function localRemote(initial: MapSnapshot, actorName: string, clock: () =
     if (!outcome.ok) {
       return { ok: false, error: outcome.error, message: outcome.message, ...(outcome.fieldErrors ? { fieldErrors: outcome.fieldErrors } : {}), snapshot };
     }
-    const replacedProgressAt = snapshot.lastProgressAt;
     snapshot = { ...snapshot, value: outcome.plan, issues: [], lastProgressAt: clock() };
-    return { ok: true, snapshot, entityId: outcome.entityId, replacedProgressAt };
+    return { ok: true, snapshot, entityId: outcome.entityId, undoToken: null };
   };
 }
 

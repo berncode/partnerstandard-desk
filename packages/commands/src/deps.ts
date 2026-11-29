@@ -46,6 +46,11 @@ export interface Deps {
    */
   crmFor?: (connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string) => CrmAdapter;
   clock: () => IsoDateTime;
+  /**
+   * The key that signs a save's Undo token (issue 16): the app secret's own HKDF key for it (`undoTokenKey`), derived
+   * where the app secret is read. Never stored, never sent.
+   */
+  undoKey: Uint8Array;
   /** A server log line for work that failed quietly: an event name and ids, never content. */
   log: (event: string, ids: Record<string, string>) => void;
   ids: { event(): string };
