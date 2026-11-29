@@ -124,7 +124,7 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
   };
 
   /** The one flow of the three buttons: the line goes, the save runs, and on success an Undo toast. */
-  const save = async (line: QuietLine, send: () => Promise<QuietAnswer>, toast: string, undo: (answer: Extract<QuietAnswer, { ok: true }>) => (() => Promise<QuietAnswer>) | null) => {
+  const save = async (line: QuietLine, send: () => Promise<QuietAnswer>, toast: string, comesBack: boolean, undo: (answer: Extract<QuietAnswer, { ok: true }>) => (() => Promise<QuietAnswer>) | null) => {
     if (busy.has(line.partnerId)) return;
     setBusyOf(line.partnerId, true);
     onGone(line.partnerId, true);
@@ -152,7 +152,10 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
     sonnerNotify.undo(toast, async () => {
       const answer = await back().catch(() => null);
       if (answer?.ok) {
-        onGone(line.partnerId, false);
+        // [builder's call: controller ruling R5] After Undo of a step or a review date the line stays gone: a MAP change counts as
+        // progress (ruling R6 of MAP health), the Undo's own change included, so the read after it no longer lists the partner.
+        // Costs if wrong: a mistaken step, undone, hides the partner for 90 days, as it resets MAP health today.
+        if (comesBack) onGone(line.partnerId, false);
         refresh();
       } else if (answer) refused(answer);
       else sonnerNotify.error(COPY.SAVE_OFFLINE);
@@ -163,6 +166,7 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
     line,
     () => change({ mapId: line.mapId!, change: { kind: 'add', entity: 'activity', values: { title, side: 'us', ...(dueDate ? { dueDate } : {}) } } }),
     COPY.MAP_CHANGED.activityAdded,
+    false,
     // [builder's call] A save that answers no id for the new step gets no Undo (it cannot be named). Costs if wrong: the step stays until deleted on the MAP page.
     (answer) => (answer.entityId ? () => change({ mapId: line.mapId!, change: { kind: 'delete', entity: 'activity', id: answer.entityId! } }) : null),
   );
@@ -170,12 +174,14 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
     line,
     () => change({ mapId: line.mapId!, change: { kind: 'updateInfo', patch: { nextReviewDate } } }),
     COPY.REVIEW_DATE_CHANGED,
+    false,
     () => () => change({ mapId: line.mapId!, change: { kind: 'updateInfo', patch: { nextReviewDate: line.nextReviewDate } } }),
   );
   const exit = (line: QuietLine) => void save(
     line,
     () => partner({ kind: 'setStage', partnerId: line.partnerId, to: 'exit' }),
     COPY.MOVED_TO(STAGE_LABELS.exit),
+    true,
     () => () => partner({ kind: 'setStage', partnerId: line.partnerId, to: line.stage }),
   );
 

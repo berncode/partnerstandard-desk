@@ -74,7 +74,7 @@ describe('the quiet partners section', () => {
       expect(toasts.undo).toHaveBeenCalledWith('Activity added', expect.any(Function));
     });
 
-    it('Undo deletes the new activity by the id the save answered, and the line comes back', async () => {
+    it('Undo deletes the new activity by the id the save answered, and the line stays gone (a MAP change is progress)', async () => {
       change.mockResolvedValue(saved('a_new001'));
       const user = userEvent.setup();
       show();
@@ -84,8 +84,8 @@ describe('the quiet partners section', () => {
       await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
       toasts.undo.mock.calls[0]![1]();
       await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'delete', entity: 'activity', id: 'a_new001' } }));
-      expect(await screen.findByRole('link', { name: /Northwind/ })).toBeInTheDocument();
-      expect(router.refresh).toHaveBeenCalled();
+      await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+      expect(screen.queryByRole('link', { name: /Northwind/ })).not.toBeInTheDocument();
     });
 
     it('an empty step is not sent', async () => {
@@ -143,7 +143,8 @@ describe('the quiet partners section', () => {
       expect(toasts.undo).toHaveBeenCalledWith('Review date changed', expect.any(Function));
       toasts.undo.mock.calls[0]![1]();
       await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: '2026-11-20' } } }));
-      expect(await screen.findByRole('link', { name: /Northwind/ })).toBeInTheDocument();
+      await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+      expect(screen.queryByRole('link', { name: /Northwind/ })).not.toBeInTheDocument();
     });
 
     it('Undo with no date before sends null', async () => {
