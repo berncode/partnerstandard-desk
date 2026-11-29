@@ -3,7 +3,7 @@ import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
-import { crmConnect, crmMatch, crmSetUp, crmSync } from './crm';
+import { crmConnect, crmDisconnect, crmMatch, crmSetUp, crmSync } from './crm';
 import { crmCreateDeal, crmCustomerMatches, crmEarlierDeals, crmLinkDeal, type CustomerMatches } from './crm-push';
 import { addDeal, changeDeal, removeDeal } from './deals';
 import { changePartner, readPartners } from './partners';
@@ -619,6 +619,24 @@ describe('removeDeal with Twenty connected', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
+  it('when the Deals file fails after Twenty took the remove, the answer is the file’s failure, and the next read takes the deal off the list (T5 M5)', async () => {
+    for (const inCrm of ['delete', 'keep'] as const) {
+      const w = await withRows();
+      const failure = { ok: false as const, error: 'unavailable' as const, message: COPY.ACTION_FAILED };
+      const applyMany = vi.spyOn(w.deps.dealBooks, 'applyMany').mockResolvedValueOnce(failure);
+      expect(await removeDeal(w.deps, owner, { companyId, id: w.dealId, inCrm }), inCrm).toEqual(failure);
+      expect(applyMany).toHaveBeenCalledTimes(1);
+      // Twenty has it already: in the trash, or without the partner. Desk still lists it, and records nothing.
+      const inTwenty = value(await w.crm.deal('opp-lit'));
+      expect(inCrm === 'delete' ? inTwenty : inTwenty?.partnerCompanyIds, inCrm).toEqual(inCrm === 'delete' ? null : []);
+      expect((await bookOf(w)).deals.some((d) => d.id === w.dealId), inCrm).toBe(true);
+      expect(w.deps.events.events, inCrm).toEqual([]);
+      // The next read settles it: the deal leaves the list.
+      value(await crmSync(w.deps, owner, { companyId, full: true }));
+      expect((await bookOf(w)).deals.some((d) => d.crmId === 'opp-lit'), inCrm).toBe(false);
+    }
+  });
+
   it('a deal Twenty no longer has, or has in its trash, is removed from Desk all the same', async () => {
     const w = await withRows();
     await w.crm.remove('opp-lit', 'destroy');
@@ -689,6 +707,23 @@ describe('who may write to Twenty', () => {
       expect(await crmCreateDeal(w.deps, agent(level), { companyId, dealId: w.earlier[0]! })).toEqual(FORBIDDEN);
     }
     expect(w.crm.requests).toBe(requests);
+  });
+
+  it('while disconnected, the new commands answer not connected and send nothing to Twenty (T6 M6)', async () => {
+    const w = await world({ earlier: (ids) => [{ partnerId: ids.litReseller, customer: 'Northwind', customerWebsite: 'northwind.example' }] });
+    value(await crmDisconnect(w.deps, owner, { companyId }));
+    const requests = w.crm.requests;
+    const before = await bookOf(w);
+    w.deps.events.events.length = 0;
+    const notConnected = { ok: false, error: 'not_found', message: COPY.GONE };
+    expect(await crmCustomerMatches(w.deps, owner, { companyId, website: 'northwind.example', partnerId: w.litReseller })).toEqual(notConnected);
+    expect(await crmEarlierDeals(w.deps, owner, { companyId })).toEqual(notConnected);
+    expect(await crmLinkDeal(w.deps, owner, { companyId, dealId: w.earlier[0]!, crmDealId: 'opp-free' })).toEqual(notConnected);
+    expect(await crmCreateDeal(w.deps, owner, { companyId, dealId: w.earlier[0]! })).toEqual(notConnected);
+    expect(w.crm.requests).toBe(requests);
+    expect(await bookOf(w)).toEqual(before);
+    expect(w.deps.events.events).toEqual([]);
+    expect(value(await w.crm.deal('opp-free'))!.partnerCompanyIds).toEqual([]);
   });
 
   it('refuses another company and input it doesn’t know', async () => {
