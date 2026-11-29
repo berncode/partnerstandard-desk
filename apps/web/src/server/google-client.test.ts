@@ -36,6 +36,8 @@ describe('googleClientFor', () => {
     const log = vi.fn();
     const client = googleClientFor({ auth, db, userId: 'u_1', log, fetch: vi.fn() });
     await expect(client.get(`${SHEETS_API}/abc`)).rejects.toMatchObject({ kind: 'unavailable', status: 0 });
-    expect(log).toHaveBeenCalledWith('google_token_unavailable', { userId: 'u_1', step: 'account_row' });
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenNthCalledWith(1, 'google_token_unavailable', { userId: 'u_1', step: 'account_row' });
+    expect(log).toHaveBeenNthCalledWith(2, 'google_call_failed', expect.objectContaining({ userId: 'u_1', api: 'sheets', status: '0', tries: '0', kind: 'unavailable' }));
   });
 });

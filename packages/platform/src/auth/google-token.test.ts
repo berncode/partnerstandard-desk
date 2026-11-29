@@ -179,6 +179,13 @@ describe('googleTokenProvider onUnavailable', () => {
     const refused = await setup({});
     vi.spyOn(refused.auth.api, 'getAccessToken').mockRejectedValueOnce(new Error('refresh refused'));
     await expect(googleTokenProvider({ auth: refused.auth, db: refused.db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(ReconnectRequired);
+    for (const fetchFn of [
+      vi.fn<typeof fetch>(async () => Response.json({ error: 'invalid_token' }, { status: 400 })),
+      vi.fn<typeof fetch>(async () => Response.json({ scope: 'openid' })),
+    ]) {
+      const noDrive = await setup({ scope: 'openid,email,profile' });
+      await expect(googleTokenProvider({ auth: noDrive.auth, db: noDrive.db, userId: 'u_1', fetch: fetchFn, onUnavailable })()).rejects.toBeInstanceOf(ReconnectRequired);
+    }
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 

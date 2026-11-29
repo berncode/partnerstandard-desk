@@ -37,6 +37,8 @@ async function grantedScopes(fetchFn: typeof fetch, accessToken: string): Promis
   return typeof scope === 'string' ? scope.split(' ').filter(Boolean) : [];
 }
 
+export type TokenStep = 'account_row' | 'refresh' | 'tokeninfo';
+
 /**
  * A fresh Google access token for `userId`, refreshed by Better Auth when it is about to expire:
  * - The account row is read twice before the database is blamed (TokenUnavailable).
@@ -47,8 +49,6 @@ async function grantedScopes(fetchFn: typeof fetch, accessToken: string): Promis
  * stores the granted scopes only when the account row is created, so a stored scope without Drive may be stale
  * (the person granted it on a later sign-in): then Google's tokeninfo decides, and a grant is written back.
  */
-export type TokenStep = 'account_row' | 'refresh' | 'tokeninfo';
-
 export function googleTokenProvider({ auth, db, userId, fetch: fetchFn = fetch, onUnavailable }: {
   auth: Auth; db: Db; userId: string; fetch?: typeof fetch;
   /** Called with the step that failed whenever the token can't be had just now (TokenUnavailable). It never changes what is thrown. */

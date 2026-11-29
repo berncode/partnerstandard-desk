@@ -303,6 +303,19 @@ describe('GoogleClient onFailure', () => {
     expect(onFailure.mock.calls[0]![0]).toMatchObject({ api: 'sheets', status: '0', tries: '0', kind: 'unavailable' });
   });
 
+  it('reports a reconnect before any call as auth with status 0 and no tries', async () => {
+    const { client, onFailure } = watched([], async () => { throw new ReconnectRequired(); });
+    await expect(client.get(`${SHEETS_API}/abc`)).rejects.toMatchObject({ kind: 'auth' });
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ kind: 'auth', status: '0', tries: '0' });
+  });
+
+  it('names an API only for the Sheets and Drive file addresses', async () => {
+    const { client, onFailure } = watched([googleError(404, 'NOT_FOUND')]);
+    await client.get('https://www.googleapis.com/oauth2/v2/userinfo').catch(() => undefined);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ api: 'other' });
+  });
+
   it('reports a second 401 as auth, and nothing when the refreshed token works', async () => {
     let n = 0;
     const failed = watched([googleError(401, 'UNAUTHENTICATED'), googleError(401, 'UNAUTHENTICATED')], async () => `token-${++n}`);

@@ -29,7 +29,7 @@ export interface GoogleCallFailure {
 
 /** Which Google API a URL belongs to, by name only: the address holds file ids. */
 const apiOf = (url: string): GoogleCallFailure['api'] =>
-  url.startsWith('https://sheets.googleapis.com/') ? 'sheets' : url.startsWith('https://www.googleapis.com/') ? 'drive' : 'other';
+  url.startsWith(SHEETS_API) ? 'sheets' : url.startsWith(DRIVE_API) ? 'drive' : 'other';
 
 export interface GoogleClientOptions {
   /** A current access token. Throws ReconnectRequired when the account must be reconnected, TokenUnavailable when it can't tell yet. */
@@ -132,7 +132,7 @@ export class GoogleClient {
     try {
       const known = error instanceof GoogleApiError;
       this.options.onFailure?.({
-        api: apiOf(url), method, status: String(known ? error.status : 0), kind: known ? error.kind : 'unexpected',
+        api: apiOf(url), method, status: String(known && tries > 0 ? error.status : 0), kind: known ? error.kind : 'unexpected',
         tries: String(tries), ms: String(Math.max(0, Math.round(this.now() - started))),
       });
     } catch {
