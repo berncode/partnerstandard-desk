@@ -269,13 +269,22 @@ function pushRows(book: DealBook, pushed: Pushed, registrationId: string): DealB
 /**
  * Writes `plan` to the Deals file once the CRM took the push (`writePlan`: one write, planned again once when the file
  * changed meanwhile). When the file refuses, the CRM write is undone once, best effort, a log line of ids only says how
- * it went, and the file's failure is the answer; an undo the CRM refuses is the next read's.
+ * it went, and the file's failure is the answer; an undo the CRM refuses is the next read's. A link's undo is skipped
+ * when the file now shows that CRM deal (review I1): another tab's link of it won, and its deal needs the partner set.
+ * A created deal is this call's own, so its undo always runs.
  */
 async function writeOrUndo(
   deps: Deps, actor: Actor, company: string, fileId: string, pushed: Pushed, plan: (book: DealBook) => DealBookChange[],
 ): Promise<Written | Failure> {
   const written = await writePlan(deps, actor, company, { fileId }, plan, stampOf(deps, actor));
   if (written.ok || pushed.undo === null) return written;
+  if (pushed.made === null) {
+    const now = await bookOf(deps, company, fileId);
+    if (now.ok && now.snapshot.value.deals.some((deal) => deal.crmId === pushed.crmDealId)) {
+      logQuietly(deps, 'crm_undo_skipped', { crmDealId: pushed.crmDealId });
+      return written;
+    }
+  }
   const undone = await pushed.undo();
   logQuietly(deps, undone.ok ? 'crm_write_undone' : 'crm_undo_failed', { crmDealId: pushed.crmDealId });
   return written;

@@ -84,7 +84,7 @@ describe('the app’s words', () => {
 
   it('says why Desk can’t write a deal to the CRM', () => {
     expect(COPY.CRM_IN_TRASH(CRM_NAMES.twenty, 'northwind.example'))
-      .toBe('Twenty has a company with the website northwind.example in its trash. Restore it there or delete it for good, then accept again.');
+      .toBe('Twenty has a company with the website northwind.example in its trash. Restore it there or delete it for good, then try again.');
     expect(COPY.CRM_NO_STAGE_FOR(CRM_NAMES.twenty, 'Demo')).toBe('No stage in Twenty is matched to Demo. Change the match on Settings.');
     expect(COPY.CRM_LINK_OTHER(CRM_NAMES.twenty, 'Contoso Partners')).toBe('This deal names Contoso Partners as partner in Twenty.');
   });

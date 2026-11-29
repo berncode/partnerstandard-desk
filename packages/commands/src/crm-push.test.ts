@@ -55,13 +55,16 @@ type Ids = { litReseller: string; fabReseller: string };
  */
 async function world(options: {
   companies?: CrmCompany[]; deals?: CrmDeal[]; earlier?: (ids: Ids) => Record<string, unknown>[]; stages?: object[]; connect?: boolean;
+  /** Who sets it all up: the owner, or a company server's admin. */
+  as?: Actor;
 } = {}) {
-  const deps = makeTestDeps({ companies: { u1: companyId } });
+  const as = options.as ?? owner;
+  const deps = makeTestDeps({ companies: { [as.userId]: companyId } });
   const crm = createFakeCrm({ companies: options.companies ?? [LITWARE, NORTHWIND, CONTOSO], deals: options.deals ?? DEALS });
   deps.crmFor = () => crm;
-  await readPartners(deps, owner, { companyId });
+  await readPartners(deps, as, { companyId });
   const add = async (entity: string, values: Record<string, unknown>) =>
-    value(await changePartner(deps, owner, { companyId, change: { kind: 'add', entity, values } as never })).entityId!;
+    value(await changePartner(deps, as, { companyId, change: { kind: 'add', entity, values } as never })).entityId!;
   const litware = await add('account', { company: 'Litware', website: 'https://litware.example' });
   const fabrikam = await add('account', { company: 'Fabrikam', website: 'fabrikam.example' });
   const lena = await add('person', { accountId: litware, name: 'Lena Ortiz', role: 'seller', email: 'lena@litware.example' });
@@ -71,14 +74,14 @@ async function world(options: {
   const earlier: string[] = [];
   for (const values of options.earlier?.({ litReseller, fabReseller }) ?? []) {
     const { stage, ...rest } = values;
-    const added = value(await addDeal(deps, owner, { companyId, values: rest })).entityId;
-    if (stage !== undefined) value(await changeDeal(deps, owner, { companyId, id: added, patch: { stage } }));
+    const added = value(await addDeal(deps, as, { companyId, values: rest })).entityId;
+    if (stage !== undefined) value(await changeDeal(deps, as, { companyId, id: added, patch: { stage } }));
     earlier.push(added);
   }
   if (options.connect !== false) {
-    value(await crmConnect(deps, owner, { companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' }));
-    value(await crmSetUp(deps, owner, { companyId, lostStage: false }));
-    value(await crmMatch(deps, owner, { companyId, stages: options.stages ?? STAGES, partners: [{ crmCompanyId: 'crm-lit', crmName: 'Litware', accountId: litware }] }));
+    value(await crmConnect(deps, as, { companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' }));
+    value(await crmSetUp(deps, as, { companyId, lostStage: false }));
+    value(await crmMatch(deps, as, { companyId, stages: options.stages ?? STAGES, partners: [{ crmCompanyId: 'crm-lit', crmName: 'Litware', accountId: litware }] }));
   }
   const fileId = (await deps.directory.dealBook(companyId))?.fileId ?? null;
   deps.events.events.length = 0;
@@ -350,6 +353,31 @@ describe('acceptRegistration with Twenty connected', () => {
     expect(after.deals.find((d) => d.id === crmId)).toMatchObject({ partner: { kind: 'this', dealId: await deskIdOf(w, crmId) } });
   });
 
+  it('two links of one registration at once: the one that loses leaves the partner the winner set in Twenty', async () => {
+    const w = await world();
+    const id = await lenasNorthwind(w);
+    const stamp = await stampOfRegistration(w, id);
+    const log = vi.fn();
+    w.deps.log = log;
+    const applyMany = w.deps.dealBooks.applyMany.bind(w.deps.dealBooks);
+    let first: Promise<Awaited<ReturnType<typeof acceptRegistration>>> | null = null;
+    w.deps.dealBooks.applyMany = async (ref, changes, stamped) => {
+      // The second tab's Link, sent at the same time, gets its file write in first.
+      if (first === null && changes.some((c: DealBookChange) => c.kind === 'accept')) {
+        first = acceptRegistration(w.deps, owner, { companyId, id, expectedUpdatedAt: stamp, crm: { mode: 'link', crmDealId: 'opp-free' } });
+        await first;
+      }
+      return applyMany(ref, changes, stamped);
+    };
+    expect(await acceptRegistration(w.deps, owner, { companyId, id, expectedUpdatedAt: stamp, crm: { mode: 'link', crmDealId: 'opp-free' } }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.REGISTRATION_ANSWERED });
+    const won = value(await first!);
+    expect(value(await w.crm.deal('opp-free'))!.partnerCompanyIds).toEqual(['crm-lit']);
+    expect((await bookOf(w)).deals.find((d) => d.id === won.dealId)).toMatchObject({ crmId: 'opp-free' });
+    expect(log).toHaveBeenCalledWith('crm_undo_skipped', { crmDealId: 'opp-free' });
+    expect(log).not.toHaveBeenCalledWith('crm_write_undone', expect.anything());
+  });
+
   it('a refused key changes nothing, in Twenty or in Desk', async () => {
     const w = await world();
     const id = await lenasNorthwind(w);
@@ -604,6 +632,27 @@ describe('removeDeal with Twenty connected', () => {
     await w.deps.crmConnections.markNeedsKey(connection(w).id);
     expect(await removeDeal(w.deps, owner, { companyId, id: w.dealId, inCrm: 'delete' })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty') });
     expect((await bookOf(w)).deals.some((d) => d.id === w.dealId)).toBe(true);
+  });
+});
+
+describe('a company server’s members', () => {
+  const WORKSPACE = 'ws_aaaaaaaaaa';
+  const admin: Actor = { kind: 'owner', userId: WORKSPACE, displayName: 'Anna', member: { personId: 'u_anna', role: 'admin' } };
+  const manager: Actor = { kind: 'owner', userId: WORKSPACE, displayName: 'Ben', member: { personId: 'u_ben', role: 'partnerManager' } };
+
+  it('a partner manager accepts into the Twenty the admin connected, and removes a deal from it', async () => {
+    const w = await world({ as: admin });
+    expect(connection(w).userId).toBe(WORKSPACE);
+    const id = await lenasNorthwind(w);
+    const out = value(await acceptRegistration(w.deps, manager, {
+      companyId, id, expectedUpdatedAt: await stampOfRegistration(w, id), crm: { mode: 'link', crmDealId: 'opp-free' },
+    }));
+    expect(value(await w.crm.deal('opp-free'))!.partnerCompanyIds).toEqual(['crm-lit']);
+    expect(value(await crmCustomerMatches(w.deps, manager, { companyId, website: 'northwind.example', partnerId: w.litReseller })).lookedUp).toBe(true);
+    value(await removeDeal(w.deps, manager, { companyId, id: await deskIdOf(w, 'opp-lit'), inCrm: 'delete' }));
+    expect(await w.crm.deal('opp-lit')).toEqual({ ok: true, value: null });
+    expect((await bookOf(w)).deals.find((d) => d.id === out.dealId)).toMatchObject({ crmId: 'opp-free' });
+    expect(w.deps.events.events.map((e) => [e.command, e.actorUserId])).toContainEqual(['deals.remove', 'u_ben']);
   });
 });
 
