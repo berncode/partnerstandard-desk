@@ -80,7 +80,8 @@ function DealFlows({ shared, companyName, level }: { shared: SharedDeals; compan
  * nothing to say is left out. The row takes the focus after a refusal of its next step, whatever the deal now shows.
  */
 function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: SharedDeals; companyName: string }) {
-  const broughtBy = deal.broughtBy === 'us' ? companyName : shared.partnerName;
+  // A deal nobody has said who brought is claimed for neither side: its line is left out.
+  const broughtBy = deal.broughtBy === 'unset' ? null : deal.broughtBy === 'us' ? companyName : shared.partnerName;
   return (
     <DealRowAnchor dealId={deal.id} className="grid gap-0.5 px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -92,7 +93,7 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
         <p className="text-sm font-medium">{stageLine(deal, shared, companyName)}</p>
       </div>
       <div className="flex flex-wrap gap-x-3 text-xs text-ink-3">
-        <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>
+        {broughtBy !== null && <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>}
         {deal.status !== 'open' && deal.closedOn && <p>{COPY.SHARED_CLOSED_ON(dayLabel(deal.closedOn))}</p>}
       </div>
       {deal.ourOwner && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(companyName, deal.ourOwner)}</p>}

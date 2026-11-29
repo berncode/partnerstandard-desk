@@ -30,6 +30,11 @@ describe('SharedDealsList', () => {
     expect(within(row).queryByText(/Closed on/)).toBeNull();
   });
 
+  it('a deal nobody has said who brought has no brought by line, for either side', () => {
+    show({ deals: [sharedDeal({ broughtBy: 'unset' })] });
+    expect(within(dealRows()[0]!).queryByText(/Brought by/)).toBeNull();
+  });
+
   it('an open deal reads its stage in the status slot, and never a since', () => {
     show({ deals: [sharedDeal({ stage: 'demo' })] });
     const row = dealRows()[0]!;

@@ -3,7 +3,7 @@ import type { Deal, Protection } from '@partner-desk/core';
 import { registrationOfRow } from './registration-of-deal';
 import { registration as registrationRow } from './registration-fixtures';
 import { COPY } from '@partner-desk/copy';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DealRow, type DealRowProps } from './deal-row';
@@ -22,6 +22,22 @@ function row(over: Partial<DealRowProps> = {}) {
 }
 const registration = (over: Partial<NonNullable<DealRowProps['registration']>> = {}) => ({
   by: 'Lena Ortiz', on: '2026-11-27', protection: OPEN, extendDays: 30, ...over,
+});
+
+describe('DealRow: who brought it', () => {
+  it('offers The partner and Us', () => {
+    row();
+    const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+    expect(options(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }))).toEqual(['The partner', 'Us']);
+  });
+
+  it('shows Not set yet as the current value of an unset deal, without making it a choice', () => {
+    row({ deal: { ...DEAL, broughtBy: 'unset' } });
+    const select = screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }) as HTMLSelectElement;
+    expect(select.selectedOptions[0]!.textContent).toBe('Not set yet');
+    expect(select.selectedOptions[0]).toBeDisabled();
+    expect(within(select).getAllByRole('option').filter((o) => !(o as HTMLOptionElement).disabled).map((o) => o.textContent)).toEqual(['The partner', 'Us']);
+  });
 });
 
 describe('DealRow: who registered it and until when it is protected', () => {

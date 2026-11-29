@@ -63,7 +63,8 @@ export interface DealRowProps {
 const STAGE_LABELS: Record<StageChoice, string> = DEAL_STAGE_CHOICE_LABELS;
 /** The Stage control's options, also for the business review's deal lines. */
 export const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, DEAL_STAGE_CHOICE_LABELS[choice]] as const);
-const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
+/** Who brought the deal: a choice of two. "Not set yet" is where a deal from a CRM starts, never a choice. */
+const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.filter((by) => by !== 'unset').map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
 /** Who leads this stage: "As agreed (…)" (the deal follows the agreement, its lead null), then the three leads. */
 const leadOptions = (agreed: DealLead | null) =>
   [['', COPY.DEAL_LEAD_AS_AGREED(agreed === null ? null : DEAL_LEAD_LABELS[agreed])] as const, ...DEAL_LEADS.map((lead) => [lead, DEAL_LEAD_LABELS[lead]] as const)];
@@ -201,7 +202,7 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
         </Pair>
         {text('customerWebsite', COPY.DEAL_FIELD_WEBSITE)}
         <Pair label={COPY.DEAL_FIELD_BROUGHT_BY} error={errors.broughtBy}>
-          <PillSelect label={COPY.DEAL_FIELD_BROUGHT_BY} value={deal.broughtBy} options={BROUGHT_BY_OPTIONS} className="h-7"
+          <PillSelect label={COPY.DEAL_FIELD_BROUGHT_BY} value={deal.broughtBy} options={BROUGHT_BY_OPTIONS} unlisted={DEAL_BROUGHT_BY_LABELS.unset} className="h-7"
             onChange={(broughtBy) => save({ broughtBy: broughtBy as DealBroughtBy })} />
         </Pair>
         {showsClosedOn(deal) ? (
