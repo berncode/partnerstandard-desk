@@ -103,6 +103,8 @@ async function replay(routes: Record<string, Answer | Answer[]>): Promise<{ crm:
       const answer = list[Math.min(turn, list.length - 1)];
       if (answer === undefined) return void res.writeHead(404).end();
       if (answer.body === '' || answer.body === undefined) return void res.writeHead(answer.status).end();
+      // A recorded page, not JSON (token-info-unknown-key.json), as it came.
+      if (typeof answer.body === 'string') return void res.writeHead(answer.status, { 'content-type': 'text/html;charset=iso-8859-1' }).end(answer.body);
       res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
     });
   });
@@ -133,6 +135,25 @@ describe('the HubSpot adapter', () => {
     // An account on HubSpot's EU data center opens on its own domain (account-details-eu.json).
     const eu = await replay({ [TOKEN_INFO]: real('token-info'), [ACCOUNT]: real('account-details-eu') });
     expect(await eu.crm().check()).toEqual({ ok: true, value: { version: '2026-09', home: 'https://app-eu1.hubspot.com/contacts/1234567' } });
+  });
+
+  it('refuses a key HubSpot doesn’t know as a refused key: the account first, then the rights', async () => {
+    // Ruling 21: the account answers 401 (account-details-bad-key.json); the rights' call is never made.
+    const fake = await hubspot();
+    const crm = adapterOn(fake, { key: 'pat-made-up-key' });
+    const refused = { ok: false, error: 'auth', message: COPY.CRM_KEY_REFUSED('HubSpot') };
+    expect(await crm.check()).toEqual(refused);
+    expect(fake.seed.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /account-info/2026-09/details']);
+    // The rights' call answers such a key with an HTML 404 page, with the header or without (token-info-unknown-key.json).
+    const page = await fetch(`${fake.url}/oauth/v2/private-apps/get/access-token-info`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tokenKey: 'pat-made-up-key' }),
+    });
+    expect({ status: page.status, type: page.headers.get('content-type'), text: await page.text() })
+      .toEqual({ status: 404, type: 'text/html;charset=iso-8859-1', text: real('token-info-unknown-key').body });
+    // Should the account take it, a 404 of the rights' call is a refused key too.
+    const { crm: replayed, seen } = await replay({ [ACCOUNT]: real('account-details'), [TOKEN_INFO]: real('token-info-unknown-key') });
+    expect(await replayed().check()).toEqual(refused);
+    expect(seen.map((s) => s.call)).toEqual([ACCOUNT, TOKEN_INFO]);
   });
 
   it('refuses a home outside hubspot.com', async () => {
@@ -565,6 +586,24 @@ describe('the HubSpot adapter, as it asks', () => {
     ];
     expect(answers).toEqual(answers.map(() => unreachable));
     expect(fake.seed.requests).toEqual([]);
+  });
+
+  it('reads stage histories 50 deals at a time, and dates every deal of a longer page', async () => {
+    const fake = await withPartner();
+    const deals = Array.from({ length: 60 }, (_, i) => aDeal(String(i + 1), new Date(Date.parse('2026-11-01T09:00:00.000Z') + i * 1000).toISOString(), {
+      stageChangedAt: new Date(Date.parse('2026-10-01T09:00:00.000Z') + i * 1000).toISOString(),
+    }));
+    for (const deal of deals) await fake.seed.putDeal(deal);
+    const out = must(await adapterOn(fake, { now: LATER }).changedSince(null, 60));
+    expect(out.deals.map((d) => [d.id, d.stageChangedAt])).toEqual(deals.map((d) => [d.id, d.stageChangedAt]));
+    const reads = fake.seed.requests.filter((r) => r.path === '/crm/objects/2026-09/deals/batch/read').map((r) => ((r.body as Json).inputs as unknown[]).length);
+    expect(reads).toEqual([50, 10]);
+    // As HubSpot: a history read of more than 50 is refused.
+    const refused = await fetch(`${fake.url}/crm/objects/2026-09/deals/batch/read`, {
+      method: 'POST', headers: { authorization: `Bearer ${fake.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ properties: ['dealstage'], propertiesWithHistory: ['dealstage'], inputs: deals.slice(0, 51).map((d) => ({ id: d.id })) }),
+    });
+    expect(refused.status).toBe(400);
   });
 
   it('cuts every text it reads to 1,000 characters, and never reads an answer over 2 MB', async () => {

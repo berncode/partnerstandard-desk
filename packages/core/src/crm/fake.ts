@@ -3,6 +3,7 @@
 // in both. Pure: it keeps its own clock, so a change made through its controls moves a deal's `updatedAt` one second
 // past every time it holds.
 import { companyKey, domainOf } from '../website';
+import { copyChoice, putChoices, sameChoices, sameFieldLabel } from './choice-merge';
 import {
   pipelineStageValue, type CrmAccountField, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeal,
   type CrmDealAt, type CrmError, type CrmFailure, type CrmKind, type CrmResult, type CrmSeeder, type CrmSetup, type CrmStage,
@@ -71,7 +72,6 @@ const copyCompany = (company: CrmCompany): CrmCompany => ({ ...company });
 const copyDeal = (deal: CrmDeal): CrmDeal => ({
   ...deal, company: deal.company && copyCompany(deal.company), partnerCompanyIds: [...deal.partnerCompanyIds], amount: deal.amount && { ...deal.amount },
 });
-const copyChoice = (choice: CrmChoice): CrmChoice => ({ value: choice.value, label: choice.label, hidden: choice.hidden });
 
 const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
 const refused = (error: CrmError, message: string, extra: Pick<CrmFailure, 'right' | 'currency'> = {}): CrmFailure => ({ ok: false, error, message, ...extra });
@@ -83,30 +83,6 @@ function compare(a: CrmCursor, b: CrmCursor): number {
   if (Number.isNaN(byTime) && a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
-
-/** A field label as HubSpot compares labels for a field taken: trimmed, any case. */
-const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-/**
- * `wanted` put into `kept`, as HubSpot keeps a dropdown's choices (live check): by value, labels unique in their exact
- * text. A new choice whose label is taken is left out; a rename onto a taken label keeps the old one.
- */
-function putChoices(kept: readonly CrmChoice[], wanted: readonly CrmChoice[]): CrmChoice[] {
-  const next = kept.map(copyChoice);
-  for (const choice of wanted) {
-    const at = next.findIndex((c) => c.value === choice.value);
-    const taken = next.some((c, i) => i !== at && c.label === choice.label);
-    if (at === -1) {
-      if (!taken) next.push(copyChoice(choice));
-    } else {
-      next[at] = { value: choice.value, label: taken ? next[at]!.label : choice.label, hidden: choice.hidden };
-    }
-  }
-  return next;
-}
-
-const sameChoices = (a: readonly CrmChoice[], b: readonly CrmChoice[]) =>
-  a.length === b.length && a.every((c, i) => c.value === b[i]!.value && c.label === b[i]!.label && c.hidden === b[i]!.hidden);
 
 interface Field {
   name: string;
@@ -209,7 +185,7 @@ export function createFakeCrm(
   const fieldSetup = (): Pick<CrmSetup, 'partnerLink' | 'partnerField'> => {
     const inUse = fieldInUse();
     if (inUse !== undefined) return { partnerLink: 'present', partnerField: { name: inUse.name, label: inUse.label, ours: inUse.name === DESK_FIELD } };
-    const labeled = [...fields.values()].filter((field) => sameLabel(field.label, 'Partner'));
+    const labeled = [...fields.values()].filter((field) => sameFieldLabel(field.label, 'Partner'));
     const found = labeled.find((field) => field.type === 'select') ?? labeled[0];
     if (found === undefined) return { partnerLink: 'missing' };
     return { partnerLink: found.type === 'select' ? 'theirs' : 'wrong_type', partnerField: { name: found.name, label: found.label, ours: false } };
@@ -239,7 +215,7 @@ export function createFakeCrm(
     }
     if (pick.choices.length === 0) return refused('invalid', 'The fake HubSpot can’t make a dropdown with no choices.');
     if (!fields.has(DESK_FIELD)) {
-      if ([...fields.values()].some((field) => sameLabel(field.label, pick.make))) return refused('conflict', 'The fake HubSpot has a field with this label.');
+      if ([...fields.values()].some((field) => sameFieldLabel(field.label, pick.make))) return refused('conflict', 'The fake HubSpot has a field with this label.');
       if (!mayChangeModel) return noModel();
       keepField({ name: DESK_FIELD, label: pick.make, type: 'select', choices: putChoices([], pick.choices) });
     }

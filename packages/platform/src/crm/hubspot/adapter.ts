@@ -5,8 +5,9 @@
 // goes into no answer and no message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
-  companyKey, domainOf, pipelineOf, pipelineStageValue, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeadline,
-  type CrmDeal, type CrmDealAt, type CrmError, type CrmFailure, type CrmPipeline, type CrmResult, type CrmSetup, type CrmStage, type IsoDate,
+  companyKey, domainOf, pipelineOf, pipelineStageValue, putChoices, sameChoices, sameFieldLabel, type CrmAdapter, type CrmChoice, type CrmCompany,
+  type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError, type CrmFailure, type CrmPipeline, type CrmResult, type CrmSetup,
+  type CrmStage, type IsoDate,
 } from '@partner-desk/core';
 import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
 import { CRM_CALL_TIMEOUT_MS } from '../twenty/adapter';
@@ -59,6 +60,8 @@ const SEARCH_SPACING_MS = 200;
 const PAGE = 200;
 /** Ids in one batch read. */
 const BATCH = 100;
+/** Ids in one batch read that asks for a property's history: HubSpot reads those 50 at a time. */
+const HISTORY_BATCH = 50;
 /** An answer's body at most, as Twenty's (final review, B-I3). */
 const MAX_BYTES = 2 * 1024 * 1024;
 /**
@@ -171,9 +174,6 @@ const hitsOf = (records: Json[]): Hit[] => records.flatMap((record) => {
 const byTimeThenId = (a: { at: number; id: string }, b: { at: number; id: string }) => a.at - b.at || compareIds(a.id, b.id);
 const deskOrder = (a: CrmCursor, b: CrmCursor) => byTimeThenId({ at: Date.parse(a.updatedAt), id: a.id }, { at: Date.parse(b.updatedAt), id: b.id });
 
-/** A field label as HubSpot's labels are taken (Ruling 9): trimmed, any case. */
-const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** A dropdown Desk can name partners by: one choice of options the account keeps (not options from elsewhere, not locked). */
 const isDropdown = (property: Json): boolean => property.type === 'enumeration' && property.fieldType === 'select' && property.externalOptions !== true
   && asJson(property.modificationMetadata)?.readOnlyDefinition !== true && property.calculated !== true;
@@ -185,26 +185,6 @@ function optionsOf(property: Json): Json[] {
     .sort((a, b) => a.order - b.order || a.i - b.i).map(({ o }) => o);
 }
 const choiceOf = (option: Json): CrmChoice => ({ value: field(option.value) ?? '', label: field(option.label) ?? '', hidden: option.hidden === true });
-
-/**
- * `wanted` put into `kept` (the contract, Ruling 8): by value, labels unique in their exact text, hidden ones too. A new
- * choice whose label is taken is left out; a rename onto a taken label keeps the old one. As the fake CRM's.
- */
-function putChoices(kept: readonly CrmChoice[], wanted: readonly CrmChoice[]): CrmChoice[] {
-  const next = kept.map((c) => ({ ...c }));
-  for (const choice of wanted) {
-    const at = next.findIndex((c) => c.value === choice.value);
-    const taken = next.some((c, i) => i !== at && c.label === choice.label);
-    if (at === -1) {
-      if (!taken) next.push({ value: choice.value, label: choice.label, hidden: choice.hidden });
-    } else {
-      next[at] = { value: choice.value, label: taken ? next[at]!.label : choice.label, hidden: choice.hidden };
-    }
-  }
-  return next;
-}
-const sameChoices = (a: readonly CrmChoice[], b: readonly CrmChoice[]) =>
-  a.length === b.length && a.every((c, i) => c.value === b[i]!.value && c.label === b[i]!.label && c.hidden === b[i]!.hidden);
 
 /** A stage's outcome by its probability, text in HubSpot's answer (live check): 1 won, 0 lost, else open. */
 function outcomeOf(probability: unknown): CrmStage['outcome'] {
@@ -436,7 +416,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     const named = (p: Json) => ({ name: field(p.name) ?? '', label: field(p.label) ?? '' });
     const inUse = properties.find((p) => p.name === fieldName());
     if (inUse !== undefined && isDropdown(inUse)) return { partnerLink: 'present', partnerField: { ...named(inUse), ours: inUse.name === DESK_FIELD } };
-    const labeled = properties.filter((p) => sameLabel(text(p.label) ?? '', 'Partner'));
+    const labeled = properties.filter((p) => sameFieldLabel(text(p.label) ?? '', 'Partner'));
     const found = labeled.find(isDropdown) ?? labeled[0];
     if (found === undefined) return { partnerLink: 'missing' };
     return { partnerLink: isDropdown(found) ? 'theirs' : 'wrong_type', partnerField: { ...named(found), ours: false } };
@@ -566,7 +546,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
   async function datedStages(deals: CrmDeal[], bases: Base[], left: Left): Promise<CrmResult<null>> {
     const partners = bases.filter((b) => b.deal.partnerCompanyIds.length > 0);
     const histories = new Map<string, unknown>();
-    for (const part of chunks(partners.map((b) => b.deal.id), BATCH)) {
+    for (const part of chunks(partners.map((b) => b.deal.id), HISTORY_BATCH)) {
       if (left() <= 0) break;
       const out = await json('POST', `${DEALS}/batch/read`, { properties: ['dealstage', 'pipeline'], propertiesWithHistory: ['dealstage'], inputs: part.map((id) => ({ id })) }, left);
       if (!out.ok) {
@@ -715,18 +695,25 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false },
     choices,
 
-    /** The key's rights in one call (Ruling 6), then the account: where it opens. */
+    /**
+     * The account first: a key HubSpot doesn't know is a 401 there (account-details-bad-key.json); then the key's rights
+     * in one call (Ruling 6), which answers a key it doesn't know with a 404 page (token-info-unknown-key.json): also
+     * `auth` (Ruling 21). Answers where the account opens.
+     */
     async check(deadline) {
       const left = leftOf(deadline);
+      const acc = await accountOf(left);
+      if (!acc.ok) return acc;
       const info = await json('POST', TOKEN_INFO, { tokenKey: options.key }, left);
-      // The endpoint gone or changed: unavailable, until the adapter reads the rights another way (Ruling 6).
-      if (!info.ok) return info.error === 'auth' || info.error === 'forbidden' || info.error === 'address' ? info : unreachable();
+      if (!info.ok) {
+        if (info.error === 'not_found') return fail('auth', COPY.CRM_KEY_REFUSED(NAME));
+        // The endpoint changed: unavailable, until the adapter reads the rights another way (Ruling 6).
+        return info.error === 'auth' || info.error === 'forbidden' || info.error === 'address' ? info : unreachable();
+      }
       const scopes = asJson(info.value)?.scopes;
       if (!Array.isArray(scopes)) return unreachable();
       const missing = RIGHTS.find((right) => !scopes.includes(right));
       if (missing !== undefined) return fail('forbidden', COPY.CRM_KEY_REFUSED(NAME), { right: missing });
-      const acc = await accountOf(left);
-      if (!acc.ok) return acc;
       const { uiDomain, portalId } = acc.value;
       if (!UI_DOMAIN.test(uiDomain) || portalId === null) return refusedInput();
       return ok({ version: VERSION, home: `https://${uiDomain}/contacts/${portalId}` });
@@ -765,7 +752,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
         using = DESK_FIELD;
         return ok(setupOf(model));
       }
-      if (model.properties.some((p) => sameLabel(text(p.label) ?? '', pick.make))) return fail('conflict', COPY.CRM_UNREACHABLE(NAME));
+      if (model.properties.some((p) => sameFieldLabel(text(p.label) ?? '', pick.make))) return fail('conflict', COPY.CRM_UNREACHABLE(NAME));
       let wrote = false;
       const writes = [
         { path: `${PROPERTIES}/groups`, body: { name: DESK_GROUP.name, label: DESK_GROUP.label, displayOrder: -1 } },

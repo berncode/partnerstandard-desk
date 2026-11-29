@@ -4,9 +4,11 @@
 // replay: the CRM contract suite seeds and changes data through `seed`, a CrmSeeder.
 //
 // As HubSpot did in the live check: every call needs the key (`Authorization: Bearer`), and each its right (a 403
-// MISSING_SCOPES names it); access-token-info lists the key's rights; a search leaves out deleted (archived) deals,
+// MISSING_SCOPES names it); access-token-info lists the key's rights, and answers a key it doesn't know with an HTML 404
+// page, with the header or without (token-info-unknown-key.json); a search leaves out deleted (archived) deals,
 // takes one sort at most and a limit of 200 at most, compares hs_object_id as a number and hs_lastmodifieddate in
-// milliseconds or ISO text; a batch read answers 207 with what it found and an error entry for the rest; association
+// milliseconds or ISO text; a batch read answers 207 with what it found and an error entry for the rest, and reads a
+// property's history for 50 at most; association
 // ids are numbers; a dropdown can't be made empty, its labels are unique (a hidden one's too, the exact text), a PATCH
 // of its options replaces them all, puts the hidden ones last when no order is sent, and changes nothing when the list
 // is empty; a second group or property of one name is a 409; a choice or a currency the account doesn't have is a 400
@@ -509,7 +511,13 @@ export async function startFakeHubSpot(options: FakeHubSpotOptions = {}): Promis
     const body = bodyOf('missing-scope-owners');
     return { ...body, errors: [{ message: 'One or more of the following scopes are required.', context: { requiredGranularScopes: [scope] } }] };
   };
-  const unauthorized = problem('Authentication credentials not found. This API supports OAuth 2.0 authentication.', { category: 'INVALID_AUTHENTICATION' });
+  /** As account-details-bad-key.json: a key HubSpot doesn't know, on any call but the rights'. */
+  const unauthorized = bodyOf('account-details-bad-key');
+  /** As token-info-unknown-key.json: the rights of a key HubSpot doesn't know, an HTML page. */
+  const unknownKey = (res: ServerResponse) => {
+    const page = fixture('token-info-unknown-key');
+    res.writeHead(404, { 'content-type': String(asJson(page.headers)?.['content-type']) }).end(String(page.body));
+  };
 
   const DEALS = '/crm/objects/2026-09/deals';
   const COMPANIES = '/crm/objects/2026-09/companies';
@@ -522,7 +530,6 @@ export async function startFakeHubSpot(options: FakeHubSpotOptions = {}): Promis
       if (!scopes.has(scope)) throw new Refused(403, missingScope(scope));
     };
     if (method === 'POST' && path === '/oauth/v2/private-apps/get/access-token-info') {
-      if (json?.tokenKey !== key) return [404, problem('Token not found')];
       return [200, { userId: 1111111, hubId: account.portalId, appId: 7654321, scopes: ['oauth', ...scopes], isUserToken: false }];
     }
     if (method === 'GET' && path === '/account-info/2026-09/details') return [200, { ...account }];
@@ -589,9 +596,10 @@ export async function startFakeHubSpot(options: FakeHubSpotOptions = {}): Promis
     }
     if (method === 'POST' && path === `${DEALS}/batch/read`) {
       need(READ_DEALS);
-      const ids = inputsOf(json, 100);
-      const wanted = Array.isArray(json?.properties) ? (json!.properties as unknown[]).map(String) : [];
       const history = Array.isArray(json?.propertiesWithHistory) && json!.propertiesWithHistory.includes('dealstage');
+      // HubSpot reads a property's history for 50 objects at a time.
+      const ids = inputsOf(json, history ? 50 : 100);
+      const wanted = Array.isArray(json?.properties) ? (json!.properties as unknown[]).map(String) : [];
       const found = ids.map((id) => deals.get(id)).filter((d): d is Deal => d !== undefined && d.archivedAt === null);
       const missing = ids.filter((id) => !found.some((d) => d.id === id));
       return batchAnswer(found.map((d) => dealJson(d, wanted, history)), missing.length === 0 ? [] : [{
@@ -715,6 +723,8 @@ export async function startFakeHubSpot(options: FakeHubSpotOptions = {}): Promis
         return send(res, f.status, f.body ?? problem('The fake HubSpot failed on purpose.'));
       }
     }
+    // The rights' call reads the key in its body, the header or not.
+    if (method === 'POST' && url.pathname === '/oauth/v2/private-apps/get/access-token-info' && asJson(body)?.tokenKey !== key) return unknownKey(res);
     if (req.headers.authorization !== `Bearer ${key}`) return send(res, 401, unauthorized);
     try {
       const [status, out] = route(method, url, body);
