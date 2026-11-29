@@ -69,6 +69,8 @@ export interface FakeTwenty {
   config: { appVersion: string; serverUrl: string; frontDomain: string };
   /** Revokes the key, as a person would in Twenty: every /rest call after it is a 401. */
   revokeKey(): void;
+  /** A new key, as a person makes one in Twenty after the old one was revoked: only it is accepted from then on. */
+  useKey(next: string): void;
   /** Adds a field to the opportunity object, as a person would by hand. */
   addField(field: FakeTwentyField): void;
   /** Adds the partner relation as Desk's setup makes it, as a second tab would. */
@@ -118,7 +120,7 @@ const stored = (website: string) => website.trim().replace(/^[a-z][a-z0-9+.-]*:\
 class BadRequest extends Error {}
 
 export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<FakeTwenty> {
-  const key = options.key ?? FAKE_TWENTY_KEY;
+  let key = options.key ?? FAKE_TWENTY_KEY;
   const maxPageSize = options.maxPageSize ?? 200;
   const mayChangeModel = options.mayChangeModel ?? true;
   let revoked = false;
@@ -557,6 +559,11 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     config: { appVersion: options.version ?? 'v2.50.1', serverUrl: url, frontDomain: `127.0.0.1:${port}` },
     revokeKey() {
       revoked = true;
+    },
+    useKey(next) {
+      key = next;
+      fake.key = next;
+      revoked = false;
     },
     addField(field) {
       opportunityFields.push({

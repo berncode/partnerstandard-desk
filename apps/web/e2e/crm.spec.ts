@@ -77,6 +77,16 @@ test.describe('connecting Twenty', () => {
     expect(opportunity.some((f) => f.name === 'partner')).toBe(true);
     expect(opportunity.find((f) => f.name === 'stage')!.options!.map((o) => o.value)).toContain('LOST');
 
+    // Connected, not matched yet: the Deals page says where to finish, with no Read now, and its link lands on the
+    // CRM panel of Settings, which looks at Twenty again and goes on with the match.
+    await page.goto('/deals');
+    await expect(main(page).getByText(COPY.CRM_FINISH(TWENTY))).toBeVisible();
+    await expect(main(page).getByRole('button', { name: COPY.CRM_READ_NOW })).toHaveCount(0);
+    await main(page).getByRole('link', { name: COPY.NAV_SETTINGS }).click();
+    await expect(page).toHaveURL(/\/settings#crm$/);
+    await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
+    await expect(page.locator('section#crm')).toBeInViewport();
+
     // Match the stages with the proposals (every stage of Twenty is proposed), then the one partner.
     for (const stage of ['New', 'Screening', 'Meeting', 'Proposal', 'Customer', 'Lost']) {
       await expect(crm.getByLabel(stage, { exact: true }), stage).not.toHaveValue('');
@@ -86,6 +96,8 @@ test.describe('connecting Twenty', () => {
     await expect(crm.getByLabel('Litware Group', { exact: true })).not.toHaveValue('');
     await crm.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
+    // The first read: the three deals that name Litware, one of them in another currency.
+    await expect(crm.getByText(COPY.CRM_FIRST_READ(3, 1))).toBeVisible();
 
     // The two deals fill the list; Twenty holds them: the value is text, with a link into Twenty.
     await page.goto('/deals');
@@ -119,5 +131,19 @@ test.describe('connecting Twenty', () => {
     expect(refused.crmFailed).toBeGreaterThanOrEqual(1);
     await page.goto('/settings');
     await expect(page.getByRole('region', { name: COPY.CRM_TITLE, exact: true }).getByText(COPY.CRM_KEY_REFUSED(TWENTY))).toBeVisible();
+
+    // A new key, at the same address: the connection keeps its match, and the next run reads on from where it was.
+    twenty.useKey('renewed-twenty-key-for-tests-0001');
+    await twenty.seed.update('22222222-2222-4222-8222-222222222221', { stage: 'MEETING' });
+    await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
+    await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();
+    await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
+    await expect(crm.getByText(COPY.CRM_KEY_SHOWN('0001'))).toBeVisible();
+    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE })).toHaveCount(0);
+    const renewed = await tick(page, new Date(Date.now() + 48 * 60_000));
+    expect(renewed.crmRead).toBeGreaterThanOrEqual(1);
+    expect(renewed.crmFailed).toBe(0);
+    await page.goto(`/partners/${litwareAccount}?type=reseller&tab=deals`);
+    await expect(main(page).getByRole('listitem').filter({ hasText: 'Alpenwerk' })).toContainText('Demo');
   });
 });
