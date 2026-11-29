@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   person: { kind: 'none' } as Record<string, unknown>,
   submit: vi.fn(),
   nextStep: vi.fn(),
+  withdraw: vi.fn(),
   sendIn: vi.fn(),
   after: [] as Array<() => unknown>,
   logged: [] as unknown[],
@@ -26,6 +27,7 @@ vi.mock('next/navigation', () => ({ redirect: (to: string) => { state.redirected
 vi.mock('next/server', () => ({ after: (work: () => unknown) => { state.after.push(work); } }));
 vi.mock('@partner-desk/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@partner-desk/commands')>()), submitRegistration: state.submit, changeNextStepInView: state.nextStep,
+  withdrawRegistration: state.withdraw,
 }));
 vi.mock('@/server/runtime', () => ({
   currentPartnerPerson: async () => state.person,
@@ -41,7 +43,7 @@ vi.mock('@/server/runtime', () => ({
   }),
 }));
 
-const { changeNextStep, leavePartnerPage, registerDeal, requestPartnerLink } = await import('./actions');
+const { changeNextStep, leavePartnerPage, registerDeal, requestPartnerLink, withdrawMyRegistration } = await import('./actions');
 const COMPANY = 'co_aaaaaaaaaa';
 const link = async (over: { id: string; email: string; person: string }) => {
   const token = newToken();
@@ -64,6 +66,7 @@ beforeEach(() => {
   state.person = { kind: 'none' };
   state.submit.mockReset();
   state.nextStep.mockReset();
+  state.withdraw.mockReset();
   state.sendIn.mockReset();
   state.after = [];
   state.logged = [];
@@ -347,5 +350,60 @@ describe('changeNextStep', () => {
     }
     expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
     expect(state.deleted).toEqual([]);
+  });
+});
+
+describe('withdrawMyRegistration', () => {
+  const lena = {
+    kind: 'partnerPerson', userId: 'u1', linkId: 'pl_lena000000000001', companyId: COMPANY, accountId: 'a_lit001', personId: 'e_lena01', access: ['registerDeals'], name: 'Lena Ortiz',
+  };
+  const input = { id: 'dr_aaaaaa', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' };
+  const activeLena = async (access: readonly string[] = ['registerDeals']) => {
+    const token = await link({ id: 'pl_lena000000000001', email: 'lena@example.com', person: 'e_lena01' });
+    const session = await openPartnerLink(state.deps, token);
+    if (session.kind !== 'session') throw new Error('setup');
+    state.cookie = session.sessionToken;
+    state.person = { kind: 'active', actor: { ...lena, access }, deps: { marker: 'owner deps' }, ourName: 'Contoso', ownerName: 'Anna', sessionToken: session.sessionToken };
+    return session.sessionToken;
+  };
+
+  it('runs the command with the session’s actor and deps and the input whole', async () => {
+    await activeLena();
+    state.withdraw.mockResolvedValue({ ok: true, value: null });
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: true });
+    expect(state.withdraw).toHaveBeenCalledWith({ marker: 'owner deps' }, { ...lena, access: ['registerDeals'] }, input);
+  });
+
+  it('without Register deals it says nothing is shared, calls no command and keeps the session', async () => {
+    const token = await activeLena(['sharedDeals']);
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED });
+    expect(state.withdraw).not.toHaveBeenCalled();
+    expect(state.deps.partnerSessions.rows.map((r) => r.tokenHash)).toEqual([hashToken(token)]);
+  });
+
+  it('without a session it says so; an off link answers forbidden and deletes the cookie; neither calls the command', async () => {
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED });
+    state.person = { kind: 'off' };
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+    expect(state.withdraw).not.toHaveBeenCalled();
+  });
+
+  it('the command’s forbidden ends the session and the cookie', async () => {
+    await activeLena();
+    state.withdraw.mockResolvedValue({ ok: false, error: 'forbidden', message: 'x' });
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    expect(state.deps.partnerSessions.rows).toEqual([]);
+    expect(state.deleted).toEqual([{ name: 'pd_p', path: '/p' }]);
+  });
+
+  it('passes on invalid, conflict and not_found with the message; anything else says withdrawing does not work now', async () => {
+    await activeLena();
+    for (const error of ['invalid', 'conflict', 'not_found'] as const) {
+      state.withdraw.mockResolvedValue({ ok: false, error, message: COPY.REGISTRATION_ANSWERED });
+      expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error, message: COPY.REGISTRATION_ANSWERED });
+    }
+    state.withdraw.mockResolvedValue({ ok: false, error: 'unavailable', message: 'Drive said no' });
+    expect(await withdrawMyRegistration(input)).toEqual({ ok: false, error: 'unavailable', message: COPY.MY_REGISTRATION_WITHDRAW_UNAVAILABLE });
   });
 });

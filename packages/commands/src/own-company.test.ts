@@ -142,7 +142,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`,
     // its plan (`readPlanInView`, `changePlanInView`) and a held review's deal lines (`readReviewDealsInView`, the joint
     // pipeline), which take a MAP id and check it against the person's company.
-    // `submitRegistration` and `changeNextStepInView` (the joint pipeline) are the person's too, and take a fourth
+    // `withdrawRegistration` is the person's too, and takes no company id. `submitRegistration` and `changeNextStepInView` (the joint pipeline) are the person's too, and take a fourth
     // argument, the address their limits count, so neither check below looks at them; neither takes a company id, and
     // `partner-next-step.test.ts` shows the deal id it takes reaches only the person's own company's deals.
     // The member and invite commands (plan 15) reach only the actor's own workspace, through `deps.team`.
@@ -156,7 +156,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'readReviewDealsInView', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
       'saveMapNotifySettings', 'saveProgram', 'saveTimeZone', 'shareCase', 'shareMap', 'shiftMapDates', 'testWebhook', 'timeZoneSetting',
-      'turnOffWebhook', 'turnOnWebhook', 'unshareCase',
+      'turnOffWebhook', 'turnOnWebhook', 'unshareCase', 'withdrawRegistration',
     ];
     const unwrapped = Object.entries(commands)
       .filter(([, v]) => typeof v === 'function' && v.constructor.name === 'AsyncFunction' && v.length === 3 && !isOwnCompanyOnly(v))

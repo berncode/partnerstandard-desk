@@ -24,6 +24,8 @@ export const COMMAND_NAMES = [
   'deals.setFlow',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
+  // A person at a partner takes back their own registration while it waits (Connect a CRM, part 2, owner 2026-11-29).
+  'registrations.withdraw',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
   // A company's CRM connection (Connect a CRM, part 1): its state, connecting, adding what Desk needs, the match, a deal's
@@ -90,7 +92,7 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
  * agent at any level included.
  */
 export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = [
-  'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+  'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
   'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
 ];
 
@@ -118,7 +120,7 @@ export const NEXT_STEP_NEED = ['registerDeals', 'sharedDeals'] as const satisfie
  * instead of ending the session, and the check sits in the command, not in this list.
  */
 export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, AccessNeed>>> = {
-  'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+  'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals', 'registrations.withdraw': 'registerDeals',
   'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
   'partnerView.plan': null, 'partnerView.nextStep': NEXT_STEP_NEED, 'partnerView.reviewDeals': 'reviewSummaries',
 };

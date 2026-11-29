@@ -9,7 +9,7 @@ import { EXAMPLES, partnerSide, type PartnerCaseView } from '@partner-desk/core'
 
 export const registration = (over: Partial<MyRegistration> = {}): MyRegistration => ({
   id: 'dr_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Support plan', value: 12000,
-  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, ...over,
+  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, updatedAt: '2026-11-27T09:30:00.000Z', ...over,
 });
 
 /** The deal an accepted registration became, as its registrant sees it: open at the first stage, no Change, unless said otherwise. */

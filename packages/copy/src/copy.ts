@@ -248,6 +248,13 @@ export const COPY = {
   /** Where "Protected until" stood, once the deal is won or lost. [builder's call] (plan decision 10) */
   MY_REGISTRATION_WON_ON: (day: string) => `Won on ${day}`,
   MY_REGISTRATION_LOST_ON: (day: string) => `Lost on ${day}`,
+  /** A person at a partner takes back a registration that still waits (owner, 2026-11-29). */
+  MY_REGISTRATION_WITHDRAW: 'Withdraw',
+  MY_REGISTRATION_WITHDRAW_ASK: 'Withdraw this registration? It won’t get an answer.',
+  MY_REGISTRATION_WITHDRAW_KEEP: 'Keep it',
+  MY_REGISTRATION_WITHDRAWN: 'Registration withdrawn.',
+  /** [builder's call] ... a file the withdrawal needs can't be used now. */
+  MY_REGISTRATION_WITHDRAW_UNAVAILABLE: 'Withdrawing doesn’t work right now. Try again later, or tell your contact.',
   PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
   PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
   /** A person at a partner whose link has no tick left. */

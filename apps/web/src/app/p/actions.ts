@@ -2,6 +2,7 @@
 
 import {
   changeNextStepInView, endPartnerSession, meets, NEXT_STEP_NEED, requestNewPartnerLink, resolvePartnerSession, submitRegistration,
+  withdrawRegistration,
   type AccessNeed, type MyRegistration,
 } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
@@ -130,4 +131,30 @@ export async function changeNextStep(input: unknown): Promise<ChangeNextStepResu
     return { ok: false, error: out.error, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   }
   return { ok: false, error: 'unavailable', message: COPY.PARTNER_NEXT_STEP_UNAVAILABLE };
+}
+
+export type WithdrawResult = { ok: true } | { ok: false; error: string; message: string };
+
+/**
+ * The person takes back their own registration while it waits, through `withdrawRegistration`. As changing a next step:
+ * an off link loses its cookie, an ended session only needs the page read again, Register deals unticked meanwhile says
+ * nothing is shared and keeps the session, and any other `forbidden` means the access is gone (`afterForbidden`). A refusal
+ * the person can act on (invalid, conflict, not_found: answered meanwhile, changed, gone) is passed on with its words;
+ * anything else says withdrawing doesn't work right now, never the owner's storage words.
+ */
+export async function withdrawMyRegistration(input: unknown): Promise<WithdrawResult> {
+  const person = await currentPartnerPerson();
+  if (person.kind !== 'active') {
+    if (person.kind === 'off') {
+      (await cookies()).delete({ name: PARTNER_COOKIE, path: PARTNER_PATH });
+      return { ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF };
+    }
+    return { ok: false, error: 'session_ended', message: COPY.PARTNER_SESSION_ENDED };
+  }
+  if (!meets(person.actor.access, 'registerDeals')) return { ok: false, error: 'nothing_shared', message: COPY.PARTNER_NOTHING_SHARED };
+  const out = await withdrawRegistration(person.deps, person.actor, input);
+  if (out.ok) return { ok: true };
+  if (out.error === 'forbidden') return afterForbidden(person.sessionToken, 'registerDeals');
+  if (out.error === 'invalid' || out.error === 'conflict' || out.error === 'not_found') return { ok: false, error: out.error, message: out.message };
+  return { ok: false, error: 'unavailable', message: COPY.MY_REGISTRATION_WITHDRAW_UNAVAILABLE };
 }

@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageOf, registration, registrationDeal } from './fixtures';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
-vi.mock('./actions', () => ({ changeNextStep: vi.fn() }));
-const { MyRegistrations } = await import('./my-registrations');
+const mocks = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), withdraw: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }) }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
+vi.mock('./actions', () => ({ changeNextStep: vi.fn(), withdrawMyRegistration: mocks.withdraw }));
+const { MyRegistrations, RegistrationRow } = await import('./my-registrations');
+beforeEach(() => { for (const mock of Object.values(mocks)) mock.mockReset(); });
 
 const show = (registrations = [registration()], over: Partial<ReturnType<typeof pageOf>> = {}, today = '2026-11-27') => {
   const page = pageOf({ registrations, ...over });
@@ -190,5 +194,66 @@ describe('Your registrations', () => {
       { partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller', block: null }, { partnerId: 'p_ref001', partnerType: 'referral', block: 'notSigned' }] },
     );
     expect(screen.queryByRole('group')).toBeNull();
+  });
+});
+
+describe('Withdraw', () => {
+  const ask = () => screen.getByText(COPY.MY_REGISTRATION_WITHDRAW_ASK);
+
+  it('shows only on a waiting row of the person’s own list', () => {
+    show([
+      registration(),
+      registration({ id: 'dr_bbbbbb', customer: 'Contoso', state: 'accepted', deal: null }),
+      registration({ id: 'dr_cccccc', customer: 'Wingtip', state: 'declined', reason: 'known' }),
+    ]);
+    const [waiting, accepted, declined] = screen.getAllByRole('listitem');
+    expect(within(waiting!).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+    expect(within(accepted!).queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    expect(within(declined!).queryByRole('button', { name: 'Withdraw' })).toBeNull();
+  });
+
+  it('never shows on a row that names who registered it', () => {
+    const page = pageOf();
+    render(<ul><RegistrationRow row={registration()} page={page} today="2026-11-27" who="Registered by Ben Kim" /></ul>);
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+  });
+
+  it('asks first, in the row, with Withdraw and Keep it; Keep it sends nothing', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(ask()).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: COPY.MY_REGISTRATION_WITHDRAW_KEEP }));
+    expect(screen.queryByText(COPY.MY_REGISTRATION_WITHDRAW_ASK)).toBeNull();
+    expect(mocks.withdraw).not.toHaveBeenCalled();
+  });
+
+  it('the first Withdraw sends nothing; the second sends the row and its stamp, says it is done and reads the page again', async () => {
+    const user = userEvent.setup();
+    mocks.withdraw.mockResolvedValue({ ok: true });
+    show();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(mocks.withdraw).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(mocks.withdraw).toHaveBeenCalledWith({ id: 'dr_aaaaaa', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' });
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith(COPY.MY_REGISTRATION_WITHDRAWN));
+    expect(mocks.refresh).toHaveBeenCalled();
+  });
+
+  it('a refusal is said and the page read again; an access that is off goes to /p?access=off', async () => {
+    const user = userEvent.setup();
+    mocks.withdraw.mockResolvedValue({ ok: false, error: 'conflict', message: COPY.REGISTRATION_ANSWERED });
+    show();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.REGISTRATION_ANSWERED));
+    expect(mocks.refresh).toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    mocks.withdraw.mockResolvedValue({ ok: false, error: 'forbidden', message: COPY.PARTNER_ACCESS_OFF });
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/p?access=off'));
   });
 });
