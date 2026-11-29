@@ -96,6 +96,24 @@ describe('the region Deals', () => {
     expect(screen.getAllByRole('combobox', { name: 'Stage' }).map((s) => (s as HTMLSelectElement).value)).toEqual(['registered', 'demo']);
   });
 
+  it('a deal from Twenty shows its stage as text and says it changes there; its next step stays a control', async () => {
+    const fromCrm = { ...NORTHWIND, crmId: 'opp-1' };
+    const { change, user } = setup({ deals: liveOf([TAILSPIN, fromCrm, FOURTH]), change: async () => answerOf([TAILSPIN, { ...fromCrm, nextStep: 'Call' }, FOURTH]) });
+    const north = line('Northwind');
+    expect(within(north).queryByRole('combobox', { name: 'Stage' })).toBeNull();
+    expect(north).toHaveTextContent('Demo');
+    expect(north).toHaveTextContent('since 3 Dec 2026');
+    expect(within(north).getByText(COPY.CRM_HELD('Twenty'))).toBeInTheDocument();
+    // A deal Desk holds keeps its Stage control, with no such line.
+    expect(within(line('Tailspin')).getByRole('combobox', { name: 'Stage' })).toBeEnabled();
+    expect(within(line('Tailspin')).queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    await user.click(within(north).getByRole('button', { name: 'Next step: Demo on Friday' }));
+    const box = within(line('Northwind')).getByRole('textbox', { name: 'Next step' });
+    await user.clear(box);
+    await user.type(box, 'Call{Enter}');
+    expect(change).toHaveBeenCalledWith({ id: 'd_north1', patch: { nextStep: 'Call' }, expectedUpdatedAt: NORTHWIND.updatedAt });
+  });
+
   it('a stage picked saves through changeDeal with the deal’s updatedAt; the line waits, then shows the saved deal, and focus comes back to its Stage', async () => {
     let answer: (value: Awaited<ReturnType<ChangeDeal>>) => void = () => {};
     const { change, trackDealSave, user } = setup({ change: () => new Promise((resolve) => { answer = resolve; }) });
