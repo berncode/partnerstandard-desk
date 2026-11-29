@@ -4,7 +4,7 @@
 // those fields, so an agent's input never reaches a command with one, whatever `can` would allow.
 import {
   ACTIVITY_SIDES, ACTIVITY_STATUSES, ACTIVITY_TITLE_MAX, CALL_KINDS, CASE_SOURCES, CATEGORIES, caseSchema, companyFactsSchema,
-  dealFlowOf, DEAL_BROUGHT_BY, DEAL_CUSTOMER_MAX, DEAL_LEADS, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STAGES, DEAL_STATUSES, DEAL_WEBSITE_MAX,
+  dealFlowOf, DEAL_CUSTOMER_MAX, DEAL_LEADS, DEAL_NAME_MAX, DEAL_NEXT_STEP_MAX, DEAL_OWNER_MAX, DEAL_STAGES, DEAL_STATUSES, DEAL_WEBSITE_MAX,
   HOW_MARKET_BUYS, isoDateSchema, leadsOf, PERSON_ROLES, SCORE_KEYS, scoreKeysOf, sortNotes, TARGET_CUSTOMER_TYPES, TEXT_MAX,
   type DealFlowLeads,
   type Activity, type CaseSource, type Call, type Deal, type Hypothesis, type MapChange, type MarketInfo, type Milestone, type PartnerBook,
@@ -284,7 +284,7 @@ export const CHANGE_TOOLS: readonly AgentTool[] = [
       dealId: id, expectedUpdatedAt: z.string().max(64).optional().describe('The updatedAt of the deal, as list_deals gave it.'),
       customer: z.string().min(1).max(DEAL_CUSTOMER_MAX).optional(), customerWebsite: z.string().max(DEAL_WEBSITE_MAX).optional(),
       name: z.string().max(DEAL_NAME_MAX).optional(), value: z.number().min(0).nullable().optional(),
-      status: z.enum(DEAL_STATUSES).optional(), stage: z.enum(DEAL_STAGES).optional(), closedOn: date.optional(), broughtBy: z.enum(DEAL_BROUGHT_BY).optional(),
+      status: z.enum(DEAL_STATUSES).optional(), stage: z.enum(DEAL_STAGES).optional(), closedOn: date.optional(), broughtBy: z.enum(['partner', 'us']).optional(),
       ourOwner: z.string().max(DEAL_OWNER_MAX).optional(), partnerOwnerId: id.nullable().optional(),
       nextStep: z.string().max(DEAL_NEXT_STEP_MAX).optional(), lead: z.enum(DEAL_LEADS).nullable().optional(),
     }).strict().refine(setsSomething(['dealId', 'expectedUpdatedAt']), nothing),
