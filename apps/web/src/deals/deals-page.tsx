@@ -273,8 +273,8 @@ export function DealsPage({
       {notes}
       {crmBlock}
       {writes && !viewer && (
-        <EarlierDeals crm={writes.name} deals={deals} partners={partners} load={writes.actions.earlier} link={writes.actions.link} create={writes.actions.create}
-          onChanged={tookEarlier} />
+        <EarlierDeals crm={writes.name} deals={deals} currency={currency} partners={partners} load={writes.actions.earlier} link={writes.actions.link}
+          create={writes.actions.create} onChanged={tookEarlier} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!board && (

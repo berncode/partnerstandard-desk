@@ -191,7 +191,9 @@ export const COPY = {
   EARLIER_NO_MATCH: (crm: string) => `No open deal at this customer in ${crm}.`,
   EARLIER_LINK: 'Link',
   EARLIER_CREATE: (crm: string) => `Create in ${crm}`,
-  /** The deals are looked up 20 at a time. */
+  /** Asks the CRM what it has at the customers, only when pressed: each lookup spends Twenty's requests a minute. */
+  EARLIER_LOOK_UP: (crm: string) => `Look up in ${crm}`,
+  /** The deals are looked up 10 at a time. */
   EARLIER_MORE: 'Look up more deals',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',

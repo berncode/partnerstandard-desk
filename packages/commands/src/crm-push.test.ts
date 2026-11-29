@@ -452,20 +452,20 @@ describe('acceptRegistration with Twenty connected', () => {
 
 describe('the deals Desk had before Twenty was connected', () => {
   const MANY = (ids: Ids) => [
-    ...Array.from({ length: 22 }, (_, i) => ({ partnerId: ids.litReseller, customer: `Customer ${String(21 - i).padStart(2, '0')}`, customerWebsite: `c${i}.example` })),
+    ...Array.from({ length: 12 }, (_, i) => ({ partnerId: ids.litReseller, customer: `Customer ${String(11 - i).padStart(2, '0')}`, customerWebsite: `c${i}.example` })),
     { partnerId: ids.litReseller, customer: 'Aardvark', customerWebsite: 'aardvark.example', status: 'won' },
   ];
 
-  it('lists the open Desk-only deals, 20 a call, ordered by customer, each with what Twenty has at its customer', async () => {
+  it('lists the open Desk-only deals, 10 a call, ordered by customer, each with what Twenty has at its customer', async () => {
     const w = await world({ earlier: MANY });
     const first = value(await crmEarlierDeals(w.deps, owner, { companyId }));
     const book = await bookOf(w);
     const customerOf = (dealId: string) => book.deals.find((d) => d.id === dealId)!.customer;
-    expect(first.deals.map((d) => customerOf(d.dealId))).toEqual(Array.from({ length: 20 }, (_, i) => `Customer ${String(i).padStart(2, '0')}`));
+    expect(first.deals.map((d) => customerOf(d.dealId))).toEqual(Array.from({ length: 10 }, (_, i) => `Customer ${String(i).padStart(2, '0')}`));
     expect(first.deals[0]!.matches).toEqual({ lookedUp: true, companies: [], deals: [] });
     expect(first.more).toBe(true);
     const rest = value(await crmEarlierDeals(w.deps, owner, { companyId, after: first.deals.at(-1)!.dealId }));
-    expect(rest.deals.map((d) => customerOf(d.dealId))).toEqual(['Customer 20', 'Customer 21']);
+    expect(rest.deals.map((d) => customerOf(d.dealId))).toEqual(['Customer 10', 'Customer 11']);
     expect(rest.more).toBe(false);
     // The won deal and the deal from Twenty are not among them.
     expect([...first.deals, ...rest.deals].map((d) => d.dealId)).not.toContain(await deskIdOf(w, 'opp-lit'));

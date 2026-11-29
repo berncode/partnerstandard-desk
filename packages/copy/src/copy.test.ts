@@ -134,6 +134,7 @@ describe('the app’s words', () => {
     expect(COPY.EARLIER_NO_MATCH(crm)).toBe('No open deal at this customer in Twenty.');
     expect(COPY.EARLIER_LINK).toBe('Link');
     expect(COPY.EARLIER_CREATE(crm)).toBe('Create in Twenty');
+    expect(COPY.EARLIER_LOOK_UP(crm)).toBe('Look up in Twenty');
     expect(COPY.EARLIER_MORE).toBe('Look up more deals');
   });
 

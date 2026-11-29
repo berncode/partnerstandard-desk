@@ -36,8 +36,11 @@ const earlierInput = z.object({ companyId, after: id.optional() }).strict();
 const linkInput = z.object({ companyId, dealId: id, crmDealId: crmIdInput }).strict();
 const createInput = z.object({ companyId, dealId: id }).strict();
 
-/** Earlier deals looked up in the CRM per call: about two requests each, well under Twenty's 100 requests a minute. */
-export const CRM_EARLIER_PAGE = 20;
+/**
+ * Earlier deals looked up in the CRM per call: about two requests each, so about 20 a call, a fifth of Twenty's 100
+ * requests a minute (review I1): the person's own writes and the 15-minute read keep room.
+ */
+export const CRM_EARLIER_PAGE = 10;
 
 const GONE: Failure = { ok: false, error: 'not_found', message: COPY.GONE };
 /** Won and lost deals are history: never linked onto, nor sent (the design's one-time step). */
@@ -392,7 +395,7 @@ export const crmCustomerMatches = ownCompanyOnly(async function crmCustomerMatch
 });
 
 /**
- * The open deals Desk had before the connection, those without a CRM id (the design's one-time step), 20 a call, by
+ * The open deals Desk had before the connection, those without a CRM id (the design's one-time step), 10 a call, by
  * customer, each with what the CRM has at its customer's website for its partner type. `after` (a deal's id) asks for
  * those after it; one no longer among them starts from the first. A slow CRM shortens the page, with `more`, never the
  * wait past the deadline. A read: no event. The person's, never an agent's: it asks the CRM with the key.

@@ -695,7 +695,7 @@ describe('DealsPage with a connected CRM', () => {
   it('reads the CRM when the last read is older than 2 minutes, then takes the new read', async () => {
     const crmActions = actions();
     const fresh = { ...CRM, lastReadAt: NOW };
-    const read = vi.fn(async () => ({ ok: true as const, deals: [deal({ id: 'd_new001', customer: 'Brought by Twenty' })], registrations: [], crm: fresh }));
+    const read = vi.fn(async () => ({ ok: true as const, deals: [deal({ id: 'd_new001', customer: 'Brought by Twenty', crmId: 'opp-new' })], registrations: [], crm: fresh }));
     setup({ crm: { ...CRM, lastReadAt: '2026-12-01T08:00:00.000Z' }, crmActions, answers: { read } });
     await waitFor(() => expect(crmActions.read).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true, withCrm: true }));
@@ -777,6 +777,9 @@ describe('DealsPage with a connected CRM', () => {
       crmActions.link.mockResolvedValue({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: linked, registrations: [], dealFlows: [], crm: [] }, issues: [] } });
       const { user } = setup({ crm: CRM, crmActions, deals: EARLIER });
       const panel = await screen.findByRole('region', { name: COPY.EARLIER_TITLE('Twenty') });
+      // Twenty is asked nothing until the person asks.
+      expect(crmActions.earlier).not.toHaveBeenCalled();
+      await user.click(within(panel).getByRole('button', { name: COPY.EARLIER_LOOK_UP('Twenty') }));
       expect(crmActions.earlier).toHaveBeenCalledWith({});
       await user.click(await within(panel).findByRole('button', { name: COPY.EARLIER_LINK }));
       expect(crmActions.link).toHaveBeenCalledWith({ dealId: 'd_open01', crmDealId: 'opp-c1' });
@@ -785,7 +788,7 @@ describe('DealsPage with a connected CRM', () => {
         .toHaveAttribute('href', 'https://crm.example.com/object/opportunity/opp-c1');
     });
 
-    it('are not looked up for a viewer, without a CRM, or before the match', () => {
+    it('are not shown to a viewer, without a CRM, or before the match', () => {
       const crmActions = actions();
       const { readAgain } = setup({ crm: CRM, crmActions, deals: EARLIER, viewer: true });
       expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull();

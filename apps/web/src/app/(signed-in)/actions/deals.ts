@@ -161,7 +161,7 @@ export async function crmCustomerMatchesAction(input: unknown): Promise<RemoteOu
 }
 
 /**
- * The open deals Desk had before the CRM was connected, 20 at a time (`{ after? }`: a deal's id, for those after it),
+ * The open deals Desk had before the CRM was connected, 10 at a time (`{ after? }`: a deal's id, for those after it),
  * each with what the CRM has at its customer. Writes nothing.
  */
 export async function crmEarlierDealsAction(input?: unknown): Promise<RemoteOutcome<{ deals: { dealId: string; matches: CustomerMatches }[]; more: boolean }>> {
