@@ -98,6 +98,12 @@ export const COPY = {
   CRM_UNREACHABLE: (crm: string) => `PartnerStandard Desk couldn’t reach ${crm} at this address.`,
   /** Hosted: a CRM address that isn't public https (a private network, plain http, another scheme). */
   CRM_ADDRESS: 'PartnerStandard Desk can only connect to a public https address.',
+  /** Who wrote what a read of the CRM brought into the Deals file (its Updated by). */
+  CRM_STAMP: (crm: string) => `From ${crm}`,
+  /** While a CRM is connected, Add deal and Paste a table are off: a new deal starts in the CRM. */
+  CRM_ADD_THERE: (crm: string) => `New deals start in ${crm}: add the deal there and pick the partner.`,
+  /** The stage match is saved only when every stage of the CRM has a stage here. */
+  CRM_STAGES_MISSING: 'Every stage needs a match.',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */

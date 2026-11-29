@@ -3,6 +3,7 @@ export * from './access';
 export * from './directory';
 export * from './companies';
 export * from './crm-connections';
+export * from './crm';
 export * from './workspace';
 export * from './team';
 export * from './trash';

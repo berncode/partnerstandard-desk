@@ -40,8 +40,11 @@ export interface Deps {
   proposals: ProposalIndex;
   /** Each company's CRM connection: its address, the key encrypted, the read cursor and times. Nothing of a deal. */
   crmConnections: CrmConnectionStore;
-  /** The CRM a connection reaches, with its key in plain. Absent: the fake CRM from core (tests). */
-  crmFor?: (connection: CrmConnection, key: string) => CrmAdapter;
+  /**
+   * The CRM at a connection's address, with its key in plain: a saved connection, or the one being connected. Absent: the
+   * fake CRM from core (tests).
+   */
+  crmFor?: (connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string) => CrmAdapter;
   clock: () => IsoDateTime;
   /** A server log line for work that failed quietly: an event name and ids, never content. */
   log: (event: string, ids: Record<string, string>) => void;

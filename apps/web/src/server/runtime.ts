@@ -531,6 +531,8 @@ export function notifyDeps(): NotifyDeps {
     // The job's own queue, without the commands' `after` send: the job sends what is due itself, last.
     webhooks: new TursoWebhooks(db, { key: env.BETTER_AUTH_SECRET, allowPrivate: env.WEBHOOKS_ALLOW_PRIVATE }),
     deliverWebhooks: (now, deadlineMs) => deliverDue(deliveryDeps(), now, { deadlineMs }),
+    // Which CRM connections are due a read; each is read through its owner's own dependencies (`owner`).
+    crmConnections: new TursoCrmConnections(db, { key: env.BETTER_AUTH_SECRET }),
     appUrl: env.APP_URL, secret: env.BETTER_AUTH_SECRET, clock: Date.now, deadlineMs: TICK_DEADLINE_MS, log: record,
   };
 }

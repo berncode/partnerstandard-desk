@@ -5,7 +5,7 @@ import {
   applyDealChange, applyDealChanges, DEAL_LEADS, DEFAULT_REGISTRATION_RULES, MAX_DEAL_ROWS, type Currency, type DealBook,
   type DealChange, type DealFlowChange, type DealFlowLeads, type PartnerBook, type RegistrationRules,
 } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { CreatedFile, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can, type CommandName } from './access';
@@ -50,7 +50,17 @@ export const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor
 const FIRST_DEAL_FIRST: Failure = { ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL };
 
 /** A company's deals before its first deal: no file, nothing in it. */
-const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [], crm: [] });
+export const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [], crm: [] });
+
+/**
+ * While the company has a CRM connection (a key the CRM refused too), a new deal starts in the CRM, with its partner
+ * picked there: Add deal and Paste a table are off (design "The deals list"). Null when there is none. [builder's call]
+ * Connected but not matched yet counts as connected. Costs if wrong: a deal typed here during the setup.
+ */
+async function startsInCrm(deps: Deps, company: string): Promise<Failure | null> {
+  const connection = await deps.crmConnections.forCompany(company);
+  return connection ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
+}
 
 /**
  * The company's Deals file for `command`, or null before its first deal. Someone who doesn't own it can't tell it
@@ -181,6 +191,8 @@ export const addDeal = ownCompanyOnly(async function addDeal(
   const { companyId: company, values } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.add');
   if (!target.ok) return target;
+  const inCrm = await startsInCrm(deps, company);
+  if (inCrm) return inCrm;
   const partners = await partnerBookOf(deps, actor, company);
   if (!partners.ok) return partners;
   const references = checkReferences(partners.book, values.partnerId, values.partnerOwnerId);
@@ -346,6 +358,8 @@ export const importDeals = ownCompanyOnly(async function importDeals(
   if (rows.some((row) => row.values.partnerId !== partnerId)) return invalid();
   const target = await dealsEntry(deps, actor, company, 'deals.import');
   if (!target.ok) return target;
+  const inCrm = await startsInCrm(deps, company);
+  if (inCrm) return inCrm;
   const partners = await partnerBookOf(deps, actor, company);
   if (!partners.ok) return partners;
   const partner = checkReferences(partners.book, partnerId, null);

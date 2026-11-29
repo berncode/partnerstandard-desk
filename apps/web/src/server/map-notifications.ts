@@ -2,8 +2,9 @@
 // milestone (spec 5.7); the rules (reminders, digest, partner alerts, momentum) are core's copies of the MAP app's. Ids
 // and counts in logs; MAP content only in the emails, to the MAP's people.
 import {
-  accessRemoved, readMapForJob, type Actor, type Deps, type Directory, type EmailPrefs, type JobMap, type LogType, type MapEvent, type MapEventLog,
-  type MapLinks, type MapSessions, type NotificationLog, type PartnerSessions, type ProposalIndex, type RateLimiter, type WebhookStore, notifySettingsOf,
+  accessRemoved, CRM_READ_EVERY_MS, crmSync, readMapForJob, type Actor, type CrmConnection, type CrmConnectionStore, type Deps, type Directory,
+  type EmailPrefs, type JobMap, type LogType, type MapEvent, type MapEventLog, type MapLinks, type MapSessions, type NotificationLog,
+  type PartnerSessions, type ProposalIndex, type RateLimiter, type WebhookStore, notifySettingsOf,
 } from '@partner-desk/commands';
 import {
   afterExit, alertLines, bundleByRecipient, daysWithoutProgress, digestSection, endedWithoutSigning, isAddress, isDailyHour, isDigestTime, isQuiet,
@@ -53,6 +54,8 @@ export interface NotifyDeps {
   webhooks: Pick<WebhookStore, 'subscriptions' | 'enqueue'>;
   /** Sends the due webhook deliveries, everyone's, for at most `deadlineMs` (webhook-delivery's `deliverDue`). */
   deliverWebhooks: (now: Date, deadlineMs: number) => Promise<{ sent: number; failed: number; turnedOff: number }>;
+  /** The companies' CRM connections: which are due a read (Connect a CRM, part 1). Each is read through its owner's commands. */
+  crmConnections: Pick<CrmConnectionStore, 'due'>;
   appUrl: string;
   /** Signs the email buttons and unsubscribe links (BETTER_AUTH_SECRET, a key per purpose). */
   secret: string;
@@ -66,6 +69,8 @@ export interface TickCounts {
   maps: number; read: number; refreshed: number; sent: number; failed: number; paused: number; cutShort: boolean;
   /** Webhook deliveries this run sent, failed to send, and webhooks it turned off (3 days failing). */
   webhooksSent: number; webhooksFailed: number; webhooksTurnedOff: number;
+  /** CRM connections this run read, the deals those reads changed, and the reads that failed. */
+  crmRead: number; crmChanged: number; crmFailed: number;
 }
 
 /** Reads in flight at once: each read is a few Google calls against the owner's per-user limits. */
@@ -180,7 +185,10 @@ function ownerOf(tick: Tick, ownerUserId: string) {
 export async function runTick(deps: NotifyDeps, now: Date): Promise<{ skipped: null } & TickCounts> {
   const tick: Tick = {
     deps, mailer: deps.mailer, now, nowIso: now.toISOString(), started: deps.clock(),
-    counts: { maps: 0, read: 0, refreshed: 0, sent: 0, failed: 0, paused: 0, cutShort: false, webhooksSent: 0, webhooksFailed: 0, webhooksTurnedOff: 0 },
+    counts: {
+      maps: 0, read: 0, refreshed: 0, sent: 0, failed: 0, paused: 0, cutShort: false, webhooksSent: 0, webhooksFailed: 0, webhooksTurnedOff: 0,
+      crmRead: 0, crmChanged: 0, crmFailed: 0,
+    },
     unfinished: new Set(), held: new Set(), owners: new Map(),
   };
   const jobs = await mapJobs(tick);
@@ -194,6 +202,7 @@ export async function runTick(deps: NotifyDeps, now: Date): Promise<{ skipped: n
     for (const l of loaded) await guarded(tick, 'notify_alert_failed', [l.map.mapId], () => sendAlert(tick, l));
   }
   await markDailyDone(tick, daily);
+  await readCrms(tick);
   await deliverWebhooks(tick);
   if (tick.counts.cutShort) {
     const { maps, read, sent } = tick.counts;
@@ -210,6 +219,49 @@ async function queueWebhooks(tick: Tick, loaded: Loaded[]): Promise<void> {
   const read = loaded.map((l) => ({ map: l.map, plan: l.plan, today: l.local.date, timeZone: l.timeZone, lastEventAt: l.lastEventAt }));
   const skipped = await queueTickWebhooks(tick.deps, read, () => late(tick, SEND_RESERVE_MS));
   if (skipped.length > 0) cut(tick, skipped);
+}
+
+/**
+ * After the MAPs, before the webhook sends: one read of each CRM connection due (read 15 minutes ago or more, matched,
+ * its key not refused), one after another, each as its owner through the commands (`crmSync`: one page, the full pass
+ * once a day). The commands' clock is the run's: a read is dated when the run began, so the next run 15 minutes later
+ * finds it due again. A read never starts in the time kept for the sends; those left wait for the next run.
+ */
+async function readCrms(tick: Tick): Promise<void> {
+  const { deps } = tick;
+  let due: CrmConnection[];
+  try {
+    due = await deps.crmConnections.due(tick.nowIso, CRM_READ_EVERY_MS);
+  } catch {
+    deps.log('crm_due_failed', {});
+    return;
+  }
+  const until = tick.started + deps.deadlineMs - SEND_RESERVE_MS;
+  for (const connection of due) {
+    if (late(tick, SEND_RESERVE_MS)) {
+      tick.counts.cutShort = true;
+      return;
+    }
+    const ids = { connectionId: connection.id };
+    try {
+      const owner = await ownerOf(tick, connection.userId);
+      if (!owner) {
+        deps.log('crm_owner_gone', ids);
+        continue;
+      }
+      const read = await crmSync({ ...owner.deps, clock: () => tick.nowIso }, ownerActor(owner.contact), { companyId: connection.companyId }, { until, now: deps.clock });
+      if (read.ok) {
+        tick.counts.crmRead += 1;
+        tick.counts.crmChanged += read.value.changed;
+      } else {
+        tick.counts.crmFailed += 1;
+        deps.log('crm_read_failed', { ...ids, error: read.error });
+      }
+    } catch {
+      tick.counts.crmFailed += 1;
+      deps.log('crm_read_failed', { ...ids, error: 'thrown' });
+    }
+  }
 }
 
 /**

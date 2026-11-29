@@ -14,6 +14,8 @@ import type { Deps } from './deps';
 export const UNRECORDED_COMMANDS: readonly CommandName[] = [
   ...READ_COMMANDS, 'files.export', 'registrations.mine', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
   'partnerView.plan', 'partnerView.reviewDeals',
+  // What the CRM match screen proposes: a read of the CRM and the files, though no agent may run it (as `files.export`).
+  'crm.candidates',
 ];
 
 export type CommandResult<T> =

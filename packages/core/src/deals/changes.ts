@@ -140,6 +140,9 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
     case 'crmSet': {
       const values = { ...change.values };
       if (change.id === undefined) {
+        // The conflict check of a read: a deal the file already shows for this CRM deal was added by another read since
+        // this one read the file. Refused, so the reader reads the file again; one CRM deal is never two rows.
+        if (values.crmId !== null && book.deals.some((deal) => deal.crmId === values.crmId)) return CONFLICT;
         const id = (stamp.newId ?? newId)('deal');
         return write(book, -1, {
           ...DEFAULTS, ...values, id, broughtBy: 'unset', nextStep: '', lead: null, partnerOwnerId: null, updatedAt: stamp.now, updatedBy: stamp.actor,

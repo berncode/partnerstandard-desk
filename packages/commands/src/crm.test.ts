@@ -1,0 +1,478 @@
+import { createFakeCrm, type CrmCompany, type CrmDeal, type DealBook } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import { describe, expect, it, vi } from 'vitest';
+import type { Actor } from './actor';
+import { crmCandidates, crmConnect, crmMatch, crmPickType, crmSetUp, crmStatus, crmSync, CRM_PAGE } from './crm';
+import { changePartner, readPartners } from './partners';
+import { FORBIDDEN } from './result';
+import { makeTestDeps, TEST_NOW } from './testing';
+
+const companyId = 'co_aaaaaaaaaa';
+const owner: Actor = { kind: 'owner', userId: 'u1', displayName: 'Ruth' };
+const agent = (level: 'read' | 'change' | 'propose'): Actor => ({
+  kind: 'agent', userId: 'u1', displayName: 'Ruth', agentName: 'Claude', level, via: { kind: 'app', clientId: 'c_claude' },
+});
+const ADDRESS = 'https://crm.example.com';
+const KEY = 'twenty-key-1234';
+
+const NORTHWIND: CrmCompany = { id: 'crm-nw', name: 'Northwind', website: 'northwind.example' };
+const FABRIKAM: CrmCompany = { id: 'crm-fab', name: 'Fabrikam', website: 'fabrikam.example' };
+const KESTREL: CrmCompany = { id: 'crm-kestrel', name: 'Kestrel Bakery', website: 'kestrel.example' };
+const OSPREY: CrmCompany = { id: 'crm-osprey', name: 'Osprey Tools', website: 'osprey.example' };
+const HERON: CrmCompany = { id: 'crm-heron', name: 'Heron Labs', website: 'heron.example' };
+
+const at = (minute: number) => new Date(Date.UTC(2026, 9, 20, 9, 0) + minute * 60_000).toISOString();
+const crmDeal = (id: string, over: Partial<CrmDeal>): CrmDeal => ({
+  id, name: id, company: null, partnerCompanyIds: [], stage: 'NEW', stageChangedAt: null, amount: null, closeDate: null, ownerName: 'Ruth Meyer',
+  updatedAt: at(0), deletedAt: null, ...over,
+});
+/** Two deals that name Northwind, one with no partner, one that names Fabrikam. */
+const DEALS: CrmDeal[] = [
+  crmDeal('opp-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: ['crm-nw'], stage: 'MEETING', amount: { value: 12000, currency: 'EUR' }, updatedAt: at(1) }),
+  crmDeal('opp-2', { name: 'Osprey pilot', company: OSPREY, partnerCompanyIds: ['crm-nw'], stage: 'NEW', updatedAt: at(2) }),
+  crmDeal('opp-3', { name: 'Direct sale', company: KESTREL, stage: 'NEW', updatedAt: at(3) }),
+  crmDeal('opp-4', { name: 'Heron expansion', company: HERON, partnerCompanyIds: ['crm-fab'], stage: 'PROPOSAL', updatedAt: at(4) }),
+];
+const STAGES = [
+  { crmValue: 'NEW', crmLabel: 'New', desk: 'registered' }, { crmValue: 'SCREENING', crmLabel: 'Screening', desk: 'first_call' },
+  { crmValue: 'MEETING', crmLabel: 'Meeting', desk: 'demo' }, { crmValue: 'PROPOSAL', crmLabel: 'Proposal', desk: 'negotiation' },
+  { crmValue: 'CUSTOMER', crmLabel: 'Customer', desk: 'won' },
+] as const;
+
+function value<T>(r: { ok: true; value: T } | { ok: false }): T {
+  if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r)}`);
+  return r.value;
+}
+
+/**
+ * A company with Northwind (a reseller) and Fabrikam (a reseller and a referral partner), and a fake Twenty with their
+ * companies and `deals`. Events cleared.
+ */
+async function world({ deals = DEALS, mayChangeModel }: { deals?: CrmDeal[]; mayChangeModel?: boolean } = {}) {
+  const deps = makeTestDeps({ companies: { u1: companyId, u2: 'co_bbbbbbbbbb' } });
+  const crm = createFakeCrm({ companies: [NORTHWIND, FABRIKAM], deals, ...(mayChangeModel === undefined ? {} : { mayChangeModel }) });
+  const crmFor = vi.fn(() => crm);
+  deps.crmFor = crmFor;
+  await readPartners(deps, owner, { companyId });
+  const account = async (company: string, website: string) =>
+    value(await changePartner(deps, owner, { companyId, change: { kind: 'add', entity: 'account', values: { company, website } } })).entityId!;
+  const partner = async (accountId: string, partnerType: string) =>
+    value(await changePartner(deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId, partnerType } } })).entityId!;
+  const northwind = await account('Northwind', 'https://northwind.example');
+  const fabrikam = await account('Fabrikam', 'fabrikam.example');
+  const nwReseller = await partner(northwind, 'reseller');
+  const fabReseller = await partner(fabrikam, 'reseller');
+  const fabReferral = await partner(fabrikam, 'referral');
+  deps.events.events.length = 0;
+  return { deps, crm, crmFor, northwind, fabrikam, nwReseller, fabReseller, fabReferral };
+}
+type World = Awaited<ReturnType<typeof world>>;
+
+const connect = (w: World, over: Record<string, unknown> = {}) =>
+  crmConnect(w.deps, owner, { companyId, kind: 'twenty', baseUrl: ADDRESS, key: KEY, ...over });
+const match = (w: World, partners = [{ crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: w.northwind }], stages: readonly object[] = STAGES) =>
+  crmMatch(w.deps, owner, { companyId, stages, partners });
+
+/** Connected, set up and matched (Northwind only), with the first read done. Events cleared. */
+async function connected(options: Parameters<typeof world>[0] = {}, partners?: (w: World) => Parameters<typeof match>[1]) {
+  const w = await world(options);
+  value(await connect(w));
+  value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+  value(await match(w, partners?.(w)));
+  w.deps.events.events.length = 0;
+  return w;
+}
+
+async function bookOf(w: World): Promise<DealBook> {
+  const entry = await w.deps.directory.dealBook(companyId);
+  if (!entry) throw new Error('no Deals file');
+  const read = await w.deps.dealBooks.read({ fileId: entry.fileId });
+  if (!read.ok) throw new Error('unreadable');
+  return read.snapshot.value;
+}
+const connection = (w: World) => w.deps.crmConnections.rows[0]!;
+
+describe('crmConnect', () => {
+  it('checks the key and saves the connection, the key encrypted in the store, and answers what Twenty has', async () => {
+    const w = await world();
+    const out = await connect(w);
+    expect(out).toEqual({ ok: true, value: { setup: { partnerLink: 'missing', stages: expect.any(Array), lostStage: false, mayChangeModel: null } } });
+    expect(w.crmFor).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS }, KEY);
+    expect(w.deps.crmConnections.rows).toEqual([expect.objectContaining({
+      userId: 'u1', companyId, kind: 'twenty', baseUrl: ADDRESS, keyLast4: '1234', status: 'active', matchedAt: null, cursor: null, key: KEY,
+    })]);
+    expect(w.deps.events.events).toEqual([expect.objectContaining({ command: 'crm.connect', fileId: '', entityIds: [connection(w).id] })]);
+    expect(JSON.stringify(w.deps.events.events)).not.toContain(KEY);
+  });
+
+  it('a key Twenty refuses saves nothing and says so', async () => {
+    const w = await world();
+    w.crm.failNext('auth');
+    expect(await connect(w)).toEqual({
+      ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty'), fieldErrors: { key: COPY.CRM_KEY_REFUSED('Twenty') },
+    });
+    expect(w.deps.crmConnections.rows).toEqual([]);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('trims the pasted key, and refuses an empty one or one with a character a header can’t carry, before any request', async () => {
+    const w = await world();
+    for (const key of ['', '   ', 'abc def', 'abc\u0000def', 'abcé', 'abc\ndef', 'tök']) {
+      expect(await connect(w, { key })).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty'), fieldErrors: { key: expect.any(String) } });
+    }
+    expect(w.crm.requests).toBe(0);
+    expect(w.deps.crmConnections.rows).toEqual([]);
+    value(await connect(w, { key: `  ${KEY}\n` }));
+    expect(w.crmFor).toHaveBeenCalledWith(expect.anything(), KEY);
+    expect(connection(w)).toMatchObject({ key: KEY, keyLast4: '1234' });
+  });
+
+  it('refuses an address that isn’t http or https, carries a user name, or isn’t one at all, before any request', async () => {
+    const w = await world();
+    for (const baseUrl of ['ftp://crm.example.com', 'https://ruth:pw@crm.example.com', 'crm example', '', 'https://crm.example.com/?x=1']) {
+      expect(await connect(w, { baseUrl })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_ADDRESS, fieldErrors: { baseUrl: COPY.CRM_ADDRESS } });
+    }
+    expect(w.crm.requests).toBe(0);
+    value(await connect(w, { baseUrl: ' https://CRM.example.com/ ' }));
+    expect(connection(w).baseUrl).toBe('https://crm.example.com');
+  });
+
+  it('answers what the CRM said, in Desk’s words: an address it may not call, an old version, no answer', async () => {
+    const w = await world();
+    w.crm.failNext('address');
+    expect(await connect(w)).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_ADDRESS, fieldErrors: { baseUrl: COPY.CRM_ADDRESS } });
+    w.crm.failNext('unavailable');
+    expect(await connect(w)).toMatchObject({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    // The adapter names the version it found.
+    const old = COPY.CRM_OLD_VERSION('Twenty', '2.49.9');
+    w.deps.crmFor = () => ({ ...w.crm, check: async () => ({ ok: false as const, error: 'old_version' as const, message: old }) });
+    expect(await connect(w)).toMatchObject({ ok: false, error: 'invalid', message: old });
+    expect(w.deps.crmConnections.rows).toEqual([]);
+  });
+
+  it('on a company server keeps the connection on the workspace, so removing the admin who connected leaves it', async () => {
+    const deps = makeTestDeps({ companies: { ws_aaaaaaaaaa: companyId } });
+    deps.crmFor = () => createFakeCrm();
+    const admin: Actor = { kind: 'owner', userId: 'ws_aaaaaaaaaa', displayName: 'Anna', member: { personId: 'u_anna', role: 'admin' } };
+    value(await crmConnect(deps, admin, { companyId, kind: 'twenty', baseUrl: ADDRESS, key: KEY }));
+    expect(deps.crmConnections.rows[0]!.userId).toBe('ws_aaaaaaaaaa');
+    expect(deps.events.events[0]).toMatchObject({ command: 'crm.connect', actorUserId: 'u_anna' });
+    await deps.crmConnections.deleteForUser('u_anna');
+    expect(deps.crmConnections.rows).toHaveLength(1);
+    // Connecting is the admin's, as Storage is on Settings.
+    const manager: Actor = { ...admin, member: { personId: 'u_ben', role: 'partnerManager' } };
+    expect(await crmConnect(deps, manager, { companyId, kind: 'twenty', baseUrl: ADDRESS, key: KEY })).toEqual(FORBIDDEN);
+  });
+
+  it('refuses another company, an agent, and input it doesn’t know', async () => {
+    const w = await world();
+    expect(await crmConnect(w.deps, owner, { companyId: 'co_bbbbbbbbbb', kind: 'twenty', baseUrl: ADDRESS, key: KEY })).toEqual(FORBIDDEN);
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(await crmConnect(w.deps, agent(level), { companyId, kind: 'twenty', baseUrl: ADDRESS, key: KEY })).toEqual(FORBIDDEN);
+    }
+    expect(await connect(w, { kind: 'hubspot' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await connect(w, { extra: 1 })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(w.crm.requests).toBe(0);
+    expect(w.deps.crmConnections.rows).toEqual([]);
+  });
+});
+
+describe('crmSetUp', () => {
+  it('adds the partner link, and Lost only when asked', async () => {
+    const w = await world();
+    value(await connect(w));
+    const first = value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+    expect(first.setup).toMatchObject({ partnerLink: 'present', lostStage: false });
+    expect(first.setup.stages.map((s) => s.value)).toEqual(['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER']);
+    const second = value(await crmSetUp(w.deps, owner, { companyId, lostStage: true }));
+    expect(second.setup).toMatchObject({ partnerLink: 'present', lostStage: true });
+    expect(second.setup.stages.map((s) => s.value)).toEqual(['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER', 'LOST']);
+    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([
+      ['crm.connect', [connection(w).id]], ['crm.setUp', [connection(w).id]], ['crm.setUp', [connection(w).id]],
+    ]);
+  });
+
+  it('a key that may not change the data model answers forbidden, so the screen shows the steps by hand', async () => {
+    const w = await world({ mayChangeModel: false });
+    value(await connect(w));
+    expect(await crmSetUp(w.deps, owner, { companyId, lostStage: true })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(w.deps.events.events.map((e) => e.command)).toEqual(['crm.connect']);
+  });
+
+  it('is not found before a connection, and an agent may not', async () => {
+    const w = await world();
+    expect(await crmSetUp(w.deps, owner, { companyId, lostStage: false })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    value(await connect(w));
+    expect(await crmSetUp(w.deps, agent('change'), { companyId, lostStage: false })).toEqual(FORBIDDEN);
+  });
+});
+
+describe('crmMatch', () => {
+  it('refuses a match that leaves a stage out, and writes nothing', async () => {
+    const w = await world();
+    value(await connect(w));
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: true }));
+    expect(await match(w)).toEqual({
+      ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING, fieldErrors: { stages: COPY.CRM_STAGES_MISSING },
+    });
+    expect(await match(w, undefined, STAGES.slice(1))).toMatchObject({ ok: false, message: 'Every stage needs a match.' });
+    expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+    expect(connection(w).matchedAt).toBeNull();
+  });
+
+  it('refuses a stage twice, and a partner that isn’t in the Partners file', async () => {
+    const w = await world();
+    value(await connect(w));
+    expect(await match(w, undefined, [...STAGES, STAGES[0]])).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await match(w, [{ crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: 'a_gone01' }])).toMatchObject({
+      ok: false, error: 'invalid', message: COPY.PARTNER_GONE,
+    });
+    expect(await match(w, [
+      { crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: w.northwind }, { crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: w.fabrikam },
+    ])).toMatchObject({ ok: false, error: 'invalid' });
+    expect(connection(w).matchedAt).toBeNull();
+  });
+
+  it('writes the stage and partner rows, then the first read brings in the two deals that name a matched partner', async () => {
+    const w = await world();
+    value(await connect(w));
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+    // A stage the CRM doesn't have is not kept.
+    const out = value(await match(w, undefined, [...STAGES, { crmValue: 'GONE', crmLabel: 'Gone', desk: 'lost' }]));
+    const book = await bookOf(w);
+    expect(out.snapshot.value).toEqual(book);
+    expect(book.crm.filter((r) => r.kind === 'stage').map((r) => [r.crmId, r.crmName, r.desk])).toEqual(STAGES.map((s) => [s.crmValue, s.crmLabel, s.desk]));
+    expect(book.crm.filter((r) => r.kind === 'partner').map((r) => [r.crmId, r.crmName, r.desk, r.updatedBy])).toEqual([['crm-nw', 'Northwind', w.northwind, 'Ruth']]);
+    expect(book.deals.map((d) => [d.crmId, d.partnerId, d.customer, d.customerWebsite, d.name, d.value, d.status, d.stage, d.broughtBy, d.ourOwner, d.updatedBy]))
+      .toEqual([
+        ['opp-1', w.nwReseller, 'Kestrel Bakery', 'kestrel.example', 'Kestrel rollout', 12000, 'open', 'demo', 'unset', 'Ruth Meyer', 'From Twenty'],
+        ['opp-2', w.nwReseller, 'Osprey Tools', 'osprey.example', 'Osprey pilot', null, 'open', 'registered', 'unset', 'Ruth Meyer', 'From Twenty'],
+      ]);
+    // Fabrikam isn't matched: its deal is a problem for a person, not a guess.
+    expect(book.crm.filter((r) => r.kind === 'problem').map((r) => [r.crmId, r.desk])).toEqual([['opp-4', 'partner:crm-fab']]);
+    expect(connection(w)).toMatchObject({
+      matchedAt: TEST_NOW, lastReadAt: TEST_NOW, lastFullAt: TEST_NOW, cursor: { updatedAt: at(4), id: 'opp-4' },
+    });
+    const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+    expect(w.deps.events.events.map((e) => [e.command, e.fileId, e.entityIds])).toEqual([
+      ['crm.connect', '', [connection(w).id]], ['crm.setUp', '', [connection(w).id]], ['crm.match', fileId, [connection(w).id]],
+      ['crm.sync', fileId, book.deals.map((d) => d.id)],
+    ]);
+    expect(JSON.stringify(w.deps.events.events)).not.toMatch(/Kestrel|Northwind|Osprey/);
+  });
+
+  it('a second match keeps the rows that stay, and reads every deal again from the start under the new match', async () => {
+    const w = await connected();
+    const before = await bookOf(w);
+    const stages = STAGES.map((s) => (s.crmValue === 'NEW' ? { ...s, desk: 'first_call' } : s));
+    value(await match(w, undefined, stages));
+    const after = await bookOf(w);
+    expect(after.crm.filter((r) => r.kind === 'stage').map((r) => r.id)).toEqual(before.crm.filter((r) => r.kind === 'stage').map((r) => r.id));
+    expect(after.deals.find((d) => d.crmId === 'opp-2')).toMatchObject({ stage: 'first_call', id: before.deals.find((d) => d.crmId === 'opp-2')!.id });
+    expect(after.deals).toHaveLength(2);
+  });
+
+  it('an agent may not match', async () => {
+    const w = await world();
+    value(await connect(w));
+    expect(await crmMatch(w.deps, agent('propose'), { companyId, stages: STAGES, partners: [] })).toEqual(FORBIDDEN);
+  });
+});
+
+describe('crmSync', () => {
+  it('reads only what changed since the cursor, and a read with nothing changed writes nothing and records nothing', async () => {
+    const w = await connected();
+    const apply = vi.spyOn(w.deps.dealBooks, 'apply');
+    const applyMany = vi.spyOn(w.deps.dealBooks, 'applyMany');
+    const cursor = connection(w).cursor;
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 0, more: false } });
+    expect(apply).not.toHaveBeenCalled();
+    expect(applyMany).not.toHaveBeenCalled();
+    expect(w.deps.events.events).toEqual([]);
+    // An empty page keeps the cursor.
+    expect(connection(w).cursor).toEqual(cursor);
+
+    await w.crm.update('opp-2', { stage: 'SCREENING', amount: { value: 5000, currency: 'EUR' } });
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    const deal = (await bookOf(w)).deals.find((d) => d.crmId === 'opp-2')!;
+    expect(deal).toMatchObject({ stage: 'first_call', value: 5000 });
+    expect(w.deps.events.events).toEqual([expect.objectContaining({ command: 'crm.sync', entityIds: [deal.id] })]);
+    // Twenty said nothing is left after it: the next read starts after the last deal read (the fake moves a changed
+    // deal one second past every time it holds).
+    expect(connection(w).cursor).toEqual({ updatedAt: new Date(Date.parse(at(4)) + 1000).toISOString(), id: 'opp-2' });
+  });
+
+  it('after the key is revoked marks the connection needs_key, writes nothing and removes no deal; then reads no more', async () => {
+    const w = await connected();
+    const before = connection(w);
+    w.crm.failNext('auth');
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(connection(w)).toMatchObject({ status: 'needs_key', cursor: before.cursor, lastReadAt: before.lastReadAt });
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-1', 'opp-2']);
+    const requests = w.crm.requests;
+    expect(await crmSync(w.deps, owner, { companyId })).toMatchObject({ ok: false, message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(w.crm.requests).toBe(requests);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('when Twenty doesn’t answer changes nothing, so the next read tries again', async () => {
+    const w = await connected();
+    const before = { ...connection(w) };
+    w.crm.failNext('unavailable');
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    expect(connection(w)).toEqual(before);
+    expect((await bookOf(w)).deals).toHaveLength(2);
+  });
+
+  it(`reads one page of ${CRM_PAGE} a call: a full page answers more, a read past its budget reads nothing, the next continues from the cursor`, async () => {
+    const many = Array.from({ length: 2 * CRM_PAGE + 5 }, (_, i) =>
+      crmDeal(`opp-${String(i).padStart(3, '0')}`, { name: `Deal ${i}`, company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(i) }));
+    const w = await connected({ deals: many });
+    expect((await bookOf(w)).deals).toHaveLength(CRM_PAGE);
+    expect(connection(w).cursor).toEqual({ updatedAt: at(CRM_PAGE - 1), id: `opp-${String(CRM_PAGE - 1).padStart(3, '0')}` });
+
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: CRM_PAGE, more: true } });
+    const requests = w.crm.requests;
+    const cursor = connection(w).cursor;
+    expect(await crmSync(w.deps, owner, { companyId }, { until: 1_000, now: () => 1_001 })).toEqual({ ok: true, value: { changed: 0, more: true } });
+    expect(w.crm.requests).toBe(requests);
+    expect(connection(w).cursor).toEqual(cursor);
+
+    expect(await crmSync(w.deps, owner, { companyId }, { until: 1_000, now: () => 999 })).toEqual({ ok: true, value: { changed: 5, more: false } });
+    const crmIds = (await bookOf(w)).deals.map((d) => d.crmId);
+    expect(crmIds).toHaveLength(many.length);
+    expect(new Set(crmIds).size).toBe(many.length);
+  });
+
+  it('once a day, and when asked, reads every partner deal, so a deal removed from Twenty for good leaves the list', async () => {
+    const w = await connected();
+    await w.crm.remove('opp-2', 'destroy');
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-1', 'opp-2']);
+
+    const nextDay = { ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' };
+    expect(await crmSync(nextDay, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-1']);
+    expect(connection(w)).toMatchObject({ lastFullAt: '2026-10-29T10:00:00.000Z', lastReadAt: '2026-10-29T10:00:00.000Z' });
+
+    await w.crm.remove('opp-1', 'destroy');
+    expect(await crmSync(w.deps, owner, { companyId, full: true })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect((await bookOf(w)).deals).toEqual([]);
+  });
+
+  it('a deal moved to Twenty’s trash leaves the list on the next read', async () => {
+    const w = await connected();
+    await w.crm.remove('opp-1', 'trash');
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-2']);
+  });
+
+  it('two reads at once never show one deal twice: the later write meets the earlier, reads the file again and finds nothing to do', async () => {
+    const w = await connected();
+    await w.crm.deal(crmDeal('opp-5', { name: 'Gull launch', company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(30) }));
+    const applyMany = w.deps.dealBooks.applyMany.bind(w.deps.dealBooks);
+    let nested = false;
+    w.deps.dealBooks.applyMany = async (...args) => {
+      if (!nested) {
+        nested = true;
+        // Another read from the same cursor finishes first.
+        expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+      }
+      return applyMany(...args);
+    };
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 0, more: false } });
+    expect((await bookOf(w)).deals.filter((d) => d.crmId === 'opp-5')).toHaveLength(1);
+  });
+
+  it('is refused before the stages are matched, and for an agent; never makes a Deals file for nothing', async () => {
+    const w = await world();
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    value(await connect(w));
+    expect(await crmSync(w.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING });
+    for (const level of ['read', 'change', 'propose'] as const) expect(await crmSync(w.deps, agent(level), { companyId })).toEqual(FORBIDDEN);
+    expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+  });
+});
+
+describe('crmPickType', () => {
+  it('writes the pick and reads that deal again: it comes in under the partner type picked', async () => {
+    const w = await connected({}, (x) => [
+      { crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: x.northwind }, { crmCompanyId: 'crm-fab', crmName: 'Fabrikam', accountId: x.fabrikam },
+    ]);
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'problem').map((r) => [r.crmId, r.desk])).toEqual([['opp-4', `type:${w.fabrikam}`]]);
+    const out = value(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-4', partnerId: w.fabReferral }));
+    const book = await bookOf(w);
+    expect(out.snapshot.value).toEqual(book);
+    expect(book.crm.filter((r) => r.kind === 'pick').map((r) => [r.crmId, r.crmName, r.desk, r.updatedBy])).toEqual([['opp-4', 'Heron expansion', w.fabReferral, 'Ruth']]);
+    expect(book.crm.filter((r) => r.kind === 'problem')).toEqual([]);
+    const heron = book.deals.find((d) => d.crmId === 'opp-4')!;
+    expect(heron).toMatchObject({ partnerId: w.fabReferral, stage: 'negotiation' });
+    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.pickType', [connection(w).id]], ['crm.sync', [heron.id]]]);
+  });
+
+  it('refuses a partner type that isn’t in the Partners file, and an agent', async () => {
+    const w = await connected();
+    expect(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-4', partnerId: 'p_gone01' })).toMatchObject({ ok: false, message: COPY.PARTNER_GONE });
+    expect(await crmPickType(w.deps, agent('change'), { companyId, crmDealId: 'opp-4', partnerId: w.fabReferral })).toEqual(FORBIDDEN);
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'pick')).toEqual([]);
+  });
+});
+
+describe('crmStatus', () => {
+  it('answers no connection before one, and records nothing', async () => {
+    const w = await world();
+    expect(await crmStatus(w.deps, owner, { companyId })).toEqual({ ok: true, value: { connection: null, problems: [] } });
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('answers the connection without its key, where a deal opens in Twenty, and the problems a person must see', async () => {
+    const w = await connected();
+    const out = value(await crmStatus(w.deps, owner, { companyId }));
+    expect(out).toEqual({
+      connection: {
+        kind: 'twenty', baseUrl: ADDRESS, keyLast4: '1234', status: 'active', matched: true, lastReadAt: TEST_NOW,
+        openUrl: 'https://crm.example.com/object/opportunity/{id}',
+      },
+      problems: [{ crmDealId: 'opp-4', dealName: 'Heron expansion', kind: 'partner', detail: 'crm-fab' }],
+    });
+    expect(JSON.stringify(out)).not.toContain(KEY);
+    // An agent reads it too; a read records nothing.
+    expect((await crmStatus(w.deps, agent('read'), { companyId })).ok).toBe(true);
+    expect(w.deps.events.events).toEqual([]);
+  });
+});
+
+describe('crmCandidates', () => {
+  it('answers Twenty’s stages with Desk’s proposals, and each partner account with the Twenty companies that may be it; records nothing', async () => {
+    const w = await world();
+    value(await connect(w));
+    w.deps.events.events.length = 0;
+    const out = value(await crmCandidates(w.deps, owner, { companyId }));
+    expect(out.stages.map((s) => s.value)).toEqual(['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER']);
+    expect(out.proposed).toEqual({ NEW: 'registered', SCREENING: 'first_call', MEETING: 'demo', PROPOSAL: 'negotiation', CUSTOMER: 'won' });
+    expect(out.setup).toMatchObject({ partnerLink: 'missing' });
+    expect(out.partners).toEqual([
+      { accountId: w.northwind, company: 'Northwind', website: 'https://northwind.example', proposal: NORTHWIND, candidates: [NORTHWIND] },
+      { accountId: w.fabrikam, company: 'Fabrikam', website: 'fabrikam.example', proposal: FABRIKAM, candidates: [FABRIKAM] },
+    ]);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('once matched, proposes what was saved, also a company the search doesn’t find', async () => {
+    const w = await connected();
+    const stages = STAGES.map((s) => (s.crmValue === 'CUSTOMER' ? { ...s, desk: 'negotiation' } : s));
+    value(await match(w, [{ crmCompanyId: 'crm-fab', crmName: 'Fabrikam', accountId: w.northwind }], stages));
+    const out = value(await crmCandidates(w.deps, owner, { companyId }));
+    expect(out.proposed.CUSTOMER).toBe('negotiation');
+    expect(out.partners.find((p) => p.accountId === w.northwind)).toMatchObject({
+      proposal: { id: 'crm-fab', name: 'Fabrikam', website: '' }, candidates: [NORTHWIND],
+    });
+    expect(out.partners.find((p) => p.accountId === w.fabrikam)?.proposal).toEqual(FABRIKAM);
+  });
+
+  it('is the owner’s: an agent may not', async () => {
+    const w = await world();
+    value(await connect(w));
+    expect(await crmCandidates(w.deps, agent('read'), { companyId })).toEqual(FORBIDDEN);
+  });
+});

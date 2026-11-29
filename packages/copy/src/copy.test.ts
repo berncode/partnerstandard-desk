@@ -42,6 +42,12 @@ describe('the app’s words', () => {
     expect(COPY.CRM_ADDRESS).toBe('PartnerStandard Desk can only connect to a public https address.');
   });
 
+  it('says who wrote a read from the CRM, where new deals start while connected, and that every stage needs a match', () => {
+    expect(COPY.CRM_STAMP(CRM_NAMES.twenty)).toBe('From Twenty');
+    expect(COPY.CRM_ADD_THERE(CRM_NAMES.twenty)).toBe('New deals start in Twenty: add the deal there and pick the partner.');
+    expect(COPY.CRM_STAGES_MISSING).toBe('Every stage needs a match.');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');

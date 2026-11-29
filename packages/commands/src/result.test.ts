@@ -49,6 +49,13 @@ describe('record', () => {
   });
 });
 
+describe('UNRECORDED_COMMANDS for the CRM connection', () => {
+  it('holds its two reads, the state and the candidates, and none of its changes', () => {
+    for (const command of ['crm.status', 'crm.candidates'] as const) expect(UNRECORDED_COMMANDS).toContain(command);
+    for (const command of ['crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync'] as const) expect(UNRECORDED_COMMANDS).not.toContain(command);
+  });
+});
+
 describe('UNRECORDED_COMMANDS for partner access', () => {
   it('holds the reads and the person’s own list, and not registering', () => {
     for (const command of ['registrations.mine', 'registrations.read', 'partnerAccess.read'] as const) expect(UNRECORDED_COMMANDS).toContain(command);

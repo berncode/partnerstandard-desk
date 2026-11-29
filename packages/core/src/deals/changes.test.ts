@@ -424,5 +424,13 @@ describe('a deal from a CRM', () => {
     expect(applyDealChange(book(), { kind: 'crmSet', values: crmValues({ customer: ' ' }) }, stamp())).toMatchObject({ ok: false, error: 'invalid' });
   });
 
+  it('refuses to add a CRM deal a second time: two reads at once never show one deal twice', () => {
+    const out = applyDealChange(book(deal({ crmId: 'opp-1' })), { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }, stamp());
+    expect(out).toEqual({ ok: false, error: 'conflict', message: 'Updated elsewhere since you opened it' });
+    // Gone first in the same batch, as a read moves a deal to another partner type: then it is added again.
+    const moved = applyDealChanges(book(deal({ crmId: 'opp-1' })), [{ kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }], stamp());
+    expect(moved.ok && moved.value.deals.map((d) => d.crmId)).toEqual(['opp-1']);
+  });
+
   it('labels brought by', () => expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet'));
 });

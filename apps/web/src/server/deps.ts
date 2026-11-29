@@ -2,8 +2,9 @@ import type { Deps, WebhookStore } from '@partner-desk/commands';
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
-  SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions,
-  TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
+  createTwentyAdapter, SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents,
+  TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks,
+  TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
 import {
   cacheReads, createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseDealBookStore, createDatabaseMapStore,
@@ -208,6 +209,11 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     proposals: new TursoProposals(wiring.db),
     // The CRM keys are encrypted with the key that encrypts the webhook secrets and the Google tokens.
     crmConnections: new TursoCrmConnections(wiring.db, { key: wiring.webhooks.key }),
+    // A company server (its files in the database: `storageFor`) may reach a CRM on its own network, and so may a server
+    // with WEBHOOKS_ALLOW_PRIVATE (self-hosting and the e2e only; refused on Vercel). Hosted: public https only.
+    crmFor: (connection, key) => createTwentyAdapter({
+      baseUrl: connection.baseUrl, key, allowPrivate: storage === 'database' || wiring.webhooks.allowPrivate,
+    }),
     clock: () => new Date().toISOString(),
     log: wiring.log,
     ids: { event: () => `ev_${randomSuffix(16)}` },

@@ -654,6 +654,38 @@ describe('importDeals', () => {
   });
 });
 
+describe('adding and importing while a CRM is connected', () => {
+  const connect = (world: World) => world.deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+
+  it('addDeal is refused with where new deals start, and makes no file', async () => {
+    const world = await setup();
+    await connect(world);
+    expect(await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).toEqual({
+      ok: false, error: 'invalid', message: 'New deals start in Twenty: add the deal there and pick the partner.',
+    });
+    expect(await world.deps.directory.dealBook(companyId)).toBeNull();
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('importDeals is refused the same way, and an add to a file that is there writes nothing', async () => {
+    const world = await withDeal();
+    await connect(world);
+    expect(await importDeals(world.deps, owner, { companyId, partnerId: world.partnerId, changes: [{ kind: 'add', values: values(world.partnerId) }] }))
+      .toEqual({ ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE('Twenty') });
+    expect(await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).toMatchObject({ ok: false, message: COPY.CRM_ADD_THERE('Twenty') });
+    expect((await dealsIn(world))!.map((d) => d.id)).toEqual([world.dealId]);
+    expect(world.deps.events.events).toEqual([]);
+  });
+
+  it('a key Twenty refused still counts as connected; changing a deal still works', async () => {
+    const world = await withDeal();
+    const connection = await connect(world);
+    await world.deps.crmConnections.markNeedsKey(connection.id);
+    expect(await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).toMatchObject({ ok: false, message: COPY.CRM_ADD_THERE('Twenty') });
+    expect((await changeDeal(world.deps, owner, { companyId, id: world.dealId, patch: { nextStep: 'Call' } })).ok).toBe(true);
+  });
+});
+
 describe('who may run the deals commands', () => {
   /** One input each that the owner may run on the world with a deal. */
   function inputs(world: Awaited<ReturnType<typeof withDeal>>) {

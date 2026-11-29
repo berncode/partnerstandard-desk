@@ -146,12 +146,29 @@ describe('the read tools', () => {
     expect(all.items).toHaveLength(3);
     expect(all.nextCursor).not.toBeNull();
     for (const d of all.items) expect(d.updatedAt).toEqual(expect.any(String));
+    // A deal Desk holds has no CRM id; one from a connected CRM has its own (Connect a CRM, part 1).
+    for (const d of all.items) expect(d).toHaveProperty('crmId', null);
     const rest = value(await runTool(ctx, 'list_deals', { limit: 3, cursor: all.nextCursor! })) as Listed;
     expect(rest.items).toHaveLength(1);
     expect(rest.nextCursor).toBeNull();
     expect((await runTool(ctx, 'list_deals', { status: 'maybe' })).ok).toBe(false);
     expect((await runTool(ctx, 'list_deals', { companyId: BEN_CO })).ok).toBe(false);
     expect(deps.events.events).toEqual([]);
+  });
+
+  it('list_deals gives a deal from a connected CRM its crmId, and says so', async () => {
+    const { deps, ctx } = await setup();
+    const one = await addPartner(deps, anna, ANNA_CO, 'Acme');
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: one.partnerId, customer: 'Old Mill' } }));
+    const fileId = (await deps.directory.dealBook(ANNA_CO))!.fileId;
+    const values = {
+      partnerId: one.partnerId, crmId: 'opp-1', customer: 'Kestrel Bakery', customerWebsite: '', name: 'Rollout', value: null, status: 'open',
+      stage: 'demo', stageSince: '2026-10-01', closedOn: null, ourOwner: '',
+    } as const;
+    expect((await deps.dealBooks.apply({ fileId }, { kind: 'crmSet', values }, { now: '2026-10-28T10:00:00.000Z', actor: 'From Twenty' })).ok).toBe(true);
+    const listed = value(await runTool(ctx, 'list_deals', {})) as { items: Array<{ customer: string; crmId: string | null }> };
+    expect(listed.items.map((d) => [d.customer, d.crmId])).toEqual([['Old Mill', null], ['Kestrel Bakery', 'opp-1']]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_deals')!.description).toContain('crmId');
   });
 
   it('get_operating_model answers the model with its types, records nothing', async () => {
