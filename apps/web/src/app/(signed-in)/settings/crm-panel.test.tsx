@@ -193,6 +193,8 @@ describe('CrmPanel', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
     await waitFor(() => expect(match).toHaveBeenCalledTimes(1));
     expect(match.mock.calls[0]?.[0]).toMatchObject({ stages: [{ desk: 'first_call' }, { desk: 'demo' }, { desk: 'won' }] });
+    // Exactly the partners loaded, with their choices; the command keeps the saved matches of the others.
+    expect((match.mock.calls[0]?.[0] as { partners: unknown }).partners).toEqual([{ crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_2' }]);
     expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
   });
 
@@ -240,7 +242,10 @@ describe('CrmPanel', () => {
         { crmValue: 'MEETING', crmLabel: 'Meeting', desk: 'demo' },
         { crmValue: 'CUSTOMER', crmLabel: 'Customer', desk: 'won' },
       ],
-      partners: [{ crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_1' }],
+      partners: [
+        { crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_1' },
+        { crmCompanyId: '', crmName: '', accountId: 'ac_2' },
+      ],
     });
     expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
   });

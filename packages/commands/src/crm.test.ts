@@ -488,6 +488,33 @@ describe('crmStatus', () => {
   });
 });
 
+describe('crmMatch, partners not named', () => {
+  it('changes only the accounts it names: the others keep their saved match, an empty company id clears one', async () => {
+    const w = await world();
+    value(await connect(w));
+    const ids: string[] = [];
+    for (let i = 0; i < 45; i++) {
+      const accountId = value(await changePartner(w.deps, owner, {
+        companyId, change: { kind: 'add', entity: 'account', values: { company: `Partner ${i}`, website: `partner${i}.example` } },
+      })).entityId!;
+      value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } } }));
+      ids.push(accountId);
+    }
+    value(await match(w, ids.map((accountId, i) => ({ crmCompanyId: `crm-${i}`, crmName: `Company ${i}`, accountId }))));
+    value(await match(w, [
+      { crmCompanyId: 'crm-new', crmName: 'Changed', accountId: ids[0]! },
+      { crmCompanyId: '', crmName: '', accountId: ids[1]! },
+      { crmCompanyId: 'crm-2', crmName: 'Company 2', accountId: ids[2]! },
+    ]));
+    const rows = (await bookOf(w)).crm.filter((r) => r.kind === 'partner');
+    expect(rows).toHaveLength(44);
+    expect(rows.find((r) => r.desk === ids[0])).toMatchObject({ crmId: 'crm-new', crmName: 'Changed' });
+    expect(rows.find((r) => r.desk === ids[1])).toBeUndefined();
+    expect(rows.find((r) => r.desk === ids[2])).toMatchObject({ crmId: 'crm-2' });
+    for (let i = 3; i < 45; i++) expect(rows.find((r) => r.desk === ids[i])).toMatchObject({ crmId: `crm-${i}` });
+  });
+});
+
 describe('crmCandidates', () => {
   it('answers Twenty’s stages with Desk’s proposals, and each partner account with the Twenty companies that may be it; records nothing', async () => {
     const w = await world();

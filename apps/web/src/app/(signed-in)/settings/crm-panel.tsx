@@ -181,9 +181,11 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     try {
       const out = await crmMatchAction({
         stages: stages.map((s) => ({ crmValue: s.value, crmLabel: s.label, desk: stageChoice[s.value] })),
-        partners: partners.flatMap((p) => {
+        // Only the partners loaded here, each with its choice; "No match yet" is an empty id, which clears that match.
+        // The partners not loaded keep their saved match: the command changes only the accounts named.
+        partners: partners.map((p) => {
           const picked = [p.proposal, ...p.candidates].find((c) => c && c.id === partnerChoice[p.accountId]);
-          return picked ? [{ crmCompanyId: picked.id, crmName: picked.name, accountId: p.accountId }] : [];
+          return { crmCompanyId: picked?.id ?? '', crmName: picked?.name ?? '', accountId: p.accountId };
         }),
       });
       if (!out.ok) return fail(out);

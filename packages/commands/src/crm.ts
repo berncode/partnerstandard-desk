@@ -40,7 +40,7 @@ const setUpInput = z.object({ companyId, lostStage: z.boolean() }).strict();
 const matchInput = z.object({
   companyId,
   stages: z.array(z.object({ crmValue: crmIdInput, crmLabel: crmNameInput, desk: deskStage }).strict()).max(200),
-  partners: z.array(z.object({ crmCompanyId: crmIdInput, crmName: crmNameInput, accountId: z.string().min(1).max(64) }).strict()).max(5000),
+  partners: z.array(z.object({ crmCompanyId: z.string().trim().max(200), crmName: crmNameInput, accountId: z.string().min(1).max(64) }).strict()).max(5000),
 }).strict();
 const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.string().min(1).max(64) }).strict();
 const syncInput = z.object({ companyId, full: z.boolean().optional() }).strict();
@@ -486,7 +486,10 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   const byValue = new Map(stages.map((stage) => [stage.crmValue, stage.desk]));
-  if (byValue.size !== stages.length || new Set(partners.map((p) => p.crmCompanyId)).size !== partners.length) return invalid();
+  // A partner entry with no CRM company id clears that account's match; each company and each account at most once.
+  const named = partners.filter((p) => p.crmCompanyId !== '');
+  if (byValue.size !== stages.length || new Set(named.map((p) => p.crmCompanyId)).size !== named.length
+    || new Set(partners.map((p) => p.accountId)).size !== partners.length) return invalid();
   // One deadline for the whole match, the read after it included.
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const inspected = await connected.crm.inspect(deadline);
@@ -499,8 +502,15 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
 
   // The CRM's label as it has it now; the match is kept by the value, which stays when a seller renames the stage.
   const stageRows = inspected.value.stages.map((stage) => ({ crmId: stage.value, crmName: stage.label, desk: byValue.get(stage.value)! }));
-  const partnerRows = partners.map((p) => ({ crmId: p.crmCompanyId, crmName: p.crmName.trim(), desk: p.accountId }));
-  const plan = (book: DealBook) => [...replaceRows(book, 'stage', stageRows), ...replaceRows(book, 'partner', partnerRows)];
+  const plan = (book: DealBook) => {
+    // Only the accounts named change; the rows of the others stay (the screen may have loaded only some of them).
+    const touched = new Set(partners.map((p) => p.accountId));
+    const taken = new Set(named.map((p) => p.crmCompanyId));
+    const kept = book.crm.filter((row) => row.kind === 'partner' && !touched.has(row.desk) && !taken.has(row.crmId))
+      .map((row) => ({ crmId: row.crmId, crmName: row.crmName, desk: row.desk }));
+    const partnerRows = [...kept, ...named.map((p) => ({ crmId: p.crmCompanyId, crmName: p.crmName.trim(), desk: p.accountId }))];
+    return [...replaceRows(book, 'stage', stageRows), ...replaceRows(book, 'partner', partnerRows)];
+  };
   const written = await writePlan(deps, actor, company, target.entry, plan, stampOf(deps, actor));
   if (!written.ok) return written;
   const { fileId } = written;
