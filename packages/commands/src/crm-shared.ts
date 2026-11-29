@@ -36,11 +36,16 @@ export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'base
 /** No CRM adapter to call (`crmOf` null). */
 export const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
 
-/** A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found. */
+/**
+ * A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found.
+ * A key that lacks a right the CRM names (HubSpot's) says which (Ruling 6); without one, the key was refused.
+ */
 export function fromCrm(failure: CrmFailure, crm: string): Failure {
   switch (failure.error) {
-    case 'auth':
     case 'forbidden':
+      if (failure.right !== undefined) return { ok: false, error: 'invalid', message: COPY.HUBSPOT_RIGHT_MISSING(failure.right) };
+      return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
+    case 'auth':
       return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
     case 'address':
       return { ok: false, error: 'invalid', message: COPY.CRM_ADDRESS };

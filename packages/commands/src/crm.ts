@@ -1,18 +1,21 @@
-// A company's CRM connection (Connect a CRM, part 1): connect Twenty with its address and a key, add what Desk needs
-// there, match its stages and partners, pick a deal's partner type, and read its partner deals into the Deals file.
-// Our database holds the connection (crm-connections.ts); what the CRM's stages, companies and deals mean in Desk lives
-// in the Deals file's CRM tab. Of these, only the setup writes to the CRM (deals are written there by crm-push.ts).
-// Events and logs carry ids only, never a key or a name.
+// A company's CRM connection (Connect a CRM, part 1): connect Twenty with its address and a key, or HubSpot with a key
+// alone, add what Desk needs there, match its pipelines, stages and partners, pick a deal's partner type, and read its
+// partner deals into the Deals file. Our database holds the connection (crm-connections.ts); what the CRM's pipelines,
+// stages, companies or choices and deals mean in Desk lives in the Deals file's CRM tab. Of these, only the setup and
+// HubSpot's choices (crm-choices.ts) write to the CRM (deals are written there by crm-push.ts). Events and logs carry
+// ids only, never a key or a name.
 import {
-  crmProblems, DEAL_STAGES, newCompanyFacts, newId, planCrmRead, proposePartner, proposeStageMatch,
-  stageMatchOf, type ChangeStamp, type CrmCompany, type CrmDeadline, type CrmDeskStage, type CrmFailure, type CrmKind,
-  type CrmProblem, type CrmRow, type CrmSetup, type CrmStage, type DealBook, type DealBookChange, type IsoDateTime,
+  crmProblems, DEAL_STAGES, newCompanyFacts, newId, pipelineMatchOf, pipelineOf, planCrmRead, proposePartner, proposeStageMatch,
+  stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmDeskStage,
+  type CrmFailure, type CrmFieldPick, type CrmKind, type CrmPipeline, type CrmProblem, type CrmRow, type CrmSetup, type CrmStage,
+  type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can } from './access';
 import type { Actor } from './actor';
+import { choiceCandidates, choiceMatch, deskChoicesOf, partnerStepOf, syncChoices, type PartnerStep } from './crm-choices';
 import type { CrmConnection } from './crm-connections';
 import {
   connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, noCrm, NOT_CONNECTED, pastOf, type Connected,
@@ -39,12 +42,24 @@ const crmNameInput = z.string().max(200);
 const deskStage = z.enum([...DEAL_STAGES, 'won', 'lost'] as const) satisfies z.ZodType<CrmDeskStage>;
 const companyInput = z.object({ companyId }).strict();
 const candidatesInput = z.object({ companyId, after: z.string().min(1).max(64).optional() }).strict();
-const connectInput = z.object({ companyId, kind: z.literal('twenty'), baseUrl: z.string().max(2048), key: z.string().max(8192) }).strict();
-const setUpInput = z.object({ companyId, lostStage: z.boolean() }).strict();
+const keyInput = z.string().max(8192);
+/** Twenty: its address and a key. HubSpot: a key alone (its address is where its `check` says the account opens). */
+const connectInput = z.discriminatedUnion('kind', [
+  z.object({ companyId, kind: z.literal('twenty'), baseUrl: z.string().max(2048), key: keyInput }).strict(),
+  z.object({ companyId, kind: z.literal('hubspot'), key: keyInput }).strict(),
+]);
+/** For a CRM whose partners are choices: the account's dropdown by its internal name, or a new field with this label. */
+const fieldInput = z.union([
+  z.object({ use: z.string().min(1).max(200) }).strict(),
+  z.object({ make: z.string().trim().min(1).max(100) }).strict(),
+]);
+const setUpInput = z.object({ companyId, lostStage: z.boolean(), field: fieldInput.optional() }).strict();
 const matchInput = z.object({
   companyId,
   stages: z.array(z.object({ crmValue: crmIdInput, crmLabel: crmNameInput, desk: deskStage }).strict()).max(200),
   partners: z.array(z.object({ crmCompanyId: z.string().trim().max(200), crmName: crmNameInput, accountId: z.string().min(1).max(64) }).strict()).max(5000),
+  /** For a CRM with pipelines: the ticked ones, one of them for new deals. None for Twenty. */
+  pipelines: z.array(z.object({ crmId: crmIdInput, crmName: crmNameInput, forNew: z.boolean() }).strict()).max(100).optional(),
 }).strict();
 const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.string().min(1).max(64) }).strict();
 const syncInput = z.object({ companyId, full: z.boolean().optional() }).strict();
@@ -73,16 +88,34 @@ export interface CrmStatus {
   problems: CrmProblem[];
 }
 
-/** What the match screen proposes: the CRM's stages, each matched, and each partner account with its CRM companies. */
+/**
+ * What the match screen proposes: the CRM's pipelines and stages, each stage matched, and each partner account with its
+ * CRM companies, or for the account's own dropdown (HubSpot) with its choices.
+ */
 export interface CrmCandidates {
   /** What the CRM has now [builder's call: beside Ruling G's three, so the panel knows after a reload whether the setup is done]. */
   setup: CrmSetup;
+  /** The CRM's pipelines in their order; none for Twenty. */
+  pipelines: CrmPipeline[];
+  /** Every stage, of every pipeline. */
   stages: CrmStage[];
   /** By stage value: the saved match, else Desk's proposal; null for a stage a person must match. */
   proposed: Record<string, CrmDeskStage | null>;
+  /**
+   * How partners are matched: companies (Twenty); choices (the account's own dropdown: every account at once, a choice
+   * each, or a new one, `proposal` null); none (Desk's own field, or none set up yet: no step, `partners` empty).
+   */
+  partnerStep: PartnerStep;
+  /** With `choices`: the account's own choices, Desk's left out, in their order. Else none. */
+  choices: CrmChoice[];
+  /** A choice is a company here with its value as the id, its label as the name, and no website. */
   partners: { accountId: string; company: string; website: string; proposal: CrmCompany | null; candidates: CrmCompany[] }[];
-  /** What is saved, as the panel prefills it when the match is changed: stage value to Desk stage, account id to CRM company id. Empty before a match. */
-  current: { stages: Record<string, CrmDeskStage>; partners: Record<string, string> };
+  /**
+   * What is saved, as the panel prefills it when the match is changed: stage value to Desk stage, account id to CRM
+   * company id (or choice value), the ticked pipelines and the one for new deals. Empty before a match, but the
+   * pipelines: until they are matched, every one ticked and the first for new deals (the proposal).
+   */
+  current: { stages: Record<string, CrmDeskStage>; partners: Record<string, string>; pipelines: { ticked: string[]; forNew: string | null } };
   /** More accounts after the last of `partners`: ask again with `after` its account id. */
   more: boolean;
 }
@@ -102,10 +135,14 @@ export interface CrmFirstRead {
   problems: number;
 }
 
-/** The connect form's answer: at the field the person must change, the key or the address. */
-function atField(failure: CrmFailure, crm: string): Failure {
+/**
+ * The connect form's answer: at the field the person must change, the key or the address. HubSpot has no address to
+ * type: every failure is at its key.
+ */
+function atField(failure: CrmFailure, kind: CrmKind, crm: string): Failure {
   const out = fromCrm(failure, crm);
-  return { ...out, fieldErrors: { [failure.error === 'auth' || failure.error === 'forbidden' ? 'key' : 'baseUrl']: out.message } };
+  const key = kind === 'hubspot' || failure.error === 'auth' || failure.error === 'forbidden';
+  return { ...out, fieldErrors: { [key ? 'key' : 'baseUrl']: out.message } };
 }
 
 /** A pasted key, trimmed: printable ASCII only, which a request's header can carry; null for anything else or nothing. */
@@ -346,8 +383,10 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
  * (the same address once cleaned: scheme, host and path), only its key changes, and its match, cursor and times stay,
  * so a renewed key reads on where the old one stopped (final review, B-C1); another address replaces it with a new
  * one, refused while the Deals file holds deals from the CRM at the old address (ruling F1). It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
- * that admin's account leaves it. Answers what the CRM has, for the preview, and whether the connection is matched.
- * Records `crm.connect` with the connection's id.
+ * that admin's account leaves it. HubSpot is connected with a key alone: its `check` says where the account opens (its
+ * `home`), which is the connection's address, so the same HubSpot account is the same address (a new key keeps the
+ * match, cursor and field) and another account is another address; every failure is at the key. Answers what the CRM
+ * has, for the preview, and whether the connection is matched. Records `crm.connect` with the connection's id.
  */
 export const crmConnect = ownCompanyOnly(async function crmConnect(
   deps: Deps, actor: Actor, input: unknown,
@@ -360,32 +399,81 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (!target.ok) return target;
   const key = cleanKey(parsed.data.key);
   if (key === null) return refused('key', COPY.CRM_KEY_REFUSED(name));
-  const baseUrl = cleanAddress(parsed.data.baseUrl);
-  if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
-  // Another address while the Deals file holds deals from the CRM at the old one (ruling F1): refused before the new CRM
-  // is asked, since its first full pass would take those deals off the list, won and lost ones too, and its gone checks
-  // would remove them for good with their Desk-only fields and their registrations' links.
   const existing = await deps.crmConnections.forCompany(company);
-  if (existing !== null && (existing.kind !== kind || existing.baseUrl !== baseUrl)) {
-    const book = await bookOf(deps, company, target.entry?.fileId ?? null);
-    if (!book.ok) return book;
-    if (book.snapshot.value.deals.some((deal) => deal.crmId !== null)) {
-      return refused('baseUrl', COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl));
-    }
-  }
-  const crm = crmOf(deps, { kind, baseUrl }, key);
-  if (crm === null) return noCrm(name);
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
-  const checked = await crm.check(deadline);
-  if (!checked.ok) return atField(checked, name);
+  const reached = parsed.data.kind === 'twenty'
+    ? await reachTwenty(deps, company, target.entry, existing, parsed.data.baseUrl, key, deadline)
+    : await reachHubSpot(deps, actor, company, target.entry, existing, key, deadline);
+  if (!reached.ok) return reached;
+  const { crm, baseUrl } = reached;
   const setup = await crm.inspect(deadline);
-  if (!setup.ok) return atField(setup, name);
+  if (!setup.ok) return atField(setup, kind, name);
   const same = existing !== null && existing.userId === actor.userId && existing.kind === kind && existing.baseUrl === baseUrl;
   const kept = same ? await deps.crmConnections.replaceKey(existing.id, key) : null;
   const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
   return ok({ setup: setup.value, matched: connection.matchedAt !== null });
 });
+
+type Reached = { ok: true; crm: CrmAdapter; baseUrl: string };
+
+/**
+ * Another CRM, or another address of it, while the Deals file holds deals from the connection's (ruling F1): refused at
+ * `field`, since the new CRM's first full pass would take those deals off the list, won and lost ones too, and its gone
+ * checks would remove them for good with their Desk-only fields and their registrations' links. Null: nothing holds it.
+ */
+async function heldBy(
+  deps: Deps, company: string, entry: { fileId: string } | null, existing: CrmConnection, field: 'baseUrl' | 'key',
+): Promise<Failure | null> {
+  const book = await bookOf(deps, company, entry?.fileId ?? null);
+  if (!book.ok) return book;
+  if (!book.snapshot.value.deals.some((deal) => deal.crmId !== null)) return null;
+  return refused(field, COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl));
+}
+
+/** Twenty at the address typed, its key checked; another address held by deals is refused before Twenty is asked. */
+async function reachTwenty(
+  deps: Deps, company: string, entry: { fileId: string } | null, existing: CrmConnection | null, typed: string, key: string, deadline: CrmDeadline,
+): Promise<Reached | Failure> {
+  const baseUrl = cleanAddress(typed);
+  if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
+  if (existing !== null && (existing.kind !== 'twenty' || existing.baseUrl !== baseUrl)) {
+    const held = await heldBy(deps, company, entry, existing, 'baseUrl');
+    if (held) return held;
+  }
+  const crm = crmOf(deps, { kind: 'twenty', baseUrl }, key);
+  if (crm === null) return noCrm(CRM_NAMES.twenty);
+  const checked = await crm.check(deadline);
+  return checked.ok ? { ok: true, crm, baseUrl } : atField(checked, 'twenty', CRM_NAMES.twenty);
+}
+
+/**
+ * HubSpot, its key checked: the account's home is the connection's address. Another CRM held by deals is refused before
+ * HubSpot is asked; another HubSpot account once its home is known. A new key for the same account inspects the field
+ * Desk uses there; any other the field Desk would make.
+ */
+async function reachHubSpot(
+  deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, existing: CrmConnection | null, key: string, deadline: CrmDeadline,
+): Promise<Reached | Failure> {
+  const name = CRM_NAMES.hubspot;
+  if (existing !== null && existing.kind !== 'hubspot') {
+    const held = await heldBy(deps, company, entry, existing, 'key');
+    if (held) return held;
+  }
+  const crm = crmOf(deps, { kind: 'hubspot', baseUrl: '', partnerField: null }, key);
+  if (crm === null) return noCrm(name);
+  const checked = await crm.check(deadline);
+  if (!checked.ok) return atField(checked, 'hubspot', name);
+  const home = cleanAddress(checked.value.home ?? '');
+  if (home === null) return atField({ ok: false, error: 'unavailable', message: '' }, 'hubspot', name);
+  if (existing !== null && existing.kind === 'hubspot' && existing.baseUrl !== home) {
+    const held = await heldBy(deps, company, entry, existing, 'key');
+    if (held) return held;
+  }
+  const same = existing !== null && existing.userId === actor.userId && existing.kind === 'hubspot' && existing.baseUrl === home;
+  const inUse = same && existing.partnerField !== null ? crmOf(deps, existing, key) : null;
+  return { ok: true, crm: inUse ?? crm, baseUrl: home };
+}
 
 /**
  * Disconnects the company's CRM (part 2, point 9): Desk stops reading it and empties the key, and keeps the connection's
@@ -411,24 +499,51 @@ export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: D
 /**
  * Adds what Desk needs to the CRM: the partner link (Twenty: the field Partner) and, only when asked, the stage Lost.
  * Safe to run again. A key that may not change the CRM's data model answers `forbidden`, so the screen shows the steps
- * to do by hand. Records `crm.setUp` with the connection's id.
+ * to do by hand; one that lacks a right the CRM names says which, at `field`. For a CRM whose partners are choices,
+ * `field` picks the dropdown: the account's own (`use`), or a new one with this label (`make`), made with a choice for
+ * each partner company (core's planChoices; none, and HubSpot can't make a dropdown, so it is refused before HubSpot is
+ * asked; a label another field has, refused at `field`); without one, it needs the field Desk uses to be there. The
+ * field it sets up is kept on the connection (Ruling 1). Twenty ignores `field`. Records `crm.setUp` with the
+ * connection's id.
  */
 export const crmSetUp = ownCompanyOnly(async function crmSetUp(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ setup: CrmSetup }>> {
   const parsed = setUpInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, lostStage } = parsed.data;
+  const { companyId: company, lostStage, field } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'crm.setUp');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
-  const out = await connected.crm.setUp({ partnerLink: true, lostStage }, deadlineIn(deps, CRM_COMMAND_BUDGET_MS));
-  if (!out.ok) {
-    if (out.error === 'forbidden') return { ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED(connected.name) };
-    return crmFailed(deps, connected.connection, out, connected.name);
+  const { connection, crm, name } = connected;
+  const choices = crm.traits.partners === 'choices';
+  let pick: CrmFieldPick | undefined;
+  if (choices && field !== undefined) {
+    if ('use' in field) {
+      pick = { use: field.use };
+    } else {
+      const desks = await deskChoicesOf(deps, actor, company, target.entry);
+      if (!desks.ok) return desks;
+      if (desks.choices.length === 0) return refused('field', COPY.HUBSPOT_NO_PARTNERS);
+      pick = { make: field.make, choices: desks.choices };
+    }
   }
-  await record(deps, actor, 'crm.setUp', '', [connected.connection.id]);
+  const out = await crm.setUp({ partnerLink: true, lostStage, ...(pick === undefined ? {} : { field: pick }) }, deadlineIn(deps, CRM_COMMAND_BUDGET_MS));
+  if (!out.ok) {
+    if (out.error === 'forbidden' && out.right !== undefined) {
+      const message = COPY.HUBSPOT_RIGHT_MISSING(out.right);
+      return { ok: false, error: 'forbidden', message, fieldErrors: { field: message } };
+    }
+    if (out.error === 'forbidden') return { ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED(name) };
+    if (out.error === 'conflict' && pick !== undefined && 'make' in pick) return refused('field', COPY.HUBSPOT_FIELD_NAME_TAKEN(pick.make));
+    // No field picked and none in use, or no dropdown by the name given: the screen sends one.
+    if (out.error === 'invalid' && choices) return invalid();
+    return crmFailed(deps, connection, out, name);
+  }
+  const partnerField = out.value.partnerLink === 'present' ? out.value.partnerField?.name : undefined;
+  if (partnerField !== undefined && partnerField !== connection.partnerField) await deps.crmConnections.setPartnerField(connection.id, partnerField);
+  await record(deps, actor, 'crm.setUp', '', [connection.id]);
   return ok({ setup: out.value });
 });
 
@@ -439,7 +554,9 @@ export const crmSetUp = ownCompanyOnly(async function crmSetUp(
  * says there are others, `after` (an account id) asks for those after it. The person's, never an agent's; a read, so no
  * event. One search per account, one after another, and one that fails gives that account no candidates [builder's
  * call]: the person can still pick on the next try. [builder's call] An `after` no longer among the accounts starts
- * from the first. Costs if wrong: the screen sees some accounts twice and keeps one of each.
+ * from the first. Costs if wrong: the screen sees some accounts twice and keeps one of each. HubSpot: its pipelines
+ * too, and partners by the step its field asks for (`partnerStep`): with the account's own dropdown, every account at
+ * once against its choices (one list, no search, `after` not needed); with Desk's own field, none.
  */
 export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   deps: Deps, actor: Actor, input: unknown,
@@ -460,6 +577,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
 
   const { stages } = inspected.value;
+  const pipelines = inspected.value.pipelines ?? [];
   const savedStages = stageMatchOf(book.snapshot.value);
   const proposals = proposeStageMatch(stages);
   const proposed = Object.fromEntries(stages.map((stage) => [stage.value, savedStages.get(stage.value) ?? proposals[stage.value] ?? null]));
@@ -472,6 +590,21 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const withTypes = new Set(partners.book.partners.map((p) => p.accountId));
   const accounts = partners.book.accounts.filter((a) => withTypes.has(a.id));
   const ordered = [...accounts.filter((a) => !savedPartners.has(a.id)), ...accounts.filter((a) => savedPartners.has(a.id))];
+  const current = {
+    stages: Object.fromEntries(stages.flatMap((stage) => (savedStages.has(stage.value) ? [[stage.value, savedStages.get(stage.value)!]] : []))),
+    partners: Object.fromEntries([...savedPartners].map(([accountId, crmCompany]) => [accountId, crmCompany.id])),
+    pipelines: pipelinesNow(book.snapshot.value, pipelines),
+  };
+  const answer = { setup: inspected.value, pipelines, stages, proposed, current };
+
+  // A choice CRM: every account at once, no search (its own dropdown), or no partner step at all (Desk's own field).
+  const partnerStep = partnerStepOf(connected.crm, inspected.value);
+  if (partnerStep === 'none') return ok({ ...answer, partnerStep, choices: [], partners: [], more: false });
+  if (partnerStep === 'choices') {
+    const found = await choiceCandidates(deps, connected, book.snapshot.value, partners.book.accounts, ordered, savedPartners, deadline);
+    return found.ok ? ok({ ...answer, partnerStep, choices: found.choices, partners: found.partners, more: false }) : found;
+  }
+
   const from = after === undefined ? 0 : ordered.findIndex((a) => a.id === after) + 1;
   const page = ordered.slice(from, from + CRM_CANDIDATES_PAGE);
   const list: CrmCandidates['partners'] = [];
@@ -487,12 +620,19 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
     const proposal = saved ? candidates.find((c) => c.id === saved.id) ?? saved : proposePartner(account, candidates);
     list.push({ accountId: account.id, company: account.company, website: account.website, proposal, candidates });
   }
-  const current = {
-    stages: Object.fromEntries(stages.flatMap((stage) => (savedStages.has(stage.value) ? [[stage.value, savedStages.get(stage.value)!]] : []))),
-    partners: Object.fromEntries([...savedPartners].map(([accountId, crmCompany]) => [accountId, crmCompany.id])),
-  };
-  return ok({ setup: inspected.value, stages, proposed, current, partners: list, more: from + list.length < ordered.length });
+  return ok({ ...answer, partnerStep, choices: [], partners: list, more: from + list.length < ordered.length });
 });
+
+/**
+ * The ticked pipelines and the one for new deals, as saved, of those the CRM has now, in its order; before a pipeline
+ * match (no `pipeline` row), every pipeline ticked and the first for new deals: Desk's proposal.
+ */
+function pipelinesNow(book: DealBook, pipelines: CrmPipeline[]): CrmCandidates['current']['pipelines'] {
+  const ids = pipelines.map((pipeline) => pipeline.id);
+  const saved = pipelineMatchOf(book);
+  if (saved.ticked.size === 0) return { ticked: ids, forNew: ids[0] ?? null };
+  return { ticked: ids.filter((id) => saved.ticked.has(id)), forNew: saved.forNew !== null && ids.includes(saved.forNew) ? saved.forNew : null };
+}
 
 /**
  * The match screen's search for a CRM company by name (final review, C5), for a partner whose company has another
@@ -533,49 +673,102 @@ function replaceRows(book: DealBook, kind: CrmRow['kind'], rows: Omit<CrmRow, 'i
 }
 
 /**
+ * The `pipeline` rows of a match, in the CRM's order, each with its label as the CRM has it now: `new` for the one new
+ * deals go to, `partners` for the others ticked. A CRM with pipelines needs at least one, exactly one for new deals, each
+ * one it has; one without takes none (Twenty: no rows).
+ */
+function pipelineRowsOf(
+  setup: CrmSetup, wanted: { crmId: string; forNew: boolean }[],
+): { ok: true; rows: Omit<CrmRow, 'id' | 'kind' | 'updatedAt' | 'updatedBy'>[] } | Failure {
+  if (setup.pipelines === undefined) return wanted.length === 0 ? { ok: true, rows: [] } : invalid();
+  const known = new Set(setup.pipelines.map((pipeline) => pipeline.id));
+  if (wanted.length === 0 || wanted.filter((p) => p.forNew).length !== 1 || wanted.some((p) => !known.has(p.crmId))) {
+    return refused('pipelines', COPY.HUBSPOT_PIPELINES_NONE);
+  }
+  const forNew = new Set(wanted.filter((p) => p.forNew).map((p) => p.crmId));
+  const ticked = new Set(wanted.map((p) => p.crmId));
+  return {
+    ok: true,
+    rows: setup.pipelines.filter((pipeline) => ticked.has(pipeline.id))
+      .map((pipeline) => ({ crmId: pipeline.id, crmName: pipeline.label, desk: forNew.has(pipeline.id) ? 'new' : 'partners' })),
+  };
+}
+
+/**
  * Saves the stage and partner match, in place of the earlier one, in one write: every stage the CRM has now needs a
  * match (by its value; a stage it no longer has is not kept), each CRM company at most once, each to an account of the
  * Partners file. The first match makes the Deals file. Then the connection is matched and read once from the start, a
  * new first walk through the partner deals (B-I2), so every deal is read under the new match (one page now, the rest on
  * the next reads). Answers the file and what that first read brought (C6): the deals from the CRM on the list, and the
- * problems a person must see. Records `crm.match` with the connection's id.
+ * problems a person must see. For a CRM with pipelines (HubSpot), the ticked ones with one for new deals, in place of
+ * the earlier ones: only the stages of those need a match, and only those are kept. Partners by the step the CRM has
+ * (`partnerStepOf`): Twenty's companies, the account's own choices (crm-choices.ts: `choiceMatch`), or none with
+ * Desk's own field; then, for a CRM whose partners are choices, Desk's own choices go there before the first read
+ * (`syncChoices`, within the match's deadline), and one that fails leaves the match saved and the read runs. Records
+ * `crm.match` with the connection's id.
  */
 export const crmMatch = ownCompanyOnly(async function crmMatch(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ snapshot: Snapshot<DealBook>; firstRead: CrmFirstRead }>> {
   const parsed = matchInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, stages, partners } = parsed.data;
+  const { companyId: company, stages, partners, pipelines = [] } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'crm.match');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   const byValue = new Map(stages.map((stage) => [stage.crmValue, stage.desk]));
-  // A partner entry with no CRM company id clears that account's match; each company and each account at most once.
+  // A partner entry with no CRM company id clears that account's match; each company, each account and each pipeline
+  // at most once.
   const named = partners.filter((p) => p.crmCompanyId !== '');
   if (byValue.size !== stages.length || new Set(named.map((p) => p.crmCompanyId)).size !== named.length
-    || new Set(partners.map((p) => p.accountId)).size !== partners.length) return invalid();
+    || new Set(partners.map((p) => p.accountId)).size !== partners.length || new Set(pipelines.map((p) => p.crmId)).size !== pipelines.length) return invalid();
   // One deadline for the whole match, the read after it included.
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const inspected = await connected.crm.inspect(deadline);
   if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
-  if (inspected.value.stages.some((stage) => !byValue.has(stage.value))) return refused('stages', COPY.CRM_STAGES_MISSING);
+  const pipelineRows = pipelineRowsOf(inspected.value, pipelines);
+  if (!pipelineRows.ok) return pipelineRows;
+  const ticked = new Set(pipelineRows.rows.map((row) => row.crmId));
+  // In a CRM with pipelines, the stages of the ticked ones; in Twenty, every stage.
+  const matched = inspected.value.stages.filter((stage) => {
+    const pipeline = inspected.value.pipelines === undefined ? null : stage.pipelineId ?? pipelineOf(stage.value);
+    return pipeline === null || ticked.has(pipeline);
+  });
+  if (matched.some((stage) => !byValue.has(stage.value))) return refused('stages', COPY.CRM_STAGES_MISSING);
   const partnerBook = await partnerBookOf(deps, actor, company);
   if (!partnerBook.ok) return partnerBook;
   const accounts = new Set(partnerBook.book.accounts.map((a) => a.id));
   if (partners.some((p) => !accounts.has(p.accountId))) return refused('partners', COPY.PARTNER_GONE);
 
-  // The CRM's label as it has it now; the match is kept by the value, which stays when a seller renames the stage.
-  const stageRows = inspected.value.stages.map((stage) => ({ crmId: stage.value, crmName: stage.label, desk: byValue.get(stage.value)! }));
-  const plan = (book: DealBook) => {
-    // Only the accounts named change; the rows of the others stay (the screen may have loaded only some of them).
-    const touched = new Set(partners.map((p) => p.accountId));
-    const taken = new Set(named.map((p) => p.crmCompanyId));
-    const kept = book.crm.filter((row) => row.kind === 'partner' && !touched.has(row.desk) && !taken.has(row.crmId))
+  const partnerStep = partnerStepOf(connected.crm, inspected.value);
+  let partnerRows: (book: DealBook) => Omit<CrmRow, 'id' | 'kind' | 'updatedAt' | 'updatedBy'>[];
+  if (partnerStep === 'companies') {
+    partnerRows = (book) => {
+      // Only the accounts named change; the rows of the others stay (the screen may have loaded only some of them).
+      const touched = new Set(partners.map((p) => p.accountId));
+      const taken = new Set(named.map((p) => p.crmCompanyId));
+      const kept = book.crm.filter((row) => row.kind === 'partner' && !touched.has(row.desk) && !taken.has(row.crmId))
+        .map((row) => ({ crmId: row.crmId, crmName: row.crmName, desk: row.desk }));
+      return [...kept, ...named.map((p) => ({ crmId: p.crmCompanyId, crmName: p.crmName.trim(), desk: p.accountId }))];
+    };
+  } else if (partnerStep === 'none') {
+    // Desk's own field: every partner company has Desk's own choice (`syncChoices`), so a person matches none. A row of
+    // another field's choice or of another CRM can name nothing here, and goes [builder's call].
+    if (partners.length > 0) return invalid();
+    partnerRows = (book) => book.crm.filter((row) => row.kind === 'partner' && row.desk !== '' && row.crmId === row.desk)
       .map((row) => ({ crmId: row.crmId, crmName: row.crmName, desk: row.desk }));
-    const partnerRows = [...kept, ...named.map((p) => ({ crmId: p.crmCompanyId, crmName: p.crmName.trim(), desk: p.accountId }))];
-    return [...replaceRows(book, 'stage', stageRows), ...replaceRows(book, 'partner', partnerRows)];
-  };
+  } else {
+    const chosen = await choiceMatch(deps, connected, company, target.entry, partnerBook.book.accounts, partners, deadline);
+    if (!chosen.ok) return chosen;
+    partnerRows = chosen.rows;
+  }
+
+  // The CRM's label as it has it now; the match is kept by the value, which stays when a seller renames the stage.
+  const stageRows = matched.map((stage) => ({ crmId: stage.value, crmName: stage.label, desk: byValue.get(stage.value)! }));
+  const plan = (book: DealBook) => [
+    ...replaceRows(book, 'stage', stageRows), ...replaceRows(book, 'partner', partnerRows(book)), ...replaceRows(book, 'pipeline', pipelineRows.rows),
+  ];
   const written = await writePlan(deps, actor, company, target.entry, plan, stampOf(deps, actor));
   if (!written.ok) return written;
   const { fileId } = written;
@@ -585,6 +778,9 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   await deps.crmConnections.markMatched(connection.id, deps.clock());
   await record(deps, actor, 'crm.match', fileId ?? '', [connection.id]);
   const entry = fileId === null ? null : { fileId };
+  // Desk's own choices first, so the first read finds their rows. Nothing for Twenty. A failure (a refused key marks the
+  // connection) leaves the match saved: the read runs all the same, and the next update puts them.
+  await syncChoices(deps, actor, company, entry, connected, deadline);
   const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null, walkedAt: null } }, { budget: deadline });
   // [builder's call] The match stays saved when the read after it fails: the next tick reads. The counts are then what
   // the file holds. Costs if wrong: none known.

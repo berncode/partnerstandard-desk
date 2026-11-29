@@ -31,8 +31,8 @@ const stages = [{ value: 'NEW', label: 'New', position: 0 }, { value: 'MEETING',
 const setup = (partnerLink: 'present' | 'missing' | 'wrong_type', lostStage = false) => ({ partnerLink, stages, lostStage, mayChangeModel: null });
 const northwind = { id: 'cmp_1', name: 'Northwind Partners Ltd', website: 'northwind.example' };
 const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type'; lostStage: boolean; current: { stages: Record<string, string>; partners: Record<string, string> } }> = {}) => ({
-  ok: true as const, setup: setup(over.partnerLink ?? 'present', over.lostStage ?? true), stages,
-  current: (over.current ?? { stages: {}, partners: {} }) as never,
+  ok: true as const, setup: setup(over.partnerLink ?? 'present', over.lostStage ?? true), stages, pipelines: [], partnerStep: 'companies' as const, choices: [],
+  current: (over.current ?? { stages: {}, partners: {}, pipelines: { ticked: [], forNew: null } }) as never,
   proposed: { NEW: 'registered', MEETING: null, CUSTOMER: 'won' } as const as Record<string, 'registered' | 'won' | null>,
   partners: (over.partners ?? [
     { accountId: 'ac_1', company: 'Northwind Partners', website: 'northwind.example', proposal: northwind, candidates: [northwind] },
