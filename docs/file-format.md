@@ -16,7 +16,7 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 - **Several values in one cell:** `Value points` holds ids separated by commas; `Must-haves` one item per line.
 - **Tabs for people:** `Start here`, `Program Sheet` and `Public page` are written for people to read. The app never reads them back.
 - **A deal's stage:** in a Deals file, `Stage` is where an open deal stands and `In this stage since` the day it got there. An open deal with an empty `Stage` is at the first stage, `Registered`. A won or lost deal keeps the stage it had.
-- **A deal's CRM ID:** in a Deals file, `CRM ID` is the deal's id in a connected CRM, empty for a deal that did not come from one. The CRM tab holds the stage and partner matches with a connected CRM, and the Desk-only fields of a CRM deal that is off the list for now (kind `kept`), so they come back with it; the app writes it, people don't.
+- **A deal's CRM ID:** in a Deals file, `CRM ID` is the deal's id in a connected CRM, empty for a deal that did not come from one. The CRM tab holds the stage and partner matches with a connected CRM; the problems a read found (kind `problem`), among them `protected:` with a registration's id, when the CRM no longer names the partner whose registration still protects the deal; the Desk-only fields of a CRM deal that is off the list for now (kind `kept`), so they come back with it; and each deal PartnerStandard Desk created in the CRM (kind `made`), with the registration it came from, or empty for a deal Desk had before the CRM was connected. The app writes it, people don't.
 
 ## Writing them
 

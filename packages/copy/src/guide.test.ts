@@ -250,6 +250,28 @@ describe('the guide after personal links and deal registration', () => {
     expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`);
   });
 
+  it('writing to Twenty: Accept, Remove, the earlier deals, Disconnect and Withdraw each have their line, after the line they follow', () => {
+    const steps = section('deals').steps;
+    const open = steps.findIndex((l) => l.startsWith('Open it, check the other deals'));
+    expect(steps[open + 1]).toBe('Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
+      + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`);
+    const does = section('deals').appDoes;
+    const read = does.findIndex((l) => l.startsWith('PartnerStandard Desk works without a CRM. Connected to Twenty'));
+    expect(does.slice(read + 1, read + 3)).toEqual([
+      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
+      // The panel's own words: its title, and the button that asks Twenty, which comes before Link.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE('Twenty')}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP('Twenty')}”, then link each to its deal in Twenty, or create it there.`,
+    ]);
+    const setUp = section('set-up').steps;
+    const twenty = setUp.findIndex((l) => l.startsWith('To fill your deals from Twenty'));
+    expect(setUp[twenty + 1]).toBe(`${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
+      + 'Paste a new key at the same address to connect again: the matches stay.');
+    expect(section('your-partner').appDoes).toContain(
+      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} in ${ui(COPY.MY_REGISTRATIONS)}.`,
+    );
+  });
+
   it('no line says the partner can’t see the list; Deals says who sees what of it, and that the section says who', () => {
     for (const t of everyLine()) expect(t).not.toMatch(/Your partner can’t see the list/);
     const body = text('deals');
