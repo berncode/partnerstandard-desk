@@ -25,8 +25,9 @@ const ADDRESS = 'https://crm.example.com';
 const stages = [{ value: 'NEW', label: 'New', position: 0 }, { value: 'MEETING', label: 'Meeting', position: 1 }, { value: 'CUSTOMER', label: 'Customer', position: 2 }];
 const setup = (partnerLink: 'present' | 'missing' | 'wrong_type', lostStage = false) => ({ partnerLink, stages, lostStage, mayChangeModel: null });
 const northwind = { id: 'cmp_1', name: 'Northwind Partners Ltd', website: 'northwind.example' };
-const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type' }> = {}) => ({
-  ok: true as const, setup: setup(over.partnerLink ?? 'present'), stages,
+const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type'; current: { stages: Record<string, string>; partners: Record<string, string> } }> = {}) => ({
+  ok: true as const, setup: setup(over.partnerLink ?? 'present', true), stages,
+  current: (over.current ?? { stages: {}, partners: {} }) as never,
   proposed: { NEW: 'registered', MEETING: null, CUSTOMER: 'won' } as const as Record<string, 'registered' | 'won' | null>,
   partners: (over.partners ?? [
     { accountId: 'ac_1', company: 'Northwind Partners', website: 'northwind.example', proposal: northwind, candidates: [northwind] },
@@ -133,8 +134,8 @@ describe('CrmPanel', () => {
     expect(screen.queryByRole('button', { name: COPY.CRM_SET_UP })).toBeNull();
   });
 
-  it('a field that is already there skips the preview and says so', async () => {
-    connect.mockResolvedValue({ ok: true, setup: setup('present') });
+  it('a field that is already there, and a Lost stage too, skips the preview and says so', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('present', true) });
     candidates.mockResolvedValue(found());
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
@@ -142,6 +143,57 @@ describe('CrmPanel', () => {
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(screen.getByText(COPY.CRM_FIELD_THERE)).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+  });
+
+  it('the field there but no Lost stage: the preview still shows, offering only the unticked Lost box', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('present', false) });
+    setUp.mockResolvedValue({ ok: true, setup: setup('present', true) });
+    candidates.mockResolvedValue(found());
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_FIELD)).toBeNull();
+    expect((screen.getByLabelText(COPY.CRM_PREVIEW_LOST) as HTMLInputElement).checked).toBe(false);
+    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP }));
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(setUp).toHaveBeenCalledWith({ lostStage: false });
+  });
+
+  it('a new key for a matched connection returns to the matched summary, with no preview or match', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
+    await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'new-key-abcd');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
+    expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_KEY_SHOWN('abcd'))).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('Change the match starts from the saved match, not the proposals', async () => {
+    candidates.mockResolvedValue(found({
+      current: { stages: { NEW: 'first_call', CUSTOMER: 'won' }, partners: { ac_2: 'cmp_1' } },
+      partners: [{ accountId: 'ac_2', company: 'Contoso Group', website: '', proposal: northwind, candidates: [northwind] }],
+    }));
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection({ matched: true })} />);
+    await user.click(screen.getByRole('button', { name: COPY.CRM_MATCH_AGAIN }));
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(selected('New')).toBe('First call');
+    expect(selected('Customer')).toBe('Won');
+    // A Twenty stage with no saved match starts at Pick one.
+    expect(selected('Meeting')).toBe(COPY.CRM_PICK_ONE);
+    match.mockResolvedValue({ ok: true });
+    await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    expect(selected('Contoso Group')).toBe('Northwind Partners Ltd (northwind.example)');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
+    await waitFor(() => expect(match).toHaveBeenCalledTimes(1));
+    expect(match.mock.calls[0]?.[0]).toMatchObject({ stages: [{ desk: 'first_call' }, { desk: 'demo' }, { desk: 'won' }] });
+    expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
   });
 
   it('connected but not matched: looks at Twenty once, and the stage match proposes Registered for New and Won for Customer', async () => {

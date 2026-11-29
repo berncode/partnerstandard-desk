@@ -502,6 +502,7 @@ describe('crmCandidates', () => {
       { accountId: w.fabrikam, company: 'Fabrikam', website: 'fabrikam.example', proposal: FABRIKAM, candidates: [FABRIKAM] },
     ]);
     expect(out.more).toBe(false);
+    expect(out.current).toEqual({ stages: {}, partners: {} });
     expect(w.deps.events.events).toEqual([]);
   });
 
@@ -511,6 +512,9 @@ describe('crmCandidates', () => {
     value(await match(w, [{ crmCompanyId: 'crm-fab', crmName: 'Fabrikam', accountId: w.northwind }], stages));
     const out = value(await crmCandidates(w.deps, owner, { companyId }));
     expect(out.proposed.CUSTOMER).toBe('negotiation');
+    // What is saved, apart from the proposals; empty before a match.
+    expect(out.current.stages).toEqual({ NEW: 'registered', SCREENING: 'first_call', MEETING: 'demo', PROPOSAL: 'negotiation', CUSTOMER: 'negotiation' });
+    expect(out.current.partners).toEqual({ [w.northwind]: 'crm-fab' });
     expect(out.partners.find((p) => p.accountId === w.northwind)).toMatchObject({
       proposal: { id: 'crm-fab', name: 'Fabrikam', website: '' }, candidates: [NORTHWIND],
     });

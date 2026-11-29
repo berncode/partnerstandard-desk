@@ -50,6 +50,14 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
   const [slow, setSlow] = useState(false);
   const [busy, startBusy] = useTransition();
   const started = useRef(false);
+  /** Whether this connection was matched before: a new key then never overwrites that match. */
+  const wasMatched = useRef(connection?.matched === true);
+  /** The Lost stage was offered (or the match is being changed): the preview doesn't come back for it. */
+  const lostAsked = useRef(false);
+  /** Changing the match: the stage choices start from what is saved, not from the proposals. */
+  const prefill = useRef(false);
+  /** The preview is for a missing or wrong field, or for the Lost stage while it has not been offered. */
+  const needsPreview = (found: CrmSetup) => found.partnerLink !== 'present' || (!found.lostStage && !lostAsked.current);
 
   const fail = (failure: Failure) => setNote({ ok: false, message: say(failure) });
   const wrong = () => setNote({ ok: false, message: COPY.SETTINGS_WRONG });
@@ -62,14 +70,15 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       return fail(out);
     }
     setSetup(out.setup);
-    if (out.setup.partnerLink !== 'present') {
+    if (needsPreview(out.setup)) {
       setStep('preview');
       return;
     }
     setNote(null);
     if (after === undefined) {
       setStages(out.stages);
-      setStageChoice(Object.fromEntries(out.stages.map((s) => [s.value, out.proposed[s.value] ?? ''])));
+      setStageChoice(Object.fromEntries(out.stages.map((s) => [s.value, (prefill.current ? out.current.stages[s.value] : out.proposed[s.value]) ?? ''])));
+      setStagesSaved(false);
       setPartners([]);
       setPartnerChoice({});
     }
@@ -104,8 +113,10 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         setLast4(key.trim().slice(-4));
         setKey('');
         setSetup(out.setup);
-        if (out.setup.partnerLink === 'present') await look();
-        else setStep('preview');
+        // A new key for a connection that was matched keeps its match.
+        if (wasMatched.current) setStep('matched');
+        else if (needsPreview(out.setup)) setStep('preview');
+        else await look();
       } catch {
         wrong();
       }
@@ -121,6 +132,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         return fail(out);
       }
       setByHand(false);
+      lostAsked.current = true;
       await look();
     } catch {
       wrong();
@@ -129,6 +141,18 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
 
   const checkAgain = () => startBusy(async () => {
     setNote(null);
+    try {
+      await look();
+    } catch {
+      wrong();
+    }
+  });
+
+  const changeMatch = () => startBusy(async () => {
+    setNote(null);
+    setStep('loading');
+    prefill.current = true;
+    lostAsked.current = true;
     try {
       await look();
     } catch {
@@ -190,6 +214,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         <p className="flex flex-wrap gap-x-2 text-[13px] text-ink-3"><span>{baseUrl}</span><span>{COPY.CRM_KEY_SHOWN(last4)}</span></p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" disabled={busy} aria-busy={busy} onClick={readNow}>{COPY.CRM_READ_NOW}</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={changeMatch}>{COPY.CRM_MATCH_AGAIN}</Button>
           {message}
         </div>
       </div>
@@ -205,7 +230,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
           <p className="text-sm text-ink-2">{COPY.CRM_FIELD_WRONG}</p>
         ) : (
           <>
-            <p className="text-sm text-ink-2">{COPY.CRM_PREVIEW_FIELD}</p>
+            <p className="text-sm text-ink-2">{setup?.partnerLink === 'present' ? COPY.CRM_FIELD_THERE : COPY.CRM_PREVIEW_FIELD}</p>
             {!setup?.lostStage && (
               <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input type="checkbox" checked={lostStage} onChange={(e) => setLostStage(e.target.checked)} />

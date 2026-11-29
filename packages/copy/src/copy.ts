@@ -135,6 +135,7 @@ export const COPY = {
   CRM_KEY_SHOWN: (last4: string) => `Key ending in ${last4}`,
   CRM_READ_NOW: 'Read now',
   CRM_READ_DONE: 'Read.',
+  CRM_MATCH_AGAIN: 'Change the match',
   CRM_LOADING: 'Looking at Twenty…',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',

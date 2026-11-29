@@ -88,6 +88,8 @@ export interface CrmCandidates {
   /** By stage value: the saved match, else Desk's proposal; null for a stage a person must match. */
   proposed: Record<string, CrmDeskStage | null>;
   partners: { accountId: string; company: string; website: string; proposal: CrmCompany | null; candidates: CrmCompany[] }[];
+  /** What is saved, as the panel prefills it when the match is changed: stage value to Desk stage, account id to CRM company id. Empty before a match. */
+  current: { stages: Record<string, CrmDeskStage>; partners: Record<string, string> };
   /** More accounts after the last of `partners`: ask again with `after` its account id. */
   more: boolean;
 }
@@ -442,7 +444,11 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
     const proposal = saved ? candidates.find((c) => c.id === saved.id) ?? saved : proposePartner(account, candidates);
     list.push({ accountId: account.id, company: account.company, website: account.website, proposal, candidates });
   }
-  return ok({ setup: inspected.value, stages, proposed, partners: list, more: from + list.length < ordered.length });
+  const current = {
+    stages: Object.fromEntries(stages.flatMap((stage) => (savedStages.has(stage.value) ? [[stage.value, savedStages.get(stage.value)!]] : []))),
+    partners: Object.fromEntries([...savedPartners].map(([accountId, crmCompany]) => [accountId, crmCompany.id])),
+  };
+  return ok({ setup: inspected.value, stages, proposed, current, partners: list, more: from + list.length < ordered.length });
 });
 
 /**
