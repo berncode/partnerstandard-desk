@@ -160,6 +160,21 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       await store.disconnect('crm_missing0000000');
     });
 
+    it('markNeedsKey never changes an off connection: a read that began before the disconnect leaves it off (ruling F5)', async () => {
+      const store = await make(() => new Date(T0));
+      const { id } = await store.save(input());
+      await store.markMatched(id, at(1));
+      await store.disconnect(id);
+      const off = (await store.forCompany('co_anna'))!;
+      await store.markNeedsKey(id);
+      expect(await store.forCompany('co_anna')).toEqual(off);
+      expect(off.status).toBe('off');
+      // Connected again, a refused key marks it as before.
+      await store.replaceKey(id, 'again-key-abcd');
+      await store.markNeedsKey(id);
+      expect(await store.forCompany('co_anna')).toMatchObject({ status: 'needs_key', keyLast4: 'abcd' });
+    });
+
     it('replaceKey on an off connection: active again, the match kept, the cursor, the first walk and the last full pass cleared', async () => {
       const store = await make(() => new Date(T0));
       const { id } = await store.save(input());

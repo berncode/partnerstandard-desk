@@ -1,7 +1,7 @@
 import type { CrmConnection, CrmConnectionStore } from '@partner-desk/commands';
 import { randomSuffix, type CrmCursor, type CrmKind, type IsoDateTime } from '@partner-desk/core';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
-import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Db } from './client';
 import { guarded } from './guarded';
 import { crmConnections } from './schema';
@@ -100,8 +100,10 @@ export class TursoCrmConnections implements CrmConnectionStore {
     await guarded('crm_tried_failed', () => this.db.update(crmConnections).set({ lastTriedAt: instant(at) }).where(eq(crmConnections.id, id)));
   }
 
+  /** Never over `off` (ruling F5): a read that began before a Disconnect leaves the connection off. */
   async markNeedsKey(id: string): Promise<void> {
-    await guarded('crm_needs_key_failed', () => this.db.update(crmConnections).set({ status: 'needs_key' }).where(eq(crmConnections.id, id)));
+    await guarded('crm_needs_key_failed', () => this.db.update(crmConnections).set({ status: 'needs_key' })
+      .where(and(eq(crmConnections.id, id), ne(crmConnections.status, 'off'))));
   }
 
   async disconnect(id: string): Promise<void> {

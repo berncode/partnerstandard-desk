@@ -55,6 +55,7 @@ export interface CrmConnectionStore {
   markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean; walked?: boolean }): Promise<void>;
   /** The scheduled job begins a read (B-I1). */
   markTried(id: string, at: IsoDateTime): Promise<void>;
+  /** The CRM refused the key: `needs_key`, never over `off` (ruling F5), so a read that began before a Disconnect leaves it off. */
   markNeedsKey(id: string): Promise<void>;
   /** Disconnect: the status `off`, the key and its last four characters emptied; the id, match, cursor and times stay. */
   disconnect(id: string): Promise<void>;

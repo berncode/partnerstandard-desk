@@ -792,7 +792,7 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
     },
     async markNeedsKey(id) {
       const row = find(id);
-      if (row) row.status = 'needs_key';
+      if (row && row.status !== 'off') row.status = 'needs_key';
     },
     async disconnect(id) {
       const row = find(id);
