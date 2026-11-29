@@ -10,6 +10,7 @@ import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { mapChange } from '@/app/(signed-in)/actions/maps';
+import { partnerChange } from '@/app/(signed-in)/actions/partners';
 import { proposalAccept, proposalReject } from '@/app/(signed-in)/actions/proposals';
 import { ReconnectBanner } from '@/editor/reconnect-banner';
 import { useViewer } from '@/storage-context';
@@ -23,6 +24,7 @@ import { noteAnswered } from '@/proposals/waiting-store';
 import { reviewPath } from '@/reviews/review-model';
 import { Button } from '@/ui/button';
 import { AppLink, usePreviewPathname } from '@/ui/preview';
+import { QuietLines, type QuietChangePartner } from './quiet-lines';
 import { ProposalLines, type WeekAnswer } from './proposal-lines';
 import { describeNeed } from './reasons';
 import { RegistrationLines } from './registration-lines';
@@ -143,10 +145,12 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
  * This week's sections: the registrations that wait, then the waiting proposals, each only when any wait, then the four. `change` is the MAP's change action;
  * tests and previews give their own, and `answers` the same for proposals. `timeZone` and `now` (the time of the read) date the proposals; `storage` is for Reconnect Google.
  */
-export function ThisWeekView({ week, today, change = mapChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {
+export function ThisWeekView({ week, today, change = mapChange, partner = partnerChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {
   week: ThisWeek & { proposals?: WeekProposal[]; registrations?: WeekRegistration[] };
   today: IsoDate;
   change?: ChangeMap;
+  /** The partner's change action, for the exit button; tests and previews give their own. */
+  partner?: QuietChangePartner;
   answers?: ProposalAnswers;
   timeZone?: string;
   now?: string;
@@ -216,6 +220,16 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
     else next.delete(id);
     return next;
   });
+
+  // Quiet partners saved here: gone from the list at once, back if the save fails or is undone.
+  const [quietGone, setQuietGone] = useState<ReadonlySet<string>>(new Set());
+  const setQuietGoneOf = (id: string, isGone: boolean) => setQuietGone((prev) => {
+    const next = new Set(prev);
+    if (isGone) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+  const quiet = week.quiet.filter((q) => !quietGone.has(q.partnerId));
 
   const due = week.due
     .map((g) => ({ ...g, activities: g.activities.filter((a) => !gone.has(a.activity.id)) }))
@@ -288,6 +302,14 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
       <Section title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
         {(limit) => <NeedLines lines={week.needYou} titles={titles} limit={limit} />}
       </Section>
+      {quiet.length > 0 && (
+        <Section title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
+          {(limit) => (
+            <QuietLines lines={quiet} today={today} limit={limit} readOnly={reconnect || viewer} change={change} partner={partner}
+              onGone={setQuietGoneOf} onReconnect={() => setReconnect(true)} refresh={refresh} />
+          )}
+        </Section>
+      )}
       <Section title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
         {(limit) => <DueLines groups={due} today={today} limit={limit} onDone={viewer ? null : markDone} />}
       </Section>

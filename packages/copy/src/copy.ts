@@ -1629,6 +1629,11 @@ export const COPY = {
   WEEK_QUIET_SCHEDULE: 'Schedule a business review',
   WEEK_QUIET_EXIT: 'Start the exit',
   WEEK_QUIET_START_MAP: 'Start the MAP',
+  // What a screen reader says for each button and link, with the company (as WEEK_MARK_DONE_FOR names its activity).
+  WEEK_QUIET_ADD_STEP_FOR: (company: string) => `Add a step to the plan for ${company}`,
+  WEEK_QUIET_SCHEDULE_FOR: (company: string) => `Schedule a business review for ${company}`,
+  WEEK_QUIET_EXIT_FOR: (company: string) => `Start the exit for ${company}`,
+  WEEK_QUIET_START_MAP_FOR: (company: string) => `Start the MAP for ${company}`,
   WEEK_QUIET_STEP_HINT: 'People at the partner who can open the MAP see this step.',
   WEEK_QUIET_EXIT_QUESTION: (type: string, company: string) =>
     `Move ${type} at ${company} to Exit? People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.`,

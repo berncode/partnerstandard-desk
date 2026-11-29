@@ -279,7 +279,7 @@ describe('readThisWeek: the quiet partners', () => {
     const { deps, partnerId, accountId } = await oldSigning();
     expect(value(await readThisWeek(deps, owner, { companyId })).quiet).toEqual([{
       partnerId, accountId, name: 'Litware Group', partnerType: 'reseller', mapId: null, signedDate: '2026-06-30',
-      mapChangedOn: null, lastDealOn: null, lastReviewOn: null,
+      mapChangedOn: null, lastDealOn: null, lastReviewOn: null, stage: 'onboarding', nextReviewDate: null,
     }]);
   });
 

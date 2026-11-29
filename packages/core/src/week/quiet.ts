@@ -1,5 +1,5 @@
 // The paper partnership watch: signed partners with nothing happening for 90 days. Pure: the command gathers the inputs.
-import type { PartnerType } from '@partner-desk/method';
+import type { PartnerType, Stage } from '@partner-desk/method';
 import type { DealBook } from '../deals/types';
 import { daysBetween } from '../maps/dates';
 import { progressOn } from '../maps/derived';
@@ -47,6 +47,10 @@ export interface QuietLine {
   mapChangedOn: IsoDate | null;
   lastDealOn: IsoDate | null;
   lastReviewOn: IsoDate | null;
+  /** The partner row's stage, so Undo of "Start the exit" can send it back. */
+  stage: Stage;
+  /** The MAP's next review date, so Undo of "Schedule a business review" can put it back. Null with no MAP or no date. */
+  nextReviewDate: IsoDate | null;
 }
 
 const latest = (dates: Array<IsoDate | null>): IsoDate | null =>
@@ -78,6 +82,7 @@ export function quietPartners(input: QuietInput): QuietLine[] {
       line: {
         partnerId: p.id, accountId: p.accountId, name: account?.company ?? '', partnerType: p.partnerType,
         mapId: map?.mapId ?? null, signedDate: p.signedDate, mapChangedOn, lastDealOn, lastReviewOn,
+        stage: p.stage, nextReviewDate: map?.plan.info.nextReviewDate ?? null,
       },
       lastSeen: latest(seen) ?? p.signedDate,
     });

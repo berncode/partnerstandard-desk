@@ -38,10 +38,19 @@ beforeEach(() => {
 });
 
 describe('ThisWeekView', () => {
-  it('the four headings in order', () => {
+  it('the four headings in order, and the quiet partners after "Partnerships that need you" when there is one', () => {
     render(<ThisWeekView week={empty} today={TODAY} />);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Business reviews coming up', 'Partnerships that need you', 'Activities due', 'Recruitment waiting',
+    ]);
+    cleanup();
+    const quiet: ThisWeek['quiet'] = [{
+      partnerId: 'p_q1', accountId: 'acc_q1', name: 'Northwind', partnerType: 'reseller', mapId: 'map_q1', signedDate: '2026-06-01',
+      mapChangedOn: null, lastDealOn: null, lastReviewOn: null, stage: 'growth', nextReviewDate: null,
+    }];
+    render(<ThisWeekView week={{ ...empty, quiet }} today={TODAY} />);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Business reviews coming up', 'Partnerships that need you', 'No activity for 90 days', 'Activities due', 'Recruitment waiting',
     ]);
   });
 

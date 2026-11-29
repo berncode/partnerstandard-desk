@@ -40,8 +40,17 @@ describe('quietPartners', () => {
   it('lists a signed partner with no MAP, no deals and no event', () => {
     expect(run()).toEqual([{
       partnerId: 'p_abc123', accountId: 'a_abc123', name: 'Acme GmbH', partnerType: 'reseller', mapId: null, signedDate: '2026-08-01',
-      mapChangedOn: null, lastDealOn: null, lastReviewOn: null,
+      mapChangedOn: null, lastDealOn: null, lastReviewOn: null, stage: 'onboarding', nextReviewDate: null,
     }]);
+  });
+
+  it('carries the partner row’s stage and the MAP’s next review date, for Undo on This week', () => {
+    const plan = planWith(ago(100));
+    const [line] = run({
+      book: bookOf([signedPartner({ stage: 'growth' })]),
+      maps: [mapOf({ plan: { ...plan, info: { ...plan.info, nextReviewDate: '2027-01-15' } } })],
+    });
+    expect(line).toMatchObject({ stage: 'growth', nextReviewDate: '2027-01-15' });
   });
 
   it('draws the line at exactly 90 days', () => {
