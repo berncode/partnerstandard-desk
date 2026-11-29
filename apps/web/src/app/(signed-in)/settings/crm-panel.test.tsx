@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+import { COPY } from '@partner-desk/copy';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./crm-actions', () => ({
+  crmConnectAction: vi.fn(), crmSetUpAction: vi.fn(), crmCandidatesAction: vi.fn(), crmMatchAction: vi.fn(), crmSyncAction: vi.fn(),
+}));
+
+const { CrmPanel } = await import('./crm-panel');
+const actions = await import('./crm-actions');
+const connect = vi.mocked(actions.crmConnectAction);
+const setUp = vi.mocked(actions.crmSetUpAction);
+const candidates = vi.mocked(actions.crmCandidatesAction);
+const match = vi.mocked(actions.crmMatchAction);
+const sync = vi.mocked(actions.crmSyncAction);
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const ADDRESS = 'https://crm.example.com';
+const stages = [{ value: 'NEW', label: 'New', position: 0 }, { value: 'MEETING', label: 'Meeting', position: 1 }, { value: 'CUSTOMER', label: 'Customer', position: 2 }];
+const setup = (partnerLink: 'present' | 'missing' | 'wrong_type', lostStage = false) => ({ partnerLink, stages, lostStage, mayChangeModel: null });
+const northwind = { id: 'cmp_1', name: 'Northwind Partners Ltd', website: 'northwind.example' };
+const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 'present' | 'missing' | 'wrong_type' }> = {}) => ({
+  ok: true as const, setup: setup(over.partnerLink ?? 'present'), stages,
+  proposed: { NEW: 'registered', MEETING: null, CUSTOMER: 'won' } as const as Record<string, 'registered' | 'won' | null>,
+  partners: (over.partners ?? [
+    { accountId: 'ac_1', company: 'Northwind Partners', website: 'northwind.example', proposal: northwind, candidates: [northwind] },
+    { accountId: 'ac_2', company: 'Contoso Group', website: '', proposal: null, candidates: [] },
+  ]) as never,
+  more: over.more ?? false,
+});
+const connection = (over: Partial<{ status: 'active' | 'needs_key'; matched: boolean }> = {}) => ({ baseUrl: ADDRESS, keyLast4: 'wxyz', status: 'active' as const, matched: false, ...over });
+const selected = (name: string) => (screen.getByLabelText(name) as HTMLSelectElement).selectedOptions[0]?.textContent;
+
+async function fillAndConnect(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(COPY.CRM_ADDRESS_LABEL), ADDRESS);
+  await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'secret-key-1234');
+  await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
+}
+
+describe('CrmPanel', () => {
+  it('a member who is not an admin sees who changes it, and nothing to connect', () => {
+    render(<CrmPanel admin={false} connection={null} />);
+    expect(screen.getByText(COPY.SETTINGS_ADMIN_ONLY)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.CRM_CONNECT })).toBeNull();
+  });
+
+  it('before a connection: the intro and a form, the key as a password', () => {
+    render(<CrmPanel admin connection={null} />);
+    expect(screen.getByText(COPY.CRM_INTRO)).toBeTruthy();
+    expect(screen.getByLabelText(COPY.CRM_KEY_LABEL).getAttribute('type')).toBe('password');
+    expect(screen.getByText(COPY.CRM_ADDRESS_HINT)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_KEY_HINT)).toBeTruthy();
+    expect((screen.getByLabelText(COPY.CRM_KIND_LABEL) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Twenty');
+  });
+
+  it('the form refuses an empty address and asks nothing', async () => {
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
+    expect(screen.getByText(COPY.CRM_ADDRESS)).toBeTruthy();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('a refused key says so at the key and keeps the address', async () => {
+    connect.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty'), fieldErrors: { key: COPY.CRM_KEY_REFUSED('Twenty') } });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    expect(await screen.findByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeTruthy();
+    expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe(ADDRESS);
+    expect(connect).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS, key: 'secret-key-1234' });
+  });
+
+  it('a key Twenty no longer accepts: the line, and the form again with the address filled', () => {
+    render(<CrmPanel admin connection={connection({ status: 'needs_key' })} />);
+    expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeTruthy();
+    expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe(ADDRESS);
+    expect((screen.getByLabelText(COPY.CRM_KEY_LABEL) as HTMLInputElement).value).toBe('');
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('the preview shows the field it adds and a Lost box that is not ticked', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_PREVIEW_FIELD)).toBeTruthy();
+    expect((screen.getByLabelText(COPY.CRM_PREVIEW_LOST) as HTMLInputElement).checked).toBe(false);
+    // The key is never shown again, only its last characters.
+    expect(screen.queryByDisplayValue('secret-key-1234')).toBeNull();
+  });
+
+  it('adds the field, with the Lost stage only when ticked, then goes on to the stages', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    setUp.mockResolvedValue({ ok: true, setup: setup('present', true) });
+    candidates.mockResolvedValue(found());
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    await user.click(await screen.findByLabelText(COPY.CRM_PREVIEW_LOST));
+    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP }));
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(setUp).toHaveBeenCalledWith({ lostStage: true });
+  });
+
+  it('a key that may not change the data model gets the steps to do by hand, and Check again', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('missing') });
+    setUp.mockResolvedValue({ ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP }));
+    expect(await screen.findByText(COPY.CRM_BY_HAND)).toBeTruthy();
+    candidates.mockResolvedValue(found());
+    await user.click(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN }));
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+  });
+
+  it('a field named Partner that is not a link says to rename it', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('wrong_type') });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    expect(await screen.findByText(COPY.CRM_FIELD_WRONG)).toBeTruthy();
+    expect(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.CRM_SET_UP })).toBeNull();
+  });
+
+  it('a field that is already there skips the preview and says so', async () => {
+    connect.mockResolvedValue({ ok: true, setup: setup('present') });
+    candidates.mockResolvedValue(found());
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await fillAndConnect(user);
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+  });
+
+  it('connected but not matched: looks at Twenty once, and the stage match proposes Registered for New and Won for Customer', async () => {
+    candidates.mockResolvedValue(found());
+    render(<CrmPanel admin connection={connection()} />);
+    expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
+    expect(candidates).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(COPY.CRM_STAGES_INTRO)).toBeTruthy();
+    expect(selected('New')).toBe('Registered');
+    expect(selected('Customer')).toBe('Won');
+    expect(selected('Meeting')).toBe(COPY.CRM_PICK_ONE);
+    const options = Array.from((screen.getByLabelText('Meeting') as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(options).toEqual([COPY.CRM_PICK_ONE, 'Registered', 'First call', 'Demo', 'Negotiation', 'Won', 'Lost']);
+  });
+
+  it('Save the stages is refused while a stage is on Pick one; the partners wait', async () => {
+    candidates.mockResolvedValue(found());
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection()} />);
+    await screen.findByText(COPY.CRM_STAGES_TITLE);
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    expect(screen.getByText(COPY.CRM_STAGES_MISSING)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_PARTNERS_TITLE)).toBeNull();
+    expect(match).not.toHaveBeenCalled();
+  });
+
+  it('the partner match shows the proposed company and No match yet, and saves both matches together', async () => {
+    candidates.mockResolvedValue(found());
+    match.mockResolvedValue({ ok: true });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection()} />);
+    await screen.findByText(COPY.CRM_STAGES_TITLE);
+    await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    expect(await screen.findByText(COPY.CRM_PARTNERS_TITLE)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_PARTNERS_INTRO)).toBeTruthy();
+    expect(selected('Northwind Partners')).toBe('Northwind Partners Ltd (northwind.example)');
+    expect(selected('Contoso Group')).toBe(COPY.CRM_NO_MATCH);
+    await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
+    await waitFor(() => expect(match).toHaveBeenCalledTimes(1));
+    expect(match).toHaveBeenCalledWith({
+      stages: [
+        { crmValue: 'NEW', crmLabel: 'New', desk: 'registered' },
+        { crmValue: 'MEETING', crmLabel: 'Meeting', desk: 'demo' },
+        { crmValue: 'CUSTOMER', crmLabel: 'Customer', desk: 'won' },
+      ],
+      partners: [{ crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_1' }],
+    });
+    expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+  });
+
+  it('more partners: a button looks up the next ones after the last shown; a too slow answer stops and says so', async () => {
+    candidates.mockResolvedValueOnce(found({ more: true }));
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection()} />);
+    await screen.findByText(COPY.CRM_STAGES_TITLE);
+    await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    candidates.mockResolvedValueOnce(found({ more: true, partners: [] }));
+    await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_MORE }));
+    expect(candidates).toHaveBeenLastCalledWith({ after: 'ac_2' });
+    expect(await screen.findByText(COPY.CRM_TOO_SLOW('Twenty'))).toBeTruthy();
+    expect(candidates).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: COPY.CRM_PARTNERS_MORE })).toBeTruthy();
+    // The next try brings more, and the button goes when nothing is left.
+    candidates.mockResolvedValueOnce(found({ partners: [{ accountId: 'ac_3', company: 'Fabrikam', website: '', proposal: null, candidates: [] }] }));
+    await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_MORE }));
+    expect(await screen.findByLabelText('Fabrikam')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.CRM_PARTNERS_MORE })).toBeNull();
+    expect(screen.queryByText(COPY.CRM_TOO_SLOW('Twenty'))).toBeNull();
+  });
+
+  it('an unavailable answer that is not one of the CRM texts reads as too slow; the CRM texts stay', async () => {
+    candidates.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Something took too long.' });
+    const { unmount } = render(<CrmPanel admin connection={connection()} />);
+    expect(await screen.findByText(COPY.CRM_TOO_SLOW('Twenty'))).toBeTruthy();
+    unmount();
+    candidates.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    render(<CrmPanel admin connection={connection()} />);
+    expect(await screen.findByText(COPY.CRM_UNREACHABLE('Twenty'))).toBeTruthy();
+  });
+
+  it('matched: the summary line and the key’s last four characters, and Read now reads once', async () => {
+    sync.mockResolvedValue({ ok: true, changed: 2, more: false });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection({ matched: true })} />);
+    expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_KEY_SHOWN('wxyz'))).toBeTruthy();
+    expect(candidates).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
+    expect(await screen.findByText(COPY.CRM_READ_DONE)).toBeTruthy();
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+});

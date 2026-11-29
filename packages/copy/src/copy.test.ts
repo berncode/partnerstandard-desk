@@ -48,6 +48,13 @@ describe('the app’s words', () => {
     expect(COPY.CRM_STAGES_MISSING).toBe('Every stage needs a match.');
   });
 
+  it('words the Settings CRM panel', () => {
+    expect(COPY.CRM_TOO_SLOW(CRM_NAMES.twenty)).toBe('Twenty answered too slowly. Try again in a minute.');
+    expect(COPY.CRM_CONNECTED(CRM_NAMES.twenty)).toBe('Connected to Twenty. PartnerStandard Desk reads it every 15 minutes.');
+    expect(COPY.CRM_KEY_SHOWN('wxyz')).toBe('Key ending in wxyz');
+    expect(COPY.CRM_PICK_ONE).toBe('Pick one');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');
