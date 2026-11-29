@@ -1,0 +1,55 @@
+{
+  "method": "GET",
+  "path": "/crm/objects/2026-09/deals/549684958419?properties=dealname,pipeline,dealstage,amount,deal_currency_code,closedate,hubspot_owner_id,hs_lastmodifieddate,partnerstandard_desk_partner&propertiesWithHistory=dealstage&associations=companies",
+  "status": 200,
+  "body": {
+    "id": "549684958419",
+    "properties": {
+      "amount": "12000",
+      "closedate": "2026-12-14T23:30:00Z",
+      "createdate": "2026-11-29T20:38:09.250Z",
+      "deal_currency_code": "USD",
+      "dealname": "Desk check deal one (test)",
+      "dealstage": "qualifiedtobuy",
+      "hs_lastmodifieddate": "2026-11-29T20:38:15.445Z",
+      "hs_object_id": "549684958419",
+      "hubspot_owner_id": null,
+      "partnerstandard_desk_partner": "a_k3m9x2",
+      "pipeline": "default"
+    },
+    "propertiesWithHistory": {
+      "dealstage": [
+        {
+          "value": "qualifiedtobuy",
+          "timestamp": "2026-11-29T20:38:14.950Z",
+          "sourceType": "INTEGRATION",
+          "sourceId": "7654321"
+        },
+        {
+          "value": "appointmentscheduled",
+          "timestamp": "2026-11-29T20:38:09.250Z",
+          "sourceType": "INTEGRATION",
+          "sourceId": "7654321"
+        }
+      ]
+    },
+    "createdAt": "2026-11-29T20:38:09.250Z",
+    "updatedAt": "2026-11-29T20:38:15.445Z",
+    "archived": false,
+    "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549684958419",
+    "associations": {
+      "companies": {
+        "results": [
+          {
+            "id": "475001948350",
+            "type": "deal_to_company"
+          },
+          {
+            "id": "475001948350",
+            "type": "deal_to_company_unlabeled"
+          }
+        ]
+      }
+    }
+  }
+}

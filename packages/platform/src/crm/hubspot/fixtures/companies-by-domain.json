@@ -1,0 +1,56 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/companies/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "domain",
+            "operator": "EQ",
+            "value": "desk-check-northwind.example"
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "name",
+      "domain"
+    ],
+    "limit": 40
+  },
+  "status": 200,
+  "body": {
+    "total": 2,
+    "results": [
+      {
+        "id": "475001948350",
+        "properties": {
+          "createdate": "2026-11-29T20:37:45.234Z",
+          "domain": "desk-check-northwind.example",
+          "hs_lastmodifieddate": "2026-11-29T20:38:17.004Z",
+          "hs_object_id": "475001948350",
+          "name": "Desk check Northwind (test)"
+        },
+        "createdAt": "2026-11-29T20:37:45.234Z",
+        "updatedAt": "2026-11-29T20:38:17.004Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-2/475001948350"
+      },
+      {
+        "id": "475002792138",
+        "properties": {
+          "createdate": "2026-11-29T20:37:46.186Z",
+          "domain": "desk-check-northwind.example",
+          "hs_lastmodifieddate": "2026-11-29T20:37:55.736Z",
+          "hs_object_id": "475002792138",
+          "name": "Desk check Northwind two (test)"
+        },
+        "createdAt": "2026-11-29T20:37:46.186Z",
+        "updatedAt": "2026-11-29T20:37:55.736Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-2/475002792138"
+      }
+    ]
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "method": "PATCH",
+  "path": "/crm/properties/2026-09/deals/desk_check_partner_two",
+  "request": {
+    "options": [
+      {
+        "label": "Acme",
+        "value": "x1",
+        "hidden": false,
+        "displayOrder": 0
+      },
+      {
+        "label": "Old",
+        "value": "x2",
+        "hidden": true,
+        "displayOrder": 1
+      },
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "hidden": false,
+        "displayOrder": 2
+      }
+    ]
+  },
+  "status": 200,
+  "body": {
+    "updatedAt": "2026-11-29T20:37:22.871Z",
+    "createdAt": "2026-11-29T20:37:11.415Z",
+    "name": "desk_check_partner_two",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "description": "",
+    "groupName": "partnerstandard_desk",
+    "options": [
+      {
+        "label": "Acme",
+        "value": "x1",
+        "displayOrder": 0,
+        "hidden": false
+      },
+      {
+        "label": "Old",
+        "value": "x2",
+        "displayOrder": 1,
+        "hidden": true
+      },
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "displayOrder": 2,
+        "hidden": false
+      }
+    ],
+    "createdUserId": "2222222",
+    "updatedUserId": "2222222",
+    "displayOrder": -1,
+    "calculated": false,
+    "externalOptions": false,
+    "archived": false,
+    "hasUniqueValue": false,
+    "hidden": false,
+    "modificationMetadata": {
+      "archivable": true,
+      "readOnlyDefinition": false,
+      "readOnlyValue": false
+    },
+    "formField": false,
+    "dataSensitivity": "non_sensitive"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/crm/properties/2026-09/deals/groups",
+  "request": {
+    "name": "partnerstandard_desk",
+    "label": "PartnerStandard Desk",
+    "displayOrder": -1
+  },
+  "status": 409,
+  "body": {
+    "status": "error",
+    "message": "The Group named '{\"status\":\"error\",\"message\":\"The Group named 'partnerstandard_desk' already exists.\",\",\"groupsErrorCode\":\"GROUP_EXISTS\"}' already exists.",
+    "groupsErrorCode": "GROUP_EXISTS"
+  }
+}

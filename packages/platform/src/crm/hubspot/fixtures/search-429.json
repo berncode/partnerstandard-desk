@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "status": 429,
+  "headers": {
+    "x-hubspot-ratelimit-daily": "1000000",
+    "x-hubspot-ratelimit-daily-remaining": "999913"
+  },
+  "body": {
+    "status": "error",
+    "message": "You have reached your secondly limit.",
+    "errorType": "RATE_LIMIT",
+    "policyName": "SECONDLY",
+    "groupName": "publicapi:crm:search:oauth:7654321:1234567"
+  }
+}

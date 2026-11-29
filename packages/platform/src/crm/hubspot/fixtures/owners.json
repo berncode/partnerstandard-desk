@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/crm/owners/2026-09?limit=100",
+  "status": 200,
+  "body": {
+    "results": [
+      {
+        "id": "1111111",
+        "email": "pat.morgan@example.com",
+        "type": "PERSON",
+        "firstName": "Pat",
+        "lastName": "Morgan",
+        "userId": 1111111,
+        "userIdIncludingInactive": 1111111,
+        "createdAt": "2026-11-29T20:28:29.625Z",
+        "updatedAt": "2026-11-29T20:28:29.625Z",
+        "archived": false
+      }
+    ]
+  }
+}

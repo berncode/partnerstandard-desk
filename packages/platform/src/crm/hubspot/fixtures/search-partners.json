@@ -1,0 +1,52 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "partnerstandard_desk_partner",
+            "operator": "HAS_PROPERTY"
+          }
+        ]
+      }
+    ],
+    "sorts": [
+      {
+        "propertyName": "hs_object_id",
+        "direction": "ASCENDING"
+      }
+    ],
+    "properties": [
+      "dealname",
+      "hs_lastmodifieddate",
+      "partnerstandard_desk_partner",
+      "dealstage",
+      "pipeline"
+    ],
+    "limit": 200
+  },
+  "status": 200,
+  "body": {
+    "total": 1,
+    "results": [
+      {
+        "id": "549684958419",
+        "properties": {
+          "createdate": "2026-11-29T20:38:09.250Z",
+          "dealname": "Desk check deal one (test)",
+          "dealstage": "qualifiedtobuy",
+          "hs_lastmodifieddate": "2026-11-29T20:38:19.143Z",
+          "hs_object_id": "549684958419",
+          "partnerstandard_desk_partner": "a_k3m9x2",
+          "pipeline": "default"
+        },
+        "createdAt": "2026-11-29T20:38:09.250Z",
+        "updatedAt": "2026-11-29T20:38:19.143Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549684958419"
+      }
+    ]
+  }
+}

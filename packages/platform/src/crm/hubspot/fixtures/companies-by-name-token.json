@@ -1,0 +1,42 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/companies/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "name",
+            "operator": "CONTAINS_TOKEN",
+            "value": "fabrikam"
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "name",
+      "domain"
+    ],
+    "limit": 40
+  },
+  "status": 200,
+  "body": {
+    "total": 1,
+    "results": [
+      {
+        "id": "475015217390",
+        "properties": {
+          "createdate": "2026-11-29T20:37:45.718Z",
+          "domain": null,
+          "hs_lastmodifieddate": "2026-11-29T20:37:56.047Z",
+          "hs_object_id": "475015217390",
+          "name": "Desk check Fabrikam (test)"
+        },
+        "createdAt": "2026-11-29T20:37:45.718Z",
+        "updatedAt": "2026-11-29T20:37:56.047Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-2/475015217390"
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals",
+  "request": {
+    "properties": {
+      "dealname": "Desk check bad choice (test)",
+      "pipeline": "default",
+      "dealstage": "appointmentscheduled",
+      "partnerstandard_desk_partner": "not_a_choice"
+    }
+  },
+  "status": 400,
+  "body": {
+    "status": "error",
+    "message": "Property values were not valid: [{\"isValid\":false,\"message\":\"not_a_choice was not one of the allowed options: [a_k3m9x2]\",\"error\":\"INVALID_OPTION\",\"name\":\"partnerstandard_desk_partner\",\"localizedErrorMessage\":\"not_a_choice was not one of the allowed options: [a_k3m9x2]\",\"propertyValue\":\"not_a_choice\",\"portalId\":1234567,\"details\":[]}]",
+    "errors": [
+      {
+        "message": "not_a_choice was not one of the allowed options: [a_k3m9x2]",
+        "code": "INVALID_OPTION",
+        "context": {
+          "propertyName": [
+            "partnerstandard_desk_partner"
+          ]
+        }
+      }
+    ],
+    "category": "VALIDATION_ERROR"
+  }
+}
