@@ -267,11 +267,11 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   }
 
   /** The opportunity and company objects, the stage field and the field partner. */
-  async function readModel(): Promise<CrmResult<Model>> {
+  async function readModel(left: Left): Promise<CrmResult<Model>> {
     const objects: Json[] = [];
     let after: string | null = null;
     for (let page = 0; page < 10; page += 1) {
-      const out = await rest('GET', `/rest/metadata/objects${after === null ? '' : `?${query({ starting_after: after })}`}`, undefined, MODEL_MAX_BYTES);
+      const out = await rest('GET', `/rest/metadata/objects${after === null ? '' : `?${query({ starting_after: after })}`}`, undefined, MODEL_MAX_BYTES, left);
       if (!out.ok) return out;
       const body = asJson(out.value);
       if (!Array.isArray(body?.data)) return unreachable();
@@ -350,20 +350,24 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   return {
     kind: 'twenty',
 
-    async check() {
-      const cfg = await ready();
+    async check(deadline) {
+      const left = leftOf(deadline);
+      if (left() <= 0) return unreachable();
+      const cfg = await ready(left);
       if (!cfg.ok) return cfg;
-      const out = await rest('GET', `/rest/opportunities?${query({ limit: '1' })}`);
+      const out = await rest('GET', `/rest/opportunities?${query({ limit: '1' })}`, undefined, undefined, left);
       return out.ok ? ok({ version: cfg.value.version }) : out;
     },
 
-    async inspect() {
-      const model = await readModel();
+    async inspect(deadline) {
+      const model = await readModel(leftOf(deadline));
       return model.ok ? ok(setupOf(model.value)) : model;
     },
 
-    async setUp(wanted) {
-      const read = await readModel();
+    // Each of its calls keeps the deadline: one it stops before leaves what was added, and a second setup adds the rest.
+    async setUp(wanted, deadline) {
+      const left = leftOf(deadline);
+      const read = await readModel(left);
       if (!read.ok) return read;
       let model = read.value;
       let wrote = false;
@@ -374,7 +378,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
           relationCreationPayload: {
             type: 'MANY_TO_ONE', targetObjectMetadataId: model.companyId, targetFieldLabel: PARTNER_FIELD.targetFieldLabel, targetFieldIcon: PARTNER_FIELD.icon,
           },
-        });
+        }, undefined, left);
         if (!out.ok) return out;
         if (succeeded(out.value)) wrote = true;
         else if (!nameTaken(out.value)) {
@@ -382,7 +386,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
           return failureOf(out.value);
         }
         // Made meanwhile, or made now: present only once its type is read again.
-        const again = await readModel();
+        const again = await readModel(left);
         if (!again.ok) return again;
         // A name Twenty says is taken by a field Desk can't see is one Desk can't use either.
         model = !wrote && again.value.partnerLink === 'missing' ? { ...again.value, partnerLink: 'wrong_type' } : again.value;
@@ -392,14 +396,14 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
         // Every option sent back as it is, with its id: Twenty keeps those it gets, and only those.
         const out = await restRaw('PATCH', `/rest/metadata/fields/${encodeURIComponent(model.stageFieldId)}`, {
           options: [...model.options, { label: LOST.label, value: LOST.value, position, color: LOST.color }],
-        });
+        }, undefined, left);
         if (!out.ok) return out;
         if (!succeeded(out.value)) {
           if (out.value.status === 403) mayChangeModel = false;
           return failureOf(out.value);
         }
         wrote = true;
-        const again = await readModel();
+        const again = await readModel(left);
         if (!again.ok) return again;
         model = again.value;
       }
@@ -407,8 +411,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return ok(setupOf(model));
     },
 
-    async findCompanies({ website, name }) {
-      const cfg = await ready();
+    async findCompanies({ website, name }, deadline) {
+      const left = leftOf(deadline);
+      if (left() <= 0) return unreachable();
+      const cfg = await ready(left);
       if (!cfg.ok) return cfg;
       const domain = domainOf(website);
       const key = companyKey(name);
@@ -419,7 +425,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       ];
       const found = new Map<string, CrmCompany>();
       for (const filter of searches) {
-        const out = await rest('GET', `/rest/companies?${query({ filter, limit: '60' })}`);
+        const out = await rest('GET', `/rest/companies?${query({ filter, limit: '60' })}`, undefined, undefined, left);
         if (!out.ok) return out;
         const list = pageOf(out.value, 'companies');
         if (list === null) return unreachable();

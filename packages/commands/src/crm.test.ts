@@ -1,4 +1,4 @@
-import { createFakeCrm, type CrmCompany, type CrmDeal, type DealBook } from '@partner-desk/core';
+import { createFakeCrm, type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmResult, type DealBook } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
@@ -384,7 +384,7 @@ describe('crmSync', () => {
     expect((await bookOf(w)).deals.filter((d) => d.crmId === 'opp-5')).toHaveLength(1);
   });
 
-  it('asks the CRM with a deadline: the caller’s budget, else 25 seconds from when the read began', async () => {
+  it('asks the CRM with a deadline: the caller’s budget, else 25 seconds from when the read began, on the commands’ clock', async () => {
     const w = await connected();
     const pages = vi.spyOn(w.crm, 'changedSince');
     const ids = vi.spyOn(w.crm, 'partnerDealIds');
@@ -393,12 +393,10 @@ describe('crmSync', () => {
     expect(pages).toHaveBeenLastCalledWith(connection(w).cursor, CRM_PAGE, budget);
     expect(ids).toHaveBeenLastCalledWith(budget);
 
-    const before = Date.now();
     value(await crmSync(w.deps, owner, { companyId, full: true }));
-    const after = Date.now();
     const given = pages.mock.lastCall![2]!;
-    expect(given.until).toBeGreaterThanOrEqual(before + 25_000);
-    expect(given.until).toBeLessThanOrEqual(after + 25_000);
+    expect(given.until).toBe(Date.parse(TEST_NOW) + 25_000);
+    expect(given.now!()).toBe(Date.parse(TEST_NOW));
     expect(ids.mock.lastCall![0]).toBe(given);
   });
 
@@ -441,7 +439,7 @@ describe('crmPickType', () => {
     const pages = vi.spyOn(w.crm, 'changedSince');
     const one = vi.spyOn(w.crm, 'deal');
     value(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-heron', partnerId: w.fabReferral }));
-    expect(one).toHaveBeenCalledWith('opp-heron', { until: expect.any(Number) });
+    expect(one).toHaveBeenCalledWith('opp-heron', expect.objectContaining({ until: Date.parse(TEST_NOW) + 25_000 }));
     expect(pages).not.toHaveBeenCalled();
     expect(connection(w).cursor).toEqual(cursor);
     expect((await bookOf(w)).deals.find((d) => d.crmId === 'opp-heron')).toMatchObject({ partnerId: w.fabReferral, stage: 'negotiation' });
@@ -550,5 +548,98 @@ describe('crmCandidates', () => {
     const w = await world();
     value(await connect(w));
     expect(await crmCandidates(w.deps, agent('read'), { companyId })).toEqual(FORBIDDEN);
+  });
+});
+
+/**
+ * A CRM where every call takes `ms` of the commands' clock, cut at its deadline as the adapter cuts a call: one that
+ * doesn't fit in what is left takes what is left and fails as unavailable; past the deadline it asks nothing.
+ */
+function slowCrm(crm: CrmAdapter, clock: { at: number }, ms: number): CrmAdapter {
+  const DOWN = { ok: false as const, error: 'unavailable' as const, message: 'The slow CRM ran out of time.' };
+  const slow = <T>(deadline: CrmDeadline | undefined, call: () => Promise<CrmResult<T>>): Promise<CrmResult<T>> => {
+    const left = deadline === undefined ? Infinity : deadline.until - (deadline.now ?? Date.now)();
+    if (left <= 0) return Promise.resolve(DOWN);
+    if (ms > left) {
+      clock.at += left;
+      return Promise.resolve(DOWN);
+    }
+    clock.at += ms;
+    return call();
+  };
+  return {
+    kind: crm.kind, dealUrl: (id) => crm.dealUrl(id),
+    check: (d) => slow(d, () => crm.check()),
+    inspect: (d) => slow(d, () => crm.inspect()),
+    setUp: (wanted, d) => slow(d, () => crm.setUp(wanted)),
+    findCompanies: (query, d) => slow(d, () => crm.findCompanies(query)),
+    changedSince: (cursor, limit, d) => slow(d, () => crm.changedSince(cursor, limit)),
+    deal: (id, d) => slow(d, () => crm.deal(id)),
+    partnerDealIds: (d) => slow(d, () => crm.partnerDealIds()),
+  };
+}
+
+describe('a slow CRM holds no command past its 40 seconds', () => {
+  /** The world, with the commands' clock at `clock.at` and every CRM call `ms` long on it. */
+  async function slowWorld(ms: number, options: Parameters<typeof world>[0] = {}) {
+    const w = await world(options);
+    const clock = { at: Date.parse(TEST_NOW) };
+    w.deps.clock = () => new Date(clock.at).toISOString();
+    const crm = slowCrm(w.crm, clock, ms);
+    w.deps.crmFor = () => crm;
+    return { ...w, clock, slow: crm };
+  }
+
+  it('connecting and setting up give every call one deadline, 40 seconds from their start', async () => {
+    const w = await slowWorld(1_000);
+    const check = vi.spyOn(w.slow, 'check');
+    const inspect = vi.spyOn(w.slow, 'inspect');
+    const setUp = vi.spyOn(w.slow, 'setUp');
+    const started = w.clock.at;
+    value(await connect(w));
+    expect(check.mock.lastCall![0]).toMatchObject({ until: started + 40_000 });
+    expect(inspect.mock.lastCall![0]).toBe(check.mock.lastCall![0]);
+    const again = w.clock.at;
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: true }));
+    expect(setUp.mock.lastCall![1]).toMatchObject({ until: again + 40_000 });
+  });
+
+  it('crmCandidates over 40 accounts stops at its deadline, with more, and skips no account', async () => {
+    const w = await slowWorld(9_000);
+    value(await connect(w));
+    for (let i = 0; i < 38; i++) {
+      const accountId = value(await changePartner(w.deps, owner, {
+        companyId, change: { kind: 'add', entity: 'account', values: { company: `Partner ${i}`, website: `partner${i}.example` } },
+      })).entityId!;
+      value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } } }));
+    }
+    const started = w.clock.at;
+    const first = value(await crmCandidates(w.deps, owner, { companyId }));
+    // 9 seconds for the stages, then 9 an account: three fit in 40; the fourth runs out of time and isn't answered.
+    expect(first.partners).toHaveLength(3);
+    expect(first.more).toBe(true);
+    expect(w.clock.at - started).toBeLessThanOrEqual(40_000);
+    const seen = first.partners.map((p) => p.accountId);
+    let after = seen.at(-1)!;
+    for (let page = 0; page < 20; page++) {
+      const next = value(await crmCandidates(w.deps, owner, { companyId, after }));
+      seen.push(...next.partners.map((p) => p.accountId));
+      if (!next.more) break;
+      after = seen.at(-1)!;
+    }
+    const all = value(await readPartners(w.deps, owner, { companyId })).value.accounts.map((a) => a.id);
+    expect(seen).toHaveLength(40);
+    expect([...seen].sort()).toEqual([...all].sort());
+  });
+
+  it('crmMatch ends within its 40 seconds, the read after it included', async () => {
+    const w = await slowWorld(20_000);
+    value(await connect(w));
+    const started = w.clock.at;
+    value(await match(w));
+    // 20 seconds for the stages, 20 for the first page: the full pass waits for the next read.
+    expect(w.clock.at - started).toBeLessThanOrEqual(40_000);
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-1', 'opp-2']);
+    expect(connection(w)).toMatchObject({ lastFullAt: null, matchedAt: expect.any(String) });
   });
 });

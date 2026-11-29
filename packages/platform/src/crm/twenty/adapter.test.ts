@@ -421,6 +421,32 @@ describe('the Twenty adapter', () => {
     expect(calls(fake, '/rest/timelineActivities')).toEqual([]);
   });
 
+  it('checking, inspecting, setting up and finding companies keep the deadline too: past it they ask nothing', async () => {
+    const fake = await twenty();
+    await fake.seed.company(NORTHWIND);
+    const crm = adapterOn(fake);
+    const past = { until: 1_000, now: () => 1_001 };
+    const down = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
+    expect(await crm.check(past)).toEqual(down);
+    expect(await crm.inspect(past)).toEqual(down);
+    expect(await crm.setUp({ partnerLink: true, lostStage: true }, past)).toEqual(down);
+    expect(await crm.findCompanies({ website: 'northwind.example', name: 'Northwind Traders' }, past)).toEqual(down);
+    expect(fake.requests).toEqual([]);
+    expect(await crm.findCompanies({ website: 'northwind.example', name: 'Northwind Traders' }, { until: 1_000, now: () => 0 })).toEqual({ ok: true, value: [NORTHWIND] });
+  });
+
+  it('a setup its deadline stops between the field and the stage Lost adds the rest when run again', async () => {
+    const fake = await twenty();
+    let now = 0;
+    fake.onRequest = (request) => { if (request.method === 'POST') now += 10_000; };
+    const crm = adapterOn(fake);
+    expect(await crm.setUp({ partnerLink: true, lostStage: true }, { until: 5_000, now: () => now })).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(calls(fake, '/rest/metadata/fields', 'POST')).toHaveLength(1);
+    expect(fake.requests.filter((r) => r.method === 'PATCH')).toEqual([]);
+    fake.onRequest = null;
+    expect(await crm.setUp({ partnerLink: true, lostStage: true })).toMatchObject({ ok: true, value: { partnerLink: 'present', lostStage: true } });
+  });
+
   it(`a call never waits past its deadline, though a Twenty that never answers would hold it ${CRM_CALL_TIMEOUT_MS / 1000} seconds`, async () => {
     // client-config answers; every /rest call is held open.
     const server: Server = createServer((req, res) => {

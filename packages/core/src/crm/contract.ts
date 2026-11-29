@@ -54,9 +54,9 @@ export interface CrmDeal {
 }
 
 /**
- * Until when a read may ask the CRM: `until` in milliseconds on `now`'s clock (Date.now when not given). Past it the
- * read asks nothing more, and no call waits past it: the scheduled job and a person's "Read now" never hang on a slow
- * CRM.
+ * Until when a call may ask the CRM: `until` in milliseconds on `now`'s clock (Date.now when not given). Past it the
+ * call asks nothing more, and no request waits past it: the scheduled job, a person's "Read now" and the Settings panel
+ * never hang on a slow CRM. Every method but `dealUrl` takes one; without it, a call takes as long as its requests do.
  */
 export interface CrmDeadline {
   until: number;
@@ -83,11 +83,14 @@ export interface CrmSetup {
 export interface CrmAdapter {
   kind: CrmKind;
   /** The address and the key work; the CRM's version. */
-  check(): Promise<CrmResult<{ version: string }>>;
-  inspect(): Promise<CrmResult<CrmSetup>>;
-  /** Adds what is wanted and missing; safe to run twice, it never adds a thing a second time. */
-  setUp(wanted: { partnerLink: boolean; lostStage: boolean }): Promise<CrmResult<CrmSetup>>;
-  findCompanies(query: { website: string; name: string }): Promise<CrmResult<CrmCompany[]>>;
+  check(deadline?: CrmDeadline): Promise<CrmResult<{ version: string }>>;
+  inspect(deadline?: CrmDeadline): Promise<CrmResult<CrmSetup>>;
+  /**
+   * Adds what is wanted and missing; safe to run twice, it never adds a thing a second time. At the `deadline`,
+   * `unavailable`, with what it added so far kept: running it again adds the rest.
+   */
+  setUp(wanted: { partnerLink: boolean; lostStage: boolean }, deadline?: CrmDeadline): Promise<CrmResult<CrmSetup>>;
+  findCompanies(query: { website: string; name: string }, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany[]>>;
   /**
    * Every deal changed after `cursor` (null: from the start), with or without a partner, deleted ones too, ordered by
    * (`updatedAt`, `id`), at most `limit`. `next` is where the next page starts; null when nothing is left. At the

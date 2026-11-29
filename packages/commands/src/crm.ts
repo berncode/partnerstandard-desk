@@ -55,8 +55,20 @@ const DEAL_ID_SLOT = '{id}';
  * waits past it (the adapter's deadline). The job gives its own, which keeps time for the files and the sends after it.
  */
 export type CrmBudget = CrmDeadline;
-/** A read's budget when the caller gives none: "Read now", the read after a match, a pick, the match screen's search. */
+/** A read's budget when the caller gives none: "Read now" and a pick. */
 export const CRM_READ_BUDGET_MS = 25_000;
+/**
+ * The one deadline of connecting, setting up, matching (its read included) and the match screen's search, for every
+ * call to the CRM they make: a server action runs up to 60 seconds, and a slow CRM must never hold it past that.
+ */
+export const CRM_COMMAND_BUDGET_MS = 40_000;
+
+/** A deadline `ms` from now, on the commands' own clock (a test's clock too). */
+function deadlineIn(deps: Deps, ms: number): CrmDeadline {
+  const now = () => Date.parse(deps.clock());
+  return { until: now() + ms, now };
+}
+const pastOf = (deadline: CrmDeadline): boolean => (deadline.now ?? Date.now)() >= deadline.until;
 
 /** What Settings and the Deals page show of the connection. The key never: its last four characters only. */
 export interface CrmStatus {
@@ -247,8 +259,8 @@ async function readCrm(
 ): Promise<CommandResult<ReadOutcome>> {
   const { connection, crm, name } = connected;
   const at = deps.clock();
-  const deadline: CrmDeadline = options.budget ?? { until: Date.now() + CRM_READ_BUDGET_MS };
-  const late = () => (deadline.now ?? Date.now)() >= deadline.until;
+  const deadline = options.budget ?? deadlineIn(deps, CRM_READ_BUDGET_MS);
+  const late = () => pastOf(deadline);
   if (late()) return ok({ changed: 0, more: true, snapshot: null });
 
   const page = await crm.changedSince(connection.cursor, CRM_PAGE, deadline);
@@ -341,9 +353,10 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   const baseUrl = cleanAddress(parsed.data.baseUrl);
   if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
   const crm = crmOf(deps, { kind, baseUrl }, key);
-  const checked = await crm.check();
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
+  const checked = await crm.check(deadline);
   if (!checked.ok) return atField(checked, name);
-  const setup = await crm.inspect();
+  const setup = await crm.inspect(deadline);
   if (!setup.ok) return atField(setup, name);
   const connection = await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
@@ -365,7 +378,7 @@ export const crmSetUp = ownCompanyOnly(async function crmSetUp(
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
-  const out = await connected.crm.setUp({ partnerLink: true, lostStage });
+  const out = await connected.crm.setUp({ partnerLink: true, lostStage }, deadlineIn(deps, CRM_COMMAND_BUDGET_MS));
   if (!out.ok) {
     if (out.error === 'forbidden') return { ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED(connected.name) };
     return crmFailed(deps, connected.connection, out, connected.name);
@@ -389,6 +402,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const parsed = candidatesInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { companyId: company, after } = parsed.data;
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const target = await dealsEntry(deps, actor, company, 'crm.candidates');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
@@ -397,7 +411,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   if (!partners.ok) return partners;
   const book = await bookOf(deps, company, target.entry?.fileId ?? null);
   if (!book.ok) return book;
-  const inspected = await connected.crm.inspect();
+  const inspected = await connected.crm.inspect(deadline);
   if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
 
   const { stages } = inspected.value;
@@ -416,12 +430,13 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const from = after === undefined ? 0 : ordered.findIndex((a) => a.id === after) + 1;
   const page = ordered.slice(from, from + CRM_CANDIDATES_PAGE);
   const list: CrmCandidates['partners'] = [];
-  // A slow CRM shortens the page, never the wait past the budget (at least one account a call, so the screen goes on).
-  const until = Date.now() + CRM_READ_BUDGET_MS;
+  // A slow CRM shortens the page, never the wait past the deadline. An account whose search the deadline cut is left for
+  // the next call, with `more`: none is answered without its search.
   for (const account of page) {
-    if (list.length > 0 && Date.now() >= until) break;
-    const found = await connected.crm.findCompanies({ website: account.website, name: account.company });
+    if (pastOf(deadline)) break;
+    const found = await connected.crm.findCompanies({ website: account.website, name: account.company }, deadline);
     if (!found.ok && found.error === 'auth') return crmFailed(deps, connected.connection, found, connected.name);
+    if (!found.ok && pastOf(deadline)) break;
     const candidates = found.ok ? found.value : [];
     const saved = savedPartners.get(account.id);
     const proposal = saved ? candidates.find((c) => c.id === saved.id) ?? saved : proposePartner(account, candidates);
@@ -466,7 +481,9 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   if (!connected.ok) return connected;
   const byValue = new Map(stages.map((stage) => [stage.crmValue, stage.desk]));
   if (byValue.size !== stages.length || new Set(partners.map((p) => p.crmCompanyId)).size !== partners.length) return invalid();
-  const inspected = await connected.crm.inspect();
+  // One deadline for the whole match, the read after it included.
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
+  const inspected = await connected.crm.inspect(deadline);
   if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
   if (inspected.value.stages.some((stage) => !byValue.has(stage.value))) return refused('stages', COPY.CRM_STAGES_MISSING);
   const partnerBook = await partnerBookOf(deps, actor, company);
@@ -491,7 +508,7 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
     await deps.crmConnections.markRead(connection.id, { cursor: null, at: connection.lastReadAt, full: false });
   }
   const entry = fileId === null ? null : { fileId };
-  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null } }, {});
+  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null } }, { budget: deadline });
   // [builder's call] The match stays saved when the read after it fails: the next tick reads. Costs if wrong: none known.
   const snapshot = read.ok && read.value.snapshot ? read.value.snapshot : written.snapshot;
   return ok({ snapshot });
@@ -532,7 +549,7 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
 
   // That one deal again, read by its id and planned as a page of one; the cursor stays where it is. A deal the CRM no
   // longer has, or has in its trash, is the next read's (the trash list, or the full pass).
-  const found = await connected.crm.deal(crmDealId, { until: Date.now() + CRM_READ_BUDGET_MS });
+  const found = await connected.crm.deal(crmDealId, deadlineIn(deps, CRM_READ_BUDGET_MS));
   if (!found.ok) return crmFailed(deps, connected.connection, found, connected.name);
   const deal = found.value;
   if (deal === null) return ok({ snapshot: written.snapshot });
@@ -550,7 +567,7 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
 
 /**
  * Reads the CRM once (`readCrm`): the scheduled job every 15 minutes with its budget, "Read now", and a read after a
- * match, those two with 25 seconds (`CRM_READ_BUDGET_MS`). Refused before the stages are matched and while the key is refused. Answers how many deals changed, and
+ * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock. Refused before the stages are matched and while the key is refused. Answers how many deals changed, and
  * whether more is waiting. Records `crm.sync` with the ids of the deals it changed, and nothing when it changed none.
  */
 export const crmSync = ownCompanyOnly(async function crmSync(
