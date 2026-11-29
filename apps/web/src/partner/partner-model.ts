@@ -120,8 +120,8 @@ export interface StageBox {
 }
 
 /**
- * The five stages. Before signing nothing here moves (Mark signed does); after it, one stage back or forward, until the
- * exit is marked.
+ * The five stages. Before signing nothing here moves (Mark signed does); after it, one stage back or forward, or to Exit from
+ * any stage, until the exit is marked.
  */
 export function stageBoxes(p: Partner, readOnly: boolean, readOnlyMessage: string = COPY.SAVE_READ_ONLY): StageBox[] {
   const current = STAGES.indexOf(p.stage);

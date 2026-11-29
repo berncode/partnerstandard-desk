@@ -6,7 +6,7 @@ import { progressOn } from '../maps/derived';
 import type { JoinedPlan } from '../maps/types';
 import type { IsoDate, IsoDateTime, PartnerBook } from '../partners/types';
 
-/** A signed partner is quiet when nothing happened for this many days or more [builder's call, owner approved 2026-11-29]. */
+/** A signed partner is quiet when nothing happened for this many days or more (decision 3 of the design, approved by the owner on 2026-11-29). */
 export const QUIET_DAYS = 90;
 
 /**

@@ -438,7 +438,7 @@ describe('readOverview', () => {
       }
     });
 
-    it('leaves out a partner whose MAP cannot be read, or is gone from the directory, and one whose Deals file cannot be read', async () => {
+    it('leaves out a partner whose MAP cannot be read, or is gone from the directory', async () => {
       const deps = await setup();
       const unread = await withMap(deps, 'Contoso', { signed: false });
       const gone = await withMap(deps, 'Northwind', { signed: false });

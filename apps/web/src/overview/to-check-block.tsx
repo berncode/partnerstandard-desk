@@ -16,7 +16,7 @@ import { CountButton, ShortList, sizeOf, useShortList, type ListOf } from './sho
 
 type Overview = OverviewRead['overview'];
 
-/** A check is one per market, per hypothesis of a market, or per program. */
+/** A check is one per market, per hypothesis of a market, or per program; the Partners check is one in all. */
 const checkKey = (check: OverviewCheck): string =>
   check.kind === 'noActivity' ? check.kind
     : check.kind === 'hypothesisDoesntHold' ? `${check.kind}:${check.marketId}:${check.hypothesisId}`
@@ -27,11 +27,11 @@ interface CheckRow {
   todo: string;
   list: ListOf;
   label: string;
-  /** The market's or program's page, and the name it is shown by there. */
+  /** The market's, program's or Partners page, and the name it is shown by there. */
   about: { href: string; name: string };
 }
 
-/** One check's row: what Desk sees, what to check, how many partners or reviews are behind it, and what it is about. */
+/** One check's row: what Desk sees, what to check, how many partners or reviews are behind it, and what it is about (a market, a program or the Partners page). */
 function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<string, string>): CheckRow {
   const period = overview.range.period;
   const market = (id: string) => overview.markets.find((m) => m.marketId === id)?.displayName ?? '';

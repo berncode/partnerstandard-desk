@@ -1,4 +1,4 @@
-// This week (spec 4): what needs the partner manager, sorted into four sections. Pure: the command gathers the inputs.
+// This week (spec 4): what needs the partner manager, sorted into sections: reviews, needs you, due, waiting and the quiet list. Pure: the command gathers the inputs.
 import type { PartnerType } from '@partner-desk/method';
 import { addDays, daysBetween, toIsoDate } from '../maps/dates';
 import { computeHealth, isOpen, type Health, type HealthReason } from '../maps/derived';

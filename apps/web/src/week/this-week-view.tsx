@@ -1,8 +1,8 @@
 'use client';
 
-// New for PartnerStandard Desk (reviews spec 4.1), laid out as shadcn's dashboard blocks in Recruitment's look: four cards, top
-// to bottom. This page only reads; the one write is "Mark done" on a Due line, which goes through the MAP's own change
-// (`mapChange`, so `changeMap`), with the MAP's Undo toast and its "Updated elsewhere" message.
+// New for PartnerStandard Desk (reviews spec 4.1), laid out as shadcn's dashboard blocks in Recruitment's look: cards, top
+// to bottom. This page only reads; its writes are "Mark done" on a Due line and the three buttons on a quiet partner, which go
+// through the MAP's own change (`mapChange`, so `changeMap`) or `partnerChange`, with an Undo toast and the "Updated elsewhere" message.
 import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { Activity, IsoDate, ThisWeek } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
@@ -142,7 +142,7 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
 }
 
 /**
- * This week's sections: the registrations that wait, then the waiting proposals, each only when any wait, then the four. `change` is the MAP's change action;
+ * This week's sections: the registrations that wait, then the waiting proposals, each only when any wait, then the reviews, needs, due and waiting, and the quiet partners when there are any. `change` is the MAP's change action;
  * tests and previews give their own, and `answers` the same for proposals. `timeZone` and `now` (the time of the read) date the proposals; `storage` is for Reconnect Google.
  */
 export function ThisWeekView({ week, today, change = mapChange, partner = partnerChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {

@@ -130,7 +130,9 @@ function waitingOnYou(read: DealsRead, book: PartnerBook, now: IsoDateTime): Wee
  * step moves from the event log. A MAP whose partner type is gone from Partners is left out; one that can't be read is
  * listed under "needs you" with no reasons. Records no event: it is read on every home visit [builder's call].
  * The waiting proposals come from our index and the same Partners read, newest first; no market is read. The waiting
- * registrations come from one read of the Deals file, and only when the company has one (decision 21).
+ * registrations come from one read of the Deals file, and only when the company has one (decision 21). That same read
+ * feeds the quiet list, the signed partners with nothing for 90 days; it also reads the `markSigned` events, for the day
+ * each partner was signed in Desk.
  */
 export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   deps: Deps, actor: Actor, raw: unknown,
