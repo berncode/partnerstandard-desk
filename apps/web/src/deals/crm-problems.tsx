@@ -93,6 +93,9 @@ export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
         // A deal that is gone from the list leaves nothing to compare with: the problem has no one to name.
         return other ? { text: COPY.CRM_PROBLEM_SAME(p.dealName, other.name || other.customer) } : null;
       }
+      case 'protected':
+        // Not shown yet: its line names the partner and the registration's last day, which this list doesn't have.
+        return null;
     }
   };
 

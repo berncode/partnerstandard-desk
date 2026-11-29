@@ -204,6 +204,99 @@ describe('accept', () => {
   });
 });
 
+describe('accept with a CRM', () => {
+  /** A deal from Twenty already on the list under the registration's partner type: nobody has said who brought it. */
+  const ON_LIST: Deal = {
+    id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Warehouse rollout', value: 18000,
+    status: 'open', stage: 'demo', stageSince: '2026-11-20', closedOn: null, broughtBy: 'unset', ourOwner: 'Ruth Meyer', partnerOwnerId: null,
+    nextStep: 'Send the offer', lead: 'us', crmId: 'opp-1', updatedAt: '2026-11-20T10:00:00.000Z', updatedBy: 'From Twenty',
+  };
+  const withDeal = (book: DealBook, deal: Deal = ON_LIST): DealBook => ({ ...book, deals: [deal] });
+
+  it('accepts a registration as a new deal that carries its CRM id', () => {
+    const { book, reg } = waiting();
+    const out = accept(book, reg, { crmId: 'opp-1' });
+    if (!out.ok) throw new Error(out.message);
+    const deal = out.value.deals[0]!;
+    expect(deal).toMatchObject({ crmId: 'opp-1', broughtBy: 'partner', stage: 'registered', status: 'open', partnerOwnerId: 'e_lena01' });
+    expect(out.value.registrations[0]).toMatchObject({ state: 'accepted', dealId: deal.id, protectedUntil: '2027-02-25' });
+    expect(out.entityId).toBe(deal.id);
+  });
+
+  it('[builder’s call] refuses a new deal with a CRM id a deal on the list has already: one CRM deal is never two rows', () => {
+    const { book, reg } = waiting();
+    const b = withDeal(book, { ...ON_LIST, partnerId: 'p_ref001' });
+    expect(accept(b, reg, { crmId: 'opp-1' })).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+  });
+
+  it('accepts a registration onto a deal already on the list', () => {
+    const { book, reg } = waiting();
+    const out = accept(withDeal(book), reg, { ontoDealId: 'd_aaaaaa' });
+    if (!out.ok) throw new Error(out.message);
+    expect(out.entityId).toBe('d_aaaaaa');
+    expect(out.value.registrations[0]).toMatchObject({
+      id: reg.id, state: 'accepted', answeredOn: ACCEPT_AT, protectedUntil: '2027-02-25', dealId: 'd_aaaaaa',
+    });
+    // No new deal: this one is brought by the partner now, and the person who registered it owns it at the partner.
+    expect(out.value.deals).toEqual([{ ...ON_LIST, broughtBy: 'partner', partnerOwnerId: 'e_lena01', updatedAt: STAMP.now, updatedBy: STAMP.actor }]);
+  });
+
+  it('keeps who brought the deal and its partner’s owner when it has them, and then leaves the deal as it was', () => {
+    const { book, reg } = waiting();
+    const ours: Deal = { ...ON_LIST, broughtBy: 'us', partnerOwnerId: 'e_benk01' };
+    const out = accept(withDeal(book, ours), reg, { ontoDealId: 'd_aaaaaa' });
+    expect(out.ok && out.value.deals).toEqual([ours]);
+    expect(out.ok && out.value.registrations[0]!.dealId).toBe('d_aaaaaa');
+    // A partner's owner is set when it had none, though it was brought by someone already.
+    const noOwner = accept(withDeal(book, { ...ours, partnerOwnerId: null }), reg, { ontoDealId: 'd_aaaaaa' });
+    expect(noOwner.ok && noOwner.value.deals[0]).toMatchObject({ broughtBy: 'us', partnerOwnerId: 'e_lena01', updatedAt: STAMP.now });
+  });
+
+  it('refuses onto a deal of another partner type, and onto a won one', () => {
+    const { book, reg } = waiting();
+    const closed = { status: 'won', stage: null, closedOn: '2026-11-25' } as const;
+    const refusals: Array<[Deal, string]> = [
+      [{ ...ON_LIST, partnerId: 'p_ref001' }, COPY.REGISTRATION_ONTO_OTHER_TYPE],
+      [{ ...ON_LIST, ...closed }, COPY.REGISTRATION_ONTO_CLOSED],
+      [{ ...ON_LIST, ...closed, status: 'lost' }, COPY.REGISTRATION_ONTO_CLOSED],
+    ];
+    for (const [deal, message] of refusals) {
+      const b = withDeal(book, deal);
+      expect(accept(b, reg, { ontoDealId: 'd_aaaaaa' }), message).toEqual({ ok: false, error: 'invalid', message });
+      expect(b.deals).toEqual([deal]);
+      expect(b.registrations).toEqual([reg]);
+    }
+    expect(COPY.REGISTRATION_ONTO_OTHER_TYPE).toBe('This deal is on your list under another partner type.');
+    expect(COPY.REGISTRATION_ONTO_CLOSED).toBe('This deal is won or lost already.');
+  });
+
+  it('says not found for a deal that is gone, and refuses a CRM id and a deal at once', () => {
+    const { book, reg } = waiting();
+    expect(accept(book, reg, { ontoDealId: 'd_zzzzzz' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(accept(withDeal(book), reg, { crmId: 'opp-2', ontoDealId: 'd_aaaaaa' })).toMatchObject({ ok: false, error: 'invalid' });
+  });
+});
+
+describe('withdraw', () => {
+  const withdraw = (book: DealBook, reg: Registration, over: Partial<Extract<RegistrationChange, { kind: 'withdraw' }>> = {}) =>
+    applyDealChange(book, { kind: 'withdraw', id: reg.id, expectedUpdatedAt: reg.updatedAt, registeredById: 'e_lena01', ...over }, STAMP);
+
+  it('withdraws a waiting registration of its own person only', () => {
+    const { book, reg } = waiting();
+    const out = withdraw(book, reg);
+    expect(out).toEqual({ ok: true, value: { ...book, registrations: [] }, entityId: null });
+    // Another person's is not there for them.
+    expect(withdraw(book, reg, { registeredById: 'e_benk01' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(withdraw(book, { ...reg, id: 'dr_nobody' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    // Answered: it stays, with its deal.
+    const { book: done, reg: answered } = accepted();
+    expect(withdraw(done, answered)).toEqual({ ok: false, error: 'conflict', message: COPY.REGISTRATION_ANSWERED });
+    expect(withdraw(done, answered, { registeredById: 'e_benk01' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    // Changed since the person's page read it.
+    expect(withdraw(book, reg, { expectedUpdatedAt: '2026-11-01T00:00:00.000Z' })).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+  });
+});
+
 describe('decline', () => {
   const decline = (book: DealBook, reg: Registration, over: Record<string, unknown> = {}) =>
     applyDealChange(

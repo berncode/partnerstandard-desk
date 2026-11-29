@@ -270,6 +270,18 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(await store.apply(ref, { kind: 'crmDrop', id: 'cr_stg001' }, stamp)).toMatchObject({ ok: false, error: 'not_found' });
       });
 
+      it('keeps a CRM deal Desk made, with the registration it came from or none', async () => {
+        const { store, ref, raw } = await seeded();
+        const made = { id: 'cr_mad001', kind: 'made', crmId: 'crm-opp-1', crmName: 'Renewal', desk: 'dr_contract1' } as const;
+        const earlier = { ...made, id: 'cr_mad002', crmId: 'crm-opp-2', desk: '' } as const;
+        await apply(store, ref, { kind: 'crmPut', row: made });
+        await apply(store, ref, { kind: 'crmPut', row: earlier });
+        const read = snapshotOf(await store.read(ref));
+        expect(read.value.crm).toEqual([{ ...made, updatedAt: NOW, updatedBy: 'Ruth' }, { ...earlier, updatedAt: NOW, updatedBy: 'Ruth' }]);
+        expect(read.issues).toEqual([]);
+        if (raw) expect(await raw.rowIds(ref.fileId, 'crmRow')).toEqual(['cr_mad001', 'cr_mad002']);
+      });
+
       it('applies a crmSet that adds a deal and a crmPut in one batch', async () => {
         const { store, ref, book, raw } = await seeded();
         const result = expectOk(await store.applyMany(ref, [{ kind: 'crmSet', values: CRM_DEAL }, { kind: 'crmPut', row: CRM_STAGE_ROW }], stamp));

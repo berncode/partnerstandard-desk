@@ -76,8 +76,15 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware')).toBe('Rollout: Litware is more than one partner type here. Which one is it?');
     expect(COPY.CRM_PROBLEM_TWO('Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
     expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
+    expect(COPY.CRM_PROBLEM_PROTECTED(crm, 'Northwind', 'Rollout', '12 Mar 2027'))
+      .toBe('Twenty no longer names Northwind on Rollout; their registration protects it until 12 Mar 2027.');
     expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
     expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
+  });
+
+  it('says why a registration can’t be accepted onto a deal on the list', () => {
+    expect(COPY.REGISTRATION_ONTO_OTHER_TYPE).toBe('This deal is on your list under another partner type.');
+    expect(COPY.REGISTRATION_ONTO_CLOSED).toBe('This deal is won or lost already.');
   });
 
   it('says where a deal from the CRM is removed, and asks who brought a deal', () => {

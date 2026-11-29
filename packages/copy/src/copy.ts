@@ -165,6 +165,9 @@ export const COPY = {
   CRM_PROBLEM_TYPE: (deal: string, company: string) => `${deal}: ${company} is more than one partner type here. Which one is it?`,
   CRM_PROBLEM_TWO: (deal: string) => `${deal} names two partners in Twenty. It shows for neither until one is left.`,
   CRM_PROBLEM_SAME: (deal: string, other: string) => `${deal} may be the same deal as ${other}.`,
+  /** The CRM cleared or changed the partner of a deal that partner's registration still protects. `until`: its last day. */
+  CRM_PROBLEM_PROTECTED: (crm: string, partner: string, deal: string, until: string) =>
+    `${crm} no longer names ${partner} on ${deal}; their registration protects it until ${until}.`,
   CRM_MATCH_STAGES: 'Match the stages',
   CRM_MATCH_PARTNERS: 'Match the partners',
   /** A deal stays with the partner it was added to. */
@@ -181,6 +184,10 @@ export const COPY = {
   REGISTER_TWICE_OPEN: (date: string) => `You registered this customer on ${date} already, and that deal is still open.`,
   /** Accepting or declining a registration that was answered already. */
   REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
+  /** Accepting a registration onto a deal on the list: the deal is under another partner type than the registration. */
+  REGISTRATION_ONTO_OTHER_TYPE: 'This deal is on your list under another partner type.',
+  /** ... onto a deal that is won or lost. */
+  REGISTRATION_ONTO_CLOSED: 'This deal is won or lost already.',
   REGISTRATION_REASON: 'Pick a reason.',
   /** A person at a partner registers a deal for a partner type that isn't signed yet. */
   REGISTER_NOT_SIGNED: 'This partnership isn’t signed yet. You can register deals once it is.',

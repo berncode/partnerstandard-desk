@@ -58,10 +58,20 @@ export interface Registration {
 
 export type RegistrationChange =
   | { kind: 'register'; values: Record<string, unknown>; registeredOn: IsoDate; answerHours: number }
-  | { kind: 'accept'; id: string; expectedUpdatedAt: IsoDateTime | null; today: IsoDate; protectDays: number; partnerOwnerId: string | null }
+  /**
+   * Accepts a waiting registration and adds its deal, which shows the CRM deal `crmId` when one is given (Desk made it,
+   * or linked it, in the CRM just now). With `ontoDealId` it adds none: the registration is accepted onto that deal of
+   * the list, the CRM deal it was linked to. Never both.
+   */
+  | {
+    kind: 'accept'; id: string; expectedUpdatedAt: IsoDateTime | null; today: IsoDate; protectDays: number; partnerOwnerId: string | null;
+    crmId?: string; ontoDealId?: string;
+  }
   | { kind: 'decline'; id: string; expectedUpdatedAt: IsoDateTime | null; today: IsoDate; reason: unknown; note: unknown }
   | { kind: 'extend'; id: string; expectedUpdatedAt: IsoDateTime | null; today: IsoDate; extendDays: number }
-  | { kind: 'deleteRegistration'; id: string };
+  | { kind: 'deleteRegistration'; id: string }
+  /** The person who registered it takes back a registration that still waits (plan, Ruling 1): its row goes. */
+  | { kind: 'withdraw'; id: string; expectedUpdatedAt: IsoDateTime | null; registeredById: string };
 
 export type RegistrationRules = Pick<Rules, 'protect' | 'extend' | 'answer' | 'conflict'>;
 export const DEFAULT_REGISTRATION_RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict: 'first' };
@@ -124,11 +134,14 @@ function write(book: DealBook, index: number, row: Record<string, unknown>, deal
   return { ok: true, value: { ...book, deals, registrations }, entityId: result.data.id };
 }
 
-/** Finds a registration that must still wait and match `expectedUpdatedAt`. The state is checked first, so a second answer reads "answered". */
+/**
+ * Finds a registration that must still wait and match `expectedUpdatedAt`. The state is checked first, so a second
+ * answer reads "answered". With `registeredById`, only among that person's own: another person's is not there for them.
+ */
 function waitingOne(
-  book: DealBook, id: string, expectedUpdatedAt: IsoDateTime | null,
+  book: DealBook, id: string, expectedUpdatedAt: IsoDateTime | null, registeredById?: string,
 ): { ok: true; index: number; current: Registration } | { ok: false; failure: ApplyFailure } {
-  const index = book.registrations.findIndex((row) => row.id === id);
+  const index = book.registrations.findIndex((row) => row.id === id && (registeredById === undefined || row.registeredById === registeredById));
   if (index === -1) return { ok: false, failure: GONE };
   const current = book.registrations[index]!;
   if (current.state !== 'waiting') return { ok: false, failure: ANSWERED };
@@ -160,25 +173,36 @@ export function applyRegistrationChange(book: DealBook, change: RegistrationChan
     }
 
     case 'accept': {
+      if (change.crmId !== undefined && change.ontoDealId !== undefined) return invalid(COPY.FIX_FIELDS);
       const found = waitingOne(book, change.id, change.expectedUpdatedAt);
       if (!found.ok) return found.failure;
       const { current, index } = found;
+      const acceptedWith = (dealId: string) => ({
+        ...current, state: 'accepted', answeredOn: change.today, protectedUntil: addDays(current.registeredOn, change.protectDays),
+        dealId, updatedAt: stamp.now, updatedBy: stamp.actor,
+      });
+      if (change.ontoDealId !== undefined) {
+        const onto = ontoDeal(book, current, change.ontoDealId, change.partnerOwnerId, stamp);
+        if (!onto.ok) return onto;
+        const out = write(book, index, acceptedWith(change.ontoDealId), onto.deals);
+        return out.ok ? { ...out, entityId: change.ontoDealId } : out;
+      }
+      // [builder's call] As a read's `crmSet` does: a deal the file already shows for this CRM deal came in since the
+      // command looked, so it is refused and asked again (the deal then reads as on the list). One CRM deal is never two
+      // rows. Costs if wrong: none known.
+      if (change.crmId !== undefined && book.deals.some((deal) => deal.crmId === change.crmId)) return CONFLICT;
       // [builder's call] The deal starts at the first stage since the accept's own day (`today`, the company's), not the
       // stamp's UTC day. Costs if wrong: a day off around midnight.
       const dealRow: Record<string, unknown> = {
         id: (stamp.newId ?? newId)('deal'), partnerId: current.partnerId, customer: current.customer, customerWebsite: current.customerWebsite,
         name: current.name, value: current.value, status: 'open', stage: 'registered', stageSince: change.today, closedOn: null,
-        broughtBy: 'partner', ourOwner: '', partnerOwnerId: change.partnerOwnerId, nextStep: '', lead: null, crmId: null, updatedAt: stamp.now,
-        updatedBy: stamp.actor,
+        broughtBy: 'partner', ourOwner: '', partnerOwnerId: change.partnerOwnerId, nextStep: '', lead: null, crmId: change.crmId ?? null,
+        updatedAt: stamp.now, updatedBy: stamp.actor,
       };
       const dealResult = dealSchema.safeParse(dealRow);
       if (!dealResult.success) return invalid(COPY.FIX_FIELDS, toFieldErrors(dealResult.error));
       const deal = dealResult.data;
-      const row = {
-        ...current, state: 'accepted', answeredOn: change.today, protectedUntil: addDays(current.registeredOn, change.protectDays),
-        dealId: deal.id, updatedAt: stamp.now, updatedBy: stamp.actor,
-      };
-      const out = write(book, index, row, [...book.deals, deal]);
+      const out = write(book, index, acceptedWith(deal.id), [...book.deals, deal]);
       return out.ok ? { ...out, entityId: deal.id } : out;
     }
 
@@ -219,5 +243,37 @@ export function applyRegistrationChange(book: DealBook, change: RegistrationChan
         ok: true, value: { ...book, registrations: book.registrations.filter((row) => row.id !== change.id) }, entityId: null,
       };
     }
+
+    case 'withdraw': {
+      // [builder's call] Found among the person's own first, so another person's reads as gone, answered or not. Costs
+      // if wrong: none known.
+      const found = waitingOne(book, change.id, change.expectedUpdatedAt, change.registeredById);
+      if (!found.ok) return found.failure;
+      return { ok: true, value: { ...book, registrations: book.registrations.filter((_, at) => at !== found.index) }, entityId: null };
+    }
   }
+}
+
+/**
+ * The deals once a registration is accepted onto the deal `dealId` of the list: it must be there, under the
+ * registration's partner type, and open. Nobody had said who brought it: the partner did. Nobody owned it at the partner:
+ * the accept's person does. Its other fields stay. [builder's call] Saved with the stamp only when one of those two
+ * changes, so the deal open in another tab meets no conflict for nothing. Costs if wrong: none known.
+ */
+function ontoDeal(
+  book: DealBook, registration: Registration, dealId: string, partnerOwnerId: string | null, stamp: ChangeStamp,
+): { ok: true; deals: Deal[] } | ApplyFailure {
+  const at = book.deals.findIndex((deal) => deal.id === dealId);
+  if (at === -1) return GONE;
+  const deal = book.deals[at]!;
+  if (deal.partnerId !== registration.partnerId) return invalid(COPY.REGISTRATION_ONTO_OTHER_TYPE);
+  if (deal.status !== 'open') return invalid(COPY.REGISTRATION_ONTO_CLOSED);
+  const broughtBy = deal.broughtBy === 'unset' ? 'partner' : deal.broughtBy;
+  const owner = deal.partnerOwnerId ?? partnerOwnerId;
+  if (broughtBy === deal.broughtBy && owner === deal.partnerOwnerId) return { ok: true, deals: book.deals };
+  const result = dealSchema.safeParse({ ...deal, broughtBy, partnerOwnerId: owner, updatedAt: stamp.now, updatedBy: stamp.actor });
+  if (!result.success) return invalid(COPY.FIX_FIELDS, toFieldErrors(result.error));
+  const deals = book.deals.slice();
+  deals[at] = result.data;
+  return { ok: true, deals };
 }
