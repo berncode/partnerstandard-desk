@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
+import { addDeal } from './deals';
 import { changePartner, readPartners } from './partners';
 import { readCompanyFacts } from './programs';
 import { readQuietPartners } from './quiet';
 import { readThisWeek } from './this-week';
 import { makeTestDeps } from './testing';
+
+// A switch to refuse `registrations.read` to an actor `week.read` lets in: no role does today, so the refusal is made here.
+const refuse = vi.hoisted(() => ({ registrationsRead: false }));
+vi.mock('./access', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./access')>();
+  return { ...real, can: ((actor, command, resource, change) => (refuse.registrationsRead && command === 'registrations.read' ? false : real.can(actor, command, resource, change))) as typeof real.can };
+});
 
 const owner: Actor = { kind: 'owner', userId: 'u1', displayName: 'Ruth' };
 const stranger: Actor = { kind: 'owner', userId: 'u2', displayName: 'Anna' };
@@ -52,5 +60,21 @@ describe('readQuietPartners', () => {
     deps.events.events.length = 0;
     value(await readQuietPartners(deps, owner, { companyId }));
     expect(deps.events.events).toEqual([]);
+  });
+
+  it('claims nothing when the Deals file is the actor\'s but access refuses it, and lists the partner when it reads', async () => {
+    const { deps, partnerId } = await setup();
+    // A deal of another, unsigned partner makes the Deals file; the first partner has none.
+    const change = async (c: Record<string, unknown>) => value(await changePartner(deps, owner, { companyId, change: c }));
+    const otherAccount = (await change({ kind: 'add', entity: 'account', values: { company: 'Fabrikam Works' } })).entityId!;
+    const other = (await change({ kind: 'add', entity: 'partner', values: { accountId: otherAccount, partnerType: 'reseller' } })).entityId!;
+    value(await addDeal(deps, owner, { companyId, values: { partnerId: other, customer: 'Kestrel Bakery', name: 'Rollout' } }));
+    expect(value(await readQuietPartners(deps, owner, { companyId })).map((l) => l.partnerId)).toEqual([partnerId]);
+    refuse.registrationsRead = true;
+    try {
+      expect(value(await readQuietPartners(deps, owner, { companyId }))).toEqual([]);
+    } finally {
+      refuse.registrationsRead = false;
+    }
   });
 });

@@ -60,7 +60,10 @@ export interface DealsRead {
 export async function readDealsOnce(deps: Deps, actor: Actor, company: string): Promise<DealsRead> {
   try {
     const entry = await deps.directory.dealBook(company);
-    if (!entry || !isOwner(actor, entry) || !can(actor, 'registrations.read', entry)) return { deals: null, dealsUnread: false };
+    if (!entry || !isOwner(actor, entry)) return { deals: null, dealsUnread: false };
+    // A file that is the actor's but that access refuses is a file not read, so the rule claims nothing; it must not read as "no
+    // deals" and list every partner. No role has `week.read` without `registrations.read` today, so this changes nothing yet.
+    if (!can(actor, 'registrations.read', entry)) return { deals: null, dealsUnread: true };
     const read = await deps.dealBooks.read({ fileId: entry.fileId });
     if (!read.ok) {
       logQuietly(deps, 'week_registrations_failed', { companyId: company, error: read.error });
