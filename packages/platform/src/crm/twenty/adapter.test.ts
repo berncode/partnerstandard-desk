@@ -513,6 +513,32 @@ describe('the Twenty adapter', () => {
     company: { id: `c-${id}`, name: 'C'.repeat(size), domainName: { primaryLinkUrl: '' } }, owner: { name: { firstName: 'F'.repeat(size), lastName: 'L'.repeat(size) } },
   });
 
+  it('the full pass keeps at most 8 MB of ids, each cut to 1,000 characters: past it, unavailable, never part of the list', async () => {
+    const pageOfIds = (url: URL) => {
+      const after = Number(url.searchParams.get('starting_after') ?? 0);
+      const records = Array.from({ length: 200 }, (_, i) => ({ id: `${String(after + i).padStart(6, '0')}${'x'.repeat(1_500)}`, partnerId: 'p', deletedAt: null }));
+      return JSON.stringify({ data: { opportunities: records }, pageInfo: { hasNextPage: after < 59 * 200, endCursor: String(after + 200) } });
+    };
+    const twentyOf = await hostile(pageOfIds);
+    try {
+      expect(await twentyOf.crm.partnerDealIds()).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+      // 200 ids of 1,000 characters a page: 8 MB on the 42nd page, never the 60th.
+      expect(twentyOf.pages()).toBeLessThanOrEqual(43);
+    } finally {
+      await twentyOf.close();
+    }
+    const fewer = await hostile((url) => (Number(url.searchParams.get('starting_after') ?? 0) > 0
+      ? JSON.stringify({ data: { opportunities: [] }, pageInfo: { hasNextPage: false, endCursor: null } })
+      : pageOfIds(url).replace('"hasNextPage":true', '"hasNextPage":false')));
+    try {
+      const out = await fewer.crm.partnerDealIds();
+      expect(out.ok && out.value.length).toBe(200);
+      expect(out.ok && out.value.every((id) => id.length === 1_000)).toBe(true);
+    } finally {
+      await fewer.close();
+    }
+  });
+
   it('never reads an answer over 2 MB (this one about 2.6): the read is unavailable', async () => {
     const twentyOf = await hostile(() => JSON.stringify({
       data: { opportunities: [record('deal-a', '2026-11-01T09:00:00.000Z', 650_000)] }, pageInfo: { hasNextPage: false, endCursor: 'x' },

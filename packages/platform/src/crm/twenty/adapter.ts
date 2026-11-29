@@ -568,6 +568,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     async partnerDealIds(deadline) {
       const left = leftOf(deadline);
       const ids = new Set<string>();
+      // The ids kept, in characters: past READ_MAX_BYTES the list is never part of it, so `unavailable` (B-I3).
+      let kept = 0;
       let after: string | null = null;
       for (let page = 0; page < ID_PAGES; page += 1) {
         // Past the deadline, `unavailable` (rest): never part of the list.
@@ -578,9 +580,12 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
         const list = pageOf(out.value, 'opportunities');
         if (list === null) return unreachable();
         for (const record of list.records) {
-          const id = text(record.id);
-          if (id !== null && text(record.partnerId) !== null && text(record.deletedAt) === null) ids.add(id);
+          const id = field(record.id);
+          if (id === null || field(record.partnerId) === null || field(record.deletedAt) !== null || ids.has(id)) continue;
+          ids.add(id);
+          kept += id.length;
         }
+        if (kept > READ_MAX_BYTES) return unreachable();
         if (!list.hasNextPage) return ok([...ids]);
         if (list.endCursor === null) return unreachable();
         after = list.endCursor;
