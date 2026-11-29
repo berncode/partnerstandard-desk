@@ -15,7 +15,7 @@ import { can } from './access';
 import type { Actor } from './actor';
 import type { CrmConnection } from './crm-connections';
 import {
-  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, noCrm, pastOf, type Connected,
+  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, noCrm, NOT_CONNECTED, pastOf, type Connected,
 } from './crm-shared';
 import { dealsEntry, emptyBook, ensureDealBook, partnerBookOf, stampOf, withCompany } from './deals';
 import type { Deps } from './deps';
@@ -375,6 +375,27 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
   return ok({ setup: setup.value, matched: connection.matchedAt !== null });
+});
+
+/**
+ * Disconnects the company's CRM (part 2, point 9): Desk stops reading it and empties the key, and keeps the connection's
+ * id, match and cursor, so connecting again at the same address restores every link. Everything in the CRM stays as it
+ * is, the field Partner too, and the deals stay on the list with their last values, changed in Desk again. A person's
+ * only, never an agent's. Not found without the actor's own connection; already off, nothing more to do and no event.
+ * Records `crm.disconnect` with the connection's id.
+ */
+export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<null>> {
+  const parsed = companyInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const company = parsed.data.companyId;
+  const target = await dealsEntry(deps, actor, company, 'crm.disconnect');
+  if (!target.ok) return target;
+  const connection = await deps.crmConnections.forCompany(company);
+  if (!connection || connection.userId !== actor.userId) return NOT_CONNECTED;
+  if (connection.status === 'off') return ok(null);
+  await deps.crmConnections.disconnect(connection.id);
+  await record(deps, actor, 'crm.disconnect', '', [connection.id]);
+  return ok(null);
 });
 
 /**

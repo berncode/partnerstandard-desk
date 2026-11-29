@@ -32,6 +32,8 @@ export const COMMAND_NAMES = [
   // Writing deals to the CRM (part 2): what the CRM has at a registration's customer, the open deals Desk had before the
   // connection, and linking or creating one of those there. Accepting and removing keep their own commands.
   'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+  // Disconnecting: stops reading, keeps the ids so a reconnect restores every link (part 2, point 9).
+  'crm.disconnect',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -76,6 +78,8 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
   // Only a person writes to the CRM (part 2); the lookups before a write ask the CRM with the key, as the candidates do.
   'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+  // Disconnecting changes the connection: a person's, never an agent's.
+  'crm.disconnect',
 ];
 
 /**
@@ -128,7 +132,7 @@ export const ADMIN_COMMANDS: readonly CommandName[] = [
   'trash.list', 'trash.restore',
   // The CRM panel on Settings is the admin's, as Storage is [builder's call]: a partner manager reads the CRM and picks a
   // deal's partner type on Deals.
-  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
+  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
 ];
 
 /**

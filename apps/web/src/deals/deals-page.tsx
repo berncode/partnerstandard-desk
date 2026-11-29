@@ -316,7 +316,7 @@ export function DealsPage({
                 </div>
                 <div className="flex min-w-0 items-start gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
-                  {!partner && partnersComplete && !viewer && deal.crmId === null && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
+                  {!partner && partnersComplete && !viewer && (deal.crmId === null || !crm) && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
                 {registration && <div className="sm:col-span-full"><RegistrationLine registration={registration} /></div>}
               </li>

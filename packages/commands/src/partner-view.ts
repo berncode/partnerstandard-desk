@@ -172,7 +172,7 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
     .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false }), registeredByName: nameOf(r.registeredById) }));
   const { currency } = await facts;
   const connection = await deps.crmConnections.forCompany(s.named.companyId);
-  const crm = connection && connection.userId === owner ? { kind: connection.kind, lastReadAt: connection.lastReadAt } : null;
+  const crm = connection && connection.status !== 'off' && connection.userId === owner ? { kind: connection.kind, lastReadAt: connection.lastReadAt } : null;
   return ok({
     partnerName: s.partnerName, currency, timeZone: await ownerTimeZone(deps, owner), now: deps.clock(), partnerTypes: s.types.map(refOf),
     deals, registrations, flows, crm,

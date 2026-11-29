@@ -47,7 +47,8 @@ export class TursoCrmConnections implements CrmConnectionStore {
   async key(id: string): Promise<string | null> {
     const [row] = await guarded('crm_key_failed', () => this.db.select({ keyEnc: crmConnections.keyEnc }).from(crmConnections)
       .where(eq(crmConnections.id, id)).limit(1));
-    if (!row) return null;
+    // A disconnected connection has no key: '' (the column can't be null).
+    if (!row || row.keyEnc === '') return null;
     try {
       return await symmetricDecrypt({ key: this.options.key, data: row.keyEnc });
     } catch {
@@ -73,8 +74,12 @@ export class TursoCrmConnections implements CrmConnectionStore {
   /** The key, its last four characters and the status in one update: the id, the match, the cursor and the times stay. */
   async replaceKey(id: string, key: string): Promise<CrmConnection | null> {
     const keyEnc = await guarded('crm_replace_key_failed', () => symmetricEncrypt({ key: this.options.key, data: key }));
+    const [before] = await guarded('crm_replace_key_failed', () => this.db.select({ status: crmConnections.status }).from(crmConnections)
+      .where(eq(crmConnections.id, id)).limit(1));
+    // From `off`: the next read walks every partner deal again (the match stays).
+    const again = before?.status === 'off' ? { cursorAt: null, cursorId: null, walkedAt: null, lastFullAt: null } : {};
     const [row] = await guarded('crm_replace_key_failed', () => this.db.update(crmConnections)
-      .set({ keyEnc, keyLast4: key.slice(-4), status: 'active' }).where(eq(crmConnections.id, id)).returning());
+      .set({ keyEnc, keyLast4: key.slice(-4), status: 'active', ...again }).where(eq(crmConnections.id, id)).returning());
     return row ? connectionOf(row) : null;
   }
 
@@ -97,6 +102,11 @@ export class TursoCrmConnections implements CrmConnectionStore {
 
   async markNeedsKey(id: string): Promise<void> {
     await guarded('crm_needs_key_failed', () => this.db.update(crmConnections).set({ status: 'needs_key' }).where(eq(crmConnections.id, id)));
+  }
+
+  async disconnect(id: string): Promise<void> {
+    await guarded('crm_disconnect_failed', () => this.db.update(crmConnections).set({ status: 'off', keyEnc: '', keyLast4: '' })
+      .where(eq(crmConnections.id, id)));
   }
 
   async due(now: IsoDateTime, everyMs: number): Promise<CrmConnection[]> {

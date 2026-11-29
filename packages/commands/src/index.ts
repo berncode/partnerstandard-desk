@@ -6,7 +6,7 @@ export * from './crm-connections';
 // `writePlan`, `readContext` and the other helpers of crm.ts are for the commands' own modules, not part of the package.
 export {
   CRM_CANDIDATES_PAGE, CRM_COMMAND_BUDGET_MS, CRM_FULL_EVERY_MS, CRM_GONE_CHECKS, CRM_PAGE, CRM_READ_BUDGET_MS, CRM_READ_EVERY_MS,
-  crmCandidates, crmConnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync,
+  crmCandidates, crmConnect, crmDisconnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync,
   type CrmBudget, type CrmCandidates, type CrmFirstRead, type CrmStatus,
 } from './crm';
 // `acceptInCrm` is `acceptRegistration`'s, not part of the package.

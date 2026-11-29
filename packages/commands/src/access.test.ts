@@ -27,7 +27,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
   'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
-  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal'];
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal', 'crm.disconnect'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -190,6 +190,8 @@ describe('can', () => {
       'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
       // Writing deals to the CRM (part 2): only a person writes there, and the lookups before it ask the CRM with the key.
       'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+      // Disconnecting changes the connection: a person's.
+      'crm.disconnect',
     ] as const;
     for (const command of ['crm.status', ...crmOwners] as const) {
       expect(can(owner, command, mine)).toBe(true);
@@ -466,7 +468,7 @@ describe('can by role on a company server (plan 15, task 3)', () => {
     'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.rename', 'company.timezone',
     'trash.list', 'trash.restore',
     // The CRM panel on Settings, as Storage: connecting, setting up and matching are the admin's.
-    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
+    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
   ];
 
   it('nobody without a member manages members or invites: hosted, a test user, a link (plan 15)', () => {

@@ -351,6 +351,15 @@ describe('DealRow: a deal from a connected CRM', () => {
     expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
   });
 
+  it('without a connected CRM (disconnected), a deal from it is as a deal here: its fields are controls and it can be removed', () => {
+    const removed = vi.fn();
+    row({ deal: FROM_CRM, onRemove: removed });
+    expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
+  });
+
   it('offers no Remove on a deal from the CRM, and keeps it on a deal only here', () => {
     const removed = vi.fn();
     row({ deal: FROM_CRM, crm: CRM, onRemove: removed });

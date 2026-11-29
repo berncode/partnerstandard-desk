@@ -56,7 +56,8 @@ export type Connected = { ok: true; connection: CrmConnection; crm: CrmAdapter; 
 /** The company's connection, the actor's own, with its CRM reached with its key; refused while the key is refused. */
 export async function connectedOf(deps: Deps, actor: Actor, company: string): Promise<Connected | Failure> {
   const connection = await deps.crmConnections.forCompany(company);
-  if (!connection || connection.userId !== actor.userId) return NOT_CONNECTED;
+  // Disconnected (`off`) is no connection: nothing is read or written, and there is no key.
+  if (!connection || connection.userId !== actor.userId || connection.status === 'off') return NOT_CONNECTED;
   const name = CRM_NAMES[connection.kind];
   if (connection.status === 'needs_key') return fromCrm({ ok: false, error: 'auth', message: '' }, name);
   const key = await deps.crmConnections.key(connection.id);

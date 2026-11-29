@@ -147,6 +147,33 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       expect(await store.due(new Date(Date.parse(at(60)) - 1).toISOString(), 50 * MINUTE)).toEqual([expect.objectContaining({ companyId: 'co_never' })]);
     });
 
+    it('disconnect: off, the key and its last four emptied; the id, match, cursor and times stay; `due` leaves it out', async () => {
+      const store = await make(() => new Date(T0));
+      const { id } = await store.save(input());
+      await store.markMatched(id, at(1));
+      await store.markRead(id, { cursor: { updatedAt: at(2), id: 'deal-a' }, at: at(3), full: true, walked: true });
+      const before = (await store.forCompany('co_anna'))!;
+      await store.disconnect(id);
+      expect(await store.forCompany('co_anna')).toEqual({ ...before, status: 'off', keyLast4: '' });
+      expect(await store.key(id)).toBeNull();
+      expect(await store.due(at(120), 15 * MINUTE)).toEqual([]);
+      await store.disconnect('crm_missing0000000');
+    });
+
+    it('replaceKey on an off connection: active again, the match kept, the cursor, the first walk and the last full pass cleared', async () => {
+      const store = await make(() => new Date(T0));
+      const { id } = await store.save(input());
+      await store.markMatched(id, at(1));
+      await store.markRead(id, { cursor: { updatedAt: at(2), id: 'deal-a' }, at: at(3), full: true, walked: true });
+      await store.disconnect(id);
+      const after = await store.replaceKey(id, 'again-key-abcd');
+      expect(after).toMatchObject({
+        id, status: 'active', keyLast4: 'abcd', matchedAt: at(1), cursor: null, walkedAt: null, lastFullAt: null, lastReadAt: at(3),
+      });
+      expect(await store.key(id)).toBe('again-key-abcd');
+      expect((await store.due(at(120), 15 * MINUTE)).map((c) => c.id)).toEqual([id]);
+    });
+
     it('deleteForUser removes only that person’s connection, its key with it', async () => {
       const store = await make(() => new Date(T0));
       const anna = await store.save(input());

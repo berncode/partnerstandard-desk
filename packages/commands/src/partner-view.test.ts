@@ -313,6 +313,9 @@ describe('readSharedDeals', () => {
     await w.deps.crmConnections.markNeedsKey(saved.id);
     expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toStrictEqual({ kind: 'twenty', lastReadAt: '2026-11-27T09:00:00.000Z' });
     expect(JSON.stringify(r)).not.toMatch(/crm\.example|k-secret|1234|cursor/);
+    // Disconnected: the partner reads the list as without a CRM.
+    await w.deps.crmConnections.disconnect(saved.id);
+    expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toBeNull();
   });
 
   it('a deal shows its stage as it moves, and an accepted registration in the company’s list shows no next step', async () => {

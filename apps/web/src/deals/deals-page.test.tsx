@@ -709,6 +709,12 @@ describe('DealsPage with a connected CRM', () => {
     expect(within(hereRow!).getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
   });
 
+  it('a deal of a removed partner that came from a CRM now disconnected has its Remove again, as without a CRM', () => {
+    setup({ crm: null, deals: [deal({ id: 'd_crm001', partnerId: 'p_gone01', customer: 'Contoso', crmId: 'crm 1' })] });
+    expect(within(rows()[0]!).getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toBeNull();
+  });
+
   it('has no mark on a row without a CRM', () => {
     setup();
     expect(screen.queryByText(/Twenty/)).toBeNull();

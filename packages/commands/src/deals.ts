@@ -58,7 +58,7 @@ export const emptyBook = (company: string): DealBook => ({ companyId: company, d
 /**
  * The company's connection while Desk writes its deals to the CRM (Ruling P1), the one meaning of "connected": matched,
  * and active or waiting for a new key (a write then answers that the key was refused, and changes nothing). Null: not
- * connected (no connection, or not matched yet), so a deal from the CRM is changed and removed in Desk only (`crmOff`).
+ * connected (no connection, disconnected, or not matched yet), so a deal from the CRM is changed and removed in Desk only (`crmOff`).
  */
 export async function crmWrites(deps: Deps, company: string): Promise<CrmConnection | null> {
   const connection = await deps.crmConnections.forCompany(company);
@@ -72,8 +72,8 @@ export async function crmWrites(deps: Deps, company: string): Promise<CrmConnect
  * and before the match: until then the Deals list works as without a CRM (final review, C2).
  */
 async function startsInCrm(deps: Deps, company: string): Promise<Failure | null> {
-  const connection = await deps.crmConnections.forCompany(company);
-  return connection && connection.matchedAt !== null ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
+  const connection = await crmWrites(deps, company);
+  return connection ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
 }
 
 /**
@@ -257,7 +257,11 @@ export const changeDeal = ownCompanyOnly(async function changeDeal(
       if (references) return references;
     }
   }
-  const change: DealChange = { kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}) };
+  // Not connected (none, off, not matched yet): a deal from the CRM is changed as a Desk deal, with its last values.
+  const crmOff = (await crmWrites(deps, company)) === null;
+  const change: DealChange = {
+    kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}), ...(crmOff ? { crmOff: true as const } : {}),
+  };
   const out = await deps.dealBooks.apply({ fileId }, change, stampOf(deps, actor));
   if (!out.ok) return fromStore(out);
   await record(deps, actor, 'deals.change', fileId, [dealId]);

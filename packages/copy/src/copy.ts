@@ -149,6 +149,13 @@ export const COPY = {
   CRM_READ_NOW: 'Read now',
   CRM_READ_DONE: 'Read.',
   CRM_MATCH_AGAIN: 'Change the match',
+  /** Disconnect (part 2, point 9): Desk stops reading, keeps the matches, and leaves everything in the CRM as it is. */
+  CRM_DISCONNECT: 'Disconnect',
+  CRM_DISCONNECT_TITLE: (crm: string) => `Disconnect ${crm}?`,
+  CRM_DISCONNECT_TEXT: (crm: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field Partner too.`,
+  CRM_DISCONNECTED: (crm: string) => `Disconnected from ${crm}.`,
+  CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: the matches stay, and PartnerStandard Desk reads every partner deal again.`,
+  CRM_CONNECT_AGAIN: 'Connect again',
   CRM_LOADING: 'Looking at Twenty…',
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
