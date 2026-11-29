@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { COPY } from '@partner-desk/copy';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { buttonVariants } from '@/ui/button';
+import { ConfirmDialog } from '@/ui/confirm-dialog';
 import { RemoveCrmDeal } from './remove-crm-deal';
 
 type Props = Parameters<typeof RemoveCrmDeal>[0];
@@ -39,6 +41,20 @@ describe('RemoveCrmDeal: the question on Remove for a deal in Twenty (the owner,
   it('picks neither answer for the person: Cancel has the focus when it opens', () => {
     ask();
     expect(within(dialog()).getByRole('button', { name: COPY.CANCEL })).toHaveFocus();
+  });
+
+  it('Delete looks like ConfirmDialog’s action that takes something away; Keep is a plain button; neither has the focus (T7 M4)', () => {
+    render(<ConfirmDialog open onOpenChange={() => undefined} title="Remove it?" text="It goes." action="Remove" onConfirm={() => undefined} />);
+    const { className } = within(screen.getByRole('dialog', { name: 'Remove it?' })).getByRole('button', { name: 'Remove' });
+    cleanup();
+    ask();
+    const asked = dialog();
+    const del = within(asked).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('Twenty') });
+    const keep = within(asked).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') });
+    expect(del.className).toBe(className);
+    expect(keep.className).toBe(buttonVariants({ variant: 'secondary' }));
+    expect(del).not.toHaveFocus();
+    expect(keep).not.toHaveFocus();
   });
 
   it('answers delete or keep with the button pressed', async () => {

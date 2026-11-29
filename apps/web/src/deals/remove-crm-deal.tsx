@@ -2,7 +2,7 @@
 
 // Remove on a deal from the connected CRM asks every time what happens there (the owner, issue 14, 2026-11-29): also
 // delete it in the CRM (its trash), or keep it there without a partner. Neither answer is picked for the person: the
-// focus opens on Cancel, as ConfirmDialog's does, and both answers look alike but for Delete's warning color. A deal
+// focus opens on Cancel, as ConfirmDialog's does; Keep is a plain button, Delete looks like ConfirmDialog's action. A deal
 // that is only here, or any deal while no CRM is connected, keeps today's confirmation.
 import type { Deal } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
@@ -33,7 +33,10 @@ export function RemoveCrmDeal({ deal, crm, made, busy = false, onAnswer, onCance
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <Button variant="ghost" disabled={busy} onClick={onCancel}>{COPY.CANCEL}</Button>
             <Button disabled={busy} aria-busy={busy || undefined} onClick={() => answer('keep')}>{COPY.REMOVE_CRM_KEEP(crm)}</Button>
-            <Button className="text-danger" disabled={busy} aria-busy={busy || undefined} onClick={() => answer('delete')}>{COPY.REMOVE_CRM_DELETE(crm)}</Button>
+            {/* As ConfirmDialog's action that takes something away (confirm-dialog.tsx), so it reads as the same warning. */}
+            <Button variant="danger" className="border border-danger/40" disabled={busy} aria-busy={busy || undefined} onClick={() => answer('delete')}>
+              {COPY.REMOVE_CRM_DELETE(crm)}
+            </Button>
           </div>
         </DialogContent>
       )}
