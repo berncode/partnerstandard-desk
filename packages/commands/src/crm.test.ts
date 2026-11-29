@@ -1,4 +1,4 @@
-import { type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmResult, type DealBook } from '@partner-desk/core';
+import { type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmResult, type DealBook, type DealBookChange } from '@partner-desk/core';
 import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
@@ -418,6 +418,42 @@ describe('crmSync', () => {
     await w.crm.remove('opp-1', 'destroy');
     expect(await crmSync(w.deps, owner, { companyId, full: true })).toEqual({ ok: true, value: { changed: 1, more: false } });
     expect((await bookOf(w)).deals).toEqual([]);
+  });
+
+  it('the full pass asks about 20 other deals each day, so two days in a row ask 40 different ones', async () => {
+    const w = await connected();
+    // 45 deals Desk shows that Twenty no longer lists with a partner, read before the cursor.
+    const ids = Array.from({ length: 45 }, (_, i) => `opp-q${String(i).padStart(2, '0')}`);
+    for (const id of ids) await w.crm.putDeal(crmDeal(id, { company: KESTREL, updatedAt: at(0) }));
+    const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+    const rows = ids.map((id): DealBookChange => ({ kind: 'crmSet', values: {
+      partnerId: w.nwReseller, crmId: id, customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example', name: id, value: null, status: 'open',
+      stage: 'registered', stageSince: '2026-10-20', closedOn: null, ourOwner: '',
+    } }));
+    expect((await w.deps.dealBooks.applyMany({ fileId }, rows, { now: TEST_NOW, actor: 'From Twenty' })).ok).toBe(true);
+    const asked = vi.spyOn(w.crm, 'deal');
+    value(await crmSync({ ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' }, owner, { companyId }));
+    const first = asked.mock.calls.map((call) => call[0]);
+    asked.mockClear();
+    value(await crmSync({ ...w.deps, clock: () => '2026-10-30T10:00:00.000Z' }, owner, { companyId }));
+    const second = asked.mock.calls.map((call) => call[0]);
+    expect(first).toHaveLength(20);
+    expect(second).toHaveLength(20);
+    expect(new Set([...first, ...second]).size).toBe(40);
+  });
+
+  it('the full pass asks about the deals of made and problem rows too, so a made row goes once its deal is gone for good', async () => {
+    const w = await connected();
+    const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+    const put = await w.deps.dealBooks.applyMany({ fileId }, [
+      { kind: 'crmPut', row: { id: 'cr_made01', kind: 'made', crmId: 'opp-made', crmName: 'Gull launch', desk: '' } },
+      { kind: 'crmPut', row: { id: 'cr_prob01', kind: 'problem', crmId: 'opp-prob', crmName: 'Tern pilot', desk: 'protected:dr_aaaaaa' } },
+    ], { now: TEST_NOW, actor: 'Test' });
+    expect(put.ok).toBe(true);
+    const asked = vi.spyOn(w.crm, 'deal');
+    value(await crmSync(w.deps, owner, { companyId, full: true }));
+    expect(asked.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining(['opp-made', 'opp-prob']));
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'made' || r.crmId === 'opp-prob')).toEqual([]);
   });
 
   it('a deal moved to Twenty’s trash leaves the list on the next read', async () => {

@@ -26,7 +26,8 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
-  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'];
+  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -185,7 +186,11 @@ describe('can', () => {
   });
 
   it('lets an agent read the CRM connection’s state, and never connect, set up, match, pick, read the CRM or its candidates', () => {
-    const crmOwners = ['crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'] as const;
+    const crmOwners = [
+      'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+      // Writing deals to the CRM (part 2): only a person writes there, and the lookups before it ask the CRM with the key.
+      'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+    ] as const;
     for (const command of ['crm.status', ...crmOwners] as const) {
       expect(can(owner, command, mine)).toBe(true);
       expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);

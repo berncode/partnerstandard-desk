@@ -29,6 +29,9 @@ export const COMMAND_NAMES = [
   // A company's CRM connection (Connect a CRM, part 1): its state, connecting, adding what Desk needs, the match, a deal's
   // partner type, reading the CRM, what the match screen proposes, and its search for a CRM company by name.
   'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  // Writing deals to the CRM (part 2): what the CRM has at a registration's customer, the open deals Desk had before the
+  // connection, and linking or creating one of those there. Accepting and removing keep their own commands.
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -71,6 +74,8 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   // type is a person's answer to a problem, and reading the CRM writes as the CRM; an agent reads the deals as they are.
   // The candidates and the company search ask the CRM with the key: the match screen's, not a tool [builder's call].
   'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  // Only a person writes to the CRM (part 2); the lookups before a write ask the CRM with the key, as the candidates do.
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
 ];
 
 /**

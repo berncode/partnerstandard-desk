@@ -170,6 +170,13 @@ export const COPY = {
     `${crm} no longer names ${partner} on ${deal}; their registration protects it until ${until}.`,
   CRM_MATCH_STAGES: 'Match the stages',
   CRM_MATCH_PARTNERS: 'Match the partners',
+  /** The CRM refused a new company: a company in its trash has that website. */
+  CRM_IN_TRASH: (crm: string, domain: string) =>
+    `${crm} has a company with the website ${domain} in its trash. Restore it there or delete it for good, then accept again.`,
+  /** A deal Desk would create in the CRM is at a Desk stage no CRM stage is matched to. `stage`: the Desk stage's label. */
+  CRM_NO_STAGE_FOR: (crm: string, stage: string) => `No stage in ${crm} is matched to ${stage}. Change the match on Settings.`,
+  /** A CRM deal that names another partner can't be linked to this one. */
+  CRM_LINK_OTHER: (crm: string, partner: string) => `This deal names ${partner} as partner in ${crm}.`,
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */

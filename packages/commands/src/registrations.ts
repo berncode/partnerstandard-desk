@@ -4,15 +4,16 @@
 // file only: an event holds ids, never a customer, a deal or a note.
 import {
   REGISTRATION_STATES, registrationConflicts, waitingForAnswer, withShownProtection,
-  type DealBook, type Registration, type RegistrationChange, type RegistrationConflicts,
+  type DealBook, type PartnerBook, type Registration, type RegistrationChange, type RegistrationConflicts,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can, type CommandName } from './access';
 import type { Actor } from './actor';
+import { acceptInCrm, crmChoiceInput } from './crm-push';
 import type { Deps } from './deps';
-import { dealsEntry, partnerBookOf, stampOf, withCompany } from './deals';
+import { crmWrites, dealsEntry, partnerBookOf, stampOf, withCompany } from './deals';
 import { ownerToday } from './map-shared';
 import { companyOf, ownCompanyOnly } from './own-company';
 import { fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
@@ -34,7 +35,8 @@ const readInput = z.object({
   companyId, partnerId: id.optional(), state: z.enum(REGISTRATION_STATES).optional(), withConflicts: z.literal(true).optional(),
   asShown: z.literal(true).optional(),
 }).strict();
-const acceptInput = z.object({ companyId, id, expectedUpdatedAt: expected }).strict();
+/** `crm`: how the deal gets to the connected CRM (crm-push.ts); needed while connected, refused while not. */
+const acceptInput = z.object({ companyId, id, expectedUpdatedAt: expected, crm: crmChoiceInput.optional() }).strict();
 /** The reason is core's to judge ('maybe' is refused there with the shared message); this keeps a hostile body small. */
 const declineInput = z.object({
   companyId, id, expectedUpdatedAt: expected, reason: z.string().max(64), note: z.string().max(2000).optional(),
@@ -86,24 +88,29 @@ async function answerTarget(deps: Deps, actor: Actor, company: string, command: 
  * on that partner's account, else nobody. The deal and the registration are written in one write; a second answer, or an
  * answer on an old screen, is a conflict and writes nothing. A registration whose partner type is no longer in Partners
  * is refused as `addDeal` refuses it (COPY.PARTNER_GONE), and nothing is written. Event: the registration's id and the deal's.
+ * While the CRM is connected (`crmWrites`), `crm` says how the deal gets there (create it, or link it to a deal there),
+ * and the CRM is written first (`acceptInCrm`); without it the accept is refused, as `crm` is while not connected.
  */
 export const acceptRegistration = ownCompanyOnly(async function acceptRegistration(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ snapshot: Snapshot<DealBook>; dealId: string }>> {
   const parsed = acceptInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, id: registrationId, expectedUpdatedAt } = parsed.data;
+  const { companyId: company, id: registrationId, expectedUpdatedAt, crm } = parsed.data;
   const target = await answerTarget(deps, actor, company, 'registrations.accept');
   if (!target.ok) return target;
+  if (((await crmWrites(deps, company)) === null) !== (crm === undefined)) return invalid();
   const { fileId } = target;
   const current = await deps.dealBooks.read({ fileId });
   if (!current.ok) return fromStore(current);
   const row = current.snapshot.value.registrations.find((r) => r.id === registrationId);
   // A registration that is gone, or answered, is the store's to refuse: the Partners file is read for a waiting one only.
   let partnerOwnerId: string | null = null;
+  let partnerBook: PartnerBook | null = null;
   if (row && row.state === 'waiting') {
     const partners = await partnerBookOf(deps, actor, company);
     if (!partners.ok) return partners;
+    partnerBook = partners.book;
     const partner = partners.book.partners.find((p) => p.id === row.partnerId);
     // A partner type gone from Partners (a hand edit, or removed since this screen read) takes no new deal, as `addDeal`.
     if (!partner) return refused('partnerId', COPY.PARTNER_GONE);
@@ -111,10 +118,13 @@ export const acceptRegistration = ownCompanyOnly(async function acceptRegistrati
     if (person && person.accountId === partner.accountId) partnerOwnerId = person.id;
   }
   const { rules } = await factsRules(deps, company, mayReadFacts(actor));
-  const change: RegistrationChange = {
+  const change: Extract<RegistrationChange, { kind: 'accept' }> = {
     kind: 'accept', id: registrationId, expectedUpdatedAt, today: await ownerToday(deps, actor.userId),
     protectDays: rules.protect, partnerOwnerId,
   };
+  if (crm !== undefined) {
+    return acceptInCrm(deps, actor, { company, fileId, book: current.snapshot.value, change, partners: partnerBook, choice: crm });
+  }
   const out = await deps.dealBooks.apply({ fileId }, change, stampOf(deps, actor));
   if (!out.ok) return fromStore(out);
   // An accept always names the deal it made.
