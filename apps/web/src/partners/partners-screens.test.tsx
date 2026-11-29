@@ -1,17 +1,27 @@
 // @vitest-environment jsdom
 import { anAccount, marketLink, partner, sampleBook } from '@partner-desk/core/test-builders';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push, refresh: () => undefined }),
+  // The address as the browser has it now, as Next gives it to a page.
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock('@/app/(signed-in)/actions/partners', () => ({ partnerChange: vi.fn(), partnerImport: vi.fn(), partnerRemoveType: vi.fn(), partnerQuiet: vi.fn() }));
+vi.mock('@/app/(signed-in)/actions/markets', () => ({ marketChange: vi.fn(), marketExclusionsImport: vi.fn() }));
+vi.mock('@/app/(signed-in)/actions/proposals', () => ({ proposalAccept: vi.fn(), proposalReject: vi.fn() }));
+vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 
 import { EmptyFilter, EmptyView, FindPartnersLink, NoPartnersYet } from './empty-states';
 import { FilterBar, ViewTabs } from './filters';
 import { PartnersBoard } from './partners-board';
 import { partnersFor, type MarketOption, type PartnerQuery } from './partners-model';
 import { PartnersTable } from './partners-table';
+
+const { PartnersView } = await import('@/app/(signed-in)/partners/partners-view');
 
 const book = sampleBook({
   accounts: [
@@ -29,7 +39,7 @@ const markets: MarketOption[] = [
   { marketId: 'm_a', displayName: 'Austria · Reseller', archived: false },
   { marketId: 'm_b', displayName: 'Germany · Reseller', archived: false },
 ];
-const query: PartnerQuery = { view: 'potential', type: null, market: null, program: null, stage: null, health: null, sort: 'recent', layout: 'list' };
+const query: PartnerQuery = { view: 'potential', type: null, market: null, program: null, stage: null, health: null, activity: null, sort: 'recent', layout: 'list' };
 const savedIdFor = (id: string) => id;
 /** p_2 was just added: its add isn't saved yet. */
 const p2Unsaved = (id: string) => (id === 'a_2' ? null : id);
@@ -250,5 +260,123 @@ describe('the empty states', () => {
   it('the Find partners link goes to Markets', () => {
     render(<FindPartnersLink />);
     expect(screen.getByRole('link', { name: 'Find partners' })).toHaveAttribute('href', '/markets?find=partners');
+  });
+});
+
+describe('the filter for no activity for 90 days', () => {
+  const growth = { stage: 'growth' as const, step: null, signedDate: '2026-01-15' };
+  const active = sampleBook({
+    accounts: [
+      anAccount({ id: 'a_1', company: 'Acme GmbH', website: 'acme.example' }),
+      anAccount({ id: 'a_2', company: 'Globex', website: 'globex.example' }),
+      anAccount({ id: 'a_3', company: 'Initech', website: 'initech.example' }),
+    ],
+    partners: [
+      partner({ id: 'p_1', accountId: 'a_1', ...growth }),
+      partner({ id: 'p_2', accountId: 'a_2', ...growth }),
+      partner({ id: 'p_3', accountId: 'a_3' }),
+    ],
+    people: [], calls: [], qualifications: [], marketLinks: [],
+  });
+  const quiet = vi.fn();
+  const show = (search: string, props: { storage?: 'google' | 'memory' } = {}) => {
+    window.history.replaceState(null, '', `/partners${search}`);
+    const view = () => (
+      <PartnersView initial={{ value: active, issues: [] }} markets={markets} programs={[]} programsListed actor="Anna" today="2026-11-29"
+        storage={props.storage ?? 'google'} quiet={quiet} />
+    );
+    const out = render(view());
+    return { ...out, again: (next: string) => { window.history.replaceState(null, '', `/partners${next}`); out.rerender(view()); } };
+  };
+  const names = () => screen.queryAllByTestId('partner-row').map((r) => r.textContent ?? '');
+
+  beforeEach(() => { quiet.mockReset(); });
+  afterEach(cleanup);
+
+  it('shows only the partners the read answers, in the list', async () => {
+    quiet.mockResolvedValue({ ok: true, ids: ['p_2'] });
+    show('?view=active&activity=none');
+    await waitFor(() => expect(names()).toHaveLength(1));
+    expect(names()[0]).toContain('Globex');
+    expect(quiet).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only those partners on the board', async () => {
+    quiet.mockResolvedValue({ ok: true, ids: ['p_2'] });
+    show('?view=active&activity=none&layout=board');
+    await waitFor(() => expect(screen.getByText('Globex')).toBeInTheDocument());
+    expect(screen.queryByText('Acme GmbH')).toBeNull();
+    expect(screen.queryByText('Initech')).toBeNull();
+  });
+
+  it('shows the loading line, and no partner, while it reads', async () => {
+    quiet.mockReturnValue(new Promise(() => undefined));
+    show('?view=active&activity=none');
+    expect(await screen.findByRole('status', { name: 'Loading…' })).toBeInTheDocument();
+    expect(names()).toEqual([]);
+    expect(screen.queryByText('Acme GmbH')).toBeNull();
+    expect(screen.queryByText('Globex')).toBeNull();
+  });
+
+  it('shows the failure of the read, with Reconnect Google when it says auth, and no partner', async () => {
+    quiet.mockResolvedValue({ ok: false, error: 'auth', message: 'Reconnect Google to go on.' });
+    show('?view=active&activity=none');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Reconnect Google to go on.');
+    expect(within(alert).getByRole('button', { name: 'Reconnect Google' })).toBeInTheDocument();
+    expect(names()).toEqual([]);
+  });
+
+  it('shows a failure of another kind without the button, and a thrown read as unavailable', async () => {
+    quiet.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Google Sheets isn’t responding right now. Try again in a moment.' });
+    const { unmount } = show('?view=active&activity=none');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Google Sheets isn’t responding right now. Try again in a moment.');
+    expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
+    unmount();
+    quiet.mockRejectedValueOnce(new Error('network'));
+    show('?view=active&activity=none');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Google Sheets isn’t responding right now. Try again in a moment.');
+  });
+
+  it('reads once per visit with the filter, and again when the filter is turned on again', async () => {
+    quiet.mockResolvedValue({ ok: true, ids: ['p_1'] });
+    const { again } = show('?view=active');
+    expect(quiet).not.toHaveBeenCalled();
+    expect(names()).toHaveLength(2);
+    again('?view=active&activity=none');
+    await waitFor(() => expect(names()).toHaveLength(1));
+    expect(quiet).toHaveBeenCalledTimes(1);
+    again('?view=active&activity=none&layout=board');
+    again('?view=active');
+    await waitFor(() => expect(names()).toHaveLength(2));
+    quiet.mockResolvedValue({ ok: true, ids: ['p_2'] });
+    again('?view=active&activity=none');
+    // The old answer is gone: the line shows until the new one comes.
+    expect(screen.queryByText('Acme GmbH')).toBeNull();
+    await waitFor(() => expect(names()[0]).toContain('Globex'));
+    expect(quiet).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns on and off from the filter bar', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<FilterBar query={{ ...query, view: 'active' }} markets={markets} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'No activity for 90 days' }));
+    expect(onChange).toHaveBeenLastCalledWith({ activity: 'none' });
+    rerender(<FilterBar query={{ ...query, view: 'active', activity: 'none' }} markets={markets} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'No activity for 90 days' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'No activity for 90 days' }));
+    expect(onChange).toHaveBeenLastCalledWith({ activity: null });
+    rerender(<FilterBar query={{ ...query, view: 'closed' }} markets={markets} onChange={onChange} />);
+    expect(screen.queryByRole('button', { name: 'No activity for 90 days' })).toBeNull();
+  });
+
+  it('is offered in the Active view only, as a button that is pressed while it is on, and clears with the others', async () => {
+    quiet.mockResolvedValue({ ok: true, ids: [] });
+    show('?view=active');
+    const button = screen.getByRole('button', { name: 'No activity for 90 days' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    cleanup();
+    show('?view=potential');
+    expect(screen.queryByRole('button', { name: 'No activity for 90 days' })).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import { ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 import { cn } from '@/ui/cn';
 import { AppLink } from '@/ui/preview';
+import { partnersAddress } from '@/partners/partners-model';
 import { Block, EMPTY, NAME } from './block';
 import { marketAddress, programAddress } from './overview-links';
 import { CountButton, ShortList, sizeOf, useShortList, type ListOf } from './short-list';
@@ -17,8 +18,9 @@ type Overview = OverviewRead['overview'];
 
 /** A check is one per market, per hypothesis of a market, or per program. */
 const checkKey = (check: OverviewCheck): string =>
-  check.kind === 'hypothesisDoesntHold' ? `${check.kind}:${check.marketId}:${check.hypothesisId}`
-    : `${check.kind}:${check.kind === 'marketNoSigned' ? check.marketId : check.programId}`;
+  check.kind === 'noActivity' ? check.kind
+    : check.kind === 'hypothesisDoesntHold' ? `${check.kind}:${check.marketId}:${check.hypothesisId}`
+      : `${check.kind}:${check.kind === 'marketNoSigned' ? check.marketId : check.programId}`;
 
 interface CheckRow {
   sees: string;
@@ -64,6 +66,13 @@ function checkRow(check: OverviewCheck, overview: Overview, titles: ReadonlyMap<
         todo: COPY.OVERVIEW_CHECK_TARGET_TODO, list: { kind: 'reviews', refs: check.below }, label: COPY.OVERVIEW_CHECK_REVIEWS(check.below.length),
         about: ofProgram(check.programId),
       };
+    case 'noActivity':
+      // Not about one market or program: the link opens Partners with the filter on, and its list is the partners themselves.
+      return {
+        sees: COPY.OVERVIEW_CHECK_QUIET(check.partners.length), todo: COPY.OVERVIEW_CHECK_QUIET_TODO,
+        list: { kind: 'partners', ids: check.partners }, label: COPY.OVERVIEW_CHECK_PARTNERS(check.partners.length),
+        about: { href: partnersAddress({ view: 'active', activity: 'none' }), name: COPY.NAV_PARTNERS },
+      };
   }
 }
 
@@ -96,7 +105,7 @@ function CheckLine({ row, read }: { row: CheckRow; read: OverviewRead }) {
 }
 
 /**
- * The checks that apply, in the order 1 to 4 and then by the market's or program's order (decision 15). Each sentence
+ * The checks that apply, in the order 1 to 5 and then by the market's or program's order (decision 15). Each sentence
  * stays one copy line; the market or program it is about opens from the link at the end of its row (controller's
  * ruling on the design's "the market's name opens the market", Task 5 review).
  */

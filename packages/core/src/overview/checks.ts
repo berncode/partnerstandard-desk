@@ -18,12 +18,22 @@ export type OverviewCheck =
   | { kind: 'marketNoSigned'; marketId: string; reached: string[] }
   | { kind: 'hypothesisDoesntHold'; marketId: string; hypothesisId: string; hypothesisName: string; reviews: ReviewRef[] }
   | { kind: 'signedNoDeal'; programId: string; signed90: string[]; withDeal: string[] }
-  | { kind: 'belowTarget'; programId: string; below: ReviewRef[]; of: ReviewRef[] };
+  | { kind: 'belowTarget'; programId: string; below: ReviewRef[]; of: ReviewRef[] }
+  | { kind: 'noActivity'; partners: string[] };
 
 const key = (r: { mapId: string; reviewId: string }) => `${r.mapId}/${r.reviewId}`;
 
 export function overviewChecks(input: OverviewInput, numbers: OverviewNumbers): OverviewCheck[] {
-  return [...marketChecks(input), ...hypothesisChecks(input, numbers), ...activationChecks(input, numbers), ...targetChecks(input, numbers)];
+  return [
+    ...marketChecks(input), ...hypothesisChecks(input, numbers), ...activationChecks(input, numbers), ...targetChecks(input, numbers),
+    ...quietChecks(input),
+  ];
+}
+
+// Check 5. The paper partnership watch: it holds as of today, whatever the period, and is there only when the list isn't empty.
+// The ids come from `quietPartners` (the command gathers its inputs), so a MAP or Deals file that couldn't be read never adds one.
+function quietChecks(input: OverviewInput): OverviewCheck[] {
+  return input.quiet.length === 0 ? [] : [{ kind: 'noActivity', partners: input.quiet }];
 }
 
 // Check 1. Every market of the page, signed or not read: its counts come from the Partners file, which was read.

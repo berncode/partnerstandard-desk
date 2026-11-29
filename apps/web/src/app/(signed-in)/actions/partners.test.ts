@@ -13,7 +13,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { partnerChange, partnerImport, partnerRemoveType, recreatePartners } = await import('./partners');
+const { partnerChange, partnerImport, partnerQuiet, partnerRemoveType, recreatePartners } = await import('./partners');
 const { marketCreate } = await import('./markets');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
@@ -260,5 +260,37 @@ describe('partnerRemoveType', () => {
     expect(await partnerRemoveType({ partnerId: 'p_1' })).toMatchObject({ ok: false, error: 'invalid' });
     state.session = null;
     expect(await partnerRemoveType({ partnerId: 'p_1', expected: ['p_1'] })).toEqual(SIGNED_OUT);
+  });
+});
+
+describe('partnerQuiet', () => {
+  /** A signed partner 120 days before the test clock, straight through the store: no signing event. */
+  async function quietPartner() {
+    const account = await partnerChange(addAcme);
+    if (!account.ok || !account.entityId) throw new Error('setup');
+    const section = await partnerChange(addSection(account.entityId));
+    if (!section.ok || !section.entityId) throw new Error('setup');
+    const book = (await state.deps.directory.partnerBook(COMPANY))!;
+    const signed = await state.deps.partnerBooks.apply({ fileId: book.fileId }, { kind: 'markSigned', partnerId: section.entityId, signedDate: '2026-06-30' }, { now: '2026-06-30T08:00:00.000Z', actor: 'Hand' });
+    if (!signed.ok) throw new Error('setup');
+    return section.entityId;
+  }
+
+  it('answers the ids of the signed partners with no activity for 90 days, from the signed-in person’s own company', async () => {
+    expect(await partnerQuiet()).toEqual({ ok: true, ids: [] });
+    const id = await quietPartner();
+    expect(await partnerQuiet()).toEqual({ ok: true, ids: [id] });
+  });
+
+  it('takes no input: no company id can come from the client', () => {
+    expect(partnerQuiet.length).toBe(0);
+  });
+
+  it('answers a refusal the way the other actions do, and a signed-out visitor', async () => {
+    const read = vi.spyOn(state.deps.partnerBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable', message: COPY.UNAVAILABLE_MESSAGE });
+    expect(await partnerQuiet()).toMatchObject({ ok: false, error: 'unavailable' });
+    read.mockRestore();
+    state.session = null;
+    expect(await partnerQuiet()).toEqual(SIGNED_OUT);
   });
 });

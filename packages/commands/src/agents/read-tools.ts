@@ -1,7 +1,7 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
   DEAL_STATUSES, type Deal, type DealBook, dealFlowOf, type DealLines, leadsOf, shownLead, type ShownLead, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime,
-  type PartnerBook, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
+  type PartnerBook, QUIET_DAYS, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
 import { OPERATING_MODELS, PARTNER_CATEGORIES, PARTNER_TYPES, partnerTypesIn, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -238,7 +238,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews below their target). period: '
       + 'quarter (default), last-quarter or last-12-months. Each count a person can open is a list of partner, review or deal '
       + 'ids, and partners and deals name them; a market\'s counts, the deal values, the reviews\' targets and actuals, '
-      + 'waiting and unread are plain numbers. A check advises; a person decides what to change.',
+      + 'waiting and unread are plain numbers. A check advises; a person decides what to change. The check noActivity lists the '
+      + `signed partners with no activity for ${QUIET_DAYS} days (partner ids), as of today, whatever the period.`,
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),

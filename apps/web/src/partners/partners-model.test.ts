@@ -38,7 +38,7 @@ const markets: MarketOption[] = [
   { marketId: 'm_d', displayName: 'Spain · Reseller', archived: true },
 ];
 const query = (over: Partial<PartnerQuery> = {}): PartnerQuery => ({
-  view: 'potential', type: null, market: null, program: null, stage: null, health: null, sort: 'recent', layout: 'list', ...over,
+  view: 'potential', type: null, market: null, program: null, stage: null, health: null, activity: null, sort: 'recent', layout: 'list', ...over,
 });
 const names = (q: PartnerQuery) => partnersFor(book, q).map((p) => accountOf(book, p)?.company ?? '');
 
@@ -75,6 +75,34 @@ describe('parseQuery and queryString', () => {
     // The address opens what it says: read again, it is that query with no other filter.
     expect(parseQuery(new URLSearchParams(partnersAddress({ view: 'active', stage: 'growth', market: 'm_a' }).split('?')[1]), book.partners))
       .toEqual(query({ view: 'active', stage: 'growth', market: 'm_a' }));
+  });
+
+  it('reads activity=none in the Active view and drops it in Potential and Closed', () => {
+    expect(parseQuery(new URLSearchParams('view=active&activity=none'), book.partners)).toEqual(query({ view: 'active', activity: 'none' }));
+    expect(parseQuery(new URLSearchParams('view=potential&activity=none'), book.partners)).toEqual(query({ view: 'potential' }));
+    expect(parseQuery(new URLSearchParams('view=closed&activity=none'), book.partners)).toEqual(query({ view: 'closed' }));
+    expect(parseQuery(new URLSearchParams('view=active&activity=some'), book.partners).activity).toBeNull();
+  });
+
+  it('writes activity=none in the address, and it round-trips', () => {
+    const q = query({ view: 'active', activity: 'none', layout: 'board' });
+    expect(queryString(q)).toBe('?view=active&activity=none&layout=board');
+    expect(parseQuery(new URLSearchParams(queryString(q)), book.partners)).toEqual(q);
+  });
+
+  it('counts activity as a filter, clears it with the others, and drops it when the view changes', () => {
+    const q = query({ view: 'active', activity: 'none' });
+    expect(hasFilters(q)).toBe(true);
+    expect(hasFilters(query({ view: 'active' }))).toBe(false);
+    expect(withoutFilters(q)).toEqual(query({ view: 'active' }));
+    expect(switchView(q, 'closed').activity).toBeNull();
+    expect(switchView(q, 'potential').activity).toBeNull();
+  });
+
+  it('gives the address of the partners with no activity', () => {
+    expect(partnersAddress({ view: 'active', activity: 'none' })).toBe('/partners?view=active&activity=none');
+    expect(parseQuery(new URLSearchParams(partnersAddress({ view: 'active', activity: 'none' }).split('?')[1]), book.partners))
+      .toEqual(query({ view: 'active', activity: 'none' }));
   });
 
   it('switching view keeps type, market and layout and clears the stage', () => {

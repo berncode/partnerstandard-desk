@@ -1,10 +1,10 @@
 'use server';
 
-import { changePartner, importPartners, invalid, recreatePartnerBook, removePartnerType } from '@partner-desk/commands';
+import { changePartner, importPartners, invalid, readQuietPartners, recreatePartnerBook, removePartnerType } from '@partner-desk/commands';
 import type { PartnerBook } from '@partner-desk/core';
 import { z } from 'zod';
-import type { RemoteBatchResult, RemoteResult } from '@/editor/remote';
-import { asOwner, batched, changed, read, refused } from './context';
+import type { RemoteBatchResult, RemoteOutcome, RemoteResult } from '@/editor/remote';
+import { asOwner, batched, changed, done, read, refused } from './context';
 
 // Every action works on the signed-in person's own Partner book. The company id comes from the session only.
 
@@ -59,6 +59,19 @@ export async function partnerRemoveType(input: unknown): Promise<RemoteBatchResu
     if (!parsed.success) return refused(invalid());
     const { partnerId, expected, items } = parsed.data;
     return batched(await removePartnerType(deps, actor, { companyId: await companyId(), partnerId, expected, ...(items !== undefined ? { items } : {}) }));
+  });
+}
+
+/**
+ * The ids of the signed partners with no activity for 90 days, for the Partners filter (the paper partnership watch). It
+ * takes no input: the company is the signed-in person's own. [builder's call] It answers `{ ok: true, ids }`, not a
+ * `RemoteResult`: that one carries a file's snapshot, and this read has no file to hand over. Costs if wrong: one type to
+ * change in the page that calls it.
+ */
+export async function partnerQuiet(): Promise<RemoteOutcome<{ ids: string[] }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const out = await readQuietPartners(deps, actor, { companyId: await companyId() });
+    return done(out.ok ? { ...out, value: { ids: out.value.map((line) => line.partnerId) } } : out);
   });
 }
 
