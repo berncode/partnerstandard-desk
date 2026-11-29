@@ -183,6 +183,41 @@ describe('changePlanInView: the plan link’s rules hold', () => {
     expect(value(await readPlanInView(w.deps, w.lena, { mapId: w.ids.litMap })).read.record.stage).toBe('exit');
   });
 
+  it('her Undo with her save’s token puts back the date it replaced and her row’s stamp, in her own plan (issue 16)', async () => {
+    const w = await setup();
+    const before = (await stored(w)).activities.find((a) => a.id === w.ids.theirs)!;
+    w.deps.clock = () => '2026-11-27T10:00:00.000Z';
+    const done = value(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'done')));
+    expect(done).toMatchObject({ lastProgressAt: '2026-11-27T10:00:00.000Z', undoToken: expect.any(String) });
+    w.deps.clock = () => '2026-11-27T10:01:00.000Z';
+    const back = value(await changePlanInView(w.deps, w.lena, {
+      mapId: w.ids.litMap,
+      change: {
+        kind: 'update', entity: 'activity', id: w.ids.theirs, patch: { status: before.status, completedDate: before.completedDate },
+        expectedUpdatedAt: done.lastProgressAt,
+      },
+      undo: { token: done.undoToken },
+    }));
+    expect(back.lastProgressAt).toBe(NOW);
+    expect((await w.deps.directory.map(w.ids.litMap))!.lastChangeAt).toBe(NOW);
+    expect((await stored(w)).activities.find((a) => a.id === w.ids.theirs)).toEqual(before);
+  });
+
+  it('her Undo with a token that isn’t her last save’s puts nothing back: it counts as a save now', async () => {
+    const w = await setup();
+    w.deps.clock = () => '2026-11-27T10:00:00.000Z';
+    const done = value(await changePlanInView(w.deps, w.lena, statusOf(w, w.ids.theirs, 'done')));
+    // Another save since hers: her token no longer names the plan's last save.
+    w.deps.clock = () => '2026-11-27T10:01:00.000Z';
+    value(await changePlanInView(w.deps, w.lena, { mapId: w.ids.litMap, change: { kind: 'update', entity: 'activity', id: w.ids.theirs, patch: { note: 'Booked' } } }));
+    w.deps.clock = () => '2026-11-27T10:02:00.000Z';
+    const back = value(await changePlanInView(w.deps, w.lena, { ...statusOf(w, w.ids.theirs, 'not_started'), undo: { token: done.undoToken } }));
+    expect(back.lastProgressAt).toBe('2026-11-27T10:02:00.000Z');
+    expect((await w.deps.directory.map(w.ids.litMap))!.lastChangeAt).toBe('2026-11-27T10:02:00.000Z');
+    expect(await changePlanInView(w.deps, w.lena, { ...statusOf(w, w.ids.theirs, 'done'), undo: { wrote: NOW, restore: NOW } }))
+      .toMatchObject({ ok: false, error: 'invalid' });
+  });
+
   it('never takes the person or the side from the input', async () => {
     const w = await setup();
     expect(await changePlanInView(w.deps, w.lena, { ...statusOf(w, w.ids.ours, 'done'), side: 'us' })).toMatchObject({ ok: false, error: 'invalid' });

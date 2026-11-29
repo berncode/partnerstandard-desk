@@ -1,7 +1,7 @@
 // The confirmed snapshot is the MAP as its file holds it, and a change is applied with core's `applyMapChange`, which
 // joins in the partner record's facts (spec 5.3). There is no `signAgreement` here: signing is the partner page's.
 import { applyMapChange, normalizeName, type EntityKind, type IsoDateTime, type MapChange, type MapPlan } from '@partner-desk/core';
-import type { MapSnapshot } from './remote';
+import type { MapSnapshot, SaveBefore, UndoInput } from './remote';
 
 export interface QueueItem {
   seq: number;
@@ -20,6 +20,13 @@ export interface QueueItem {
    * change. Sent as `expected`, so a hand edit of one of them in the sheet is a conflict. Undefined like `base`.
    */
   expected?: Record<string, unknown>;
+  /** For an Undo of a save whose answer carried a token: what the server needs to put the MAP's date back. */
+  undo?: UndoInput;
+  /**
+   * For an Undo pressed before its save answered: that save's `seq`. It waits behind the save in the queue, and the save's
+   * answer gives it its token (`succeeded`, issue 16 final review). A save that fails gives none.
+   */
+  waitsFor?: number;
 }
 
 export interface EditorState {
@@ -44,7 +51,8 @@ export type EditorEvent =
   | { type: 'release'; seq: number }
   | { type: 'cancel'; seq: number }
   | { type: 'refresh'; snapshot: MapSnapshot }
-  | { type: 'succeeded'; seq: number; snapshot: MapSnapshot; entityId: string | null }
+  /** `undoToken`: the save's answer's token, for an Undo that waits for it (`QueueItem.waitsFor`). */
+  | { type: 'succeeded'; seq: number; snapshot: MapSnapshot; entityId: string | null; undoToken?: string | null }
   /** `fatal`: Google needs reconnecting; drop everything and stop saving. */
   | { type: 'failed'; seq: number; snapshot?: MapSnapshot; conflict?: boolean; fatal?: boolean };
 
@@ -256,8 +264,15 @@ export function editorReducer(state: EditorState, event: EditorEvent): EditorSta
       const idMap = Object.keys(confirmed).length > 0 ? { ...state.idMap, ...confirmed } : state.idMap;
       const remap = (i: QueueItem) => ({ ...i, change: remapChange(i.change, idMap) });
       const rebase = (items: QueueItem[]) => rebaseAfterSuccess(items.map(remap), head, event.snapshot, idMap);
+      // The Undo that waited for this answer goes with its token, on the stamp the save produced (`rebase`).
+      const answered = (i: QueueItem): QueueItem => {
+        if (i.waitsFor !== head.seq) return i;
+        const item: QueueItem = { ...i };
+        delete item.waitsFor;
+        return event.undoToken ? { ...item, undo: { token: event.undoToken } } : item;
+      };
       return {
-        ...state, confirmed: event.snapshot, queue: rebase(state.queue.slice(1)), deferred: rebase(state.deferred), idMap, lastSave: 'ok',
+        ...state, confirmed: event.snapshot, queue: rebase(state.queue.slice(1)).map(answered), deferred: rebase(state.deferred), idMap, lastSave: 'ok',
       };
     }
     case 'failed': {
@@ -323,6 +338,17 @@ export function prepareForSend(state: EditorState, item: QueueItem): MapChange {
     if (seen) sent = { ...sent, expected: seen };
   }
   return sent;
+}
+
+/**
+ * What a save of an activity sends beside it (issue 16, final review): the row's "updated by" as the confirmed plan holds
+ * it, the server's, never the browser's own stamp. Only when that row's stamp is the one the save expects, so the two go
+ * together; the save's token then signs them for its Undo. Nothing for any other change.
+ */
+export function beforeFor(state: EditorState, sent: MapChange): SaveBefore | undefined {
+  if (!isActivityUpdate(sent) || sent.expectedUpdatedAt === undefined) return undefined;
+  const row = state.confirmed.value.activities.find((a) => a.id === sent.id);
+  return row && row.updatedAt === sent.expectedUpdatedAt ? { updatedBy: row.updatedBy } : undefined;
 }
 
 export function saveStateOf(state: EditorState): 'saved' | 'saving' | 'failed' {

@@ -154,6 +154,34 @@ test('Add a step to the plan saves the step on the MAP, and the line stays gone 
   await expect(main(page).locator('[id^="activity-"]').filter({ hasText: 'Joint webinar' })).toBeVisible();
 });
 
+test('Undo of Add a step to the plan leaves the MAP as if the step was never saved: the line comes back, and it is still there after a reload', async ({ page }) => {
+  await page.goto('/api/test-auth?name=Quiet+Step+Undo&next=/this-week');
+  await seed(page, { fixture: 'quiet', quietMap: true });
+  await page.goto('/this-week');
+  await page.waitForLoadState('networkidle');
+  const line = quiet(page).getByRole('listitem').filter({ hasText: QUIET_COMPANY });
+  await expect(line).toBeVisible();
+
+  await line.getByRole('button', { name: COPY.WEEK_QUIET_ADD_STEP_FOR(QUIET_COMPANY) }).click();
+  await line.getByLabel(COPY.MAP_ACTIVITY).fill('Joint webinar');
+  const saved = actionAnswer(page, '"Joint webinar"');
+  await line.getByRole('button', { name: COPY.SAVE }).click();
+  await expect(page.getByText(COPY.MAP_CHANGED.activityAdded)).toBeVisible();
+  await saved;
+  await expect(quiet(page)).toHaveCount(0);
+
+  // Undo takes the step out and puts the MAP's last change back, so the partner is quiet again. The test goes on once the
+  // Undo's own answer is in: its request is the delete of the step.
+  const undone = actionAnswer(page, '"delete"');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await undone;
+  await expect(line).toBeVisible();
+
+  await page.reload();
+  await weekIsRead(page);
+  await expect(quiet(page).getByRole('listitem').filter({ hasText: QUIET_COMPANY })).toBeVisible();
+});
+
 test('Schedule a business review sets the MAP’s next review date, and the line stays gone after a reload', async ({ page }) => {
   await page.goto('/api/test-auth?name=Quiet+Review&next=/this-week');
   await seed(page, { fixture: 'quiet', quietMap: true });

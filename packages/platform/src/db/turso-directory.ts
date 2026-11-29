@@ -326,6 +326,15 @@ export class TursoDirectory implements Directory {
     await guarded('maps_update_failed', () => this.db.update(maps).set({ lastChangeAt: at }).where(eq(maps.id, mapId)));
   }
 
+  /** Compare and set, in one UPDATE: the row is written only while its last progress is still `expected`. */
+  async setMapLastChangeIf(mapId: string, expected: string, at: string): Promise<boolean> {
+    return guarded('maps_update_failed', async () => {
+      const rows = await this.db.update(maps).set({ lastChangeAt: at })
+        .where(and(eq(maps.id, mapId), sql`coalesce(${maps.lastChangeAt}, ${maps.createdAt}) = ${expected}`)).returning({ id: maps.id });
+      return rows.length > 0;
+    });
+  }
+
   async mapNotifyState(mapId: string): Promise<MapNotifyState | null> {
     return guarded('maps_read_failed', async () => {
       const [row] = await this.db.select(NOTIFY_COLUMNS).from(maps).where(eq(maps.id, mapId)).limit(1);

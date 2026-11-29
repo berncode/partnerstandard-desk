@@ -127,6 +127,20 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
       expect(snapshotOf(await store.read(ref)).value.activities.find((a) => a.id === open.id)).toMatchObject({ status: 'in_progress', completedDate: null });
     });
 
+    it('writes the stamp an update’s restoreRow gives (an Undo), not the stamp’s time and actor', async () => {
+      const { store, ref, plan } = await made();
+      const open = plan.activities.find((a) => a.status === 'not_started')!;
+      await apply(store, ref, { kind: 'update', entity: 'activity', id: open.id, patch: { status: 'done' }, expectedUpdatedAt: open.updatedAt });
+      const restoreRow = { updatedAt: '2026-08-01T09:00:00.000Z', updatedBy: 'Ruth' };
+      const undone = expectOk(await store.apply(ref, {
+        ...change({ kind: 'update', entity: 'activity', id: open.id, patch: { status: 'not_started', completedDate: null }, expectedUpdatedAt: NOW }),
+        restoreRow,
+      }, { now: '2026-10-28T11:00:00.000Z', actor: 'Anna Keller' }));
+      const back = snapshotOf(await store.read(ref)).value.activities.find((a) => a.id === open.id);
+      expect(back).toEqual({ ...open, status: 'not_started', completedDate: null, ...restoreRow });
+      expect(undone.snapshot.value.activities.find((a) => a.id === open.id)).toEqual(back);
+    });
+
     it('refuses a stale change to an activity as a conflict, and writes nothing', async () => {
       const { store, ref, raw, plan } = await made();
       const activity = plan.activities[0]!;

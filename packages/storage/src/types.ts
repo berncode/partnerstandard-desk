@@ -1,6 +1,6 @@
 import type {
-  BusinessCase, ChangeStamp, CompanyFacts, DealBook, DealBookChange, MapChange, MapPlan, MapRecord, Market, MarketChange, PartnerBook, PartnerChange,
-  Program, SheetContent,
+  BusinessCase, ChangeStamp, CompanyFacts, DealBook, DealBookChange, MapChange, MapChangeStamp, MapPlan, MapRecord, Market, MarketChange, PartnerBook,
+  PartnerChange, Program, SheetContent,
 } from '@partner-desk/core';
 import type { ExclusiveScope } from './serialize';
 
@@ -144,8 +144,12 @@ export interface CaseStore extends FileStore<BusinessCase, CaseChange> {
  * updated row to check (`MapChangeStamp.validate`), chosen by the server for a person with a link, never by client input.
  * `newId`, for an add only, is the id the new row gets: chosen by the server (`newMapEntityId`), never by client input,
  * so a later change in the same batch can name the row (a review's prep: the review and its items in one write).
+ * `restoreRow`, for an Undo's update of an activity only, is the stamp the row gets back (`MapChangeStamp.restoreRow`):
+ * set by the server (`changeMap`) once it checked the Undo, never by client input.
  */
-export type MapFileChange = MapChange & { record: MapRecord; validate?: 'row' | 'patch'; newId?: string };
+export type MapFileChange = MapChange & {
+  record: MapRecord; validate?: 'row' | 'patch'; newId?: string; restoreRow?: MapChangeStamp['restoreRow'];
+};
 
 /**
  * One file per MAP. Changes are applied row by row, as for the Partners file: an activity's `expectedUpdatedAt` is

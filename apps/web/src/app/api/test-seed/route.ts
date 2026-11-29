@@ -70,6 +70,8 @@ const bodySchema = z.object({
   includeScorecard: z.boolean().optional(),
   /** With `quiet`: the partner also has a MAP, started and last changed 120 days ago, with no activity. */
   quietMap: z.boolean().optional(),
+  /** With `quietMap`: the MAP also has a milestone due in 20 days, so it has a health (Off track: its last change is 120 days old). */
+  quietMilestone: z.boolean().optional(),
   /** With `quiet`: the stage the signed partner is in. */
   stage: z.enum(['onboarding', 'growth']).optional(),
   /** With `map`: people on both sides with an email, and an objective and an activity each. */
@@ -228,7 +230,7 @@ export async function POST(request: Request) {
   const { companyId } = await companyFor(session);
   if (parsed.data.fixture === 'programs') return seedPrograms(deps, actor, companyId);
   if (parsed.data.fixture === 'overview') return seedOverview(deps, actor, companyId);
-  if (parsed.data.fixture === 'quiet') return seedQuiet(deps, actor, companyId, parsed.data.name ?? 'Quietwater Trading', parsed.data.stage ?? 'onboarding', parsed.data.quietMap === true);
+  if (parsed.data.fixture === 'quiet') return seedQuiet(deps, actor, companyId, parsed.data.name ?? 'Quietwater Trading', parsed.data.stage ?? 'onboarding', parsed.data.quietMap === true, parsed.data.quietMilestone === true);
   if (parsed.data.fixture === 'handEditProgram' || parsed.data.fixture === 'programRowIssue' || parsed.data.fixture === 'trashProgram') {
     const { programId } = parsed.data;
     if (!programId) return new NextResponse('Name the program', { status: 400 });
@@ -655,7 +657,7 @@ async function seedOverview(deps: SeedDeps, actor: SeedActor, companyId: string)
  * [builder's call] The company's name and its stage are options, so a test that seeds two quiet partners, or one in
  * Growth, can tell them apart. Costs if wrong: two optional fields of a test-only route.
  */
-async function seedQuiet(deps: SeedDeps, actor: SeedActor, companyId: string, company: string, stage: 'onboarding' | 'growth', withMap: boolean) {
+async function seedQuiet(deps: SeedDeps, actor: SeedActor, companyId: string, company: string, stage: 'onboarding' | 'growth', withMap: boolean, withMilestone = false) {
   const fail = (error: string) => NextResponse.json({ error }, { status: 500 });
   const today = await ownerToday(deps, actor.userId);
   // The first read makes the (empty) book.
@@ -681,6 +683,13 @@ async function seedQuiet(deps: SeedDeps, actor: SeedActor, companyId: string, co
   const started = await startMap(deps, actor, { companyId, partnerId });
   if (!started.ok) return fail(started.error);
   const { mapId } = started.value;
+  // [builder's call] An empty MAP has no health (owner, 2026-10-31), so a test of health needs something in it. A milestone
+  // in the future has no stamp of its own and is not missed, so the MAP stays as stale as its last change says: Off track.
+  // Added before the last change is set back. Costs if wrong: one optional field of a test-only route.
+  if (withMilestone) {
+    const out = await changeMap(deps, actor, { mapId, change: { kind: 'add', entity: 'milestone', values: { name: 'Day 30: First check-in', targetDate: addDays(today, 20), criteria: '' } } });
+    if (!out.ok) return fail(out.error);
+  }
   await deps.directory.setMapLastChange(mapId, new Date(Date.parse(deps.clock()) - 120 * 86_400_000).toISOString());
   return NextResponse.json({ accountId: account.value.entityId, partnerId, mapId });
 }

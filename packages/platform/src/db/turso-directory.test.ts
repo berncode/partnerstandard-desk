@@ -408,6 +408,27 @@ describe('TursoDirectory: MAPs', () => {
     expect(await directory.mapNotifyState('map_none')).toBeNull();
   });
 
+  it('puts a MAP’s last change back only while its last progress (its last change, else its start) is still the one expected (an Undo, issue 16)', async () => {
+    const { directory } = await setup();
+    const created = '2026-10-31T10:00:00.000Z';
+    const saved = '2026-11-08T09:00:00.000Z';
+    expect(await directory.setMapLastChangeIf('map_none', created, saved)).toBe(false);
+    await directory.addMap(mapRow(1));
+    await directory.addMap(mapRow(2));
+    // No change yet: its last progress is its start.
+    expect(await directory.setMapLastChangeIf('map_1', saved, created)).toBe(false);
+    expect(await directory.map('map_1')).toMatchObject({ lastChangeAt: null });
+    expect(await directory.setMapLastChangeIf('map_1', created, saved)).toBe(true);
+    expect(await directory.map('map_1')).toMatchObject({ lastChangeAt: saved });
+    // A save since: nothing is put back over it. Another MAP is never touched.
+    await directory.setMapLastChange('map_1', '2026-11-09T09:00:00.000Z');
+    expect(await directory.setMapLastChangeIf('map_1', saved, created)).toBe(false);
+    expect(await directory.map('map_1')).toMatchObject({ lastChangeAt: '2026-11-09T09:00:00.000Z' });
+    expect(await directory.setMapLastChangeIf('map_1', '2026-11-09T09:00:00.000Z', created)).toBe(true);
+    expect(await directory.map('map_1')).toMatchObject({ lastChangeAt: created });
+    expect(await directory.map('map_2')).toMatchObject({ lastChangeAt: null });
+  });
+
   it('forgets the webhooks’ health of one person’s MAPs only, and nothing else of their email state', async () => {
     const { directory } = await setup();
     await directory.addMap(mapRow(1));
@@ -436,11 +457,12 @@ describe('TursoDirectory: MAPs', () => {
       directory.removeMaps(['map_1']), directory.setMapDatesMoved('map_1', { failedFor: null }), directory.mapNotifyState('map_1'),
       directory.setMapNotifyState('map_1', { pausedReason: null }), directory.jobMaps(), directory.pauseMap('map_1'), directory.resumeMaps(['map_1']),
       directory.setMapWebhookHealth('map_1', 'on_track'), directory.forgetWebhookHealth('u1'),
+      directory.setMapLastChangeIf('map_1', '2026-10-31T10:00:00.000Z', '2026-11-08T09:00:00.000Z'),
     ].map((p) => p.then(() => null, (e: unknown) => (e as Error).message)));
     expect(errors).toEqual([
       'maps_read_failed', 'maps_read_failed', 'maps_list_failed', 'maps_add_failed', 'maps_rename_failed', 'maps_remove_failed',
       'maps_update_failed', 'maps_read_failed', 'maps_update_failed', 'maps_list_failed', 'maps_update_failed', 'maps_update_failed',
-      'maps_update_failed', 'maps_update_failed',
+      'maps_update_failed', 'maps_update_failed', 'maps_update_failed',
     ]);
   });
 

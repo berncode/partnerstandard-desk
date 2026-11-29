@@ -41,7 +41,10 @@ describe('the MAP page when a save needs Google again (question 16)', () => {
       const user = renderMapPage(storage);
       expect(screen.queryByRole('alert')).toBeNull();
       await user.click(within(rowOf(ours.title)).getByRole('button', { name: /^Status: .*\. Change to/ }));
-      expect(actions.mapChange).toHaveBeenCalledWith({ mapId: 'map_1', change: expect.objectContaining({ kind: 'update', id: ours.id }) });
+      // The save passes on the row's updated-by beside its change, for its Undo (issue 16, final review).
+      expect(actions.mapChange).toHaveBeenCalledWith({
+        mapId: 'map_1', change: expect.objectContaining({ kind: 'update', id: ours.id }), before: { updatedBy: ours.updatedBy },
+      });
 
       const banner = await screen.findByRole('alert');
       expect(banner).toHaveTextContent(COPY.RECONNECT_TITLE);

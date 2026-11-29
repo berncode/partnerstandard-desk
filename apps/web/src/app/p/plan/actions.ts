@@ -13,14 +13,14 @@ import { PARTNER_COOKIE, PARTNER_PATH } from '@/server/partner-session';
 import { currentPartnerPerson, partnerAccessDeps, pauseMapForAuth } from '@/server/runtime';
 import { guarded } from '../view';
 
-const changeInput = z.object({ mapId: z.string().refine(isMapId), change: z.unknown() }).strict();
+const changeInput = z.object({ mapId: z.string().refine(isMapId), change: z.unknown(), undo: z.unknown().optional() }).strict();
 
 /**
- * One change from the plan in the view, through `changePlanInView`. Its answers each mean one thing to the page: saved;
- * refused or in conflict, with the plan read again; no longer shared, or the session ended (`auth`, so the page offers
- * no retry); the person's access gone (`forbidden`, its only use here: the page goes to /p?access=off, as the register
- * form does), which ends the session here and on our side; or the plan can't be reached, never why. A store that throws
- * reads as unavailable and keeps the session.
+ * One change from the plan in the view, through `changePlanInView`, with an Undo's `undo` as the plan link's page sends
+ * it (issue 16). Its answers each mean one thing to the page: saved; refused or in conflict, with the plan read again;
+ * no longer shared, or the session ended (`auth`, so the page offers no retry); the person's access gone (`forbidden`,
+ * its only use here: the page goes to /p?access=off, as the register form does), which ends the session here and on our
+ * side; or the plan can't be reached, never why. A store that throws reads as unavailable and keeps the session.
  */
 export async function planInViewChange(input: unknown): Promise<RemoteResult> {
   const parsed = changeInput.safeParse(input);
@@ -37,8 +37,8 @@ export async function planInViewChange(input: unknown): Promise<RemoteResult> {
   }
   const out: PlanInViewResult<MapChanged> = await guarded(() => changePlanInView(person.deps, person.actor, parsed.data));
   if (out.ok) {
-    const { snapshot, entityId, record, startedOn, lastProgressAt } = out.value;
-    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId };
+    const { snapshot, entityId, record, startedOn, lastProgressAt, undoToken } = out.value;
+    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, undoToken };
   }
   // [builder's call] The access off answers `forbidden`, as part 1's register does, so the page can tell it from a plan
   // no longer shared (`auth`) without reading a message. Costs if wrong: one code.

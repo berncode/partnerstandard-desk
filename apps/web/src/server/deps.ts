@@ -1,4 +1,4 @@
-import type { Deps, WebhookStore } from '@partner-desk/commands';
+import { undoTokenKey, type Deps, type WebhookStore } from '@partner-desk/commands';
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
@@ -215,6 +215,9 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
       baseUrl: connection.baseUrl, key, allowPrivate: storage === 'database' || wiring.webhooks.allowPrivate,
     }),
     clock: () => new Date().toISOString(),
+    // An Undo's token is signed with the app secret's own HKDF key for it (issue 16): BETTER_AUTH_SECRET, the key the
+    // webhook secrets, the CRM keys and the Google tokens are encrypted with. No new setting, nothing stored.
+    undoKey: undoTokenKey(wiring.webhooks.key),
     log: wiring.log,
     ids: { event: () => `ev_${randomSuffix(16)}` },
     ...(team ? { team: new TursoTeam(wiring.db, { key: wiring.webhooks.key, allowPrivate: wiring.webhooks.allowPrivate }) } : {}),
