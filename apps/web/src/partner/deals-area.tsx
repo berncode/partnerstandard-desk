@@ -13,6 +13,9 @@ import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CrmFreshness, type ReadCrm } from '@/deals/crm-freshness';
+import type { DealsCrm } from '@/deals/crm-info';
+import { CrmProblems, problemsOfDeals } from '@/deals/crm-problems';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
 import { DealsFileGone, type RecreateDeals } from '@/deals/deals-file-gone';
 import type { ExtendRegistration } from '@/deals/deals-page';
@@ -32,8 +35,10 @@ import { useAccess } from './access-context';
 import { DealFlowLine } from './deal-flow';
 import { usePartner } from './partner-context';
 
-export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true }) => Promise<RemoteOutcome<{
+export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true; withCrm: true }) => Promise<RemoteOutcome<{
   deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[];
+  /** The connected CRM, none without one. */
+  crm?: DealsCrm | null;
 }>>;
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
@@ -49,6 +54,8 @@ type List =
     status: 'ready'; deals: Deal[]; currency: Currency | null; hadDeals: boolean; issues: RowIssue[]; registrations: Registration[]; extendDays: number;
     /** This partner type's deal-flow agreement, as last read or answered. */
     flow: DealFlow | null;
+    /** The connected CRM as last read: its line, and what a deal from it shows as text. */
+    crm: DealsCrm | null;
   };
 
 /**
@@ -62,6 +69,10 @@ const dealsTabIssues = (issues: readonly RowIssue[] = []) =>
   issues.filter((issue) => issue.tab === SHEET_COPY.TABS.deals || issue.tab === SHEET_COPY.TABS.dealFlow);
 
 const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
+/** Stands in for the CRM read where the page gives none: never called, as nothing may read then. */
+const NO_READ: ReadCrm = async () => FAILED;
+/** The tab lists no partner type pick, so this is never called. */
+const NO_PICK = async () => FAILED;
 /** A refusal that means the list on screen is out of date: it is read again. */
 const STALE = new Set(['conflict', 'not_found']);
 
@@ -72,7 +83,7 @@ const STALE = new Set(['conflict', 'not_found']);
  * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
 export function checkDealPatch(deal: Deal, patch: DealPatch): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
-  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
   if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
@@ -89,9 +100,11 @@ const attempt = <V extends object>(write: () => Promise<RemoteOutcome<V>>): Prom
  * after a conflict. Every field saves on its own, one save after the other, each sent with the deal's Updated as the
  * server last answered it; a refused save puts the field back and says why at it.
  */
-export function DealsArea({ load, add, change, remove, importDeals, recreate, extend, setFlow }: {
+export function DealsArea({ load, add, change, remove, importDeals, recreate, extend, setFlow, crmRead }: {
   load: LoadDeals; add: AddDeal; change: ChangeDeal; remove: RemoveDeal; importDeals: ImportDeals; recreate: RecreateDeals; extend: ExtendRegistration;
   setFlow: SetDealFlow;
+  /** Reads the connected CRM once, now. Without it the line shows the last read and no Read now. */
+  crmRead?: ReadCrm;
 }) {
   const { account, partner, book, readOnly, today } = usePartner();
   const partnerId = partner.id;
@@ -128,11 +141,11 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     let live = true;
     // [builder's call] The list is sorted once, when read, and a new deal goes on top: rows don't jump while being
     // edited. Costs if wrong: sort on every render instead.
-    load({ partnerId, withCurrency: true, withRules: true })
+    load({ partnerId, withCurrency: true, withRules: true, withCrm: true })
       .then((answer): List => (answer.ok
         ? { status: 'ready', deals: sortDeals(answer.deals), currency: answer.currency ?? null, hadDeals: false, issues: dealsTabIssues(answer.issues),
           registrations: answer.registrations ?? [], extendDays: (answer.rules ?? DEFAULT_REGISTRATION_RULES).extend,
-          flow: dealFlowOf({ dealFlows: answer.flows ?? [] }, partnerId) }
+          flow: dealFlowOf({ dealFlows: answer.flows ?? [] }, partnerId), crm: answer.crm ?? null }
         : { status: 'failed', error: answer.error, message: answer.message }))
       .catch((): List => ({ status: 'failed', error: 'unavailable', message: COPY.ACTION_FAILED }))
       .then((next) => {
@@ -296,7 +309,11 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   // disabled controls. Costs if wrong: the rows render their controls disabled instead.
   return (
     <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}
-      actions={list.status === 'ready' && !viewer && !adding ? (
+      actions={list.status === 'ready' && !viewer && !adding ? (list.crm?.matched ? (
+        // Once a CRM is connected and matched a new deal starts there: no Add deal and no Paste a table. Before the match
+        // the list works as without a CRM (final review, C2).
+        <p className="text-xs text-ink-3">{COPY.CRM_ADD_THERE(list.crm.name)}</p>
+      ) : (
         <div className="flex flex-wrap gap-2">
           {/* [builder's call] Paste is the secondary button, with a clipboard icon, beside the primary Add deal. Costs if wrong: a style. */}
           {!readOnly && (
@@ -310,7 +327,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
             {COPY.ADD_DEAL}
           </Button>
         </div>
-      ) : undefined}>
+      )) : undefined}>
       {list.status === 'failed' && (list.error === 'file_not_found'
         // A gone file: a new list, read again once started. The button is for a person who may change, as Add deal is.
         ? <DealsFileGone recreate={recreate} onStarted={() => { setRead(null); reload(); }} canStart={!locked} />
@@ -319,6 +336,18 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
         <>
           {flowLine}
           <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={list.issues} />
+          {list.crm && (
+            <div className="mb-3">
+              <CrmFreshness crm={list.crm} canRead={!locked && crmRead !== undefined} read={crmRead ?? NO_READ} onRead={reload} />
+            </div>
+          )}
+          {/* The problems of this partner type's own deals; the ones that need a partner matched or picked are on the Deals page. */}
+          {list.crm && (
+            <div className="mb-3">
+              <CrmProblems crm={{ ...list.crm, problems: problemsOfDeals(list.crm.problems, list.deals) }} deals={list.deals} partners={[]} canPick={false}
+                pick={NO_PICK} onPicked={reload} />
+            </div>
+          )}
           {adding && !locked && (
             <AddDealForm partnerId={partnerId} add={add} onClose={() => setAdding(false)}
               onAdded={(deal) => { confirmed.current.set(deal.id, deal.updatedAt); setDeals((deals) => [deal, ...deals]); setAdding(false); }} />
@@ -329,7 +358,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {list.deals.map((deal) => (
                   <DealRow key={deal.id} deal={deal} currency={list.currency} people={people} readOnly={locked} errors={errors[deal.id]}
-                    agreed={agreedFor(deal, list.flow)}
+                    agreed={agreedFor(deal, list.flow)} crm={list.crm ? { name: list.crm.name, openUrl: list.crm.openUrl } : undefined}
                     onChange={(patch) => update(deal.id, patch)} onRemove={() => setRemoving(deal)}
                     registration={registrationOfRow(deal, list.registrations, book.people, today, list.extendDays, locked ? undefined : (row) => void extendProtection(row), extending)} />
                 ))}
@@ -369,7 +398,7 @@ function AddDealForm({ partnerId, add, onAdded, onClose }: {
   const submit = async () => {
     if (pending) return;
     const values = { partnerId, customer: customer.trim() };
-    const checked = applyDealChange({ companyId: '', deals: [], registrations: [], dealFlows: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    const checked = applyDealChange({ companyId: '', deals: [], registrations: [], dealFlows: [], crm: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
     if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
     setPending(true);
     const answer = await attempt(() => add({ values }));

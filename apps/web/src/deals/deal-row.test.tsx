@@ -3,7 +3,7 @@ import type { Deal, Protection } from '@partner-desk/core';
 import { registrationOfRow } from './registration-of-deal';
 import { registration as registrationRow } from './registration-fixtures';
 import { COPY } from '@partner-desk/copy';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DealRow, type DealRowProps } from './deal-row';
@@ -11,7 +11,7 @@ import { DealRow, type DealRowProps } from './deal-row';
 const DEAL: Deal = {
   id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
   stageSince: '2026-11-27', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-  lead: null, updatedAt: '2026-11-27T09:00:00.000Z', updatedBy: 'Anna',
+  lead: null, crmId: null, updatedAt: '2026-11-27T09:00:00.000Z', updatedBy: 'Anna',
 };
 const OPEN: Protection = { until: '2027-02-25', ended: false, extended: false, canExtend: true };
 
@@ -22,6 +22,22 @@ function row(over: Partial<DealRowProps> = {}) {
 }
 const registration = (over: Partial<NonNullable<DealRowProps['registration']>> = {}) => ({
   by: 'Lena Ortiz', on: '2026-11-27', protection: OPEN, extendDays: 30, ...over,
+});
+
+describe('DealRow: who brought it', () => {
+  it('offers The partner and Us', () => {
+    row();
+    const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+    expect(options(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }))).toEqual(['The partner', 'Us']);
+  });
+
+  it('shows Not set yet as the current value of an unset deal, without making it a choice', () => {
+    row({ deal: { ...DEAL, broughtBy: 'unset' } });
+    const select = screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }) as HTMLSelectElement;
+    expect(select.selectedOptions[0]!.textContent).toBe('Not set yet');
+    expect(select.selectedOptions[0]).toBeDisabled();
+    expect(within(select).getAllByRole('option').filter((o) => !(o as HTMLOptionElement).disabled).map((o) => o.textContent)).toEqual(['The partner', 'Us']);
+  });
 });
 
 describe('DealRow: who registered it and until when it is protected', () => {
@@ -282,5 +298,70 @@ describe('DealRow: who leads this stage (the deal-flow agreement)', () => {
   it('a refused save says why at the field', () => {
     row({ deal: AT_DEMO, agreed: 'together', errors: { lead: 'Not that one.' } });
     expect(screen.getByText('Not that one.')).toBeInTheDocument();
+  });
+});
+
+describe('DealRow: a deal from a connected CRM', () => {
+  const CRM = { name: 'Twenty', openUrl: 'https://crm.example.com/object/opportunity/{id}' };
+  const FROM_CRM: Deal = { ...DEAL, crmId: 'crm deal/7', name: 'Rollout', value: 12000, customer: 'Northwind', ourOwner: 'Anna', nextStep: 'Send the quote' };
+
+  it('shows what the CRM holds as text, says where to change it, and links to the deal there', () => {
+    row({ deal: FROM_CRM, crm: CRM });
+    expect(screen.getByText(/€12,000/)).toBeInTheDocument();
+    expect(screen.getByText('Rollout')).toBeInTheDocument();
+    expect(screen.getByText('Anna')).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_HELD('Twenty'))).toBeInTheDocument();
+    for (const name of [COPY.DEAL_FIELD_VALUE, COPY.DEAL_FIELD_NAME, COPY.DEAL_FIELD_CUSTOMER, COPY.DEAL_FIELD_WEBSITE, COPY.DEAL_FIELD_OUR_OWNER]) {
+      expect(screen.queryByRole('textbox', { name })).toBeNull();
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}:`) })).toBeNull();
+    }
+    expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: COPY.DEAL_FIELD_CLOSED_ON })).toBeNull();
+    expect(screen.getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm%20deal%2F7');
+    expect(screen.queryByText(COPY.CRM_NOT_IN('Twenty'))).toBeNull();
+  });
+
+  it('shows the stage of a won deal as text too, with its closing day', () => {
+    row({ deal: { ...FROM_CRM, status: 'won', closedOn: '2026-11-10' }, crm: CRM });
+    expect(screen.getByText('Won')).toBeInTheDocument();
+    expect(screen.getByText('10 Nov 2026')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeNull();
+  });
+
+  it('keeps what Desk holds as controls: who brought it, the partner’s owner and the next step', async () => {
+    const { onChange, user } = row({ deal: { ...FROM_CRM, broughtBy: 'unset' }, crm: CRM });
+    const brought = screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }) as HTMLSelectElement;
+    expect(brought.selectedOptions[0]!.textContent).toBe('Not set yet');
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_PARTNER_OWNER })).toBeInTheDocument();
+    await user.selectOptions(brought, 'us');
+    expect(onChange).toHaveBeenCalledWith({ broughtBy: 'us' });
+    await user.click(screen.getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Send the quote` }));
+    const box = screen.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP });
+    await user.clear(box);
+    await user.type(box, 'Call them{Enter}');
+    expect(onChange).toHaveBeenCalledWith({ nextStep: 'Call them' });
+  });
+
+  it('marks a deal that is only in Desk, and keeps it editable', () => {
+    row({ crm: CRM });
+    expect(screen.getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toBeNull();
+    expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
+  });
+
+  it('offers no Remove on a deal from the CRM, and keeps it on a deal only here', () => {
+    const removed = vi.fn();
+    row({ deal: FROM_CRM, crm: CRM, onRemove: removed });
+    expect(screen.queryByRole('button', { name: COPY.REMOVE })).toBeNull();
+    cleanup();
+    row({ crm: CRM, onRemove: removed });
+    expect(screen.getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
+  });
+
+  it('says nothing of a CRM when none is connected', () => {
+    row();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
   });
 });

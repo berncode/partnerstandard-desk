@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
   partnerChange: vi.fn(), partnerImport: vi.fn(), partnerRemoveType: vi.fn(), marketRead: vi.fn(), proposalAccept: vi.fn(), proposalReject: vi.fn(),
-  dealsRead: vi.fn(), dealsRecreate: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
+  dealsRead: vi.fn(), crmReadNow: vi.fn(), dealsRecreate: vi.fn(), dealAdd: vi.fn(), dealChange: vi.fn(), dealRemove: vi.fn(), caseList: vi.fn(), caseRows: vi.fn(), caseCreate: vi.fn(), mapList: vi.fn(), mapArea: vi.fn(), mapStart: vi.fn(), reviewArea: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 /** The address's query: a test sets it to open the page as that address would. */
@@ -32,7 +32,7 @@ vi.mock('@/app/(signed-in)/actions/markets', () => ({
 }));
 vi.mock('@/app/(signed-in)/actions/cases', () => ({ caseList: actions.caseList, caseRows: actions.caseRows, caseCreate: actions.caseCreate }));
 vi.mock('@/app/(signed-in)/actions/deals', () => ({
-  dealsRead: actions.dealsRead, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
+  dealsRead: actions.dealsRead, crmReadNow: actions.crmReadNow, dealsRecreate: actions.dealsRecreate, dealAdd: actions.dealAdd, dealChange: actions.dealChange, dealRemove: actions.dealRemove,
 }));
 vi.mock('@/app/(signed-in)/actions/maps', () => ({ mapList: actions.mapList, mapArea: actions.mapArea, mapStart: actions.mapStart }));
 const accessRead = vi.hoisted(() => vi.fn());
@@ -529,7 +529,7 @@ describe('the deals on the partner page', () => {
     render(<PartnerPage initial={signed} accountId="a_abc123" markets={[]} linkedMarkets={{}} programs={[]} levels={{}} actor="Anna" today="2026-10-28" storage="memory" />);
     const deals = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(deals).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
-    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true });
+    expect(actions.dealsRead).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true, withCrm: true });
     // The other parts are in their own tabs, so none of them is on the page now.
     expect(screen.queryByRole('region', { name: COPY.MAP_TITLE })).toBeNull();
     expect(screen.queryByRole('region', { name: COPY.REVIEW_AREA_TITLE })).toBeNull();

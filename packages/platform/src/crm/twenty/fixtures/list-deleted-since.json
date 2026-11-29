@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunities": [
+        {
+          "id": "869a09dd-8c8e-4e8a-a513-ec28e1dc5189",
+          "createdAt": "2026-11-29T01:25:43.776Z",
+          "updatedAt": "2026-11-29T01:26:36.081Z",
+          "deletedAt": "2026-11-29T01:26:36.081Z",
+          "name": "Desk check deal three (test)",
+          "amount": {
+            "amountMicros": null,
+            "currencyCode": null
+          },
+          "closeDate": null,
+          "createdBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "position": -2,
+          "companyId": null,
+          "pointOfContactId": null,
+          "ownerId": null,
+          "partnerId": null,
+          "stage": "NEW"
+        }
+      ]
+    },
+    "totalCount": 1,
+    "pageInfo": {
+      "startCursor": "eyJ1cGRhdGVkQXQiOiIyMDI2LTExLTI5IDAxOjI2OjM2LjA4MTY1OCswMCIsImlkIjoiODY5YTA5ZGQtOGM4ZS00ZThhLWE1MTMtZWMyOGUxZGM1MTg5In0",
+      "endCursor": "eyJ1cGRhdGVkQXQiOiIyMDI2LTExLTI5IDAxOjI2OjM2LjA4MTY1OCswMCIsImlkIjoiODY5YTA5ZGQtOGM4ZS00ZThhLWE1MTMtZWMyOGUxZGM1MTg5In0",
+      "hasNextPage": false,
+      "hasPreviousPage": false
+    }
+  }
+}

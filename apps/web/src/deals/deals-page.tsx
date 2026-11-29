@@ -16,7 +16,10 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { dealValue, RegistrationLine } from '@/deals/deal-row';
+import { CrmMark, dealValue, RegistrationLine } from '@/deals/deal-row';
+import { CrmFreshness, type ReadCrm } from '@/deals/crm-freshness';
+import type { DealsCrm } from '@/deals/crm-info';
+import { CrmProblems, type PickType } from '@/deals/crm-problems';
 import { DealsBoard } from '@/deals/deals-board';
 import { DEALS_HEADING_ID } from '@/deals/deals-heading';
 import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
@@ -32,13 +35,19 @@ import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
 
 /** One partner type of a company: what a deal row needs to name it and link to it. */
-export interface DealPartner { id: string; accountId: string; company: string; partnerType: PartnerType }
+export interface DealPartner {
+  id: string; accountId: string; company: string; partnerType: PartnerType;
+  /** False once the partner type is at Exit or marked exited. Left out reads as active. */
+  active?: boolean;
+}
 export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 export type ExtendRegistration = (input: { id: string; expectedUpdatedAt: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 /** The page's read again, after an answer that came too late: the deals, the registrations and the agreements as they are now. */
-export type ReadDeals = (input: { withRules: true }) => Promise<RemoteOutcome<{
-  deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[];
+export type ReadDeals = (input: { withRules: true; withCrm?: true }) => Promise<RemoteOutcome<{
+  deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[]; crm?: DealsCrm | null;
 }>>;
+/** What the page calls for the connected CRM: read it now, and pick a deal's partner type. */
+export interface CrmActions { read: ReadCrm; pick: PickType }
 /** What the page calls to answer. `extend` is the deal row's (Extend once). */
 export interface RegistrationAnswers { accept: AcceptRegistration; decline: DeclineRegistration; extend: ExtendRegistration; read: ReadDeals }
 
@@ -62,7 +71,7 @@ const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2
 
 export function DealsPage({
   deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, flows: initialFlows, rules: initialRules, people,
-  answers, mail, today, readAt,
+  answers, mail, today, readAt, crm: initialCrm = null, crmActions,
 }: {
   deals: Deal[]; currency: Currency | null; partners: readonly DealPartner[]; remove: RemoveDeal;
   /** The partner types' deal-flow agreements: who leads each board card's stage. */
@@ -79,6 +88,10 @@ export function DealsPage({
   today: IsoDate;
   /** When the loader read the files: a new value is a new read, which the lists take over what the page changed. */
   readAt: string;
+  /** The connected CRM, as read with the deals; null without one. */
+  crm?: DealsCrm | null;
+  /** Given with `crm`: Read now and the partner type pick. */
+  crmActions?: CrmActions;
 }) {
   const viewer = useViewer();
   const search = useSearchParams();
@@ -86,6 +99,7 @@ export function DealsPage({
   const [registrations, setRegistrations] = useState(initialRegistrations);
   const [flows, setFlows] = useState(initialFlows);
   const [rules, setRules] = useState(initialRules);
+  const [crm, setCrm] = useState(initialCrm);
   // The filter lives in the address (as Partners' does) and works on the list already loaded.
   // [builder's call] It is local state, written to the address with replaceState, so Back doesn't step through filters.
   // Costs if wrong: Back leaves the page instead of the last filter.
@@ -101,6 +115,7 @@ export function DealsPage({
     setRegistrations(initialRegistrations);
     setFlows(initialFlows);
     setRules(initialRules);
+    setCrm(initialCrm);
     setFilter(filterOf(given));
     setLayout(layoutOf(search.get('layout')));
   }
@@ -162,6 +177,19 @@ export function DealsPage({
     if (fresh.flows) setFlows(fresh.flows);
     if (fresh.rules) setRules(fresh.rules);
   };
+  // The CRM was read, or a partner type picked: the page takes what the files hold now, the CRM's line and problems too.
+  const refreshCrm = async () => {
+    const fresh = await answers.read({ withRules: true, withCrm: true }).catch((): RemoteOutcome<never> => ({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED }));
+    if (!fresh.ok) {
+      toast.error(fresh.message);
+      return;
+    }
+    setDeals(fresh.deals);
+    if (fresh.registrations) setRegistrations(fresh.registrations);
+    if (fresh.flows) setFlows(fresh.flows);
+    if (fresh.rules) setRules(fresh.rules);
+    if (fresh.crm !== undefined) setCrm(fresh.crm);
+  };
   // The registrations whose Extend is on its way: a second press waits for the first answer.
   const [extending, setExtending] = useState<ReadonlySet<string>>(new Set());
   const extend = async (row: Registration) => {
@@ -204,12 +232,20 @@ export function DealsPage({
     </>
   );
 
+  // While a CRM is connected its line (and the deals it could not place) take the place of the note about keeping a CRM.
+  // Keyed by the loader's read: a page kept alive and shown again asks again whether the last read is old.
+  const crmBlock = crm && crmActions ? (
+    <>
+      <CrmFreshness key={shownRead} crm={crm} canRead={!viewer} read={crmActions.read} onRead={refreshCrm} />
+      <CrmProblems crm={crm} deals={deals} partners={partners} canPick={!viewer} pick={crmActions.pick} onPicked={refreshCrm} />
+    </>
+  ) : <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>;
   if (deals.length === 0 && registrations.length === 0) {
     // [builder's call] The empty state still shows the CRM note, and no filter. Costs if wrong: one line removed.
     return (
       <div className="grid gap-3">
         {notes}
-        <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
+        {crmBlock}
         <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-2">{COPY.DEALS_EMPTY}</p>
       </div>
     );
@@ -221,7 +257,7 @@ export function DealsPage({
   return (
     <div className="grid gap-3">
       {notes}
-      <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>
+      {crmBlock}
       <div className="flex flex-wrap items-center gap-2">
         {!board && (
           <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
@@ -268,7 +304,10 @@ export function DealsPage({
                   {partner && <p className="text-xs text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>}
                 </div>
                 <div className="min-w-0">
-                  <p className="break-words">{deal.customer}</p>
+                  <div className="flex items-start gap-2">
+                    <p className="min-w-0 break-words">{deal.customer}</p>
+                    {crm && <CrmMark deal={deal} crm={{ name: crm.name, openUrl: crm.openUrl }} />}
+                  </div>
                   {deal.name && <p className="text-xs text-ink-3 break-words">{deal.name}</p>}
                 </div>
                 <div className="flex items-center gap-2 sm:justify-end">
@@ -277,7 +316,7 @@ export function DealsPage({
                 </div>
                 <div className="flex min-w-0 items-start gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
-                  {!partner && partnersComplete && !viewer && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
+                  {!partner && partnersComplete && !viewer && deal.crmId === null && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
                 {registration && <div className="sm:col-span-full"><RegistrationLine registration={registration} /></div>}
               </li>

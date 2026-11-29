@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import type { Db } from '../db/client';
 import {
-  account, apiKeys, businessCases, companies, events, fileWrites, fileLocks, mapEvents, mapLinks, maps, mapSessions, markets, notificationLog, partnerLinks, partnerSessions,
+  account, apiKeys, businessCases, companies, crmConnections, events, fileWrites, fileLocks, mapEvents, mapLinks, maps, mapSessions, markets, notificationLog, partnerLinks, partnerSessions,
   oauthClient, oauthConsent, oauthRefreshToken, partnerBooks, proposals, reviewLinks, session, shareLinks, storageFolders, user, webhookDeliveries, webhookMarks,
   webhooks,
 } from '../db/schema';
@@ -10,6 +10,7 @@ import { createTestDb } from '../db/test-db';
 import { TursoAgentGrants } from '../db/turso-agent-grants';
 import { TursoApiKeys } from '../db/turso-api-keys';
 import { TursoCompanies } from '../db/turso-companies';
+import { TursoCrmConnections } from '../db/turso-crm-connections';
 import { TursoDirectory } from '../db/turso-directory';
 import { TursoEventSink } from '../db/turso-events';
 import { TursoFolderStore } from '../db/turso-folders';
@@ -156,6 +157,11 @@ async function seed(): Promise<Db> {
     expiresAt: '2026-11-20T08:00:00.000Z', makerKind: 'app' as const, makerName: 'Claude', clientId: 'c_claude', fileId: `file-book-${userId}`,
   });
   await db.insert(proposals).values([proposal('prp_anna_1', 'u_anna'), proposal('prp_anna_2', 'u_anna', 'accepted'), proposal('prp_ben_1', 'u_ben')]);
+  // A CRM connection each: the address and the encrypted key.
+  const crm = (id: string, userId: string, companyId: string) => ({
+    id, userId, companyId, kind: 'twenty' as const, baseUrl: 'https://crm.example.com', keyEnc: 'enc', keyLast4: 'abcd', status: 'active' as const, createdAt: T0,
+  });
+  await db.insert(crmConnections).values([crm('crm_anna', 'u_anna', 'c_anna'), crm('crm_ben', 'u_ben', 'c_ben')]);
   return db;
 }
 
@@ -163,6 +169,7 @@ const depsFor = (db: Db, log = vi.fn()): AccountDeps => ({
   apiKeys: new TursoApiKeys(db),
   agentGrants: new TursoAgentGrants(db),
   webhooks: new TursoWebhooks(db, { key: 'test-secret-at-least-32-characters-long', allowPrivate: false }),
+  crmConnections: new TursoCrmConnections(db, { key: 'test-secret-at-least-32-characters-long' }),
   proposals: new TursoProposals(db),
   directory: new TursoDirectory(db),
   shareLinks: new TursoShareLinks(db),
@@ -211,6 +218,7 @@ async function tables(db: Db) {
     webhookDeliveries: await ids(db.select({ id: webhookDeliveries.webhookId }).from(webhookDeliveries), (r) => r.id),
     webhookMarks: await ids(db.select({ id: webhookMarks.userId }).from(webhookMarks), (r) => r.id),
     proposals: await ids(db.select({ id: proposals.id }).from(proposals), (r) => r.id),
+    crmConnections: await ids(db.select({ id: crmConnections.id }).from(crmConnections), (r) => r.id),
   };
 }
 
@@ -222,7 +230,7 @@ const BEN_ONLY = {
   ],
   // The agent app stays: Ben still uses it, and nobody signed in registered it.
   apiKeys: ['ak_ben'], agentGrants: ['co_ben'], refreshTokens: ['rt_ben'], agentApps: ['c_claude'],
-  webhooks: ['wh_ben'], webhookDeliveries: ['wh_ben'], webhookMarks: ['u_ben'], proposals: ['prp_ben_1'],
+  webhooks: ['wh_ben'], webhookDeliveries: ['wh_ben'], webhookMarks: ['u_ben'], proposals: ['prp_ben_1'], crmConnections: ['crm_ben'],
 };
 
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -261,6 +269,12 @@ describe('deleteAccount', () => {
     expect(after.user).toEqual(['u_ben']);
   });
 
+  it('delete account removes the person’s CRM connection, its key with it, and leaves Ben’s', async () => {
+    const db = await seed();
+    expect(await deleteAccount(depsFor(db), 'u_anna')).toEqual({ ok: true });
+    expect((await tables(db)).crmConnections).toEqual(['crm_ben']);
+  });
+
   it('deleteAccount removes the person’s proposal rows, waiting or answered, and leaves Ben’s', async () => {
     const db = await seed();
     expect(await deleteAccount(depsFor(db), 'u_anna')).toEqual({ ok: true });
@@ -292,7 +306,7 @@ describe('deleteAccount', () => {
         'digest:u_anna:2026-10-21', 'momentum:map_a:on_track:2026-10-21', 'registration_answer:u_anna:dr_abc123:accepted', 'registration_in:u_anna:dr_abc123:hash-1',
       ],
       apiKeys: ['ak_anna', 'ak_anna_off'], agentGrants: ['co_anna'], refreshTokens: ['rt_anna'], agentApps: ['c_claude'],
-      webhooks: ['wh_anna'], webhookDeliveries: ['wh_anna'], webhookMarks: ['u_anna'], proposals: ['prp_anna_1', 'prp_anna_2'],
+      webhooks: ['wh_anna'], webhookDeliveries: ['wh_anna'], webhookMarks: ['u_anna'], proposals: ['prp_anna_1', 'prp_anna_2'], crmConnections: ['crm_anna'],
     });
   });
 
@@ -346,7 +360,7 @@ describe('deleteAccount', () => {
     expect((await tables(db)).events).toEqual(['e_3']);
   });
 
-  it('runs the steps in order: file ids, MAP ids, API keys, agent grants, webhooks, proposals, share links, review links, MAP links, personal links, email log, link holders’ changes, events, events by actor, locks, write marks, directory, company, folders, user', async () => {
+  it('runs the steps in order: file ids, MAP ids, API keys, agent grants, webhooks, CRM connections, proposals, share links, review links, MAP links, personal links, email log, link holders’ changes, events, events by actor, locks, write marks, directory, company, folders, user', async () => {
     const db = await seed();
     const real = depsFor(db);
     const steps: string[] = [];
@@ -358,6 +372,7 @@ describe('deleteAccount', () => {
       apiKeys: { deleteForUser: spy('api_keys', (id: string) => real.apiKeys.deleteForUser(id)) },
       agentGrants: { deleteForUser: spy('agent_grants', (id: string) => real.agentGrants.deleteForUser(id)) },
       webhooks: { deleteForUser: spy('webhooks', (id: string) => real.webhooks.deleteForUser(id)) },
+      crmConnections: { deleteForUser: spy('crm_connections', (id: string) => real.crmConnections.deleteForUser(id)) },
       proposals: { deleteForUser: spy('proposals', (id: string) => real.proposals.deleteForUser(id)) },
       directory: {
         fileIdsForOwner: spy('file_ids', (id: string) => real.directory.fileIdsForOwner(id)),
@@ -381,7 +396,7 @@ describe('deleteAccount', () => {
       users: { deleteUser: spy('user', (id: string) => real.users.deleteUser(id)) },
     };
     await deleteAccount(deps, 'u_anna');
-    expect(steps).toEqual(['file_ids', 'map_ids', 'api_keys', 'agent_grants', 'webhooks', 'proposals', 'share_links', 'review_links', 'map_links', 'partner_links', 'notifications', 'map_events', 'events', 'events_by_actor', 'locks', 'write_marks', 'directory', 'company', 'folders', 'user']);
+    expect(steps).toEqual(['file_ids', 'map_ids', 'api_keys', 'agent_grants', 'webhooks', 'crm_connections', 'proposals', 'share_links', 'review_links', 'map_links', 'partner_links', 'notifications', 'map_events', 'events', 'events_by_actor', 'locks', 'write_marks', 'directory', 'company', 'folders', 'user']);
   });
 
   it('asks the user to sign in again before a retry, since deletion signs them out first', () => {

@@ -14,7 +14,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
+const { crmPickTypeAction, crmReadNow, dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -114,7 +114,7 @@ describe('dealsRecreate', () => {
     const old = (await state.deps.directory.dealBook(COMPANY))!.fileId;
     await state.deps.dealBooks.discard({ fileId: old });
     expect(await dealsRead({})).toMatchObject({ ok: false, error: 'file_not_found' });
-    expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [], registrations: [], dealFlows: [] }, issues: [] });
+    expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [] });
     expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [], flows: [] });
     expect(await dealAdd({ values: { partnerId, customer: 'Moss Cafe' } })).toMatchObject({ ok: true });
     expect((await state.deps.directory.dealBook(COMPANY))!.fileId).not.toBe(old);
@@ -183,5 +183,61 @@ describe('the deal writes', () => {
     expect(await dealsImport({ companyId: 'co_bbbbbbbbbb', partnerId, changes: [] })).toMatchObject({ ok: false, error: 'invalid' });
     state.session = null;
     expect(await dealAdd({ values: { partnerId, customer: 'X' } })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
+describe('the CRM on the Deals page', () => {
+  const connect = async (matched = true) => {
+    const saved = await state.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    if (matched) await state.deps.crmConnections.markMatched(saved.id, '2026-11-27T09:00:00.000Z');
+    return saved;
+  };
+
+  it('dealsRead answers the CRM only when asked: none without a connection, else its status, problems and stage names', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    expect(await dealsRead({ withCrm: true })).toMatchObject({ ok: true, crm: null });
+    const saved = await connect();
+    await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: '2026-11-27T09:10:00.000Z', full: false });
+    const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    const stamp = { now: '2026-11-27T09:10:00.000Z', actor: 'From Twenty' };
+    await state.deps.dealBooks.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_stage1', kind: 'stage', crmId: 'NEGOTIATION', crmName: 'Haggling', desk: 'negotiation' } }, stamp);
+    await state.deps.dealBooks.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_prob01', kind: 'problem', crmId: 'crm-9', crmName: 'Rollout', desk: 'currency:USD' } }, stamp);
+    const out = await dealsRead({ withCrm: true });
+    expect(out).toMatchObject({
+      ok: true,
+      crm: {
+        name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:10:00.000Z', stageLabels: { NEGOTIATION: 'Haggling' },
+        problems: [{ crmDealId: 'crm-9', dealName: 'Rollout', kind: 'currency', detail: 'USD' }],
+      },
+    });
+    expect(out.ok && typeof (out.crm as { timeZone: string }).timeZone).toBe('string');
+    expect(JSON.stringify(out)).not.toMatch(/k-1234/);
+    expect(await dealsRead({ withCrm: false })).toMatchObject({ ok: false, error: 'invalid' });
+  });
+
+  it('crmReadNow reads the CRM once: refused before the stages are matched, done after', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    const saved = await connect(false);
+    expect(await crmReadNow()).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING });
+    await state.deps.crmConnections.markMatched(saved.id, '2026-11-27T09:00:00.000Z');
+    expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    state.session = null;
+    expect(await crmReadNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+
+  it('crmPickTypeAction saves the pick for the signed-in person’s company, and answers no file', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    await connect();
+    expect(await crmPickTypeAction({ crmDealId: 'crm-9', partnerId })).toEqual({ ok: true });
+    const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    const read = await state.deps.dealBooks.read({ fileId });
+    expect(read.ok && read.snapshot.value.crm).toEqual([expect.objectContaining({ kind: 'pick', crmId: 'crm-9', desk: partnerId })]);
+    expect(await crmPickTypeAction({ companyId: 'co_bbbbbbbbbb', crmDealId: 'crm-9', partnerId })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crmPickTypeAction({ crmDealId: 'crm-9', partnerId: 'p_nobody' })).toMatchObject({ ok: false });
+    state.session = null;
+    expect(await crmPickTypeAction({ crmDealId: 'crm-9', partnerId })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 });

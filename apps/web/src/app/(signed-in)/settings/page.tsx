@@ -1,14 +1,17 @@
 import { addressHash, listInvites, listMembers, listTrash, timeZoneSetting } from '@partner-desk/commands';
 import { NOTIFICATION_TYPES } from '@partner-desk/core';
 import { COPY, copyFor } from '@partner-desk/copy';
-import { Suspense, type ReactNode } from 'react';
+import { Suspense } from 'react';
 import { actorFor, companyFor, emailPrefs, mailConfigured, requireOwner, updateStatus } from '@/server/runtime';
 import { agentsPanelData } from './agents-data';
 import { AgentsPanel, AgentsUnavailable } from './agents-panel';
 import { CompanyForm } from './company-form';
+import { crmPanelData } from './crm-data';
+import { CrmPanel } from './crm-panel';
 import { DeleteAccount } from './delete-account';
 import { EmailPreferences } from './email-prefs';
 import { MembersPanel } from './members-panel';
+import { Panel } from './panel';
 import { TrashPanel } from './trash-panel';
 import { VersionPanel } from './version-panel';
 import { TimeZoneForm } from './time-zone-form';
@@ -31,15 +34,6 @@ export default function SettingsPage() {
         <WithStorage><Sections /></WithStorage>
       </Suspense>
     </div>
-  );
-}
-
-function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-line bg-surface p-4">
-      <h2 id={`${id}-heading`} className="text-[15px] font-semibold">{title}</h2>
-      <div className="mt-3">{children}</div>
-    </section>
   );
 }
 
@@ -73,7 +67,7 @@ async function VersionSection() {
 /** Metadata only: no spreadsheet is read here. */
 async function Sections() {
   const { session, deps } = await requireOwner('/settings');
-  const { name } = await companyFor(session);
+  const { name, companyId } = await companyFor(session);
   const actor = actorFor(session);
   const zone = await timeZoneSetting(deps, actor, {});
   const timeZone = zone.ok ? zone.value.timeZone : 'Europe/Berlin';
@@ -82,6 +76,8 @@ async function Sections() {
   // A company server's member (plan 15): the members, and the company's settings for its admins only.
   const role = session.member?.role;
   const admin = role === undefined || role === 'admin';
+  // The CRM connection, from our own records: for admins only; no call to the CRM here.
+  const crm = admin ? await crmPanelData(deps, actor, companyId) : null;
   const members = role ? await listMembers(deps, actor, {}) : null;
   const invites = role === 'admin' ? await listInvites(deps, actor, {}) : null;
   // A company server's trash, for its admins (plan 16). Hosted has none: Drive keeps its trash.
@@ -113,6 +109,9 @@ async function Sections() {
         </Panel>
         <Panel id="storage" title={COPY.SETTINGS_STORAGE}>
           <Storage session={session} />
+        </Panel>
+        <Panel id="crm" title={COPY.CRM_TITLE}>
+          {!admin ? <CrmPanel admin={false} connection={null} /> : crm?.ok ? <CrmPanel admin connection={crm.connection} /> : <p className="text-sm text-danger">{COPY.SETTINGS_WRONG}</p>}
         </Panel>
         <Panel id="agents" title={COPY.AGENTS_TITLE}>
           {agents ? <AgentsPanel {...agents} /> : <AgentsUnavailable />}

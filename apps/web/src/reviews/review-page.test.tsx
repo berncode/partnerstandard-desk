@@ -66,7 +66,7 @@ beforeEach(() => {
 const DEAL = {
   id: 'd_north1', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: 'Core rollout', value: null, status: 'open' as const,
   stage: 'demo' as const, stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner' as const, ourOwner: '', partnerOwnerId: null,
-  nextStep: '', lead: null, updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'Anna Keller',
+  nextStep: '', lead: null, crmId: null, updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'Anna Keller',
 };
 const liveDeals = (): ReviewRead['deals'] => {
   const input = { deals: [DEAL], partnerId: 'p_abc123', from: '2026-09-01', partnerOwners: {}, previous: [] };

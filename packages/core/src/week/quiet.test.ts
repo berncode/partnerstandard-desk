@@ -26,10 +26,10 @@ const mapOf = (over: Partial<QuietMap> = {}): QuietMap => ({
 const deal = (over: Partial<Deal> = {}): Deal => ({
   id: 'd_abc123', partnerId: 'p_abc123', customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', stage: 'demo',
   stageSince: null, closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
-  updatedAt: `${ago(120)}T09:00:00.000Z`, updatedBy: 'Someone', ...over,
+  crmId: null, updatedAt: `${ago(120)}T09:00:00.000Z`, updatedBy: 'Someone', ...over,
 });
 const dealsOf = (deals: Deal[], registrations: Registration[] = []): DealBook =>
-  ({ companyId: 'co_abcdefghij', deals, registrations, dealFlows: [] } as unknown as DealBook);
+  ({ companyId: 'co_abcdefghij', deals, registrations, dealFlows: [], crm: [] } as unknown as DealBook);
 
 const run = (over: Partial<QuietInput> = {}) =>
   quietPartners({ book: bookOf([signedPartner()]), maps: [], deals: null, dealsUnread: false, signedInDesk: {}, today: TODAY, ...over });

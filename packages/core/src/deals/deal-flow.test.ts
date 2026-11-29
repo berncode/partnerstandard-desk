@@ -8,7 +8,7 @@ import {
 import type { DealBook } from './types';
 
 const NONE: DealFlowLeads = { registered: null, first_call: null, demo: null, negotiation: null };
-const book = (...dealFlows: DealFlow[]): DealBook => ({ companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows });
+const book = (...dealFlows: DealFlow[]): DealBook => ({ companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows, crm: [] });
 const flow = (over: Partial<DealFlow> = {}): DealFlow => ({
   id: 'df_aaaaaa', partnerId: 'p_res001', ...NONE, updatedAt: EARLIER, updatedBy: 'Sam', ...over,
 });

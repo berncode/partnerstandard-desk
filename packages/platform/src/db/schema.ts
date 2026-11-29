@@ -361,6 +361,34 @@ export const webhookMarks = sqliteTable('webhook_marks', {
 }, (t) => [primaryKey({ columns: [t.userId, t.key] })]);
 
 /**
+ * A company's connection to its CRM (Connect a CRM, part 1), one per company: the CRM's kind and address, the key
+ * encrypted with the key that encrypts the Google tokens and its last four characters (to tell keys apart), a status,
+ * where the next read starts (a deal's time and id) and when it was matched, read, tried and first walked through.
+ * Never a deal's name, value or stage, nor a company's name. Kind and status are TypeScript lists on text columns.
+ */
+export const crmConnections = sqliteTable('crm_connections', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  companyId: text('company_id').notNull().unique(),
+  kind: text('kind', { enum: ['twenty'] }).notNull(),
+  baseUrl: text('base_url').notNull(),
+  keyEnc: text('key_enc').notNull(),
+  keyLast4: text('key_last4').notNull(),
+  status: text('status', { enum: ['active', 'needs_key'] }).notNull(),
+  createdAt: text('created_at').notNull(),
+  matchedAt: text('matched_at'),
+  /** The read cursor: both set, or both null (read from the start). */
+  cursorAt: text('cursor_at'),
+  cursorId: text('cursor_id'),
+  lastReadAt: text('last_read_at'),
+  lastFullAt: text('last_full_at'),
+  /** When the scheduled job last began a read: `due` takes the one tried longest ago first. */
+  lastTriedAt: text('last_tried_at'),
+  /** When the first walk through the partner deals ended; null until then, and after a new match. */
+  walkedAt: text('walked_at'),
+}, (t) => [index('crm_connections_user_id_idx').on(t.userId)]);
+
+/**
  * The proposal index (agent proposals spec 7.2): one row per agent proposal, never per item, with ids, codes and times
  * only. No score, evidence, reason, company name, answer note or person's name: those are in the Partners file's
  * Proposals tab. Who made it: the app's name and its client id (`maker_kind` 'app'), or the key's id ('key'). Kind and

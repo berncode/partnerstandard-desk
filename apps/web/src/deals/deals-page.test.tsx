@@ -4,9 +4,10 @@ import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageProvider } from '@/storage-context';
 import { DEALS_HEADING_ID } from './deals-heading';
+import type { DealsCrm } from './crm-info';
 import type { DealPartner } from './deals-page';
 import { FABRIKAM_DECLINED, LITWARE, northwindDeal, PEOPLE, registration, REGISTRATION_PARTNERS } from './registration-fixtures';
 
@@ -42,7 +43,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
     stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    lead: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    lead: null, crmId: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 const DEALS = [
@@ -51,7 +52,7 @@ const DEALS = [
   deal({ id: 'd_lost01', customer: 'Tailspin', status: 'lost', closedOn: '2026-10-03' }),
 ];
 
-const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [] }, issues: [] } });
+const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [] } });
 
 type Issues = Parameters<typeof DealsPage>[0]['dealIssues'];
 
@@ -61,7 +62,7 @@ const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict
 type Over = {
   deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: DealPartner[]; dealIssues?: Issues; partnerIssues?: Issues;
   registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string; readAt?: string;
-  flows?: DealFlow[];
+  flows?: DealFlow[]; crm?: DealsCrm | null; crmActions?: { read: ReturnType<typeof vi.fn>; pick: ReturnType<typeof vi.fn> };
 };
 
 function setup(over: Over = {}) {
@@ -77,7 +78,7 @@ function setup(over: Over = {}) {
       <DealsPage deals={next.deals ?? DEALS} currency={next.currency === undefined ? 'EUR' : next.currency} partners={next.known ?? partners} remove={remove}
         dealIssues={next.dealIssues ?? []} partnerIssues={next.partnerIssues ?? []}
         registrations={next.registrations ?? []} flows={next.flows ?? []} rules={next.rules ?? RULES} people={PEOPLE} answers={answers} mail={next.mail ?? true} today={next.today ?? '2026-12-01'}
-        readAt={next.readAt ?? '2026-12-01T08:00:00.000Z'} />
+        readAt={next.readAt ?? '2026-12-01T08:00:00.000Z'} crm={next.crm ?? null} crmActions={next.crmActions as never} />
     </StorageProvider>
   );
   const view = render(page(over));
@@ -242,7 +243,7 @@ describe('registrations', () => {
     deals: [...DEALS, northwindDeal()], registrations: [NORTHWIND, WOODGROVE, FABRIKAM_DECLINED], ...over,
   });
   const group = () => screen.getByRole('list', { name: COPY.REGISTRATIONS_WAITING });
-  const snap = (value: Partial<DealBook>): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], ...value }, issues: [] });
+  const snap = (value: Partial<DealBook>): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [], ...value }, issues: [] });
   const acceptedFile = snap({
     deals: [...DEALS, northwindDeal(), northwindDeal({ id: 'd_new001', partnerId: LITWARE.id, status: 'open', closedOn: null, broughtBy: 'partner' })],
     registrations: [registration({ state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-02-25', dealId: 'd_new001' }), WOODGROVE, FABRIKAM_DECLINED],
@@ -624,5 +625,123 @@ describe('the stage as the pill, and the board', () => {
     await user.click(screen.getByRole('button', { name: COPY.LAYOUT_BOARD }));
     expect(screen.getByText(COPY.DEALS_FILTER_EMPTY('Open'))).toBeInTheDocument();
     expect(screen.queryAllByRole('region')).toHaveLength(0);
+  });
+});
+
+describe('DealsPage with a connected CRM', () => {
+  const NOW = '2026-12-01T09:00:00.000Z';
+  const CRM: DealsCrm = {
+    name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-12-01T08:59:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
+    stageLabels: {}, timeZone: 'Europe/Berlin',
+  };
+  const actions = () => ({ read: vi.fn(async () => ({ ok: true as const, changed: 0, more: false })), pick: vi.fn(async () => ({ ok: true as const })) });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('shows where the stages come from and when they were last read in the owner’s time zone, in place of the note about a CRM', () => {
+    setup({ crm: CRM, crmActions: actions() });
+    expect(screen.getByText('Stages and values come from Twenty, last read 1 Dec, 09:59.')).toBeInTheDocument();
+    expect(screen.queryByText(COPY.DEALS_CRM_NOTE)).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.CRM_READ_NOW })).toBeInTheDocument();
+  });
+
+  it('connected but not matched: says to finish connecting on Settings, with a link there, and has no Read now', () => {
+    const crmActions = actions();
+    setup({ crm: { ...CRM, matched: false, lastReadAt: null }, crmActions });
+    expect(screen.getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+    expect(crmActions.read).not.toHaveBeenCalled();
+  });
+
+  it('still shows the note about a CRM when none is connected', () => {
+    setup({ crmActions: actions() });
+    expect(screen.getByText(COPY.DEALS_CRM_NOTE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+  });
+
+  it('lists the deals that need the person, each with its text', () => {
+    setup({
+      crm: { ...CRM, problems: [{ crmDealId: 'c1', dealName: 'Rollout', kind: 'currency', detail: 'USD' }, { crmDealId: 'c2', dealName: 'Upgrade', kind: 'two_partners', detail: '' }] },
+      crmActions: actions(),
+    });
+    expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TWO('Upgrade'))).toBeInTheDocument();
+  });
+
+  it('picks the partner type of a deal, then reads the page again and shows what it holds now', async () => {
+    const crmActions = actions();
+    const read = vi.fn(async () => ({ ok: true as const, deals: [], registrations: [], crm: { ...CRM, problems: [] } }));
+    const { user } = setup({
+      crm: { ...CRM, problems: [{ crmDealId: 'c1', dealName: 'Rollout', kind: 'type', detail: 'a_north' }] }, crmActions,
+      known: [...partners, { id: 'p_north2', accountId: 'a_north', company: 'Northwind Partners', partnerType: 'referral' }], answers: { read },
+    });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Rollout' }), 'p_north2');
+    expect(crmActions.pick).toHaveBeenCalledWith({ crmDealId: 'c1', partnerId: 'p_north2' });
+    await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true, withCrm: true }));
+    await waitFor(() => expect(screen.queryByText(COPY.CRM_PROBLEMS_TITLE('Twenty'))).toBeNull());
+  });
+
+  it('reads the CRM when the last read is older than 2 minutes, then takes the new read', async () => {
+    const crmActions = actions();
+    const fresh = { ...CRM, lastReadAt: NOW };
+    const read = vi.fn(async () => ({ ok: true as const, deals: [deal({ id: 'd_new001', customer: 'Brought by Twenty' })], registrations: [], crm: fresh }));
+    setup({ crm: { ...CRM, lastReadAt: '2026-12-01T08:00:00.000Z' }, crmActions, answers: { read } });
+    await waitFor(() => expect(crmActions.read).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true, withCrm: true }));
+    expect(await screen.findByText('Brought by Twenty')).toBeInTheDocument();
+    expect(screen.getByText('Stages and values come from Twenty, last read 1 Dec, 10:00.')).toBeInTheDocument();
+  });
+
+  it('marks each row: a link to the deal in Twenty, or that it is only here; and offers no Remove on a deal from Twenty', () => {
+    setup({
+      crm: CRM, crmActions: actions(), known: [partners[1]!],
+      deals: [deal({ id: 'd_crm001', customer: 'Contoso', crmId: 'crm 1' }), deal({ id: 'd_here01', customer: 'Tailspin', partnerId: SOUTH })],
+    });
+    const [crmRow, hereRow] = rows();
+    expect(within(crmRow!).getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm%201');
+    expect(within(crmRow!).queryByRole('button', { name: COPY.REMOVE })).toBeNull();
+    expect(within(hereRow!).getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+  });
+
+  it('has no mark on a row without a CRM', () => {
+    setup();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
+  });
+
+  it('lists a deal nobody has said who brought as a problem, linked to its partner’s Deals tab', () => {
+    setup({ crm: CRM, crmActions: actions(), deals: [deal({ customer: 'Contoso', broughtBy: 'unset' })] });
+    const line = screen.getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Contoso')).closest('li')!;
+    expect(within(line).getByRole('link')).toHaveAttribute('href', '/partners/a_north?type=reseller&tab=deals');
+  });
+
+  it('shows the lines with no Read now to a viewer, and reads nothing', () => {
+    const crmActions = actions();
+    setup({ crm: { ...CRM, lastReadAt: null }, crmActions, viewer: true });
+    expect(screen.getByText(COPY.CRM_NOT_READ('Twenty'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+    expect(crmActions.read).not.toHaveBeenCalled();
+  });
+
+  it('shows the refused key in place of the time, with a link to Settings', () => {
+    setup({ crm: { ...CRM, status: 'needs_key' }, crmActions: actions() });
+    expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.queryByText(/last read/)).toBeNull();
+  });
+
+  it('shows the line and the problems with no deal yet, and no note', () => {
+    setup({
+      deals: [], crm: { ...CRM, problems: [{ crmDealId: 'c1', dealName: 'Rollout', kind: 'partner', detail: 'co-1' }] }, crmActions: actions(),
+    });
+    expect(screen.getByText(COPY.DEALS_EMPTY)).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout'))).toBeInTheDocument();
+    expect(screen.getByText(/last read/)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.DEALS_CRM_NOTE)).toBeNull();
   });
 });

@@ -53,9 +53,10 @@ export function Suggestions({ title, items, onPick }: { title: string; items: st
   );
 }
 
-export function PillSelect({ label, value, options, onChange, disabled, className }: {
+/** `unlisted`: the words for a current value that is not among the options; it shows, and can't be picked. */
+export function PillSelect({ label, value, options, onChange, disabled, className, unlisted }: {
   label: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void;
-  disabled?: boolean; className?: string;
+  disabled?: boolean; className?: string; unlisted?: string;
 }) {
   return (
     <select
@@ -68,6 +69,7 @@ export function PillSelect({ label, value, options, onChange, disabled, classNam
         className,
       )}
     >
+      {unlisted !== undefined && !options.some(([v]) => v === value) && <option value={value} disabled>{unlisted}</option>}
       {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
     </select>
   );

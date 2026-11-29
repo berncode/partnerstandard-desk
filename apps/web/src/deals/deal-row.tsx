@@ -18,6 +18,7 @@ import { formatMoney, MoneyInput } from '@/programs/money-input';
 import { formatNumber, NumberInput } from '@/programs/number-input';
 import { Button } from '@/ui/button';
 import { InlineText, type CommitOutcome } from '@/ui/inline-text';
+import { crmDealLink } from './crm-info';
 
 /** A change to one deal's fields, as the row asks for it. */
 export type DealPatch = Partial<Omit<Deal, 'id' | 'partnerId' | 'updatedAt' | 'updatedBy' | 'stageSince'>>;
@@ -57,13 +58,19 @@ export interface DealRowProps {
    * Who leads this stage as its last field, an open deal's control and a closed deal's empty place; left out, no field.
    */
   agreed?: DealLead | null;
+  /**
+   * Given while a CRM is connected: a deal that came from it shows what the CRM holds as text (`CRM_HELD_FIELDS`) with a
+   * link to the deal there, a deal that is only here says so. `openUrl` has `{id}` where the deal's CRM id goes.
+   */
+  crm?: { name: string; openUrl: string };
 }
 
 /** The Stage control's six choices: the four stages, then Won and Lost. */
 const STAGE_LABELS: Record<StageChoice, string> = DEAL_STAGE_CHOICE_LABELS;
 /** The Stage control's options, also for the business review's deal lines. */
 export const STAGE_OPTIONS = STAGE_CHOICES.map((choice) => [choice, DEAL_STAGE_CHOICE_LABELS[choice]] as const);
-const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
+/** Who brought the deal: a choice of two. "Not set yet" is where a deal from a CRM starts, never a choice. */
+const BROUGHT_BY_OPTIONS = DEAL_BROUGHT_BY.filter((by) => by !== 'unset').map((by) => [by, DEAL_BROUGHT_BY_LABELS[by]] as const);
 /** Who leads this stage: "As agreed (…)" (the deal follows the agreement, its lead null), then the three leads. */
 const leadOptions = (agreed: DealLead | null) =>
   [['', COPY.DEAL_LEAD_AS_AGREED(agreed === null ? null : DEAL_LEAD_LABELS[agreed])] as const, ...DEAL_LEADS.map((lead) => [lead, DEAL_LEAD_LABELS[lead]] as const)];
@@ -93,6 +100,18 @@ export function RegistrationLine({ registration: { by, on, protection, extendDay
       {protection?.canExtend && onExtend && extendDays > 0 && <Button size="sm" className="h-7" disabled={extending} onClick={onExtend}>{COPY.REGISTRATION_EXTEND(extendDays)}</Button>}
     </div>
   );
+}
+
+/** Beside a deal's customer while a CRM is connected: a link to the deal there, or that it isn't there yet. */
+export function CrmMark({ deal, crm }: { deal: Deal; crm: NonNullable<DealRowProps['crm']> }) {
+  return deal.crmId === null
+    ? <span className="shrink-0 pt-0.5 text-xs text-ink-3">{COPY.CRM_NOT_IN(crm.name)}</span>
+    : (
+      <a href={crmDealLink(crm.openUrl, deal.crmId)} target="_blank" rel="noreferrer noopener"
+        className="shrink-0 pt-0.5 text-xs font-medium text-ink-2 underline underline-offset-2">
+        {COPY.CRM_OPEN(crm.name)}
+      </a>
+    );
 }
 
 /** Who changed the deal last, under the fields as on a MAP activity; nothing when no one is named. */
@@ -128,13 +147,15 @@ export function Pair({ label, error, children }: { label: string; error?: string
   );
 }
 
-export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration, agreed }: DealRowProps) {
+export function DealRow({ deal, currency, people, readOnly = false, errors = {}, onChange, onRemove, registration, agreed, crm }: DealRowProps) {
   const save = (patch: DealPatch): CommitOutcome => onChange?.(patch) ?? { ok: true };
   const owner = people.find((p) => p.id === deal.partnerOwnerId) ?? null;
   // Shown while the deal is open only; the stored day stays, unshown, once it is won or lost.
   const since = stageSinceOf(deal);
   // Who leads its stage: none once won or lost, or with nothing set.
   const shown = agreed === undefined ? null : shownLeadFor(deal, agreed);
+  // A deal from the connected CRM: the fields it holds are text here, changed there.
+  const held = crm !== undefined && deal.crmId !== null;
 
   if (readOnly) {
     // Text only. [builder's call] A field with nothing to say leaves its place empty, as Closed on does on an open deal,
@@ -153,7 +174,10 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
     ];
     return (
       <li className="@container grid gap-2 px-3 py-2">
-        <p className="text-sm font-medium break-words">{deal.customer}</p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-sm font-medium break-words">{deal.customer}</p>
+          {crm && <CrmMark deal={deal} crm={crm} />}
+        </div>
         {registration && <RegistrationLine registration={registration} />}
         <dl className={FIELDS}>
           {facts.map(([label, value]) => (value === ''
@@ -170,41 +194,55 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
     );
   }
 
+  /** A field the CRM holds, as text; its place stays empty when it has nothing to say, as in a row read only. */
+  const fact = (label: string, value: string, extra?: ReactNode) => (value === ''
+    ? <EmptyPlace key={label} />
+    : <Pair key={label} label={label}><span className="block pt-0.5 break-words">{value}</span>{extra}</Pair>);
+
   // [builder's call] An empty text field shows the shared "click to write" placeholder. Costs if wrong: one copy key.
-  const text = (field: 'customerWebsite' | 'name' | 'ourOwner' | 'nextStep', label: string) => (
+  const text = (field: 'customerWebsite' | 'name' | 'ourOwner' | 'nextStep', label: string) => (held && field !== 'nextStep' ? fact(label, deal[field]) : (
     <Pair label={label} error={errors[field]}>
       <InlineText value={deal[field]} label={label} field={field} placeholder={COPY.CLICK_TO_WRITE} className="text-sm text-ink-2"
         onCommit={(value) => save({ [field]: value.trim() } as DealPatch)} />
     </Pair>
-  );
+  ));
 
   return (
     <li className="@container grid gap-2 px-3 py-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <InlineText value={deal.customer} label={COPY.DEAL_FIELD_CUSTOMER} field="customer" className="text-sm font-medium"
-            onCommit={(customer) => save({ customer: customer.trim() })} />
+          {held
+            ? <p className="text-sm font-medium break-words">{deal.customer}</p>
+            : <InlineText value={deal.customer} label={COPY.DEAL_FIELD_CUSTOMER} field="customer" className="text-sm font-medium"
+              onCommit={(customer) => save({ customer: customer.trim() })} />}
           {errors.customer && <p className="mt-0.5 text-xs text-danger">{errors.customer}</p>}
         </div>
-        <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
+        {crm && <CrmMark deal={deal} crm={crm} />}
+        {/* A deal from the CRM is removed there, or by clearing its partner there. */}
+        {deal.crmId === null && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>}
       </div>
+      {held && <p className="text-xs text-ink-3">{COPY.CRM_HELD(crm.name)}</p>}
       {registration && <RegistrationLine registration={registration} />}
       <dl className={FIELDS}>
         {text('name', COPY.DEAL_FIELD_NAME)}
-        <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />
+        {held
+          ? fact(COPY.DEAL_FIELD_VALUE, deal.value === null ? '' : dealValue(deal.value, currency))
+          : <ValueField deal={deal} currency={currency} error={errors.value} onSave={(value) => save({ value })} />}
         <Pair label={COPY.DEAL_FIELD_STAGE} error={errors.status ?? errors.stage}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <PillSelect label={COPY.DEAL_FIELD_STAGE} value={stageChoiceOf(deal)} options={STAGE_OPTIONS} className="h-7"
-              onChange={(choice) => save(stageChoicePatch(choice as StageChoice))} />
+            {held
+              ? <span className="block pt-0.5 break-words">{STAGE_LABELS[stageChoiceOf(deal)]}</span>
+              : <PillSelect label={COPY.DEAL_FIELD_STAGE} value={stageChoiceOf(deal)} options={STAGE_OPTIONS} className="h-7"
+                onChange={(choice) => save(stageChoicePatch(choice as StageChoice))} />}
             {since !== null && <span className="text-xs text-ink-3">{COPY.DEAL_STAGE_SINCE(dayLabel(since))}</span>}
           </div>
         </Pair>
         {text('customerWebsite', COPY.DEAL_FIELD_WEBSITE)}
         <Pair label={COPY.DEAL_FIELD_BROUGHT_BY} error={errors.broughtBy}>
-          <PillSelect label={COPY.DEAL_FIELD_BROUGHT_BY} value={deal.broughtBy} options={BROUGHT_BY_OPTIONS} className="h-7"
+          <PillSelect label={COPY.DEAL_FIELD_BROUGHT_BY} value={deal.broughtBy} options={BROUGHT_BY_OPTIONS} unlisted={DEAL_BROUGHT_BY_LABELS.unset} className="h-7"
             onChange={(broughtBy) => save({ broughtBy: broughtBy as DealBroughtBy })} />
         </Pair>
-        {showsClosedOn(deal) ? (
+        {showsClosedOn(deal) && held ? fact(COPY.DEAL_FIELD_CLOSED_ON, deal.closedOn === null ? '' : formatDate(deal.closedOn)) : showsClosedOn(deal) ? (
           <Pair label={COPY.DEAL_FIELD_CLOSED_ON} error={errors.closedOn}>
             {/* [builder's call] A won or lost deal without a date reads "No date", as a MAP date does. Costs if wrong: one copy key. */}
             <DateField value={deal.closedOn} label={COPY.DEAL_FIELD_CLOSED_ON} display={deal.closedOn ? formatDate(deal.closedOn) : COPY.MAP_NO_DATE}

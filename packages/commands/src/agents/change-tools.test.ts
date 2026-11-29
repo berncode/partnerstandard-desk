@@ -296,6 +296,14 @@ describe('update_deal', () => {
     expect((await dealsOf(deps))[0]!.customer).toBe('Kestrel Bakery');
   });
 
+  it('refuses brought by not set yet: it is where a deal starts, never a choice', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = (await dealsOf(deps))[0]!.broughtBy;
+    expect(await runTool(ctx, 'update_deal', { dealId: f.dealId, broughtBy: 'unset' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await dealsOf(deps))[0]!.broughtBy).toBe(before);
+  });
+
   it('is never reached for Ben\'s deals', async () => {
     const { deps, ctx } = await setup('change');
     await withEverything(deps, anna, ANNA_CO);

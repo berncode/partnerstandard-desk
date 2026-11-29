@@ -1,11 +1,12 @@
 import { ownerToday, readDeals, readPartners } from '@partner-desk/commands';
 import { connection } from 'next/server';
-import { dealRemove, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { crmPickTypeAction, crmReadNow, dealRemove, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
 import { registrationAccept, registrationDecline, registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { DealsFileGone } from '@/deals/deals-file-gone';
 import { DealsPage } from '@/deals/deals-page';
 import { dealsPageData } from '@/deals/deals-read';
 import { LoadProblem } from '@/markets/load-problem';
+import { dealsCrm } from '@/server/deals-crm';
 import { actorFor, companyFor, mailConfigured, requireOwner } from '@/server/runtime';
 
 const PATH = '/deals';
@@ -34,8 +35,10 @@ export async function DealsLoader() {
   // The Deals file's own gone state offers a new list here; every other failure reads as before.
   if (!data.ok && !data.partnersFile && data.failure.error === 'file_not_found') return <DealsFileGone recreate={dealsRecreate} />;
   if (!data.ok) return <LoadProblem failure={data.failure} partnersFile={data.partnersFile} next={PATH} storage={session.storage} />;
+  // The connected CRM: its line, its problems, and what its deals show as text. None without a connection.
+  const crm = deals.ok ? await dealsCrm(deps, actor, companyId, deals.value.value) : null;
   return (
-    <DealsPage deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
+    <DealsPage crm={crm} crmActions={{ read: crmReadNow, pick: crmPickTypeAction }} deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
       dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} flows={data.flows} rules={data.rules} people={data.people}
       answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} readAt={readAt} />
   );

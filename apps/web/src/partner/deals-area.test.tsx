@@ -6,7 +6,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PersonLinkView } from '@partner-desk/commands';
 import type { ComponentProps } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DealsCrm } from '@/deals/crm-info';
 import { registration } from '@/deals/registration-fixtures';
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn(), accessRead: vi.fn() }));
@@ -30,15 +31,17 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     stage: 'registered', stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    lead: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    lead: null, crmId: null, updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 
 /** The server's side, with core's rules: each write is stamped a second later, on the server's today. */
 function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registrations: Registration[] = [], dealFlows: DealFlow[] = []) {
-  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations, dealFlows };
+  let book: DealBook = { companyId: 'co_abcdefghij', deals: start, registrations, dealFlows, crm: [] };
   let second = 0;
   let ids = 0;
+  /** The connected CRM the next read answers; none until a test sets one. */
+  const crm: { current: DealsCrm | null } = { current: null };
   const write = (change: DealBookChange) => {
     const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna', newId: () => `d_new00${++ids}` };
     const out = applyDealChange(book, change, stamp);
@@ -50,8 +53,9 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
     load: vi.fn(async ({ partnerId }: { partnerId: string }): Promise<Awaited<ReturnType<ComponentProps<typeof DealsArea>['load']>>> => ({
       ok: true as const, deals: book.deals.filter((d) => d.partnerId === partnerId), currency,
       registrations: book.registrations.filter((r) => r.partnerId === partnerId), rules: { protect: 90, extend: 30, answer: 48, conflict: 'first' as const },
-      flows: book.dealFlows.filter((f) => f.partnerId === partnerId),
+      flows: book.dealFlows.filter((f) => f.partnerId === partnerId), ...(crm.current ? { crm: crm.current } : {}),
     })),
+    crm,
     extend: vi.fn(async (input: { id: string; expectedUpdatedAt: string | null }) => {
       const stamp = { now: `${SERVER_TODAY}T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna' };
       const out = applyRegistrationChange(book, { kind: 'extend', ...input, today: SERVER_TODAY, extendDays: 30 }, stamp);
@@ -74,8 +78,9 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
 }
 
 type Server = ReturnType<typeof server>;
-const ui = (s: Server, recreate: ComponentProps<typeof DealsArea>['recreate'] = vi.fn()) => (
-  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} extend={s.extend} setFlow={s.setFlow} />
+const ui = (s: Server, recreate: ComponentProps<typeof DealsArea>['recreate'] = vi.fn(), crmRead?: ComponentProps<typeof DealsArea>['crmRead']) => (
+  <DealsArea load={s.load} add={s.add} change={s.change} remove={s.remove} importDeals={s.importDeals} recreate={recreate} extend={s.extend} setFlow={s.setFlow}
+    crmRead={crmRead} />
 );
 const rowOf = async (customer: string) => {
   const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
@@ -92,7 +97,7 @@ describe('DealsArea: when it shows', () => {
     const s = server();
     renderPartner(ui(s), signed);
     expect(await within(await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE })).findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
-    expect(s.load).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true });
+    expect(s.load).toHaveBeenCalledWith({ partnerId: 'p_abc123', withCurrency: true, withRules: true, withCrm: true });
   });
 
   it('shows for an unsigned partner type that already has a deal', async () => {
@@ -829,5 +834,110 @@ describe('DealsArea: who can see the list', () => {
     await waitFor(() => expect(mocks.accessRead).toHaveBeenCalledTimes(2));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(within(found).queryByText(/can see this list/)).toBeNull();
+  });
+});
+
+describe('DealsArea with a connected CRM', () => {
+  const NOW = '2026-11-27T09:30:00.000Z';
+  const CRM: DealsCrm = {
+    name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
+    stageLabels: {}, timeZone: 'Europe/Berlin',
+  };
+  const read = () => vi.fn(async () => ({ ok: true as const, changed: 0, more: false }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('replaces Add deal and Paste a table with where new deals start, and shows when the CRM was last read', async () => {
+    const s = server([deal()]);
+    s.crm.current = CRM;
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.CRM_ADD_THERE('Twenty'))).toBeInTheDocument();
+    expect(within(region).queryByRole('button', { name: COPY.ADD_DEAL })).toBeNull();
+    expect(within(region).queryByRole('button', { name: COPY.DEALS_PASTE })).toBeNull();
+    expect(within(region).getByText('Stages and values come from Twenty, last read 27 Nov, 10:29.')).toBeInTheDocument();
+  });
+
+  it('connected but not matched: keeps Add deal and Paste a table, and says to finish connecting on Settings', async () => {
+    const s = server([deal()]);
+    s.crm.current = { ...CRM, matched: false, lastReadAt: null };
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByRole('button', { name: COPY.ADD_DEAL })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: COPY.DEALS_PASTE })).toBeInTheDocument();
+    expect(within(region).queryByText(COPY.CRM_ADD_THERE('Twenty'))).toBeNull();
+    expect(within(region).getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
+    expect(within(region).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(within(region).queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+  });
+
+  it('keeps Add deal and Paste a table without a CRM', async () => {
+    const s = server([deal()]);
+    renderPartner(ui(s), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByRole('button', { name: COPY.ADD_DEAL })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: COPY.DEALS_PASTE })).toBeInTheDocument();
+    expect(within(region).queryByText(/Stages and values come from/)).toBeNull();
+  });
+
+  it('shows a deal from the CRM with its value as text and a link there, and a deal only here with its tag and its controls', async () => {
+    const s = server([
+      deal({ id: 'd_crm001', customer: 'Fabrikam', crmId: 'crm-1', value: 5000, broughtBy: 'unset' }),
+      deal({ id: 'd_here01', customer: 'Northwind', value: 1000 }),
+    ]);
+    s.crm.current = CRM;
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const fabrikam = await rowOf('Fabrikam');
+    expect(within(fabrikam).getByText(COPY.CRM_HELD('Twenty'))).toBeInTheDocument();
+    expect(within(fabrikam).getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm-1');
+    expect(within(fabrikam).queryByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeNull();
+    expect((within(fabrikam).getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }) as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('Not set yet');
+    const northwind = await rowOf('Northwind');
+    expect(within(northwind).getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+    expect(within(northwind).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
+  });
+
+  it('lists the problems of this partner type’s own deals, and leaves out those of other deals', async () => {
+    const s = server([
+      deal({ id: 'd_crm001', customer: 'Fabrikam', crmId: 'crm-1' }), deal({ id: 'd_crm002', customer: 'Tailspin', crmId: 'crm-2', broughtBy: 'unset' }),
+      deal({ id: 'd_here01', customer: 'Northwind', name: 'Support plan' }),
+    ]);
+    s.crm.current = {
+      ...CRM,
+      problems: [
+        { crmDealId: 'crm-1', dealName: 'Fabrikam rollout', kind: 'stage', detail: 'HAGGLE' }, { crmDealId: 'crm-1', dealName: 'Fabrikam rollout', kind: 'currency', detail: 'USD' },
+        { crmDealId: 'crm-8', dealName: 'Elsewhere', kind: 'currency', detail: 'USD' }, { crmDealId: 'crm-9', dealName: 'Support again', kind: 'same', detail: 'd_here01' },
+        { crmDealId: 'crm-7', dealName: 'Unplaced', kind: 'partner', detail: 'x' },
+      ],
+    };
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.CRM_PROBLEM_STAGE('Fabrikam rollout', 'HAGGLE'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY('Fabrikam rollout', 'USD'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_SAME('Support again', 'Support plan'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Tailspin'))).toBeInTheDocument();
+    expect(within(region).queryByText(/Elsewhere|Unplaced/)).toBeNull();
+  });
+
+  it('reads the CRM when the last read is old, then reads the deals again', async () => {
+    const s = server([deal()]);
+    s.crm.current = { ...CRM, lastReadAt: '2026-11-27T08:00:00.000Z' };
+    const crmRead = read();
+    renderPartner(ui(s, vi.fn(), crmRead), signed);
+    await waitFor(() => expect(crmRead).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the refused key in place of the time, with a link to Settings', async () => {
+    const s = server([deal()]);
+    s.crm.current = { ...CRM, status: 'needs_key' };
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
+    expect(within(region).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
   });
 });

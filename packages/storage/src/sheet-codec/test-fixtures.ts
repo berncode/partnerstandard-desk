@@ -126,14 +126,18 @@ export function asMarketVersion1(wb: Workbook): Workbook {
   return out;
 }
 
-/** `wb` without the Deals tab columns under `headers` and without the Deal flow tab (version 3), at format version `version`. */
+/**
+ * `wb` without the Deals tab columns under `headers`, without the Deal flow tab when `version` is below 3 and without the CRM
+ * tab (a version 4 tab), at format version `version`.
+ */
 function withoutDealColumns(wb: Workbook, headers: string[], version: number): Workbook {
   const out = structuredClone(wb);
   const tab = DEALS_LAYOUT.tabs.deal;
   const header = out[tab]![0]!;
   const dropped = new Set(headers.map((h) => header.indexOf(h)));
   out[tab] = out[tab]!.map((row) => row.filter((_, i) => !dropped.has(i)));
-  delete out[DEALS_LAYOUT.tabs.dealFlow];
+  if (version < 3) delete out[DEALS_LAYOUT.tabs.dealFlow];
+  delete out[DEALS_LAYOUT.tabs.crmRow];
   setVersion(out, version);
   return out;
 }
@@ -143,10 +147,10 @@ function withoutDealColumns(wb: Workbook, headers: string[], version: number): W
  * stage since and Who leads columns, and no Deal flow tab. Its Registrations tab stays: that tab came without a new
  * version.
  */
-export const asDealsVersion1 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Stage', 'In this stage since', 'Who leads'], 1);
+export const asDealsVersion1 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Stage', 'In this stage since', 'Who leads', 'CRM ID'], 1);
 
 /** `wb` as a format version 2 file held it: the Deals tab without the Who leads column, and no Deal flow tab. */
-export const asDealsVersion2 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Who leads'], 2);
+export const asDealsVersion2 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Who leads', 'CRM ID'], 2);
 
 /**
  * `wb` (a MAP file as this app writes it) as format version 2, the staging build of plan 9, wrote it: the Reviews tab
@@ -176,3 +180,6 @@ export function asMapVersion2(wb: Workbook): Workbook {
   setVersion(out, 2);
   return out;
 }
+
+/** `wb` as a format version 3 file held it: the Deals tab without the CRM ID column, and no CRM tab. The Deal flow tab stays. */
+export const asDealsVersion3 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['CRM ID'], 3);

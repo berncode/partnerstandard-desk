@@ -6,7 +6,7 @@ import {
 import {
   accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
   TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoNotificationLog,
-  TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
+  TursoCrmConnections, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
 } from '@partner-desk/platform';
 import {
@@ -235,6 +235,7 @@ export function accountDeps(): AccountDeps {
     apiKeys: new TursoApiKeys(db),
     agentGrants: new TursoAgentGrants(db),
     webhooks: new TursoWebhooks(db, { key: serverEnv().BETTER_AUTH_SECRET, allowPrivate: serverEnv().WEBHOOKS_ALLOW_PRIVATE }),
+    crmConnections: new TursoCrmConnections(db, { key: serverEnv().BETTER_AUTH_SECRET }),
     proposals: new TursoProposals(db),
     directory: new TursoDirectory(db),
     shareLinks: new TursoShareLinks(db),
@@ -530,6 +531,8 @@ export function notifyDeps(): NotifyDeps {
     // The job's own queue, without the commands' `after` send: the job sends what is due itself, last.
     webhooks: new TursoWebhooks(db, { key: env.BETTER_AUTH_SECRET, allowPrivate: env.WEBHOOKS_ALLOW_PRIVATE }),
     deliverWebhooks: (now, deadlineMs) => deliverDue(deliveryDeps(), now, { deadlineMs }),
+    // Which CRM connections are due a read; each is read through its owner's own dependencies (`owner`).
+    crmConnections: new TursoCrmConnections(db, { key: env.BETTER_AUTH_SECRET }),
     appUrl: env.APP_URL, secret: env.BETTER_AUTH_SECRET, clock: Date.now, deadlineMs: TICK_DEADLINE_MS, log: record,
   };
 }

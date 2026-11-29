@@ -25,7 +25,8 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
-  'partnerView.reviewDeals', 'overview.read'];
+  'partnerView.reviewDeals', 'overview.read',
+  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -181,6 +182,24 @@ describe('can', () => {
     expect(READ_COMMANDS).not.toContain('deals.setFlow');
     expect(OWNER_ONLY_COMMANDS).not.toContain('deals.setFlow');
     for (const command of ['deals.add', 'deals.import', 'deals.remove', 'deals.recreate'] as const) expect(OWNER_ONLY_COMMANDS).toContain(command);
+  });
+
+  it('lets an agent read the CRM connection’s state, and never connect, set up, match, pick, read the CRM or its candidates', () => {
+    const crmOwners = ['crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'] as const;
+    for (const command of ['crm.status', ...crmOwners] as const) {
+      expect(can(owner, command, mine)).toBe(true);
+      expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);
+      expect(can({ ...owner, userId: 'u2' }, command, mine)).toBe(false);
+    }
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(can(agent(level), 'crm.status', mine)).toBe(true);
+      for (const command of crmOwners) expect(can(agent(level), command, mine)).toBe(false);
+    }
+    expect(READ_COMMANDS).toContain('crm.status');
+    for (const command of crmOwners) {
+      expect(OWNER_ONLY_COMMANDS).toContain(command);
+      expect(READ_COMMANDS).not.toContain(command);
+    }
   });
 
   it('names every command', () => {
@@ -436,11 +455,13 @@ describe('can by role on a company server (plan 15, task 3)', () => {
     'partners.read', 'markets.read', 'markets.list', 'companyFacts.read', 'programs.list', 'programs.read', 'cases.list', 'cases.read', 'maps.list',
     'maps.read', 'reviews.list', 'reviews.read', 'week.read', 'webhooks.list', 'webhooks.deliveries', 'proposals.list', 'members.list', 'files.export',
     'company.read', 'maps.notifyRead', 'webhooks.turnOff', 'webhooks.delete', 'deals.read', 'partnerAccess.read', 'registrations.read',
-    'overview.read',
+    'overview.read', 'crm.status',
   ];
   const ADMIN_ONLY: CommandName[] = [
     'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.rename', 'company.timezone',
     'trash.list', 'trash.restore',
+    // The CRM panel on Settings, as Storage: connecting, setting up and matching are the admin's.
+    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
   ];
 
   it('nobody without a member manages members or invites: hosted, a test user, a link (plan 15)', () => {

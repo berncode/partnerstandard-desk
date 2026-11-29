@@ -1,12 +1,14 @@
 import {
   decodeAccess, encodeAccess, INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
 } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import {
   createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
   createMemoryPartnerBookStore, createMemoryProgramStore,
 } from '@partner-desk/storage';
 import type { CompanyNameLookup, CompanyNames } from './companies';
+import type { CrmConnection, CrmConnectionStore } from './crm-connections';
 import type { Deps } from './deps';
 import {
   DuplicateEntry, type CaseEntry, type Directory, type MapEntry, type MapEvent, type MapEventLog, type MapLink, type MapLinks,
@@ -718,6 +720,82 @@ export function createMemoryWebhooks(now: () => string = () => TEST_NOW): Memory
   return store;
 }
 
+export interface MemoryCrmConnections extends CrmConnectionStore {
+  /** Every connection with its key in plain beside it (the table keeps it encrypted), oldest first. */
+  readonly rows: Array<CrmConnection & { key: string }>;
+}
+
+/** The CRM connections in memory, as platform's `TursoCrmConnections` keeps them: one per company. `now`: its clock. */
+export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST_NOW)): MemoryCrmConnections {
+  const rows: MemoryCrmConnections['rows'] = [];
+  const find = (id: string) => rows.find((r) => r.id === id);
+  /** A time as the table keeps it: as an instant, so the text orders as the times do. */
+  const instant = (at: string) => (Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : at);
+  const plain = (r: CrmConnection): CrmConnection => ({
+    id: r.id, userId: r.userId, companyId: r.companyId, kind: r.kind, baseUrl: r.baseUrl, keyLast4: r.keyLast4, status: r.status,
+    createdAt: r.createdAt, matchedAt: r.matchedAt, cursor: r.cursor && { ...r.cursor }, lastReadAt: r.lastReadAt, lastFullAt: r.lastFullAt,
+    lastTriedAt: r.lastTriedAt, walkedAt: r.walkedAt,
+  });
+  /** Nulls first, then the oldest: as SQLite orders a text column of times. */
+  const oldest = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1);
+  // As the table orders them: never tried first, then tried longest ago; then never read, then read longest ago.
+  const byWait = (a: CrmConnection, b: CrmConnection) => oldest(a.lastTriedAt, b.lastTriedAt) || oldest(a.lastReadAt, b.lastReadAt)
+    || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  return {
+    rows,
+    async forCompany(companyId) {
+      const row = rows.find((r) => r.companyId === companyId);
+      return row ? plain(row) : null;
+    },
+    async key(id) {
+      return find(id)?.key ?? null;
+    },
+    async save({ userId, companyId, kind, baseUrl, key }) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.companyId === companyId) rows.splice(i, 1);
+      const row = {
+        id: `crm_${randomSuffix(16)}`, userId, companyId, kind, baseUrl, keyLast4: key.slice(-4), status: 'active' as const, createdAt: now().toISOString(),
+        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, key,
+      };
+      rows.push(row);
+      return plain(row);
+    },
+    async replaceKey(id, key) {
+      const row = find(id);
+      if (!row) return null;
+      Object.assign(row, { key, keyLast4: key.slice(-4), status: 'active' as const });
+      return plain(row);
+    },
+    async markMatched(id, at) {
+      const row = find(id);
+      if (row) Object.assign(row, { matchedAt: instant(at), cursor: null, walkedAt: null });
+    },
+    async markRead(id, { cursor, at, full, walked }) {
+      const row = find(id);
+      if (!row) return;
+      row.cursor = cursor && { ...cursor };
+      row.lastReadAt = instant(at);
+      if (full) row.lastFullAt = row.lastReadAt;
+      if (walked) row.walkedAt = row.lastReadAt;
+    },
+    async markTried(id, at) {
+      const row = find(id);
+      if (row) row.lastTriedAt = instant(at);
+    },
+    async markNeedsKey(id) {
+      const row = find(id);
+      if (row) row.status = 'needs_key';
+    },
+    async due(at, everyMs) {
+      const before = Date.parse(at) - everyMs;
+      return rows.filter((r) => r.status === 'active' && r.matchedAt !== null && (r.lastReadAt === null || Date.parse(r.lastReadAt) <= before))
+        .sort(byWait).map(plain);
+    },
+    async deleteForUser(userId) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.userId === userId) rows.splice(i, 1);
+    },
+  };
+}
+
 type ProposalRow = Omit<ProposalEntry, 'agentName' | 'makerOn'>;
 
 export interface MemoryProposals extends ProposalIndex {
@@ -840,6 +918,7 @@ export function createMemoryProposals(): MemoryProposals {
 export function makeTestDeps({ companies = {} }: { companies?: Record<string, string> } = {}): Deps & {
   directory: MemoryDirectory; events: MemoryEventSink; companies: MemoryCompanyNames; shareLinks: MemoryShareLinks; reviewLinks: MemoryReviewLinks;
   mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; partnerLinks: MemoryPartnerLinks; partnerSessions: MemoryPartnerSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
+  crmConnections: MemoryCrmConnections;
 } {
   let n = 0;
   const access = createMemoryMapAccess();
@@ -865,6 +944,9 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     events: createMemoryEventSink(),
     webhooks: createMemoryWebhooks(),
     proposals: createMemoryProposals(),
+    crmConnections: createMemoryCrmConnections(),
+    // A fake CRM, set here on purpose: without `crmFor` the commands answer that the CRM can't be reached (A4).
+    crmFor: () => createFakeCrm(),
     clock: () => TEST_NOW,
     log: () => {},
     ids: { event: () => `ev_${++n}` },

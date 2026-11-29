@@ -7,10 +7,10 @@
 // stage, in the partner's words (operating models, decision 17); the person changes neither.
 import type { SharedDeal, SharedDeals, SharedRegistration } from '@partner-desk/commands';
 import { DEAL_STAGES, dayLabel, formatMoney, type Currency, type DealLead } from '@partner-desk/core';
-import { COPY, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
+import { COPY, CRM_NAMES, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import type { ReactNode } from 'react';
-import { todayIn } from '@/ui/dates';
+import { timeIn, todayIn } from '@/ui/dates';
 import { ByType, type HeadingLevel } from './by-type';
 import { DealRowAnchor } from './deal-row-anchor';
 import { SHARED_DEALS_HEADING_ID } from './focus-after-read';
@@ -80,7 +80,8 @@ function DealFlows({ shared, companyName, level }: { shared: SharedDeals; compan
  * nothing to say is left out. The row takes the focus after a refusal of its next step, whatever the deal now shows.
  */
 function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: SharedDeals; companyName: string }) {
-  const broughtBy = deal.broughtBy === 'us' ? companyName : shared.partnerName;
+  // A deal nobody has said who brought is claimed for neither side: its line is left out.
+  const broughtBy = deal.broughtBy === 'unset' ? null : deal.broughtBy === 'us' ? companyName : shared.partnerName;
   return (
     <DealRowAnchor dealId={deal.id} className="grid gap-0.5 px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -92,7 +93,7 @@ function DealItem({ deal, shared, companyName }: { deal: SharedDeal; shared: Sha
         <p className="text-sm font-medium">{stageLine(deal, shared, companyName)}</p>
       </div>
       <div className="flex flex-wrap gap-x-3 text-xs text-ink-3">
-        <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>
+        {broughtBy !== null && <p>{COPY.SHARED_BROUGHT_BY(broughtBy)}</p>}
         {deal.status !== 'open' && deal.closedOn && <p>{COPY.SHARED_CLOSED_ON(dayLabel(deal.closedOn))}</p>}
       </div>
       {deal.ourOwner && <p className="text-xs text-ink-2 break-words">{COPY.SHARED_OWNER_LINE(companyName, deal.ourOwner)}</p>}
@@ -117,8 +118,16 @@ export function SharedDealsList({ shared, companyName, level }: { shared: Shared
   const today = todayIn(shared.timeZone, shared.now);
   const title = COPY.SHARED_REGISTRATIONS_TITLE(shared.partnerName);
   const Title = `h${level}` as const;
+  // Where the stages and values come from and how old they are: the CRM's name and the time of the last read, never a
+  // stage's name from the CRM, a link into it, or a way to read it (the person at the partner asks for none).
+  const crm = shared.crm === null ? null : CRM_NAMES[shared.crm.kind];
   return (
     <>
+      {crm !== null && (
+        <p className="mb-4 text-xs text-ink-3">
+          {shared.crm?.lastReadAt ? COPY.CRM_LAST_READ(crm, timeIn(shared.crm.lastReadAt, shared.timeZone)) : COPY.CRM_NOT_READ(crm)}
+        </p>
+      )}
       <DealFlows shared={shared} companyName={companyName} level={level} />
       <section aria-label={COPY.DEALS_LIST}>
         {/* `readSharedDeals` guarantees every deal and every registration is of one of `partnerTypes` (both come from the

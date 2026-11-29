@@ -88,6 +88,85 @@ export const COPY = {
   DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
   DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
+  /** A field the CRM holds, on a deal that comes from it. */
+  CRM_HELD: (crm: string) => `Change this in ${crm}.`,
+  /** A deal from the CRM can't be removed here. */
+  CRM_REMOVE_THERE: (crm: string) => `Remove it in ${crm}, or clear its partner there.`,
+  /** A deal whose brought by is Not set yet is a problem until someone picks it in Desk. */
+  CRM_PROBLEM_BROUGHT_BY: (deal: string) => `Who brought ${deal}? Set it on the deal.`,
+  /** A connected CRM older than PartnerStandard Desk supports. `version` as the CRM gives it, without a leading v. */
+  CRM_OLD_VERSION: (crm: string, version: string) => `This ${crm} is version ${version}. PartnerStandard Desk needs 2.50 or newer.`,
+  /** The CRM refused the key (it was revoked, mistyped, or may not do what is needed). */
+  CRM_KEY_REFUSED: (crm: string) => `${crm} didn’t accept the key. Paste a new one on Settings, under CRM.`,
+  /** The CRM didn't answer, or answered in a way PartnerStandard Desk can't read. */
+  CRM_UNREACHABLE: (crm: string) => `PartnerStandard Desk couldn’t reach ${crm} at this address.`,
+  /** Hosted: a CRM address that isn't public https (a private network, plain http, another scheme). */
+  CRM_ADDRESS: 'PartnerStandard Desk can only connect to a public https address.',
+  /** Who wrote what a read of the CRM brought into the Deals file (its Updated by). */
+  CRM_STAMP: (crm: string) => `From ${crm}`,
+  /** While a CRM is connected, Add deal and Paste a table are off: a new deal starts in the CRM. */
+  CRM_ADD_THERE: (crm: string) => `New deals start in ${crm}: add the deal there and pick the partner.`,
+  /** The stage match is saved only when every stage of the CRM has a stage here. */
+  CRM_STAGES_MISSING: 'Every stage needs a match.',
+  /** Settings, CRM panel (design-crm-connection, "Connecting"). */
+  CRM_TITLE: 'CRM',
+  CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
+  CRM_KIND_LABEL: 'CRM',
+  CRM_ADDRESS_LABEL: 'Twenty address',
+  CRM_ADDRESS_HINT: 'The address you open Twenty at, for example https://crm.example.com.',
+  CRM_KEY_LABEL: 'API key',
+  CRM_KEY_HINT: 'Make one in Twenty under Settings, APIs & Webhooks, and name it PartnerStandard Desk. It needs access to the data model, so PartnerStandard Desk can add the field Partner.',
+  CRM_CONNECT: 'Connect',
+  CRM_PREVIEW_TITLE: 'PartnerStandard Desk will add to Twenty',
+  CRM_PREVIEW_FIELD: 'The field Partner on opportunities, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.',
+  CRM_PREVIEW_LOST: 'Also add the stage Lost, so a lost deal can be closed in Twenty',
+  CRM_SET_UP: 'Add to Twenty',
+  CRM_FIELD_THERE: 'Twenty already has the field Partner.',
+  CRM_FIELD_WRONG: 'Twenty has a field named Partner that isn’t a link to a company. Rename it in Twenty, then press Check again.',
+  CRM_BY_HAND: 'This key may not change Twenty’s data model. Add the field by hand: in Twenty, open Settings, Data model, Opportunities, and add a Relation field named Partner that points to Companies. Then press Check again.',
+  CRM_CHECK_AGAIN: 'Check again',
+  CRM_STAGES_TITLE: 'Match the stages',
+  CRM_STAGES_INTRO: 'For each stage in Twenty, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?',
+  CRM_STAGES_SAVE: 'Save the stages',
+  CRM_PICK_ONE: 'Pick one',
+  CRM_PARTNERS_TITLE: 'Match the partners',
+  CRM_PARTNERS_INTRO: 'PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.',
+  CRM_NO_MATCH: 'No match yet',
+  /** A partner row's search for its company in the CRM by name, when its website and name differ there. */
+  CRM_FIND: 'Find in Twenty',
+  /** The search found nothing [builder's call: a line of its own, so a search never seems to do nothing]. */
+  CRM_FIND_NONE: 'Twenty has no company by that name.',
+  CRM_PARTNERS_SAVE: 'Save the partners',
+  CRM_PARTNERS_MORE: 'Look up more partners',
+  CRM_TOO_SLOW: (crm: string) => `${crm} answered too slowly. Try again in a minute.`,
+  CRM_CONNECTED: (crm: string) => `Connected to ${crm}. PartnerStandard Desk reads it every 15 minutes.`,
+  /** Once, right after the match: what its first read brought. The second sentence only when a deal needs a person. */
+  CRM_FIRST_READ: (deals: number, problems: number) => {
+    const came = deals === 0 ? 'No deals came in from Twenty yet.' : `${deals} ${deals === 1 ? 'deal' : 'deals'} came in from Twenty.`;
+    return problems === 0 ? came : `${came} ${problems} ${problems === 1 ? 'needs' : 'need'} you.`;
+  },
+  CRM_KEY_SHOWN: (last4: string) => `Key ending in ${last4}`,
+  CRM_READ_NOW: 'Read now',
+  CRM_READ_DONE: 'Read.',
+  CRM_MATCH_AGAIN: 'Change the match',
+  CRM_LOADING: 'Looking at Twenty…',
+  /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
+  CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
+  CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
+  /** Connected but not matched yet: the Deals list works as without a CRM, and says where to finish. */
+  CRM_FINISH: (crm: string) => `Finish connecting ${crm} on Settings: match the stages and the partners.`,
+  CRM_OPEN: (crm: string) => `Open in ${crm}`,
+  CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
+  CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,
+  CRM_PROBLEM_STAGE: (deal: string, stage: string) => `${deal} is at the stage ${stage}, which has no match. It keeps its last stage here.`,
+  CRM_PROBLEM_CURRENCY: (deal: string, code: string) => `${deal}: value in ${code} in Twenty. It shows no value here and counts in no sum.`,
+  /** The problem can't name the company; it also means the partner type of the match has ended. */
+  CRM_PROBLEM_PARTNER: (deal: string) => `${deal} names a partner in Twenty that isn’t matched here, or whose partnership has ended.`,
+  CRM_PROBLEM_TYPE: (deal: string, company: string) => `${deal}: ${company} is more than one partner type here. Which one is it?`,
+  CRM_PROBLEM_TWO: (deal: string) => `${deal} names two partners in Twenty. It shows for neither until one is left.`,
+  CRM_PROBLEM_SAME: (deal: string, other: string) => `${deal} may be the same deal as ${other}.`,
+  CRM_MATCH_STAGES: 'Match the stages',
+  CRM_MATCH_PARTNERS: 'Match the partners',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
@@ -2913,6 +2992,8 @@ export const SHEET_COPY = {
     registrations: 'Registrations',
     /** The Deals file (format version 3): one row per partner type, who leads each stage of its deals. */
     dealFlow: 'Deal flow',
+    /** The Deals file (format version 4): what a connected CRM's stages and companies mean in PartnerStandard Desk. */
+    crm: 'CRM',
   },
   HEADERS: {
     id: 'ID',
@@ -3000,6 +3081,11 @@ export const SHEET_COPY = {
     nextStep: 'Next step',
     /** On the Deals tab (format version 3): who leads the deal's current stage, as a change from the agreement; empty: as agreed. */
     dealLead: 'Who leads',
+    /** On the Deals tab (format version 4): the deal's ID in the connected CRM; empty for a deal that did not come from it. */
+    crmId: 'CRM ID',
+    /** On the CRM tab (format version 4): the CRM's name for the stage, company or pick, and what it means here. */
+    crmName: 'CRM name',
+    crmDesk: 'Desk',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -3050,6 +3136,8 @@ export const SHEET_COPY = {
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
     // [builder's call] After the Registrations line, as the tab comes after that tab, and before the line about dates.
     dealFlow: '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.',
+    // [builder's call] After the Deal flow line, the last tab of the file before the line about dates.
+    crm: '• CRM: how the stages and companies of a connected CRM match yours. PartnerStandard Desk writes it. CRM ID on Deals is the deal’s ID in the CRM.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use

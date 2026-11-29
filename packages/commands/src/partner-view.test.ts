@@ -294,11 +294,25 @@ describe('readSharedDeals', () => {
       partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: NOW,
       partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }, { partnerId: 'p_ref001', partnerType: 'referral' }],
     });
-    expect(Object.keys(r).sort()).toEqual(['currency', 'deals', 'flows', 'now', 'partnerName', 'partnerTypes', 'registrations', 'timeZone']);
+    expect(Object.keys(r).sort()).toEqual(['crm', 'currency', 'deals', 'flows', 'now', 'partnerName', 'partnerTypes', 'registrations', 'timeZone']);
+    expect(r.crm).toBeNull();
     expect(r.flows).toEqual([]);
     const json = JSON.stringify(r);
     expect(json).not.toMatch(/@|updatedBy|updatedAt|dealId|partnerOwnerId|registeredById|workDone|e_lena01|e_benk01|Test/);
     expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('says which CRM the deals come from and when it was last read, and nothing else of the connection', async () => {
+    const w = await setup();
+    const saved = await w.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-secret-1234' });
+    expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toStrictEqual({ kind: 'twenty', lastReadAt: null });
+    await w.deps.crmConnections.markRead(saved.id, { cursor: null, at: '2026-11-27T09:00:00.000Z', full: false });
+    const r = value(await readSharedDeals(w.deps, w.ben, {}));
+    expect(r.crm).toStrictEqual({ kind: 'twenty', lastReadAt: '2026-11-27T09:00:00.000Z' });
+    // A refused key keeps the last read time, so the partner still reads how old the list is.
+    await w.deps.crmConnections.markNeedsKey(saved.id);
+    expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toStrictEqual({ kind: 'twenty', lastReadAt: '2026-11-27T09:00:00.000Z' });
+    expect(JSON.stringify(r)).not.toMatch(/crm\.example|k-secret|1234|cursor/);
   });
 
   it('a deal shows its stage as it moves, and an accepted registration in the company’s list shows no next step', async () => {

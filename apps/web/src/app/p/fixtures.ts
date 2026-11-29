@@ -40,7 +40,7 @@ export const sharedRegistration = (over: Partial<SharedRegistration> = {}): Shar
 export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({
   partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',
   partnerTypes: [{ partnerId: 'p_res001', partnerType: 'reseller' }, { partnerId: 'p_ref001', partnerType: 'referral' }],
-  deals: [sharedDeal()], registrations: [sharedRegistration()], flows: [], ...over,
+  deals: [sharedDeal()], registrations: [sharedRegistration()], flows: [], crm: null, ...over,
 });
 
 export const caseRow = (over: Partial<SharedCaseRow> = {}): SharedCaseRow => ({

@@ -105,6 +105,9 @@ export class FakeGoogle {
     const s = this.sheets.get(fileId);
     if (!s) throw new Error(`no spreadsheet ${fileId}`);
     s.sheets = s.sheets.filter((sheet) => Object.hasOwn(wb, sheet.title));
+    // Google keeps the tabs' places one after another, whichever tabs a person deleted.
+    s.sheets = [...s.sheets].sort((a, b) => a.index - b.index);
+    s.sheets.forEach((sheet, index) => { sheet.index = index; });
     for (const [title, grid] of Object.entries(wb)) {
       const sheet = s.sheets.find((x) => x.title === title);
       // A person typing rows in the sheet grows it to hold them.

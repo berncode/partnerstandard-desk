@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
+import { COPY, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, DEAL_STAGE_LABELS } from '@partner-desk/copy';
 import { newId } from '../ids';
 import { EARLIER, NOW, stamp } from '../test-builders';
 import { applyDealChange, applyDealChanges, partnerNextStepBlock, remapDealChange, type DealChange } from './changes';
+import type { CrmDealValues } from './changes';
 import type { Deal, DealBook } from './types';
 
 function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
     closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: EARLIER, updatedBy: 'Sam',
-    stage: 'registered', stageSince: '2026-11-01', lead: null, ...over,
+    stage: 'registered', stageSince: '2026-11-01', lead: null, crmId: null, ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [] });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [], crm: [] });
 
 function ok(b: DealBook, change: DealChange) {
   const out = applyDealChange(b, change, stamp());
@@ -26,7 +27,7 @@ describe('applyDealChange', () => {
     expect(out.value.deals).toEqual([{
       id: 'deal_new', partnerId: 'p_1', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open',
       closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', updatedAt: NOW, updatedBy: 'Ruth',
-      stage: 'registered', stageSince: NOW.slice(0, 10), lead: null,
+      stage: 'registered', stageSince: NOW.slice(0, 10), lead: null, crmId: null,
     }]);
     expect(out.entityId).toBe('deal_new');
   });
@@ -99,6 +100,16 @@ describe('applyDealChange', () => {
       .toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
     expect(applyDealChange(book(deal()), { kind: 'delete', id: 'd_zzzzzz' }, stamp()))
       .toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+  });
+
+  it('refuses to delete a deal from the CRM, and a CRM removal takes it; one that Desk made itself is not its to take', () => {
+    const fromCrm = book(deal({ crmId: 'opp-1' }));
+    expect(applyDealChange(fromCrm, { kind: 'delete', id: 'd_aaaaaa' }, stamp()))
+      .toEqual({ ok: false, error: 'invalid', message: 'Remove it in Twenty, or clear its partner there.' });
+    const out = applyDealChange(fromCrm, { kind: 'crmRemove', id: 'd_aaaaaa' }, stamp());
+    expect(out.ok && out.value.deals).toEqual([]);
+    expect(applyDealChange(book(deal()), { kind: 'crmRemove', id: 'd_aaaaaa' }, stamp())).toMatchObject({ ok: false, error: 'invalid' });
+    expect(applyDealChange(fromCrm, { kind: 'crmRemove', id: 'd_zzzzzz' }, stamp())).toMatchObject({ ok: false, error: 'not_found' });
   });
 
   it('deletes a deal', () => {
@@ -362,4 +373,92 @@ describe('remapDealChange', () => {
     const add: DealChange = { kind: 'add', values: { id: 'local' } };
     expect(remapDealChange(add, ids)).toBe(add);
   });
+});
+
+const crmValues = (over: Partial<CrmDealValues> = {}): CrmDealValues => ({
+  partnerId: 'p_1', crmId: 'opp-1', customer: 'Northwind', customerWebsite: '', name: 'Rollout', value: 1000, status: 'open',
+  stage: 'demo', stageSince: '2026-11-20', closedOn: null, ourOwner: 'Ruth', ...over,
+});
+
+describe('a deal from a CRM', () => {
+  it('refuses a change to a field the CRM holds on a deal from the CRM', () => {
+    const out = applyDealChange(book(deal({ id: 'd_aaaaaa', crmId: 'opp-1' })), { kind: 'update', id: 'd_aaaaaa', patch: { value: 5 } }, stamp());
+    const message = COPY.CRM_HELD(CRM_NAMES.twenty);
+    expect(message).toBe('Change this in Twenty.');
+    expect(out).toEqual({ ok: false, error: 'invalid', message, fieldErrors: { value: message } });
+  });
+
+  it('still changes a Desk-only field on a deal from the CRM', () => {
+    const out = applyDealChange(
+      book(deal({ id: 'd_aaaaaa', crmId: 'opp-1' })),
+      { kind: 'update', id: 'd_aaaaaa', patch: { nextStep: 'Call Tuesday', broughtBy: 'partner' } }, stamp(),
+    );
+    expect(out.ok && out.value.deals[0]).toMatchObject({ nextStep: 'Call Tuesday', broughtBy: 'partner' });
+  });
+
+  it('still changes a CRM-held field on a deal Desk holds', () => {
+    const out = applyDealChange(book(deal()), { kind: 'update', id: 'd_aaaaaa', patch: { value: 5 } }, stamp());
+    expect(out.ok && out.value.deals[0]).toMatchObject({ value: 5 });
+  });
+
+  it('never takes a CRM id from a screen: an add and an update leave it alone', () => {
+    const added = ok(book(), { kind: 'add', values: { partnerId: 'p_1', customer: 'A', crmId: 'opp-9' } });
+    expect(added.value.deals[0]!.crmId).toBeNull();
+    const updated = ok(book(deal()), { kind: 'update', id: 'd_aaaaaa', patch: { crmId: 'opp-9', nextStep: 'x' } });
+    expect(updated.value.deals[0]).toMatchObject({ crmId: null, nextStep: 'x' });
+  });
+
+  it('adds a deal from the CRM with brought by not set yet', () => {
+    const out = applyDealChange(book(), { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }, stamp());
+    expect(out.ok && out.value.deals[0]).toMatchObject({
+      id: 'deal_new', crmId: 'opp-1', broughtBy: 'unset', nextStep: '', lead: null, partnerOwnerId: null, updatedAt: NOW, updatedBy: 'Ruth',
+    });
+  });
+
+  it('a crmSet on an existing deal keeps its Desk-only fields', () => {
+    const existing = deal({ crmId: 'opp-1', nextStep: 'Call', broughtBy: 'us', lead: 'us', partnerOwnerId: 'e_abc123', value: 1, stage: 'demo' });
+    const out = applyDealChange(book(existing), { kind: 'crmSet', id: 'd_aaaaaa', values: crmValues({ value: 9000, stage: 'demo', customer: 'Northwind Ltd' }) }, stamp());
+    expect(out.ok && out.value.deals[0]).toMatchObject({
+      id: 'd_aaaaaa', nextStep: 'Call', broughtBy: 'us', lead: 'us', partnerOwnerId: 'e_abc123', value: 9000, stage: 'demo', customer: 'Northwind Ltd',
+      updatedAt: NOW,
+    });
+  });
+
+  it('a crmSet clears the lead set for a stage once the CRM moves the deal on, closes it, or opens it again', () => {
+    const at = (current: Partial<Deal>, values: Partial<CrmDealValues>) => {
+      const out = applyDealChange(book(deal({ crmId: 'opp-1', lead: 'us', ...current })), { kind: 'crmSet', id: 'd_aaaaaa', values: crmValues(values) }, stamp());
+      return out.ok ? out.value.deals[0]!.lead : out;
+    };
+    // A move to another stage: the deal follows the agreement again.
+    expect(at({ stage: 'registered' }, { stage: 'demo' })).toBeNull();
+    // Won or lost: a closed deal shows no lead.
+    expect(at({ stage: 'demo' }, { status: 'won', stage: null, closedOn: '2026-11-25' })).toBeNull();
+    expect(at({ stage: 'demo' }, { status: 'lost', stage: null, closedOn: '2026-11-25' })).toBeNull();
+    // Opened again in the CRM: a lead kept on a won row by hand doesn't come back.
+    expect(at({ status: 'won', stage: null, closedOn: '2026-11-25' }, { stage: 'demo' })).toBeNull();
+    // The same stage: the lead stays.
+    expect(at({ stage: 'demo' }, { stage: 'demo', value: 9000 })).toBe('us');
+    // A deal at no stage shows Registered, so Registered is no move.
+    expect(at({ stage: null }, { stage: 'registered' })).toBe('us');
+  });
+
+  it('a crmSet that moves the stage sets stageSince from the values, not from the stamp', () => {
+    const out = applyDealChange(book(deal({ crmId: 'opp-1' })), { kind: 'crmSet', id: 'd_aaaaaa', values: crmValues({ stage: 'demo', stageSince: '2026-11-20' }) }, stamp());
+    expect(out.ok && out.value.deals[0]).toMatchObject({ stage: 'demo', stageSince: '2026-11-20' });
+  });
+
+  it('refuses a crmSet for a deal that is gone, and one whose values do not fit', () => {
+    expect(applyDealChange(book(), { kind: 'crmSet', id: 'd_zzzzzz', values: crmValues() }, stamp())).toMatchObject({ ok: false, error: 'not_found' });
+    expect(applyDealChange(book(), { kind: 'crmSet', values: crmValues({ customer: ' ' }) }, stamp())).toMatchObject({ ok: false, error: 'invalid' });
+  });
+
+  it('refuses to add a CRM deal a second time: two reads at once never show one deal twice', () => {
+    const out = applyDealChange(book(deal({ crmId: 'opp-1' })), { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }, stamp());
+    expect(out).toEqual({ ok: false, error: 'conflict', message: 'Updated elsewhere since you opened it' });
+    // Gone first in the same batch, as a read moves a deal to another partner type: then it is added again.
+    const moved = applyDealChanges(book(deal({ crmId: 'opp-1' })), [{ kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }], stamp());
+    expect(moved.ok && moved.value.deals.map((d) => d.crmId)).toEqual(['opp-1']);
+  });
+
+  it('labels brought by', () => expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet'));
 });

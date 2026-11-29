@@ -32,9 +32,9 @@ function review(n: number, i: number, over: Partial<OverviewReview> = {}): Overv
 const won = (target: number | null, actual: number | null) => [makeReviewNumber({ key: 'dealsWon', target, actual })];
 const deal = (partnerId: string): Deal => ({
   id: `d_${partnerId}`, partnerId, customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: null, stageSince: null, closedOn: null,
-  broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, updatedAt: null, updatedBy: 'Sam',
+  broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, crmId: null, updatedAt: null, updatedBy: 'Sam',
 });
-const dealBook = (deals: Deal[]) => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [] });
+const dealBook = (deals: Deal[]) => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [], crm: [] });
 const run = (i: OverviewInput) => overviewChecks(i, overviewNumbers(i));
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 

@@ -1,13 +1,13 @@
 // The decode cases for the Partners workbook. The market workbook's cases are in decode-market.test.ts.
 import { describe, expect, it } from 'vitest';
-import type { Deal, DealBook, PartnerBook } from '@partner-desk/core';
+import type { CrmRow, Deal, DealBook, PartnerBook } from '@partner-desk/core';
 import { anAccount, aPartner } from '@partner-desk/core/test-builders';
 import { decodeDeals, decodePartnerBook } from './decode';
 import { encodeDeals, encodePartnerBook, encodeRow } from './encode';
 import type { Cell, Workbook } from './grid';
 import { DEALS_LAYOUT, PARTNERS_LAYOUT } from './layouts';
 import {
-  asDealsVersion1, asDealsVersion2, asPartnersVersion2, asPartnersVersion3, asPartnersVersion4, bookWithProposals, PARTNERS_META, richBook,
+  asDealsVersion1, asDealsVersion2, asDealsVersion3, asPartnersVersion2, asPartnersVersion3, asPartnersVersion4, bookWithProposals, PARTNERS_META, richBook,
 } from './test-fixtures';
 
 const T = PARTNERS_LAYOUT.tabs;
@@ -666,7 +666,7 @@ describe('decodeDeals: the Registrations tab', () => {
     deals: [{
       id: 'd_acc001', partnerId: 'p_res001', customer: 'Contoso', customerWebsite: 'contoso.example', name: 'Rollout', value: 24000, status: 'open',
       stage: 'registered', stageSince: '2026-11-28', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '',
-      lead: null, updatedAt: at, updatedBy: 'Anna',
+      lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna',
     }],
     registrations: [
       { ...waiting },
@@ -676,7 +676,7 @@ describe('decodeDeals: the Registrations tab', () => {
       },
       { ...waiting, id: 'dr_dec001', customer: 'Litware', customerWebsite: 'litware.example', state: 'declined', answeredOn: '2026-11-28', reason: 'further', note: 'Fabrikam is further along.' },
     ],
-    dealFlows: [],
+    dealFlows: [], crm: [],
   });
   const encodedDeals = (b: DealBook = book()) => encodeDeals(b, { appUrl: 'https://desk.test/deals' });
   /** The file as the version before the tab left it. */
@@ -688,14 +688,14 @@ describe('decodeDeals: the Registrations tab', () => {
 
   it('writes the tab after Deals, with every field and its lists as labels, and reads it back', () => {
     const wb = encodedDeals();
-    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', REGISTRATIONS, 'Deal flow', '_meta']);
+    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', REGISTRATIONS, 'Deal flow', 'CRM', '_meta']);
     expect(wb[REGISTRATIONS]![0]).toEqual(REGISTRATIONS_HEADER);
     expect(wb[REGISTRATIONS]![2]).toEqual([
       'dr_acc001', 'p_res001', 'e_lena01', 'Contoso', 'contoso.example', 'Rollout', 24000, 'Two calls with their IT lead.', at, '2026-11-27',
       '2026-11-29T09:30:00.000Z', 'Accepted', '2026-11-28', '', '', '2027-02-25', '2026-12-01', 'd_acc001', at, 'Anna',
     ]);
     expect(wb[REGISTRATIONS]![3]!.slice(11, 15)).toEqual(['Declined', '2026-11-28', 'Another partner further along', 'Fabrikam is further along.']);
-    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 4]);
     const decoded = decodeDealsOk(wb);
     expect(decoded.value).toEqual(book());
     expect(decoded.issues).toEqual([]);
@@ -707,7 +707,7 @@ describe('decodeDeals: the Registrations tab', () => {
     const decoded = decodeDealsOk(withoutTab());
     expect(decoded.value).toEqual({ ...book(), registrations: [] });
     expect(decoded.issues).toEqual([]);
-    // No `_meta` cell: the file stays at its version, 3.
+    // No `_meta` cell: the file stays at its version, 4.
     expect(decoded.upgrade).toEqual(REGISTRATIONS_UPGRADE);
     expect(decoded.columns.registration).toEqual(Object.fromEntries(DEALS_LAYOUT.columns.registration.map((c, i) => [c.key, i])));
     // A tab a save made before its header was written is empty: it gets the header too.
@@ -779,7 +779,7 @@ describe('decodeDeals: the stage columns (version 2)', () => {
   const deal = (over: Partial<Deal> = {}): Deal => ({
     id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
     status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerId: 'e_lena01',
-    nextStep: 'Demo on Friday', lead: null, updatedAt: at, updatedBy: 'Anna', ...over,
+    nextStep: 'Demo on Friday', lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna', ...over,
   });
   /** An open deal at Demo, a won one that kept its stage, and an open one at Registered. */
   const book = (): DealBook => ({
@@ -790,11 +790,12 @@ describe('decodeDeals: the stage columns (version 2)', () => {
       deal({ id: 'd_reg001', customer: 'Tailspin', stage: 'registered', stageSince: '2026-11-20' }),
     ],
     registrations: [],
-    dealFlows: [],
+    dealFlows: [], crm: [],
   });
   const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
   const REGISTRATIONS_UPGRADE = DEALS_LAYOUT.columns.registration.map((c, col) => ({ tab: 'Registrations', row: 1, col, value: c.header, anchorCol: null }));
   const DEAL_FLOW_UPGRADE = DEALS_LAYOUT.columns.dealFlow.map((c, col) => ({ tab: 'Deal flow', row: 1, col, value: c.header, anchorCol: null }));
+  const CRM_UPGRADE = DEALS_LAYOUT.columns.crmRow.map((c, col) => ({ tab: 'CRM', row: 1, col, value: c.header, anchorCol: null }));
 
   it('writes Stage and In this stage since right after Status, as a label and a day, and reads them back', () => {
     const wb = encodedDeals();
@@ -803,14 +804,14 @@ describe('decodeDeals: the stage columns (version 2)', () => {
     expect(header.slice(status, status + 3)).toEqual(['Status', 'Stage', 'In this stage since']);
     expect(wb[DEALS]![1]!.slice(status + 1, status + 3)).toEqual(['Demo', '2026-12-03']);
     expect(wb[DEALS]![2]!.slice(status, status + 3)).toEqual(['Won', 'Negotiation', '2026-11-02']);
-    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 4]);
     const decoded = decodeDealsOk(wb);
     expect(decoded.value).toEqual(book());
     expect(decoded.issues).toEqual([]);
     expect(decoded.upgrade).toEqual([]);
   });
 
-  it('reads a version 1 file with no stage, and says how its next save upgrades it: Stage, In this stage since, Who leads, then the Deal flow tab, then _meta', () => {
+  it('reads a version 1 file with no stage, and says how its next save upgrades it: Stage, In this stage since, Who leads, CRM ID, then the Deal flow and CRM tabs, then _meta', () => {
     const v1 = asDealsVersion1(encodedDeals());
     expect(v1['_meta']![1]).toEqual(['schemaVersion', 1]);
     expect(v1['Deal flow']).toBeUndefined();
@@ -825,16 +826,18 @@ describe('decodeDeals: the stage columns (version 2)', () => {
     expect(decoded.columns.deal.stage).toBe(width + 1);
     expect(decoded.columns.deal.stageSince).toBe(width + 2);
     expect(decoded.columns.deal.lead).toBe(width + 3);
+    expect(decoded.columns.deal.crmId).toBe(width + 4);
     const columns = [
       { tab: DEALS, row: 1, col: width + 1, value: 'Stage', anchorCol: 0 },
       { tab: DEALS, row: 1, col: width + 2, value: 'In this stage since', anchorCol: 0 },
       { tab: DEALS, row: 1, col: width + 3, value: 'Who leads', anchorCol: 0 },
+      { tab: DEALS, row: 1, col: width + 4, value: 'CRM ID', anchorCol: 0 },
     ];
-    const meta = { tab: '_meta', row: 2, col: 1, value: 3, anchorCol: 0 };
-    expect(decoded.upgrade).toEqual([...columns, ...DEAL_FLOW_UPGRADE, meta]);
-    // The same file without the Registrations tab: the three column cells, then the two tabs' header rows, then `_meta` last.
+    const meta = { tab: '_meta', row: 2, col: 1, value: 4, anchorCol: 0 };
+    expect(decoded.upgrade).toEqual([...columns, ...DEAL_FLOW_UPGRADE, ...CRM_UPGRADE, meta]);
+    // The same file without the Registrations tab: the four column cells, then the three tabs' header rows, then `_meta` last.
     delete v1['Registrations'];
-    expect(decodeDealsOk(v1).upgrade).toEqual([...columns, ...REGISTRATIONS_UPGRADE, ...DEAL_FLOW_UPGRADE, meta]);
+    expect(decodeDealsOk(v1).upgrade).toEqual([...columns, ...REGISTRATIONS_UPGRADE, ...DEAL_FLOW_UPGRADE, ...CRM_UPGRADE, meta]);
   });
 
   it('keeps a row whose Stage or In this stage since can’t be read, with that value empty', () => {
@@ -861,7 +864,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
   const deal = (over: Partial<Deal> = {}): Deal => ({
     id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
     status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerId: 'e_lena01',
-    nextStep: 'Demo on Friday', lead: null, updatedAt: at, updatedBy: 'Anna', ...over,
+    nextStep: 'Demo on Friday', lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna', ...over,
   });
   /** A deal that follows the agreement, one we lead at its stage, and the agreements of two partner types. */
   const book = (): DealBook => ({
@@ -872,16 +875,18 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
       { id: 'df_res001', partnerId: 'p_res001', registered: 'partner', first_call: 'partner', demo: 'together', negotiation: 'us', updatedAt: at, updatedBy: 'Anna' },
       { id: 'df_ref001', partnerId: 'p_ref001', registered: null, first_call: 'us', demo: null, negotiation: null, updatedAt: at, updatedBy: 'Desk Agent for Anna' },
     ],
+    crm: [],
   });
   const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
   const DEAL_FLOW_UPGRADE = FLOW_HEADER.map((value, col) => ({ tab: FLOW, row: 1, col, value, anchorCol: null }));
+  const CRM_UPGRADE = DEALS_LAYOUT.columns.crmRow.map((c, col) => ({ tab: 'CRM', row: 1, col, value: c.header, anchorCol: null }));
 
   it('a new file: Who leads after Next step, and Deal flow before _meta', () => {
     const wb = encodedDeals();
-    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta']);
+    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', 'CRM', '_meta']);
     const header = wb[DEALS]![0]!;
     const next = header.indexOf('Next step');
-    expect(header.slice(next, next + 4)).toEqual(['Next step', 'Who leads', 'Updated', 'Updated by']);
+    expect(header.slice(next, next + 5)).toEqual(['Next step', 'Who leads', 'CRM ID', 'Updated', 'Updated by']);
     expect(wb[DEALS]![1]![next + 1]).toBe('');
     expect(wb[DEALS]![2]![next + 1]).toBe('We lead');
     expect(wb[FLOW]).toEqual([
@@ -889,7 +894,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
       ['df_res001', 'p_res001', 'Partner leads', 'Partner leads', 'Together', 'We lead', at, 'Anna'],
       ['df_ref001', 'p_ref001', '', 'We lead', '', '', at, 'Desk Agent for Anna'],
     ]);
-    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 4]);
     // The Start here tab says what the tab and the column are.
     expect(wb['Start here']!.flat()).toContain(
       '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.');
@@ -912,7 +917,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     expect(read.issues).toEqual([]);
   });
 
-  it('version 2: every deal as agreed, no agreement; the upgrade is Who leads after the last column in use, the tab’s header, _meta 3 last', () => {
+  it('version 2: every deal as agreed, no agreement; the upgrade is Who leads after the last column in use, CRM ID, the two tabs’ headers, _meta 4 last', () => {
     const v2 = asDealsVersion2(encodedDeals());
     expect(v2['_meta']![1]).toEqual(['schemaVersion', 2]);
     expect(v2[DEALS]![0]).not.toContain('Who leads');
@@ -923,24 +928,26 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     v2[DEALS]![1]![width] = 'Call in May';
     const decoded = decodeDealsOk(v2);
     expect(decoded.issues).toEqual([]);
-    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, lead: null })), dealFlows: [] });
+    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, lead: null })), dealFlows: [], crm: [] });
     expect(decoded.columns.deal.lead).toBe(width + 1);
     expect(decoded.upgrade).toEqual([
       { tab: DEALS, row: 1, col: width + 1, value: 'Who leads', anchorCol: 0 },
+      { tab: DEALS, row: 1, col: width + 2, value: 'CRM ID', anchorCol: 0 },
       ...DEAL_FLOW_UPGRADE,
-      { tab: '_meta', row: 2, col: 1, value: 3, anchorCol: 0 },
+      ...CRM_UPGRADE,
+      { tab: '_meta', row: 2, col: 1, value: 4, anchorCol: 0 },
     ]);
     // An empty Deal flow tab (a save that made it and stopped before its header) gets the header too.
     for (const empty of [[], [[]], [[''], []]]) {
       expect(decodeDealsOk({ ...asDealsVersion2(encodedDeals()), [FLOW]: empty }).value.dealFlows).toEqual([]);
-      // At version 3 the upgrade is the tab's header alone.
+      // At the current version the upgrade is the tab's header alone.
       expect(decodeDealsOk({ ...encodedDeals(), [FLOW]: empty }).upgrade, JSON.stringify(empty)).toEqual(DEAL_FLOW_UPGRADE);
     }
     // A version 3 file without the tab: only the tab's header, at the same version.
     const withoutTab = encodedDeals();
     delete withoutTab[FLOW];
     expect(decodeDealsOk(withoutTab).upgrade).toEqual(DEAL_FLOW_UPGRADE);
-    expect(decodeDealsOk(withoutTab).value).toEqual({ ...book(), dealFlows: [] });
+    expect(decodeDealsOk(withoutTab).value).toEqual({ ...book(), dealFlows: [], crm: [] });
   });
 
   it('an unreadable Who leads or Deal flow lead is held empty with an issue on its tab, the row kept', () => {
@@ -977,5 +984,96 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     expect(decodeDeals(theirs)).toEqual({
       ok: false, error: { kind: 'missing_column', tab: FLOW, message: 'Rename your tab "Deal flow". PartnerStandard Desk needs that name for its "Deal flow" tab.' },
     });
+  });
+});
+
+describe('decodeDeals at version 4: a deal’s CRM ID and the CRM tab', () => {
+  const DEALS = DEALS_LAYOUT.tabs.deal;
+  const CRM = DEALS_LAYOUT.tabs.crmRow;
+  const CRM_HEADER = ['ID', 'Kind', 'CRM ID', 'CRM name', 'Desk', 'Updated', 'Updated by'];
+  const at = '2026-12-03T09:30:00.000Z';
+  const deal = (over: Partial<Deal> = {}): Deal => ({
+    id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
+    status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'unset', ourOwner: 'Anna', partnerOwnerId: null,
+    nextStep: '', lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna', ...over,
+  });
+  const row = (over: Partial<CrmRow>): CrmRow => ({ id: 'cr_stg001', kind: 'stage', crmId: 'stage-a', crmName: 'Qualified', desk: 'first_call', updatedAt: at, updatedBy: 'Desk Sync', ...over });
+  const book = (): DealBook => ({
+    companyId: 'co_test000001',
+    deals: [deal(), deal({ id: 'd_crm001', customer: 'Contoso', crmId: 'crm-opp-1' })],
+    registrations: [],
+    dealFlows: [],
+    crm: [
+      row({}),
+      row({ id: 'cr_prt001', kind: 'partner', crmId: 'company-a', crmName: 'Contoso', desk: 'a_contoso1' }),
+      row({ id: 'cr_pck001', kind: 'pick', crmId: 'Reseller', crmName: 'Reseller', desk: 'p_res001' }),
+      row({ id: 'cr_prb001', kind: 'problem', crmId: 'crm-opp-9', crmName: 'Acme renewal', desk: 'no_partner' }),
+    ],
+  });
+  const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
+  const CRM_UPGRADE = CRM_HEADER.map((value, col) => ({ tab: CRM, row: 1, col, value, anchorCol: null }));
+
+  it('a new file: CRM ID after Who leads, the CRM tab before _meta, and both read back', () => {
+    const wb = encodedDeals();
+    expect(Object.keys(wb)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', 'CRM', '_meta']);
+    const header = wb[DEALS]![0]!;
+    const lead = header.indexOf('Who leads');
+    expect(header.slice(lead, lead + 4)).toEqual(['Who leads', 'CRM ID', 'Updated', 'Updated by']);
+    expect(wb[DEALS]![1]![lead + 1]).toBe('');
+    expect(wb[DEALS]![2]![lead + 1]).toBe('crm-opp-1');
+    expect(wb[CRM]![0]).toEqual(CRM_HEADER);
+    expect(wb[CRM]![1]).toEqual(['cr_stg001', 'stage', 'stage-a', 'Qualified', 'first_call', at, 'Desk Sync']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 4]);
+    expect(wb['Start here']!.flat()).toContain(
+      '• CRM: how the stages and companies of a connected CRM match yours. PartnerStandard Desk writes it. CRM ID on Deals is the deal’s ID in the CRM.');
+    const decoded = decodeDealsOk(wb);
+    expect(decoded.value).toEqual(book());
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.upgrade).toEqual([]);
+    expect(decoded.locations.get('cr_pck001')).toEqual({ entity: 'crmRow', tab: CRM, row: 4 });
+  });
+
+  it('version 3: every deal reads as not from a CRM; the upgrade is CRM ID after the last column in use, the CRM header, _meta 4 last', () => {
+    const v3 = asDealsVersion3(encodedDeals());
+    expect(v3['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(v3[DEALS]![0]).not.toContain('CRM ID');
+    expect(v3[CRM]).toBeUndefined();
+    const width = v3[DEALS]![0]!.length;
+    v3[DEALS]![0]![width] = 'My notes';
+    v3[DEALS]![1]![width] = 'Call in May';
+    const decoded = decodeDealsOk(v3);
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, crmId: null })), crm: [] });
+    expect(decoded.columns.deal.crmId).toBe(width + 1);
+    expect(decoded.upgrade).toEqual([
+      { tab: DEALS, row: 1, col: width + 1, value: 'CRM ID', anchorCol: 0 },
+      ...CRM_UPGRADE,
+      { tab: '_meta', row: 2, col: 1, value: 4, anchorCol: 0 },
+    ]);
+  });
+
+  it('a version 4 file without the CRM tab, or with it empty, reads with none; the upgrade is the header alone, at the same version', () => {
+    const withoutTab = encodedDeals();
+    delete withoutTab[CRM];
+    expect(decodeDealsOk(withoutTab).upgrade).toEqual(CRM_UPGRADE);
+    expect(decodeDealsOk(withoutTab).value).toEqual({ ...book(), crm: [] });
+    for (const empty of [[], [[]], [[''], []]]) {
+      const decoded = decodeDealsOk({ ...encodedDeals(), [CRM]: empty });
+      expect(decoded.value.crm).toEqual([]);
+      expect(decoded.upgrade, JSON.stringify(empty)).toEqual(CRM_UPGRADE);
+    }
+  });
+
+  it('leaves out a CRM row of a kind it does not know, or without a CRM ID, with an issue on the CRM tab, and keeps the rest', () => {
+    const wb = encodedDeals();
+    setCell(wb, CRM, 1, 'Kind', 'colour');
+    setCell(wb, CRM, 3, 'CRM ID', '');
+    const decoded = decodeDealsOk(wb);
+    expect(decoded.value.crm.map((r) => r.id)).toEqual(['cr_prt001', 'cr_prb001']);
+    expect(decoded.issues).toHaveLength(2);
+    expect(decoded.issues[0]).toMatchObject({ tab: 'CRM', row: 2 });
+    expect(decoded.issues[1]).toMatchObject({ tab: 'CRM', row: 4 });
+    expect([...decoded.locations.keys()]).toContain('cr_prb001');
+    expect(decoded.locations.has('cr_stg001')).toBe(false);
   });
 });

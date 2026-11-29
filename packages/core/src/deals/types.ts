@@ -1,5 +1,6 @@
 import type { RegistrationIdKind } from '../ids';
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import type { CrmRow } from './crm-rows';
 import type { DealFlow, DealLead } from './deal-flow';
 import type { Registration } from './registrations';
 
@@ -8,13 +9,14 @@ export type DealStatus = (typeof DEAL_STATUSES)[number];
 /** Where an open deal stands, in order (owner, 2026-11-27). It sits beside the status, which stays the source of counts. */
 export const DEAL_STAGES = ['registered', 'first_call', 'demo', 'negotiation'] as const;
 export type DealStage = (typeof DEAL_STAGES)[number];
-export const DEAL_BROUGHT_BY = ['partner', 'us'] as const;
+/** 'unset': a deal that came from a CRM, where nobody has said yet who brought it. */
+export const DEAL_BROUGHT_BY = ['partner', 'us', 'unset'] as const;
 export type DealBroughtBy = (typeof DEAL_BROUGHT_BY)[number];
 /**
  * The Deals file's rows: a deal on the Deals tab, a registration on the Registrations tab, a partner type's deal-flow
- * agreement on the Deal flow tab.
+ * agreement on the Deal flow tab, a CRM row on the CRM tab.
  */
-export type DealEntity = 'deal' | RegistrationIdKind | 'dealFlow';
+export type DealEntity = 'deal' | RegistrationIdKind | 'dealFlow' | 'crmRow';
 
 export interface Deal {
   /** 'd_' + 6 characters. */
@@ -51,6 +53,8 @@ export interface Deal {
    * Null: as agreed. It holds for the stage it was set at: a move, Won, Lost or reopening clears it (changes.ts).
    */
   lead: DealLead | null;
+  /** The deal's id in the connected CRM; null: Desk holds the deal. Set only by the CRM sync, never from a screen. */
+  crmId: string | null;
   updatedAt: IsoDateTime | null;
   updatedBy: string;
 }
@@ -61,4 +65,6 @@ export interface DealBook {
   registrations: Registration[];
   /** One row per partner type that has a deal-flow agreement; a second row for one, typed by hand, is never set. */
   dealFlows: DealFlow[];
+  /** What a connected CRM's stages, owners and picks mean in Desk, and the problems the sync found (crm-rows.ts). */
+  crm: CrmRow[];
 }

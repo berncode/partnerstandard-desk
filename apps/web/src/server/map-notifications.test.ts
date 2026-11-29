@@ -13,14 +13,18 @@ vi.mock('@partner-desk/core', async (original) => {
   };
 });
 import {
-  addressHash, changeMap, changePartner, MemoryEmailPrefs, MemoryNotificationLog, openMapLink, readPartners, resolveMapSession, revokeMapLinks,
-  saveMapNotifySettings, shareMap, startMap, turnOffWebhook, turnOnWebhook, type Actor, type Deps,
+  addressHash, changeMap, changePartner, crmConnect, crmMatch, MemoryEmailPrefs, MemoryNotificationLog, openMapLink, readPartners, resolveMapSession,
+  revokeMapLinks, saveMapNotifySettings, shareMap, startMap, turnOffWebhook, turnOnWebhook, type Actor, type Deps,
 } from '@partner-desk/commands';
 import { makeTestDeps, TEST_NOW } from '@partner-desk/commands/testing';
 import { MARK_KEEP_MS, type MapChange, type WebhookEvent } from '@partner-desk/core';
-import { RESOLVE_TIMEOUT_MS } from '@partner-desk/platform';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
+import { createTwentyAdapter, RESOLVE_TIMEOUT_MS } from '@partner-desk/platform';
+import { startFakeTwenty } from '@partner-desk/platform/testing';
 import { MemoryMailer } from './mailer';
-import { CLEANUP_RESERVE_MS, pauseForAuth, runCleanup, runTick, shouldClean, type NotifyDeps } from './map-notifications';
+import {
+  CLEANUP_RESERVE_MS, CRM_FILES_RESERVE_MS, MIN_SEND_WINDOW_MS, pauseForAuth, runCleanup, runTick, shouldClean, type NotifyDeps,
+} from './map-notifications';
 import { verifyAction } from './signed-tokens';
 import { LATE_WINDOW_DAYS } from './tick-webhooks';
 import { deliverDue, REQUEST_TIMEOUT_MS } from './webhook-delivery';
@@ -69,7 +73,7 @@ async function setup() {
     directory: deps.directory, dedupe: new MemoryNotificationLog(), prefs: new MemoryEmailPrefs(), mapEvents: deps.mapEvents, links: deps.mapLinks,
     timeZoneOf: async () => 'Europe/Berlin', mailer,
     owner: async (userId) => (userId === 'u1' ? { contact: { userId: 'u1', name: 'Ruth', email: 'ruth@example.com', recipients: [{ name: 'Ruth', email: 'ruth@example.com' }], team: false }, deps } : null),
-    webhooks: deps.webhooks, deliverWebhooks: vi.fn(async () => ({ sent: 0, failed: 0, turnedOff: 0 })),
+    webhooks: deps.webhooks, deliverWebhooks: vi.fn(async () => ({ sent: 0, failed: 0, turnedOff: 0 })), crmConnections: deps.crmConnections,
     appUrl: APP, secret: SECRET, clock: () => 0, deadlineMs: 50_000, log: (event, ids) => { logged.push([event, ids]); },
   };
   return { deps, notify, mailer, logged, acme, ben, lena, soon, overdue };
@@ -870,5 +874,187 @@ describe('runTick: webhooks (agents spec 7.2)', () => {
       expect([key, typeof v === 'number' || typeof v === 'boolean' || v === null]).toEqual([key, true]);
     }
     expect(JSON.stringify(result)).not.toMatch(/map_|ptn_|wh_|evt_|u1|https?:/);
+  });
+});
+
+describe('runTick: reading the CRM every 15 minutes', () => {
+  /** Acme's MAP, and Twenty connected and matched (Acme is crm-acme there), with one deal naming Acme, read once. */
+  async function withCrm() {
+    const s = await setup();
+    const crm = createFakeCrm({
+      companies: [{ id: 'crm-acme', name: 'Acme', website: '' }],
+      deals: [{
+        id: 'opp-1', name: 'Kestrel rollout', company: { id: 'crm-kestrel', name: 'Kestrel Bakery', website: 'kestrel.example' }, partnerCompanyIds: ['crm-acme'],
+        stage: 'NEW', stageChangedAt: null, amount: null, closeDate: null, ownerName: '', updatedAt: '2026-10-20T09:00:00.000Z', deletedAt: null,
+      }],
+    });
+    s.deps.crmFor = () => crm;
+    const accountId = value(await readPartners(s.deps, owner, { companyId })).value.accounts.find((a) => a.company === 'Acme')!.id;
+    value(await crmConnect(s.deps, owner, { companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' }));
+    const stages = [['NEW', 'registered'], ['SCREENING', 'first_call'], ['MEETING', 'demo'], ['PROPOSAL', 'negotiation'], ['CUSTOMER', 'won']]
+      .map(([crmValue, desk]) => ({ crmValue, crmLabel: crmValue, desk }));
+    value(await crmMatch(s.deps, owner, { companyId, stages, partners: [{ crmCompanyId: 'crm-acme', crmName: 'Acme', accountId }] }));
+    const reads = vi.spyOn(crm, 'changedSince');
+    const connection = () => s.deps.crmConnections.rows[0]!;
+    return { ...s, crm, reads, connection };
+  }
+  const minutesAfter = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60_000);
+  const dealsOf = async (deps: Deps) => {
+    const entry = await deps.directory.dealBook(companyId);
+    const read = await deps.dealBooks.read({ fileId: entry!.fileId });
+    return read.ok ? read.snapshot.value.deals : [];
+  };
+
+  it('reads a due connection once a tick, dated at the tick’s start, and not again until 15 minutes later', async () => {
+    const s = await withCrm();
+    await s.crm.update('opp-1', { stage: 'SCREENING' });
+    expect(await runTick(s.notify, TUE_1030)).toMatchObject({ crmRead: 1, crmChanged: 1, crmFailed: 0 });
+    expect(s.reads).toHaveBeenCalledTimes(1);
+    expect((await dealsOf(s.deps)).map((d) => [d.crmId, d.stage, d.updatedBy])).toEqual([['opp-1', 'first_call', 'From Twenty']]);
+    expect(s.connection().lastReadAt).toBe(TUE_1030.toISOString());
+
+    expect(await runTick(s.notify, minutesAfter(TUE_1030, 14))).toMatchObject({ crmRead: 0, crmChanged: 0, crmFailed: 0 });
+    expect(s.reads).toHaveBeenCalledTimes(1);
+    // Exactly 15 minutes after the last tick's start: due again, so the schedule doesn't slip to 30.
+    expect(await runTick(s.notify, minutesAfter(TUE_1030, 15))).toMatchObject({ crmRead: 1, crmChanged: 0, crmFailed: 0 });
+    expect(s.reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('a key Twenty refuses marks the connection, counts as failed and is logged by ids; a needs_key connection is skipped', async () => {
+    const s = await withCrm();
+    s.crm.failNext('auth');
+    expect(await runTick(s.notify, TUE_1030)).toMatchObject({ crmRead: 0, crmChanged: 0, crmFailed: 1 });
+    expect(s.connection().status).toBe('needs_key');
+    expect(s.logged).toContainEqual(['crm_read_failed', { connectionId: s.connection().id, error: 'invalid' }]);
+    expect((await dealsOf(s.deps)).map((d) => d.crmId)).toEqual(['opp-1']);
+    s.reads.mockClear();
+    expect(await runTick(s.notify, minutesAfter(TUE_1030, 30))).toMatchObject({ crmRead: 0, crmFailed: 0 });
+    expect(s.reads).not.toHaveBeenCalled();
+    expect(JSON.stringify(s.logged)).not.toMatch(/Kestrel|twenty-key|Acme/);
+  });
+
+  it('Twenty not answering changes nothing but the time of the try, and the next tick tries again', async () => {
+    const s = await withCrm();
+    const before = { ...s.connection() };
+    s.crm.failNext('unavailable');
+    expect(await runTick(s.notify, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 1 });
+    expect(s.connection()).toEqual({ ...before, lastTriedAt: TUE_1030.toISOString() });
+    expect(await runTick(s.notify, minutesAfter(TUE_1030, 1))).toMatchObject({ crmRead: 1, crmFailed: 0 });
+    expect(s.connection()).toMatchObject({ lastTriedAt: minutesAfter(TUE_1030, 1).toISOString(), lastReadAt: minutesAfter(TUE_1030, 1).toISOString() });
+  });
+
+  it('a connection that keeps failing slowly never stays first: the next run reads the one it held up', async () => {
+    const s = await withCrm();
+    // A second company, read a minute after the first; its Twenty answers at once with nothing new.
+    const ben: Actor = { kind: 'owner', userId: 'u2', displayName: 'Ben' };
+    const { companyId: benCompany } = await s.deps.companies.forUser('u2');
+    await readPartners(s.deps, ben, { companyId: benCompany });
+    const quiet = createFakeCrm();
+    const slow = s.crm;
+    s.deps.crmFor = (_connection, key) => (key === 'ben-key-0000' ? quiet : slow);
+    const second = await s.deps.crmConnections.save({ userId: 'u2', companyId: benCompany, kind: 'twenty', baseUrl: 'https://crm.example.org', key: 'ben-key-0000' });
+    await s.deps.crmConnections.markMatched(second.id, TEST_NOW);
+    await s.deps.crmConnections.markRead(second.id, { cursor: null, at: new Date(Date.parse(TEST_NOW) + 60_000).toISOString(), full: true, walked: true });
+    const owners = new Map([['u1', await s.notify.owner('u1')], ['u2', {
+      contact: { userId: 'u2', name: 'Ben', email: 'ben@example.org', recipients: [{ name: 'Ben', email: 'ben@example.org' }], team: false }, deps: s.deps,
+    }]]);
+    // The first company's Twenty takes the whole of a run's CRM time, then fails.
+    let now = 0;
+    vi.spyOn(slow, 'changedSince').mockImplementation(async () => {
+      now += 10_000;
+      return { ok: false, error: 'unavailable', message: 'slow' };
+    });
+    const notify = { ...s.notify, clock: () => now, owner: async (userId: string) => owners.get(userId) ?? null };
+
+    expect(await runTick(notify, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 1, cutShort: true });
+    now = 0;
+    expect(await runTick(notify, minutesAfter(TUE_1030, 15))).toMatchObject({ crmRead: 1, crmFailed: 1 });
+    expect(s.deps.crmConnections.rows.find((c) => c.id === second.id)).toMatchObject({ lastReadAt: minutesAfter(TUE_1030, 15).toISOString() });
+  });
+
+  it('reads no CRM once the run has no time left before the sends, and says it was cut short', async () => {
+    const s = await withCrm();
+    expect(await runTick({ ...s.notify, deadlineMs: 0 }, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 0, cutShort: true });
+    expect(s.reads).not.toHaveBeenCalled();
+  });
+
+  it('a Twenty that answers slowly can’t hold up the run: its calls stop at the read’s budget, the full pass waits, no deal goes', async () => {
+    const s = await setup();
+    const twenty = await startFakeTwenty();
+    try {
+      for (let i = 1; i <= 6; i++) {
+        await twenty.seed.putDeal({
+          id: `deal-${i}`, name: `Deal ${i}`, company: { id: `crm-c${i}`, name: `Customer ${i}`, website: '' }, partnerCompanyIds: ['crm-acme'],
+          stage: 'NEW', stageChangedAt: null, amount: null, closeDate: null, ownerName: '', updatedAt: `2026-10-20T0${i}:00:00.000Z`, deletedAt: null,
+        });
+      }
+      await twenty.seed.company({ id: 'crm-acme', name: 'Acme', website: '' });
+      s.deps.crmFor = (connection, key) => createTwentyAdapter({ baseUrl: connection.baseUrl, key, allowPrivate: true });
+      const accountId = value(await readPartners(s.deps, owner, { companyId })).value.accounts.find((a) => a.company === 'Acme')!.id;
+      value(await crmConnect(s.deps, owner, { companyId, kind: 'twenty', baseUrl: twenty.url, key: twenty.key }));
+      const stages = ['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER'].map((crmValue, i) => ({
+        crmValue, crmLabel: crmValue, desk: ['registered', 'first_call', 'demo', 'negotiation', 'won'][i]!,
+      }));
+      value(await crmMatch(s.deps, owner, { companyId, stages, partners: [{ crmCompanyId: 'crm-acme', crmName: 'Acme', accountId }] }));
+      const connection = () => s.deps.crmConnections.rows[0]!;
+      expect((await dealsOf(s.deps)).map((d) => d.crmId)).toHaveLength(6);
+      const fullAt = connection().lastFullAt;
+
+      // Five deals move on; one is removed from Twenty for good. Then every history answer takes 5 seconds of the run,
+      // and the Deals write 8.
+      for (let i = 1; i <= 5; i++) await twenty.seed.update(`deal-${i}`, { stage: 'SCREENING' });
+      await twenty.seed.remove('deal-6', 'destroy');
+      let now = 0;
+      const histories = () => twenty.requests.filter((r) => r.path === '/rest/timelineActivities').length;
+      const historiesBefore = histories();
+      twenty.onRequest = (request) => { if (request.path === '/rest/timelineActivities') now += 5_000; };
+      const write = s.deps.dealBooks.applyMany.bind(s.deps.dealBooks);
+      s.deps.dealBooks.applyMany = async (...args) => { now += 8_000; return write(...args); };
+      const deliver = vi.fn(async () => ({ sent: 0, failed: 0, turnedOff: 0 }));
+      const result = await runTick({ ...s.notify, clock: () => now, deliverWebhooks: deliver }, TUE_1030);
+
+      expect(result).toMatchObject({ crmRead: 1, crmChanged: 5, crmFailed: 0 });
+      // The read's calls end where its budget does: 50 seconds, less what the sends keep back (a lookup, a request, the
+      // clean-up), the files' reserve and the sends' own window. At 5 seconds a history, three of the five, then none.
+      const budgetEnd = s.notify.deadlineMs - (RESOLVE_TIMEOUT_MS + REQUEST_TIMEOUT_MS + CLEANUP_RESERVE_MS) - CRM_FILES_RESERVE_MS - MIN_SEND_WINDOW_MS;
+      expect(histories() - historiesBefore).toBe(3);
+      expect(now).toBe(budgetEnd + 8_000);
+      // The sends still get at least their window, after the files' 8 seconds.
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect((deliver.mock.calls[0] as unknown as [Date, number])[1]).toBeGreaterThanOrEqual(MIN_SEND_WINDOW_MS);
+      // The full pass didn't run: still due, and the deal gone from Twenty is still here.
+      expect(connection().lastFullAt).toBe(fullAt);
+      expect((await dealsOf(s.deps)).map((d) => [d.crmId, d.stage])).toEqual([
+        ['deal-1', 'first_call'], ['deal-2', 'first_call'], ['deal-3', 'first_call'], ['deal-4', 'first_call'], ['deal-5', 'first_call'], ['deal-6', 'registered'],
+      ]);
+
+      // At Twenty's normal speed, the next run does the full pass.
+      twenty.onRequest = null;
+      s.deps.dealBooks.applyMany = write;
+      expect(await runTick({ ...s.notify, clock: () => 0 }, minutesAfter(TUE_1030, 15))).toMatchObject({ crmRead: 1, crmChanged: 1 });
+      expect((await dealsOf(s.deps)).map((d) => d.crmId)).toEqual(['deal-1', 'deal-2', 'deal-3', 'deal-4', 'deal-5']);
+      expect(connection().lastFullAt).toBe(minutesAfter(TUE_1030, 15).toISOString());
+    } finally {
+      await twenty.close();
+    }
+  });
+
+  it('starts no CRM read without time for one whole call before its budget ends', async () => {
+    const s = await withCrm();
+    // The run starts at 0, and its earlier steps took `elapsed`. The budget ends 15 seconds in (50, less 20 the sends keep
+    // back, 10 for the files and 5 for the sends' window); less one call: a read may start up to 5 seconds in.
+    const after = (elapsed: number) => {
+      let calls = 0;
+      return () => (calls++ === 0 ? 0 : elapsed);
+    };
+    expect(await runTick({ ...s.notify, clock: after(5_001) }, TUE_1030)).toMatchObject({ crmRead: 0, cutShort: true });
+    expect(s.reads).not.toHaveBeenCalled();
+    expect(await runTick({ ...s.notify, clock: after(5_000) }, TUE_1030)).toMatchObject({ crmRead: 1 });
+  });
+
+  it('an owner whose account is gone is logged by the connection’s id, and the tick goes on', async () => {
+    const s = await withCrm();
+    expect(await runTick({ ...s.notify, owner: async () => null }, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 0 });
+    expect(s.logged).toContainEqual(['crm_owner_gone', { connectionId: s.connection().id }]);
   });
 });

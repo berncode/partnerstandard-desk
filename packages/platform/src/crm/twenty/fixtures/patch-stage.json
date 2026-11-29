@@ -1,0 +1,72 @@
+{
+  "status": 200,
+  "body": {
+    "id": "132bc1d5-063e-4fcd-a610-94c6df74b6f3",
+    "universalIdentifier": "20202020-6f76-477d-8551-28cd65b2b4b9",
+    "label": "Stage",
+    "name": "stage",
+    "objectMetadataId": "4a52d8b4-92cb-4d0b-bd55-eccb3388233e",
+    "type": "SELECT",
+    "workspaceId": "00000000-0000-4000-8000-000000000001",
+    "defaultValue": "'NEW'",
+    "isActive": true,
+    "isLabelSyncedWithName": false,
+    "isSystem": false,
+    "isUIEditable": true,
+    "isUIReadOnly": false,
+    "writability": "OPEN",
+    "options": [
+      {
+        "id": "20202020-8e01-4afd-9c39-d2063097587a",
+        "color": "red",
+        "label": "New",
+        "value": "NEW",
+        "position": 0
+      },
+      {
+        "id": "20202020-e685-4671-ac32-26d304dacb6e",
+        "color": "purple",
+        "label": "Screening",
+        "value": "SCREENING",
+        "position": 1
+      },
+      {
+        "id": "20202020-dde9-4acc-b5ca-f6531a8ecb4a",
+        "color": "sky",
+        "label": "Meeting",
+        "value": "MEETING",
+        "position": 2
+      },
+      {
+        "id": "20202020-696e-4f6b-91bc-f413e9b2f654",
+        "color": "turquoise",
+        "label": "Proposal",
+        "value": "PROPOSAL",
+        "position": 3
+      },
+      {
+        "id": "20202020-0bb5-4a6f-a8b2-774bbad21104",
+        "color": "yellow",
+        "label": "Customer",
+        "value": "CUSTOMER",
+        "position": 4
+      },
+      {
+        "id": "d448fcce-d11d-43ad-82c4-be31209f9bba",
+        "color": "gray",
+        "label": "Lost",
+        "value": "LOST",
+        "position": 5
+      }
+    ],
+    "createdAt": "2026-08-20T09:06:04.063Z",
+    "updatedAt": "2026-11-29T01:25:43.062Z",
+    "description": "Opportunity stage",
+    "icon": "IconProgressCheck",
+    "isNullable": false,
+    "isUnique": false,
+    "isSearchable": false,
+    "isAuditLogged": true,
+    "applicationId": "935ad08f-1590-4775-9707-68bd3267477f"
+  }
+}

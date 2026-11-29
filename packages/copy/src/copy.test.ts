@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, SOURCE_LABELS } from './index';
+import { COPY, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -33,6 +33,61 @@ describe('the app’s words', () => {
   it('says remove for a deal, as the deals section does, and that a value is a number however it is written', () => {
     expect(COPY.DEAL_PARTNER_FIXED).toBe('A deal can’t move to another partner. Add it to the right partner, then remove this one.');
     expect(COPY.DEAL_IMPORT_BAD_VALUE('12k')).toBe('We couldn’t read “12k” as a number. Use a number, like 12000.');
+  });
+
+  it('says why a CRM can’t be connected: its version, the key, the address', () => {
+    expect(COPY.CRM_OLD_VERSION(CRM_NAMES.twenty, '2.49.9')).toBe('This Twenty is version 2.49.9. PartnerStandard Desk needs 2.50 or newer.');
+    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.twenty)).toBe('Twenty didn’t accept the key. Paste a new one on Settings, under CRM.');
+    expect(COPY.CRM_UNREACHABLE(CRM_NAMES.twenty)).toBe('PartnerStandard Desk couldn’t reach Twenty at this address.');
+    expect(COPY.CRM_ADDRESS).toBe('PartnerStandard Desk can only connect to a public https address.');
+  });
+
+  it('says who wrote a read from the CRM, where new deals start while connected, and that every stage needs a match', () => {
+    expect(COPY.CRM_STAMP(CRM_NAMES.twenty)).toBe('From Twenty');
+    expect(COPY.CRM_ADD_THERE(CRM_NAMES.twenty)).toBe('New deals start in Twenty: add the deal there and pick the partner.');
+    expect(COPY.CRM_STAGES_MISSING).toBe('Every stage needs a match.');
+  });
+
+  it('words the Settings CRM panel', () => {
+    expect(COPY.CRM_FIND).toBe('Find in Twenty');
+    expect(COPY.CRM_FIND_NONE).toBe('Twenty has no company by that name.');
+    expect(COPY.CRM_FIRST_READ(1, 1)).toBe('1 deal came in from Twenty. 1 needs you.');
+    expect(COPY.CRM_FIRST_READ(12, 3)).toBe('12 deals came in from Twenty. 3 need you.');
+    expect(COPY.CRM_FIRST_READ(2, 0)).toBe('2 deals came in from Twenty.');
+    expect(COPY.CRM_FIRST_READ(0, 0)).toBe('No deals came in from Twenty yet.');
+    expect(COPY.CRM_FIRST_READ(0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
+    expect(COPY.CRM_TOO_SLOW(CRM_NAMES.twenty)).toBe('Twenty answered too slowly. Try again in a minute.');
+    expect(COPY.CRM_CONNECTED(CRM_NAMES.twenty)).toBe('Connected to Twenty. PartnerStandard Desk reads it every 15 minutes.');
+    expect(COPY.CRM_KEY_SHOWN('wxyz')).toBe('Key ending in wxyz');
+    expect(COPY.CRM_PICK_ONE).toBe('Pick one');
+  });
+
+  it('words the Deals page while a CRM is connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');
+    expect(COPY.CRM_LAST_READ(crm, '27 Nov, 10:00')).toBe('Stages and values come from Twenty, last read 27 Nov, 10:00.');
+    expect(COPY.CRM_NOT_READ(crm)).toBe('Stages and values come from Twenty. Not read yet.');
+    expect(COPY.CRM_OPEN(crm)).toBe('Open in Twenty');
+    expect(COPY.CRM_NOT_IN(crm)).toBe('Not in Twenty yet');
+    expect(COPY.CRM_PROBLEMS_TITLE(crm)).toBe('Some deals from Twenty need you');
+    expect(COPY.CRM_PROBLEM_STAGE('Rollout', 'Negotiation')).toBe('Rollout is at the stage Negotiation, which has no match. It keeps its last stage here.');
+    expect(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD')).toBe('Rollout: value in USD in Twenty. It shows no value here and counts in no sum.');
+    expect(COPY.CRM_PROBLEM_PARTNER('Rollout')).toBe('Rollout names a partner in Twenty that isn’t matched here, or whose partnership has ended.');
+    expect(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware')).toBe('Rollout: Litware is more than one partner type here. Which one is it?');
+    expect(COPY.CRM_PROBLEM_TWO('Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
+    expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
+    expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
+    expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
+  });
+
+  it('says where a deal from the CRM is removed, and asks who brought a deal', () => {
+    expect(COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty)).toBe('Remove it in Twenty, or clear its partner there.');
+    expect(COPY.CRM_PROBLEM_BROUGHT_BY('Rollout')).toBe('Who brought Rollout? Set it on the deal.');
+  });
+
+  it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
+    expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
+    expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');
   });
 
   it('says a lost deal stays on the list, not that it counts: a lost deal feeds no number', () => {

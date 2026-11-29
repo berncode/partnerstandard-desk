@@ -313,6 +313,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'updatedAt, and its stage (registered, first_call, demo or negotiation) and stageSince while it is open; both are null once it is '
       + 'won or lost, and stageSince is also null for an open deal saved before deals had a stage. Give a partnerId for one partner type\'s deals and a status (open, won or lost) for one status. '
       + 'Each deal\'s shownLead is who leads its current stage (the agreement\'s, or the deal\'s own with changed true), null once won or lost or when nothing is set. '
+      + 'A deal from a connected CRM has its crmId (null for a deal PartnerStandard Desk holds); what the CRM holds of it, its customer, name, value, '
+      + 'stage and status among them, is changed in the CRM. '
       + 'Paged: pass nextCursor as cursor. Pass a deal\'s dealId and updatedAt to update_deal. A person adds deals in PartnerStandard Desk.',
     input: z.object({ partnerId: id.optional(), status: z.enum(DEAL_STATUSES).optional(), ...paging }).strict(),
     run: async (ctx, input) => {

@@ -168,7 +168,7 @@ export function applyRegistrationChange(book: DealBook, change: RegistrationChan
       const dealRow: Record<string, unknown> = {
         id: (stamp.newId ?? newId)('deal'), partnerId: current.partnerId, customer: current.customer, customerWebsite: current.customerWebsite,
         name: current.name, value: current.value, status: 'open', stage: 'registered', stageSince: change.today, closedOn: null,
-        broughtBy: 'partner', ourOwner: '', partnerOwnerId: change.partnerOwnerId, nextStep: '', lead: null, updatedAt: stamp.now,
+        broughtBy: 'partner', ourOwner: '', partnerOwnerId: change.partnerOwnerId, nextStep: '', lead: null, crmId: null, updatedAt: stamp.now,
         updatedBy: stamp.actor,
       };
       const dealResult = dealSchema.safeParse(dealRow);
