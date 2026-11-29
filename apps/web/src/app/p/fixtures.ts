@@ -35,8 +35,9 @@ export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
 
 /** A row of the company's list: another person's as a rule, so without the stamp only the reader's own waiting rows carry (F3). */
 export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => {
-  const { updatedAt: _stamp, ...row } = registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null });
-  return { ...row, registeredByName: 'Lena Ortiz', ...over };
+  const row: SharedRegistration = { ...registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null }), registeredByName: 'Lena Ortiz' };
+  delete row.updatedAt;
+  return { ...row, ...over };
 };
 
 export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({

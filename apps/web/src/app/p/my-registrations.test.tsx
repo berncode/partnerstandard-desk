@@ -216,7 +216,8 @@ describe('Withdraw', () => {
     const user = userEvent.setup();
     mocks.withdraw.mockResolvedValue({ ok: true });
     const page = pageOf();
-    const { updatedAt: _stamp, ...others } = registration({ id: 'dr_bbbbbb', customer: 'Contoso' });
+    const others = registration({ id: 'dr_bbbbbb', customer: 'Contoso' });
+    delete others.updatedAt;
     render(
       <ul>
         <RegistrationRow row={registration()} page={page} today="2026-11-27" who="Registered by Lena Ortiz on 27 Nov 2026" />
