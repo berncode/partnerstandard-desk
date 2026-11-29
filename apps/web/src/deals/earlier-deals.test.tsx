@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { CustomerMatches } from '@partner-desk/commands';
 import type { Deal, DealBook } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -241,7 +241,7 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
     await region();
     await user.click(lookUpButton());
     expect(lookUpButton()).toBeDisabled();
-    expect(await region()).toHaveTextContent(COPY.CRM_LOADING);
+    expect(await region()).toHaveTextContent(COPY.CRM_LOADING(CRM_NAMES.twenty));
     await user.click(lookUpButton());
     expect(load).toHaveBeenCalledTimes(1);
   });

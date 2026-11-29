@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -96,7 +96,7 @@ describe('CrmPanel', () => {
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
-    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeTruthy();
     expect(screen.getByText(COPY.CRM_PREVIEW_FIELD)).toBeTruthy();
     expect((screen.getByLabelText(COPY.CRM_PREVIEW_LOST) as HTMLInputElement).checked).toBe(false);
     // The key is never shown again, only its last characters.
@@ -111,7 +111,7 @@ describe('CrmPanel', () => {
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
     await user.click(await screen.findByLabelText(COPY.CRM_PREVIEW_LOST));
-    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP }));
+    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }));
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(setUp).toHaveBeenCalledWith({ lostStage: true });
   });
@@ -122,7 +122,7 @@ describe('CrmPanel', () => {
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
-    await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP }));
+    await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }));
     expect(await screen.findByText(COPY.CRM_BY_HAND)).toBeTruthy();
     // Not added yet: the steps stay.
     candidates.mockResolvedValueOnce(found({ partnerLink: 'missing', lostStage: false }));
@@ -134,7 +134,7 @@ describe('CrmPanel', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN }));
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_BY_HAND)).toBeNull();
-    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeNull();
   });
 
   it('a field named Partner that is not a link says to rename it', async () => {
@@ -144,7 +144,7 @@ describe('CrmPanel', () => {
     await fillAndConnect(user);
     expect(await screen.findByText(COPY.CRM_FIELD_WRONG)).toBeTruthy();
     expect(screen.getByRole('button', { name: COPY.CRM_CHECK_AGAIN })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: COPY.CRM_SET_UP })).toBeNull();
+    expect(screen.queryByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) })).toBeNull();
   });
 
   it('a field that is already there, and a Lost stage too, skips the preview and says so', async () => {
@@ -154,8 +154,8 @@ describe('CrmPanel', () => {
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_FIELD_THERE)).toBeTruthy();
-    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty))).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeNull();
   });
 
   it('the field there but no Lost stage: the preview still shows, offering only the unticked Lost box', async () => {
@@ -165,11 +165,11 @@ describe('CrmPanel', () => {
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
-    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_FIELD_THERE)).toBeTruthy();
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_FIELD)).toBeNull();
     expect((screen.getByLabelText(COPY.CRM_PREVIEW_LOST) as HTMLInputElement).checked).toBe(false);
-    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP }));
+    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }));
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(setUp).toHaveBeenCalledWith({ lostStage: false });
   });
@@ -182,7 +182,7 @@ describe('CrmPanel', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
     expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
     expect(screen.getByText(COPY.CRM_KEY_SHOWN('abcd'))).toBeTruthy();
-    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE)).toBeNull();
+    expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeNull();
     expect(candidates).not.toHaveBeenCalled();
   });
 
@@ -194,7 +194,7 @@ describe('CrmPanel', () => {
     await user.type(screen.getByLabelText(COPY.CRM_ADDRESS_LABEL), 'https://twenty.example.org');
     await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'other-key-5678');
     await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
-    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE)).toBeTruthy();
+    expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_CONNECTED('Twenty'))).toBeNull();
   });
 
@@ -228,7 +228,7 @@ describe('CrmPanel', () => {
     render(<CrmPanel admin connection={connection()} />);
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(candidates).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(COPY.CRM_STAGES_INTRO)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_STAGES_INTRO(CRM_NAMES.twenty))).toBeTruthy();
     expect(selected('New')).toBe('Registered');
     expect(selected('Customer')).toBe('Won');
     expect(selected('Meeting')).toBe(COPY.CRM_PICK_ONE);
@@ -256,7 +256,7 @@ describe('CrmPanel', () => {
     await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
     await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
     expect(await screen.findByText(COPY.CRM_PARTNERS_TITLE)).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_PARTNERS_INTRO)).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_PARTNERS_INTRO(CRM_NAMES.twenty))).toBeTruthy();
     expect(selected('Northwind Partners')).toBe('Northwind Partners Ltd (northwind.example)');
     expect(selected('Contoso Group')).toBe(COPY.CRM_NO_MATCH);
     await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
@@ -274,7 +274,7 @@ describe('CrmPanel', () => {
     });
     expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
     // Once, what the first read brought.
-    expect(screen.getByText(COPY.CRM_FIRST_READ(2, 1))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 2, 1))).toBeTruthy();
     expect(screen.getByText('2 deals came in from Twenty. 1 needs you.')).toBeTruthy();
   });
 
@@ -298,9 +298,9 @@ describe('CrmPanel', () => {
     await screen.findByLabelText('Contoso Group');
     const contoso = row('Contoso Group');
     // One letter is too little: nothing is asked.
-    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND }), 'L{Enter}');
+    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND(CRM_NAMES.twenty) }), 'L{Enter}');
     expect(search).not.toHaveBeenCalled();
-    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND }), 'itware{Enter}');
+    await user.type(contoso.getByRole('searchbox', { name: COPY.CRM_FIND(CRM_NAMES.twenty) }), 'itware{Enter}');
     await waitFor(() => expect(search).toHaveBeenCalledWith({ query: 'Litware' }));
     await user.selectOptions(screen.getByLabelText('Contoso Group'), 'Litware Holdings (litware-group.example)');
     // The other row's choices are its own.
@@ -308,8 +308,8 @@ describe('CrmPanel', () => {
 
     search.mockResolvedValueOnce({ ok: true, companies: [] });
     const northwind = row('Northwind Partners');
-    await user.type(northwind.getByRole('searchbox', { name: COPY.CRM_FIND }), 'Nobody{Enter}');
-    expect(await northwind.findByText(COPY.CRM_FIND_NONE)).toBeTruthy();
+    await user.type(northwind.getByRole('searchbox', { name: COPY.CRM_FIND(CRM_NAMES.twenty) }), 'Nobody{Enter}');
+    expect(await northwind.findByText(COPY.CRM_FIND_NONE(CRM_NAMES.twenty))).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
     await waitFor(() => expect(match).toHaveBeenCalledTimes(1));
@@ -317,7 +317,7 @@ describe('CrmPanel', () => {
       { crmCompanyId: 'cmp_1', crmName: 'Northwind Partners Ltd', accountId: 'ac_1' },
       { crmCompanyId: 'cmp_9', crmName: 'Litware Holdings', accountId: 'ac_2' },
     ]);
-    expect(await screen.findByText(COPY.CRM_FIRST_READ(0, 0))).toBeTruthy();
+    expect(await screen.findByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 0, 0))).toBeTruthy();
   });
 
   it('more partners: a button looks up the next ones after the last shown; a too slow answer stops and says so', async () => {
@@ -372,10 +372,10 @@ describe('CrmPanel', () => {
     await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
     await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
     await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
-    expect(await screen.findByText(COPY.CRM_FIRST_READ(2, 1))).toBeTruthy();
+    expect(await screen.findByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 2, 1))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
     expect(await screen.findByText(COPY.CRM_READ_DONE)).toBeTruthy();
-    expect(screen.queryByText(COPY.CRM_FIRST_READ(2, 1))).toBeNull();
+    expect(screen.queryByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 2, 1))).toBeNull();
   });
 
   describe('Disconnect', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealBookChange, type DealChange, type DealFlow, type DealFlowLeads, type Registration } from '@partner-desk/core';
 import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
-import { COPY, copyFor } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PersonLinkView } from '@partner-desk/commands';
@@ -932,7 +932,7 @@ describe('DealsArea with a connected CRM', () => {
     renderPartner(ui(s, vi.fn(), read()), signed);
     const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(region).findByText(COPY.CRM_PROBLEM_STAGE('Fabrikam rollout', 'HAGGLE'))).toBeInTheDocument();
-    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY('Fabrikam rollout', 'USD'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Fabrikam rollout', 'USD'))).toBeInTheDocument();
     expect(within(region).getByText(COPY.CRM_PROBLEM_SAME('Support again', 'Support plan'))).toBeInTheDocument();
     expect(within(region).getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Tailspin'))).toBeInTheDocument();
     expect(within(region).queryByText(/Elsewhere|Unplaced/)).toBeNull();
@@ -969,7 +969,7 @@ describe('DealsArea with a connected CRM', () => {
       s.crm.current = CRM;
       const user = userEvent.setup();
       const dialog = await ask(s, user);
-      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH('Twenty'));
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH(CRM_NAMES.twenty, CRM_BIN_WORDS.twenty));
       expect(dialog).not.toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
       expect(screen.queryByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE })).toBeNull();
       expect(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') })).toBeInTheDocument();

@@ -5,18 +5,20 @@
 // focus opens on Cancel, as ConfirmDialog's does; Keep is a plain button, Delete looks like ConfirmDialog's action. A deal
 // that is only here, or any deal while no CRM is connected, keeps today's confirmation.
 import type { Deal } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS } from '@partner-desk/copy';
 import { Button } from '@/ui/button';
 import { Dialog, DialogContent } from '@/ui/dialog';
 
 /** The answer to the question, as `removeDeal` takes it (`inCrm`). */
 export type InCrm = 'delete' | 'keep';
 
-export function RemoveCrmDeal({ deal, crm, made, busy = false, onAnswer, onCancel }: {
+export function RemoveCrmDeal({ deal, crm, bin = CRM_BIN_WORDS.twenty, made, busy = false, onAnswer, onCancel }: {
   /** The deal asked about; null: no question open. */
   deal: Pick<Deal, 'name' | 'customer'> | null;
   /** The CRM's name as a person reads it ("Twenty"). */
   crm: string;
+  /** What that CRM calls its place for deleted records ("trash"); Twenty's until the screen knows the CRM's kind. */
+  bin?: string;
   /** PartnerStandard Desk added this deal to the CRM (a made row of the CRM tab has its id): the question says so. */
   made: boolean;
   /** The answer is on its way: nothing can be pressed again, and the question stays. */
@@ -24,7 +26,7 @@ export function RemoveCrmDeal({ deal, crm, made, busy = false, onAnswer, onCance
   onAnswer: (inCrm: InCrm) => void;
   onCancel: () => void;
 }) {
-  const text = made ? `${COPY.REMOVE_CRM_MADE(crm)} ${COPY.REMOVE_CRM_TRASH(crm)}` : COPY.REMOVE_CRM_TRASH(crm);
+  const text = made ? `${COPY.REMOVE_CRM_MADE(crm)} ${COPY.REMOVE_CRM_TRASH(crm, bin)}` : COPY.REMOVE_CRM_TRASH(crm, bin);
   const answer = (inCrm: InCrm) => { if (!busy) onAnswer(inCrm); };
   return (
     <Dialog open={deal !== null} onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>

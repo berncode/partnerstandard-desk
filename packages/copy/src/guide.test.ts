@@ -15,7 +15,7 @@ import {
   type GuideSection,
 } from './guide';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
+import { CLOSED_LABELS, CRM_NAMES, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -247,7 +247,7 @@ describe('the guide after personal links and deal registration', () => {
   });
 
   it('Set up once says how a partner whose Twenty company has another website and name is matched: Find in Twenty', () => {
-    expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`);
+    expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`);
   });
 
   it('writing to Twenty: Accept, Remove, the earlier deals, Disconnect and Withdraw each have their line, after the line they follow', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -49,13 +49,20 @@ describe('the app’s words', () => {
   });
 
   it('words the Settings CRM panel', () => {
-    expect(COPY.CRM_FIND).toBe('Find in Twenty');
-    expect(COPY.CRM_FIND_NONE).toBe('Twenty has no company by that name.');
-    expect(COPY.CRM_FIRST_READ(1, 1)).toBe('1 deal came in from Twenty. 1 needs you.');
-    expect(COPY.CRM_FIRST_READ(12, 3)).toBe('12 deals came in from Twenty. 3 need you.');
-    expect(COPY.CRM_FIRST_READ(2, 0)).toBe('2 deals came in from Twenty.');
-    expect(COPY.CRM_FIRST_READ(0, 0)).toBe('No deals came in from Twenty yet.');
-    expect(COPY.CRM_FIRST_READ(0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
+    const t = CRM_NAMES.twenty;
+    expect(COPY.CRM_FIND(t)).toBe('Find in Twenty');
+    expect(COPY.CRM_FIND_NONE(t)).toBe('Twenty has no company by that name.');
+    expect(COPY.CRM_FIRST_READ(t, 1, 1)).toBe('1 deal came in from Twenty. 1 needs you.');
+    expect(COPY.CRM_FIRST_READ(t, 12, 3)).toBe('12 deals came in from Twenty. 3 need you.');
+    expect(COPY.CRM_FIRST_READ(t, 2, 0)).toBe('2 deals came in from Twenty.');
+    expect(COPY.CRM_FIRST_READ(t, 0, 0)).toBe('No deals came in from Twenty yet.');
+    expect(COPY.CRM_FIRST_READ(t, 0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
+    expect(COPY.CRM_PREVIEW_TITLE(t)).toBe('PartnerStandard Desk will add to Twenty');
+    expect(COPY.CRM_SET_UP(t)).toBe('Add to Twenty');
+    expect(COPY.CRM_FIELD_THERE(t)).toBe('Twenty already has the field Partner.');
+    expect(COPY.CRM_STAGES_INTRO(t)).toBe('For each stage in Twenty, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?');
+    expect(COPY.CRM_PARTNERS_INTRO(t)).toBe('PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.');
+    expect(COPY.CRM_LOADING(t)).toBe('Looking at Twenty…');
     expect(COPY.CRM_TOO_SLOW(CRM_NAMES.twenty)).toBe('Twenty answered too slowly. Try again in a minute.');
     expect(COPY.CRM_CONNECTED(CRM_NAMES.twenty)).toBe('Connected to Twenty. PartnerStandard Desk reads it every 15 minutes.');
     expect(COPY.CRM_KEY_SHOWN('wxyz')).toBe('Key ending in wxyz');
@@ -70,6 +77,49 @@ describe('the app’s words', () => {
       .toBe('PartnerStandard Desk has deals from the Twenty at https://crm.example.com. Connect that address again.');
   });
 
+  it('words the same CRM texts with HubSpot’s name', () => {
+    const h = CRM_NAMES.hubspot;
+    expect(COPY.CRM_FIND(h)).toBe('Find in HubSpot');
+    expect(COPY.CRM_FIND_NONE(h)).toBe('HubSpot has no company by that name.');
+    expect(COPY.CRM_FIRST_READ(h, 2, 1)).toBe('2 deals came in from HubSpot. 1 needs you.');
+    expect(COPY.CRM_FIRST_READ(h, 0, 0)).toBe('No deals came in from HubSpot yet.');
+    expect(COPY.CRM_PREVIEW_TITLE(h)).toBe('PartnerStandard Desk will add to HubSpot');
+    expect(COPY.CRM_SET_UP(h)).toBe('Add to HubSpot');
+    expect(COPY.CRM_FIELD_THERE(h)).toBe('HubSpot already has the field Partner.');
+    expect(COPY.CRM_STAGES_INTRO(h)).toContain('For each stage in HubSpot, pick');
+    expect(COPY.CRM_PARTNERS_INTRO(h)).toContain('proposes the HubSpot company');
+    expect(COPY.CRM_LOADING(h)).toBe('Looking at HubSpot…');
+    expect(COPY.CRM_PROBLEM_CURRENCY(h, 'Rollout', 'USD')).toBe('Rollout: value in USD in HubSpot. It shows no value here and counts in no sum.');
+    expect(COPY.CRM_PROBLEM_PARTNER(h, 'Rollout')).toBe('Rollout names a partner in HubSpot that isn’t matched here, or whose partnership has ended.');
+    expect(COPY.CRM_PROBLEM_TWO(h, 'Rollout')).toBe('Rollout names two partners in HubSpot. It shows for neither until one is left.');
+  });
+
+  it('words HubSpot’s own texts', () => {
+    expect(CRM_BIN_WORDS).toEqual({ twenty: 'trash', hubspot: 'recycling bin' });
+    expect(COPY.CRM_KIND_LABEL).toBe('Your CRM');
+    expect(COPY.HUBSPOT_KEY_LABEL).toBe('Service Key');
+    expect(COPY.HUBSPOT_KEY_HINT).toBe('Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.');
+    expect(COPY.HUBSPOT_RIGHT_MISSING('crm.objects.deals.write')).toBe('This key lacks the right crm.objects.deals.write. Add it to the key in HubSpot, then connect again.');
+    expect(COPY.HUBSPOT_PREVIEW_FIELD('Partner')).toBe('The field Partner on deals, a dropdown of your partners, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.');
+    expect(COPY.HUBSPOT_FIELD_THEIRS).toBe('HubSpot has a dropdown named Partner already.');
+    expect(COPY.HUBSPOT_FIELD_USE).toBe('Use this field');
+    expect(COPY.HUBSPOT_FIELD_MAKE).toBe('Make a new field');
+    expect(COPY.HUBSPOT_FIELD_OTHER_KIND).toBe('HubSpot has a field named Partner that isn’t a dropdown. Name the new field.');
+    expect(COPY.HUBSPOT_FIELD_NAME).toBe('Name of the new field');
+    expect(COPY.HUBSPOT_FIELD_NAME_TAKEN('Partner 2')).toBe('HubSpot has a field named Partner 2 already. Pick another name.');
+    expect(COPY.HUBSPOT_PIPELINES_TITLE).toBe('Pipelines');
+    expect(COPY.HUBSPOT_PIPELINES_INTRO).toBe('Tick the pipelines that hold partner deals, and pick the one new deals from PartnerStandard Desk go to.');
+    expect(COPY.HUBSPOT_PIPELINE_FOR_NEW).toBe('New deals go here');
+    expect(COPY.HUBSPOT_PIPELINES_NONE).toBe('Tick at least one pipeline, and pick one for new deals.');
+    expect(COPY.HUBSPOT_PARTNERS_OURS('Partner')).toBe('Your partners are the choices of the field Partner in HubSpot. PartnerStandard Desk keeps them up to date.');
+    expect(COPY.HUBSPOT_PARTNERS_INTRO).toBe('PartnerStandard Desk proposes the choice with the partner’s name. A partner without a choice gets a new one.');
+    expect(COPY.HUBSPOT_PARTNERS_SHARED).toBe('Deals in HubSpot with a matched choice come in at the first read, shared with that partner.');
+    expect(COPY.HUBSPOT_NEW_CHOICE).toBe('New choice');
+    expect(COPY.HUBSPOT_CHOICE_TAKEN('Northwind')).toBe('HubSpot has the choice Northwind already. Pick it for this partner.');
+    expect(COPY.HUBSPOT_NO_PARTNERS).toBe('Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.');
+    expect(COPY.HUBSPOT_CURRENCY_MISSING('CHF')).toBe('HubSpot doesn’t have the currency CHF. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.');
+  });
+
   it('words the Deals page while a CRM is connected', () => {
     const crm = CRM_NAMES.twenty;
     expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');
@@ -79,10 +129,10 @@ describe('the app’s words', () => {
     expect(COPY.CRM_NOT_IN(crm)).toBe('Not in Twenty yet');
     expect(COPY.CRM_PROBLEMS_TITLE(crm)).toBe('Some deals from Twenty need you');
     expect(COPY.CRM_PROBLEM_STAGE('Rollout', 'Negotiation')).toBe('Rollout is at the stage Negotiation, which has no match. It keeps its last stage here.');
-    expect(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD')).toBe('Rollout: value in USD in Twenty. It shows no value here and counts in no sum.');
-    expect(COPY.CRM_PROBLEM_PARTNER('Rollout')).toBe('Rollout names a partner in Twenty that isn’t matched here, or whose partnership has ended.');
+    expect(COPY.CRM_PROBLEM_CURRENCY(crm, 'Rollout', 'USD')).toBe('Rollout: value in USD in Twenty. It shows no value here and counts in no sum.');
+    expect(COPY.CRM_PROBLEM_PARTNER(crm, 'Rollout')).toBe('Rollout names a partner in Twenty that isn’t matched here, or whose partnership has ended.');
     expect(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware')).toBe('Rollout: Litware is more than one partner type here. Which one is it?');
-    expect(COPY.CRM_PROBLEM_TWO('Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
+    expect(COPY.CRM_PROBLEM_TWO(crm, 'Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
     expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
     expect(COPY.CRM_PROBLEM_PROTECTED(crm, 'Northwind', 'Rollout', '12 Mar 2027'))
       .toBe('Twenty no longer names Northwind on Rollout; their registration protects it until 12 Mar 2027.');
@@ -128,7 +178,8 @@ describe('the app’s words', () => {
     const crm = CRM_NAMES.twenty;
     expect(COPY.REMOVE_CRM_TITLE('Northwind rollout')).toBe('Remove Northwind rollout from PartnerStandard Desk?');
     expect(COPY.REMOVE_CRM_MADE(crm)).toBe('PartnerStandard Desk added this deal to Twenty.');
-    expect(COPY.REMOVE_CRM_TRASH(crm)).toBe('Deleting moves it to Twenty’s trash.');
+    expect(COPY.REMOVE_CRM_TRASH(crm, CRM_BIN_WORDS.twenty)).toBe('Deleting moves it to Twenty’s trash.');
+    expect(COPY.REMOVE_CRM_TRASH(CRM_NAMES.hubspot, CRM_BIN_WORDS.hubspot)).toBe('Deleting moves it to HubSpot’s recycling bin.');
     expect(COPY.REMOVE_CRM_DELETE(crm)).toBe('Also delete it in Twenty');
     expect(COPY.REMOVE_CRM_KEEP(crm)).toBe('Keep it in Twenty, without a partner');
   });

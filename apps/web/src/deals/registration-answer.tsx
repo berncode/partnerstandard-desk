@@ -234,7 +234,7 @@ export function RegistrationAnswer({
                 <>
                   <div className="grid gap-1">
                     <h3 className="text-xs font-semibold text-ink-2">{COPY.REGISTRATION_CRM_TITLE(crm.name)}</h3>
-                    {found.status === 'loading' && <p aria-busy="true" className="text-ink-3">{COPY.CRM_LOADING}</p>}
+                    {found.status === 'loading' && <p aria-busy="true" className="text-ink-3">{COPY.CRM_LOADING(crm.name)}</p>}
                     {found.status === 'failed' && <p role="alert" className="text-danger">{found.message}</p>}
                     {found.status === 'ready' && <CrmMatches crm={crm.name} matches={found.matches} />}
                   </div>

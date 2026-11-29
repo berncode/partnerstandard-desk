@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -675,8 +675,8 @@ describe('DealsPage with a connected CRM', () => {
       crmActions: actions(),
     });
     expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_TWO('Upgrade'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Rollout', 'USD'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TWO(CRM_NAMES.twenty, 'Upgrade'))).toBeInTheDocument();
   });
 
   it('picks the partner type of a deal, then reads the page again and shows what it holds now', async () => {
@@ -751,7 +751,7 @@ describe('DealsPage with a connected CRM', () => {
       deals: [], crm: { ...CRM, problems: [{ crmDealId: 'c1', dealName: 'Rollout', kind: 'partner', detail: 'co-1' }] }, crmActions: actions(),
     });
     expect(screen.getByText(COPY.DEALS_EMPTY)).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER(CRM_NAMES.twenty, 'Rollout'))).toBeInTheDocument();
     expect(screen.getByText(/last read/)).toBeInTheDocument();
     expect(screen.queryByText(COPY.DEALS_CRM_NOTE)).toBeNull();
   });

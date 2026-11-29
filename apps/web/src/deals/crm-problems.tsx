@@ -74,9 +74,9 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
           action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_STAGES}</Link>,
         };
       case 'currency':
-        return { text: COPY.CRM_PROBLEM_CURRENCY(p.dealName, p.detail) };
+        return { text: COPY.CRM_PROBLEM_CURRENCY(crm.name, p.dealName, p.detail) };
       case 'partner':
-        return { text: COPY.CRM_PROBLEM_PARTNER(p.dealName), action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
+        return { text: COPY.CRM_PROBLEM_PARTNER(crm.name, p.dealName), action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
       case 'type': {
         // That account's partner types, those still running first.
         const types = partners.filter((x) => x.accountId === p.detail);
@@ -91,7 +91,7 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
         };
       }
       case 'two_partners':
-        return { text: COPY.CRM_PROBLEM_TWO(p.dealName) };
+        return { text: COPY.CRM_PROBLEM_TWO(crm.name, p.dealName) };
       case 'same': {
         const other = deals.find((d) => d.id === p.detail);
         // A deal that is gone from the list leaves nothing to compare with: the problem has no one to name.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { CustomerMatches } from '@partner-desk/commands';
 import type { DealBook, RegistrationRules } from '@partner-desk/core';
-import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
+import { COPY, CRM_NAMES, DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -301,7 +301,7 @@ describe('RegistrationAnswer while Twenty is connected', () => {
 
   it('while Twenty is asked, Accept waits', () => {
     const { dialog } = connected(() => new Promise(() => {}));
-    expect(dialog).toHaveTextContent(COPY.CRM_LOADING);
+    expect(dialog).toHaveTextContent(COPY.CRM_LOADING(CRM_NAMES.twenty));
     expect(acceptButton(dialog)).toBeDisabled();
     expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_PIPELINE);
   });

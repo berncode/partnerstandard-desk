@@ -143,7 +143,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Under ${ui(COPY.SETTINGS_EMAILS)}, choose which emails you get.`,
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
       `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
-        + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`,
+        + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`,
       `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
         + 'Paste a new key at the same address to connect again: the matches stay.',
     ],
@@ -976,5 +976,7 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     names.add(copyFor(storage).OPERATING_MODEL_NAME(model.title));
     for (const n of model.scorecard) names.add(n.name);
   }
+  // A name the app builds from the CRM's: the guide shows the one for Twenty, the CRM it describes.
+  names.add(copyFor(storage).CRM_FIND(CRM_NAMES.twenty));
   return names;
 }

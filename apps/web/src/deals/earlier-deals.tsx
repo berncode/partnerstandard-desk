@@ -98,7 +98,7 @@ export function EarlierDeals({ crm, deals, currency, partners, load, link, creat
   const lookUpButton = (label: string) => (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <Button size="sm" disabled={fetching} aria-busy={fetching || undefined} onClick={() => void lookUp()}>{label}</Button>
-      {fetching && <p aria-busy="true" className="text-xs text-ink-3">{COPY.CRM_LOADING}</p>}
+      {fetching && <p aria-busy="true" className="text-xs text-ink-3">{COPY.CRM_LOADING(crm)}</p>}
     </div>
   );
 

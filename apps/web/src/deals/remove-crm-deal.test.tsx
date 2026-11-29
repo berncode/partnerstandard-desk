@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES } from '@partner-desk/copy';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ describe('RemoveCrmDeal: the question on Remove for a deal in Twenty (the owner,
   it('asks by the deal’s name, says deleting moves it to the trash, and offers both answers and Cancel', () => {
     ask();
     const asked = dialog();
-    expect(asked).toHaveTextContent(COPY.REMOVE_CRM_TRASH('Twenty'));
+    expect(asked).toHaveTextContent(COPY.REMOVE_CRM_TRASH(CRM_NAMES.twenty, CRM_BIN_WORDS.twenty));
     expect(asked).not.toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
     expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('Twenty') })).toBeEnabled();
     expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') })).toBeEnabled();

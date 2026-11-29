@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { CrmProblem, DealBroughtBy, Registration } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -84,10 +84,10 @@ describe('CrmProblems', () => {
     ], { stageLabels: { NEGOTIATION: 'Haggling' } });
     expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Haggling'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY('Rollout B', 'USD'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout C'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Rollout B', 'USD'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER(CRM_NAMES.twenty, 'Rollout C'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_TYPE('Rollout D', 'Litware Group'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_TWO('Rollout E'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TWO(CRM_NAMES.twenty, 'Rollout E'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_SAME('Rollout F', 'Support plan'))).toBeInTheDocument();
   });
 

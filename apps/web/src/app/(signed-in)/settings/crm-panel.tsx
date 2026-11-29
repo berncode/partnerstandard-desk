@@ -294,13 +294,13 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
 
   const message = note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'text-sm text-ink-2' : 'text-sm text-danger'}>{note.message}</p>;
 
-  if (step === 'loading') return <p role="status" className="text-sm text-ink-3">{COPY.CRM_LOADING}</p>;
+  if (step === 'loading') return <p role="status" className="text-sm text-ink-3">{COPY.CRM_LOADING(NAME)}</p>;
 
   if (step === 'matched') {
     return (
       <div className="space-y-3">
         <p className="text-sm text-ink-2">{COPY.CRM_CONNECTED(NAME)}</p>
-        {firstRead && <p role="status" className="text-sm text-ink-2">{COPY.CRM_FIRST_READ(firstRead.deals, firstRead.problems)}</p>}
+        {firstRead && <p role="status" className="text-sm text-ink-2">{COPY.CRM_FIRST_READ(NAME, firstRead.deals, firstRead.problems)}</p>}
         <p className="flex flex-wrap gap-x-2 text-[13px] text-ink-3"><span>{baseUrl}</span><span>{COPY.CRM_KEY_SHOWN(last4)}</span></p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" disabled={busy} aria-busy={busy} onClick={readNow}>{COPY.CRM_READ_NOW}</Button>
@@ -317,12 +317,12 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     const wrongType = setup?.partnerLink === 'wrong_type';
     return (
       <div className="space-y-3">
-        <h3 className="text-sm font-medium">{COPY.CRM_PREVIEW_TITLE}</h3>
+        <h3 className="text-sm font-medium">{COPY.CRM_PREVIEW_TITLE(NAME)}</h3>
         {wrongType ? (
           <p className="text-sm text-ink-2">{COPY.CRM_FIELD_WRONG}</p>
         ) : (
           <>
-            <p className="text-sm text-ink-2">{setup?.partnerLink === 'present' ? COPY.CRM_FIELD_THERE : COPY.CRM_PREVIEW_FIELD}</p>
+            <p className="text-sm text-ink-2">{setup?.partnerLink === 'present' ? COPY.CRM_FIELD_THERE(NAME) : COPY.CRM_PREVIEW_FIELD}</p>
             {!setup?.lostStage && (
               <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input type="checkbox" checked={lostStage} onChange={(e) => setLostStage(e.target.checked)} />
@@ -333,7 +333,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         )}
         {byHand && <p role="alert" className="text-sm text-ink-2">{COPY.CRM_BY_HAND}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          {!wrongType && !byHand && <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={addToCrm}>{COPY.CRM_SET_UP}</Button>}
+          {!wrongType && !byHand && <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={addToCrm}>{COPY.CRM_SET_UP(NAME)}</Button>}
           {(wrongType || byHand) && <Button type="button" variant="secondary" disabled={busy} aria-busy={busy} onClick={checkAgain}>{COPY.CRM_CHECK_AGAIN}</Button>}
           {message}
         </div>
@@ -344,10 +344,10 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
   if (step === 'match') {
     return (
       <div className="space-y-4">
-        <p className="text-[13px] text-ink-3">{COPY.CRM_FIELD_THERE}</p>
+        <p className="text-[13px] text-ink-3">{COPY.CRM_FIELD_THERE(NAME)}</p>
         <section aria-labelledby="crm-stages-heading" className="space-y-2">
           <h3 id="crm-stages-heading" className="text-sm font-medium">{COPY.CRM_STAGES_TITLE}</h3>
-          <p className="text-[13px] text-ink-3">{COPY.CRM_STAGES_INTRO}</p>
+          <p className="text-[13px] text-ink-3">{COPY.CRM_STAGES_INTRO(NAME)}</p>
           <ul className="divide-y divide-line rounded-lg border border-line">
             {stages.map((stage) => (
               <li key={stage.value} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
@@ -365,7 +365,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         {stagesSaved && (
           <section aria-labelledby="crm-partners-heading" className="space-y-2">
             <h3 id="crm-partners-heading" className="text-sm font-medium">{COPY.CRM_PARTNERS_TITLE}</h3>
-            <p className="text-[13px] text-ink-3">{COPY.CRM_PARTNERS_INTRO}</p>
+            <p className="text-[13px] text-ink-3">{COPY.CRM_PARTNERS_INTRO(NAME)}</p>
             {partners.length > 0 && (
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {partners.map((p) => (
@@ -384,13 +384,13 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
                         event.preventDefault();
                         find(p.accountId, String(new FormData(event.currentTarget).get('query') ?? ''));
                       }}>
-                      <input type="search" name="query" aria-label={COPY.CRM_FIND} aria-describedby={`crm-partner-${p.accountId}`} placeholder={COPY.CRM_FIND}
+                      <input type="search" name="query" aria-label={COPY.CRM_FIND(NAME)} aria-describedby={`crm-partner-${p.accountId}`} placeholder={COPY.CRM_FIND(NAME)}
                         maxLength={100} autoComplete="off" className={`${fieldControl} h-7 max-w-64 py-0 text-[13px]`} />
-                      <Button type="submit" variant="ghost" size="sm" className="h-7 px-2" disabled={busy} aria-label={COPY.CRM_FIND}>
+                      <Button type="submit" variant="ghost" size="sm" className="h-7 px-2" disabled={busy} aria-label={COPY.CRM_FIND(NAME)}>
                         <Search className="h-4 w-4" aria-hidden />
                       </Button>
                     </form>
-                    {foundNone.has(p.accountId) && <p role="status" className="text-right text-xs text-ink-3">{COPY.CRM_FIND_NONE}</p>}
+                    {foundNone.has(p.accountId) && <p role="status" className="text-right text-xs text-ink-3">{COPY.CRM_FIND_NONE(NAME)}</p>}
                   </li>
                 ))}
               </ul>
