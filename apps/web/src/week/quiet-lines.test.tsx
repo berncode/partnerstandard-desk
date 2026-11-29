@@ -173,13 +173,15 @@ describe('the quiet partners section', () => {
       await user.click(screen.getByRole('button', { name: 'Start the exit for Northwind' }));
       return screen.getByRole('dialog');
     };
-    const QUESTION = 'Move Reseller at Northwind to Exit? People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.';
+    const QUESTION = 'Move Reseller at Northwind to Exit?';
+    const TEXT = 'People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.';
 
     it('asks the question; Cancel sends nothing', async () => {
       const user = userEvent.setup();
       show();
       const dialog = await open(user);
       expect(within(dialog).getByRole('heading', { name: QUESTION })).toBeInTheDocument();
+      expect(within(dialog).getByText(TEXT)).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       expect(partner).not.toHaveBeenCalled();
       expect(screen.getByRole('link', { name: /Northwind/ })).toBeInTheDocument();

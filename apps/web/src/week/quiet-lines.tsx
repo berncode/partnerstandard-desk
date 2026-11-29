@@ -92,8 +92,7 @@ function QuietRow({ line, today, readOnly, busy, onStep, onReview, onExit }: {
           {form === 'step' && <p className="text-xs text-ink-3 sm:col-span-2">{COPY.WEEK_QUIET_STEP_HINT}</p>}
         </form>
       )}
-      {/* The approved question is one sentence group, so it is the whole title; the dialog repeats it for a screen reader. */}
-      <ConfirmDialog open={asking} onOpenChange={setAsking} title={COPY.WEEK_QUIET_EXIT_QUESTION(typeLabel, line.name)} action={COPY.WEEK_QUIET_EXIT}
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title={COPY.WEEK_QUIET_EXIT_QUESTION(typeLabel, line.name)} text={COPY.WEEK_QUIET_EXIT_TEXT} action={COPY.WEEK_QUIET_EXIT}
         busy={busy} onConfirm={() => { setAsking(false); onExit(line); }} />
     </li>
   );

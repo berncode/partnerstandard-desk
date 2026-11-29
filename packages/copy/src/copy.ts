@@ -1635,8 +1635,8 @@ export const COPY = {
   WEEK_QUIET_EXIT_FOR: (company: string) => `Start the exit for ${company}`,
   WEEK_QUIET_START_MAP_FOR: (company: string) => `Start the MAP for ${company}`,
   WEEK_QUIET_STEP_HINT: 'People at the partner who can open the MAP see this step.',
-  WEEK_QUIET_EXIT_QUESTION: (type: string, company: string) =>
-    `Move ${type} at ${company} to Exit? People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.`,
+  WEEK_QUIET_EXIT_QUESTION: (type: string, company: string) => `Move ${type} at ${company} to Exit?`,
+  WEEK_QUIET_EXIT_TEXT: 'People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.',
   FILTER_NO_ACTIVITY: 'No activity for 90 days',
   OVERVIEW_CHECK_QUIET: (n: number) => `${n} ${n === 1 ? 'partner' : 'partners'} with no activity for 90 days`,
   OVERVIEW_CHECK_QUIET_TODO: 'Pick one step for each on This week.',
