@@ -420,6 +420,25 @@ describe('editor engine: an Undo sends its save’s token (issue 16)', () => {
     expect(calls[2]!.undo).toEqual({ token: 'T2' });
   });
 
+  it('a retried Undo keeps its token: Retry sends the same change with the same token (final review, 2026-11-29)', async () => {
+    const { engine, calls, notify } = setup();
+    engine.dispatch({ kind: 'update', entity: 'activity', id: 'a_1', patch: { note: 'one' } }, { label: 'One' });
+    await settle();
+    calls[0]!.resolve(ok(snapshot([makeActivity({ id: 'a_1', note: 'one', updatedAt: WROTE })]), 'T'));
+    await settle();
+    notify.undo.mock.calls[0]![1]();
+    await settle();
+    expect(calls[1]!.undo).toEqual({ token: 'T' });
+    calls[1]!.resolve({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
+    await settle();
+    expect(notify.error).toHaveBeenLastCalledWith('Google isn’t answering.', expect.any(Function));
+    notify.error.mock.lastCall![1]();
+    await settle();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.undo).toEqual({ token: 'T' });
+    expect(calls[2]!.change).toMatchObject({ kind: 'update', id: 'a_1', patch: { note: '' }, expectedUpdatedAt: WROTE });
+  });
+
   it('a held-back delete cancelled in its window sends nothing', async () => {
     const { engine, calls, notify } = setup();
     engine.dispatch({ kind: 'delete', entity: 'activity', id: 'a_1' }, { label: 'Deleted' });

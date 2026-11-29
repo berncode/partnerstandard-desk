@@ -119,7 +119,9 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     if (sending !== null || !head) return;
     sending = head.seq;
     const { remote, notify } = deps;
-    const retry = () => engine.dispatch(head.change);
+    // A retried Undo keeps its token (final review, 2026-11-29): safe, since the directory's compare and set and the token's
+    // 15 minutes still decide whether it puts anything back.
+    const retry = () => submit(head.change, {}, head.undo ? { undo: head.undo } : undefined);
     const outcome = Promise.resolve().then(() => {
       const sent = prepareForSend(state, head);
       // An Undo's token, and an activity's updated-by as the server had it (`beforeFor`), for the save's own Undo.
