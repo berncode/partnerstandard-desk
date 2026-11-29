@@ -10,7 +10,7 @@ import {
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import type { Actor } from './actor';
-import { bookOf, writePlan } from './crm';
+import { bookOf, writePlan } from './crm-book';
 import { crmFailed, fromCrm, type Connected } from './crm-shared';
 import { partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
