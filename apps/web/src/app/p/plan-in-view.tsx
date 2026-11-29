@@ -9,6 +9,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, type ComponentProps } from 'react';
 import { LinkMapPage } from '@/maps/link-page';
+import type { UndoInput } from '@/maps/remote';
 import { PARTNER_PATH } from '@/server/partner-session';
 import { planInViewChange } from './plan/actions';
 
@@ -16,7 +17,8 @@ type Props = Omit<ComponentProps<typeof LinkMapPage>, 'inView'> & { /** The view
 
 export function PlanInViewPage({ presentHref, ...page }: Props) {
   const router = useRouter();
-  const change = useCallback(async (input: { mapId: string; change: unknown }) => {
+  // An Undo's `undo` goes on with its change (issue 16): typed, so an edit here can't drop it unnoticed.
+  const change = useCallback(async (input: { mapId: string; change: unknown; undo?: UndoInput }) => {
     const answer = await planInViewChange(input);
     // `forbidden` from this save only ever means the person's access is off (`planInViewChange`).
     if (!answer.ok && answer.error === 'forbidden') router.replace(`${PARTNER_PATH}?access=off`);
