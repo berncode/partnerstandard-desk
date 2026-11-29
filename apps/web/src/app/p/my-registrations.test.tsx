@@ -242,6 +242,30 @@ describe('Withdraw', () => {
     expect(mocks.withdraw).not.toHaveBeenCalled();
   });
 
+  it('the question takes the focus at its first button, and Keep it gives the focus back to Withdraw (T8)', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    const question = screen.getByRole('group', { name: 'Withdraw' });
+    expect(within(question).getAllByRole('button')[0]).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: COPY.MY_REGISTRATION_WITHDRAW_KEEP }));
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toHaveFocus();
+  });
+
+  it('after a success its buttons stay off until the page has read again, so a second press sends nothing (T8)', async () => {
+    const user = userEvent.setup();
+    mocks.withdraw.mockResolvedValue({ ok: true });
+    show();
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith(COPY.MY_REGISTRATION_WITHDRAWN));
+    const buttons = within(screen.getByRole('group', { name: 'Withdraw' })).getAllByRole('button');
+    for (const button of buttons) expect(button).toBeDisabled();
+    await user.click(buttons[0]!);
+    expect(mocks.withdraw).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
   it('the first Withdraw sends nothing; the second sends the row and its stamp, says it is done and reads the page again', async () => {
     const user = userEvent.setup();
     mocks.withdraw.mockResolvedValue({ ok: true });
