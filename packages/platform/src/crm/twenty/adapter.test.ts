@@ -83,7 +83,7 @@ describe('the Twenty adapter', () => {
 
   it('reads client-config once, without the key, and sends the key only with the /rest calls', async () => {
     const fake = await twenty();
-    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
     const crm = adapterOn(fake);
     expect((await crm.check()).ok).toBe(true);
     expect((await crm.inspect()).ok).toBe(true);
@@ -173,7 +173,7 @@ describe('the Twenty adapter', () => {
       aDeal('deal-a', '2026-11-01T09:00:00.000Z', { amount: { value: 12000.5, currency: 'USD' }, closeDate: '2026-12-31', ownerName: 'Mary Ann Smith' }),
       aDeal('deal-b', '2026-11-01T10:00:00.000Z', { company: null, amount: null, ownerName: '', stage: 'PROPOSAL' }),
     ];
-    for (const deal of deals) await fake.seed.deal(deal);
+    for (const deal of deals) await fake.seed.putDeal(deal);
     expect(await readAll(adapterOn(fake), null, 10)).toEqual(deals);
     // As Twenty keeps them: micros, and a website without its scheme or www.
     const [listed] = calls(fake, '/rest/opportunities').filter((r) => r.query.depth === '1');
@@ -196,9 +196,9 @@ describe('the Twenty adapter', () => {
 
   it('dates the stage from its history: one call for each deal on the page that names a partner, none for others', async () => {
     const fake = await twenty();
-    await fake.seed.deal(aDeal('deal-p', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', stageChangedAt: '2026-10-20T08:00:00.000Z' }));
-    await fake.seed.deal(aDeal('deal-n', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
-    await fake.seed.deal(aDeal('deal-t', '2026-11-01T11:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
+    await fake.seed.putDeal(aDeal('deal-p', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    await fake.seed.putDeal(aDeal('deal-n', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
+    await fake.seed.putDeal(aDeal('deal-t', '2026-11-01T11:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
     await fake.seed.remove('deal-t', 'trash');
     const crm = adapterOn(fake);
     const read = await readAll(crm, null, 10);
@@ -214,8 +214,8 @@ describe('the Twenty adapter', () => {
 
   it('a stage history Twenty can’t give now leaves the date unknown, asks no more for that page, and the read goes on', async () => {
     const fake = await twenty();
-    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stageChangedAt: '2026-10-20T08:00:00.000Z' }));
-    await fake.seed.deal(aDeal('deal-b', '2026-11-01T10:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    await fake.seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z', { stageChangedAt: '2026-10-21T08:00:00.000Z' }));
     fake.failNext('/rest/timelineActivities', 429);
     const out = await adapterOn(fake).changedSince(null, 10);
     expect(out).toMatchObject({ ok: true, value: { next: null } });
@@ -228,8 +228,8 @@ describe('the Twenty adapter', () => {
     // Twenty orders by microseconds and shows milliseconds: deal-b comes first in its pages, deal-a first in Desk's order.
     const fake = await twenty({ maxPageSize: 1 });
     const at = '2026-11-02T09:00:00.000Z';
-    await fake.seed.deal(aDeal('deal-a', at));
-    await fake.seed.deal(aDeal('deal-b', at));
+    await fake.seed.putDeal(aDeal('deal-a', at));
+    await fake.seed.putDeal(aDeal('deal-b', at));
     fake.setSubMillisecond('deal-a', 500);
     fake.setSubMillisecond('deal-b', 14);
     expect((await readAll(adapterOn(fake), null, 1)).map((d) => d.id)).toEqual(['deal-a', 'deal-b']);
@@ -257,8 +257,8 @@ describe('the Twenty adapter', () => {
 
   it('a deal changed while the two lists are read is never lost: the trash is read first', async () => {
     const fake = await twenty();
-    await fake.seed.deal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
-    await fake.seed.deal(aDeal('deal-y', '2026-11-01T10:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-y', '2026-11-01T10:00:00.000Z'));
     const crm = adapterOn(fake);
     const first = await readAll(crm, null, 10);
     let lists = 0;
@@ -281,7 +281,7 @@ describe('the Twenty adapter', () => {
 
   it('a deal in both lists, taken out of the trash while they are read, comes once, as it is now', async () => {
     const fake = await twenty();
-    await fake.seed.deal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
     await fake.seed.remove('deal-x', 'trash');
     let lists = 0;
     fake.onRequest = (request) => {
@@ -298,7 +298,7 @@ describe('the Twenty adapter', () => {
 
   it('merges the deals moved to the trash into the changed ones, in order, cut at the limit', async () => {
     const fake = await twenty();
-    for (const id of ['deal-a', 'deal-b', 'deal-c', 'deal-d']) await fake.seed.deal(aDeal(id, '2026-11-01T09:00:00.000Z'));
+    for (const id of ['deal-a', 'deal-b', 'deal-c', 'deal-d']) await fake.seed.putDeal(aDeal(id, '2026-11-01T09:00:00.000Z'));
     const crm = adapterOn(fake);
     const first = await readAll(crm, null, 10);
     const cursor = { updatedAt: first.at(-1)!.updatedAt, id: first.at(-1)!.id };
@@ -331,11 +331,36 @@ describe('the Twenty adapter', () => {
 
   it('never gives part of the partner deals: a page that fails fails the list', async () => {
     const fake = await twenty({ maxPageSize: 1 });
-    await fake.seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
-    await fake.seed.deal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
     fake.failNext('/rest/opportunities', 500, 1);
     expect(await adapterOn(fake).partnerDealIds()).toMatchObject({ ok: false, error: 'unavailable' });
     expect(await adapterOn(fake).partnerDealIds()).toEqual({ ok: true, value: ['deal-a', 'deal-b'] });
+  });
+
+  it('reads one deal with its company, partner and owner, dated from its history; an id Twenty can’t have is none, with no call', async () => {
+    const fake = await twenty();
+    const deal = aDeal('deal-p', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', stageChangedAt: '2026-10-20T08:00:00.000Z' });
+    await fake.seed.putDeal(deal);
+    const crm = adapterOn(fake);
+    expect(await crm.deal('deal-p')).toEqual({ ok: true, value: deal });
+    expect(calls(fake, '/rest/opportunities/deal-p').map((r) => r.query)).toEqual([{ depth: '1' }]);
+    expect(calls(fake, '/rest/timelineActivities').map((r) => r.query.filter)).toEqual(['targetOpportunityId[eq]:"deal-p"']);
+    const before = fake.requests.length;
+    for (const id of ['', 'deal/../x', 'deal p', 'deal?x=1']) expect(await crm.deal(id)).toEqual({ ok: true, value: null });
+    expect(fake.requests.length).toBe(before);
+  });
+
+  it('reading one deal: a key refused is auth, Twenty down is unavailable, a history it can’t give leaves the date unknown', async () => {
+    const fake = await twenty();
+    await fake.seed.putDeal(aDeal('deal-p', '2026-11-01T09:00:00.000Z', { stageChangedAt: '2026-10-20T08:00:00.000Z' }));
+    const crm = adapterOn(fake);
+    fake.failNext('/rest/opportunities/deal-p', 401);
+    expect(await crm.deal('deal-p')).toEqual({ ok: false, error: 'auth', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    fake.failNext('/rest/opportunities/deal-p', 503);
+    expect(await crm.deal('deal-p')).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    fake.failNext('/rest/timelineActivities', 429);
+    expect(await crm.deal('deal-p')).toMatchObject({ ok: true, value: { id: 'deal-p', stageChangedAt: null } });
   });
 
   it('hosted, refuses a private address before any call', async () => {

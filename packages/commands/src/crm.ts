@@ -4,7 +4,7 @@
 // in the Deals file's CRM tab. Only the setup writes to the CRM. Events and logs carry ids only, never a key or a name.
 import {
   createFakeCrm, crmProblems, DEAL_STAGES, newCompanyFacts, newId, planCrmRead, proposePartner, proposeStageMatch,
-  stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmCompany, type CrmDeal, type CrmDeskStage, type CrmFailure, type CrmKind,
+  stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmCompany, type CrmDeskStage, type CrmFailure, type CrmKind,
   type CrmProblem, type CrmRow, type CrmSetup, type CrmStage, type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
@@ -34,6 +34,7 @@ const crmIdInput = z.string().trim().min(1).max(200);
 const crmNameInput = z.string().max(200);
 const deskStage = z.enum([...DEAL_STAGES, 'won', 'lost'] as const) satisfies z.ZodType<CrmDeskStage>;
 const companyInput = z.object({ companyId }).strict();
+const candidatesInput = z.object({ companyId, after: z.string().min(1).max(64).optional() }).strict();
 const connectInput = z.object({ companyId, kind: z.literal('twenty'), baseUrl: z.string().max(2048), key: z.string().max(8192) }).strict();
 const setUpInput = z.object({ companyId, lostStage: z.boolean() }).strict();
 const matchInput = z.object({
@@ -76,7 +77,12 @@ export interface CrmCandidates {
   /** By stage value: the saved match, else Desk's proposal; null for a stage a person must match. */
   proposed: Record<string, CrmDeskStage | null>;
   partners: { accountId: string; company: string; website: string; proposal: CrmCompany | null; candidates: CrmCompany[] }[];
+  /** More accounts after the last of `partners`: ask again with `after` its account id. */
+  more: boolean;
 }
+
+/** Partner accounts looked up in the CRM per call: about two searches each, well under Twenty's 100 requests a minute. */
+export const CRM_CANDIDATES_PAGE = 40;
 
 /** The CRM at a connection's address. Without `crmFor` (tests), core's fake CRM. */
 function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter {
@@ -371,16 +377,19 @@ export const crmSetUp = ownCompanyOnly(async function crmSetUp(
 
 /**
  * What the match screen proposes (Ruling G): the CRM's stages as it has them now, each with its saved match or Desk's
- * proposal, and for each partner account the CRM companies with its website or name, with the saved match or Desk's
- * proposal. The person's, never an agent's; a read, so no event. One search per account, one after another, and one
- * that fails gives that account no candidates [builder's call]: the person can still pick on the next try.
+ * proposal, and for partner accounts the CRM companies with their website or name, with the saved match or Desk's
+ * proposal. At most 40 accounts a call, those with no match yet first, each group in the Partners file's order; `more`
+ * says there are others, `after` (an account id) asks for those after it. The person's, never an agent's; a read, so no
+ * event. One search per account, one after another, and one that fails gives that account no candidates [builder's
+ * call]: the person can still pick on the next try. [builder's call] An `after` no longer among the accounts starts
+ * from the first. Costs if wrong: the screen sees some accounts twice and keeps one of each.
  */
 export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<CrmCandidates>> {
-  const parsed = companyInput.safeParse(input);
+  const parsed = candidatesInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const company = parsed.data.companyId;
+  const { companyId: company, after } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'crm.candidates');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
@@ -403,8 +412,12 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
     if (row.kind === 'partner' && row.desk !== '' && !savedPartners.has(row.desk)) savedPartners.set(row.desk, { id: row.crmId, name: row.crmName, website: '' });
   }
   const withTypes = new Set(partners.book.partners.map((p) => p.accountId));
+  const accounts = partners.book.accounts.filter((a) => withTypes.has(a.id));
+  const ordered = [...accounts.filter((a) => !savedPartners.has(a.id)), ...accounts.filter((a) => savedPartners.has(a.id))];
+  const from = after === undefined ? 0 : ordered.findIndex((a) => a.id === after) + 1;
+  const page = ordered.slice(from, from + CRM_CANDIDATES_PAGE);
   const list: CrmCandidates['partners'] = [];
-  for (const account of partners.book.accounts.filter((a) => withTypes.has(a.id))) {
+  for (const account of page) {
     const found = await connected.crm.findCompanies({ website: account.website, name: account.company });
     if (!found.ok && found.error === 'auth') return crmFailed(deps, connected.connection, found, connected.name);
     const candidates = found.ok ? found.value : [];
@@ -412,7 +425,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
     const proposal = saved ? candidates.find((c) => c.id === saved.id) ?? saved : proposePartner(account, candidates);
     list.push({ accountId: account.id, company: account.company, website: account.website, proposal, candidates });
   }
-  return ok({ setup: inspected.value, stages, proposed, partners: list });
+  return ok({ setup: inspected.value, stages, proposed, partners: list, more: from + page.length < ordered.length });
 });
 
 /**
@@ -515,10 +528,11 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
   if (!written.ok) return written;
   await record(deps, actor, 'crm.pickType', entry.fileId, [connected.connection.id]);
 
-  // That one deal again, from the first page of the CRM's deals.
-  const found = await findDeal(connected, crmDealId);
+  // That one deal again, read by its id and planned as a page of one; the cursor stays where it is. A deal the CRM no
+  // longer has, or has in its trash, is the next read's (the trash list, or the full pass).
+  const found = await connected.crm.deal(crmDealId);
   if (!found.ok) return crmFailed(deps, connected.connection, found, connected.name);
-  const { deal } = found;
+  const deal = found.value;
   if (deal === null) return ok({ snapshot: written.snapshot });
   const context = await readContext(deps, actor, company);
   if (!context.ok) return context;
@@ -531,18 +545,6 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
   if (read.wrote) await record(deps, actor, 'crm.sync', entry.fileId, read.dealIds);
   return ok({ snapshot: read.snapshot });
 });
-
-/**
- * A CRM deal by its id, as the contract can give it today (it has no "read one deal"): from a fresh first page of the
- * CRM's deals, the ones changed longest ago. [builder's call, open: see the task's report] Null when it isn't among
- * them: the pick is saved and the deal comes in when it next changes in the CRM. Costs if wrong: on a CRM with more
- * than one page of deals, a picked deal can wait for its next change there.
- */
-async function findDeal(connected: Connected, id: string): Promise<{ ok: true; deal: CrmDeal | null } | CrmFailure> {
-  const page = await connected.crm.changedSince(null, CRM_PAGE);
-  if (!page.ok) return page;
-  return { ok: true, deal: page.value.deals.find((deal) => deal.id === id) ?? null };
-}
 
 /**
  * Reads the CRM once (`readCrm`): the scheduled job every 15 minutes with its budget, "Read now", and a read after a

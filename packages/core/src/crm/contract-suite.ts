@@ -76,7 +76,7 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
         aDeal('deal-e', '2026-11-03T09:00:00.000Z', { partnerCompanyIds: [] }),
         aDeal('deal-c', shared), aDeal('deal-a', '2026-11-01T09:00:00.000Z'), aDeal('deal-d', shared), aDeal('deal-b', shared),
       ];
-      for (const deal of deals) await seed.deal(deal);
+      for (const deal of deals) await seed.putDeal(deal);
 
       const read = await readAll(crm, null, 2);
       expect(read.map((deal) => deal.id)).toEqual(['deal-a', 'deal-b', 'deal-c', 'deal-d', 'deal-e']);
@@ -90,7 +90,7 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
 
     it('gives a changed deal back after the cursor, with its new values', async () => {
       const { crm, seed } = await make();
-      await seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
       const [first] = await readAll(crm, null, 10);
       await seed.update('deal-a', { stage: 'MEETING', name: 'Warehouse rollout' });
       const [changed, ...rest] = await readAll(crm, cursorOf(first!), 10);
@@ -101,20 +101,33 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
 
     it('gives a deal moved to the trash back with the time it was deleted', async () => {
       const { crm, seed } = await make();
-      await seed.deal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
-      await seed.deal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
       const read = await readAll(crm, null, 10);
       await seed.remove('deal-a', 'trash');
       const after = await readAll(crm, cursorOf(read.at(-1)!), 10);
       expect(after).toEqual([expect.objectContaining({ id: 'deal-a', deletedAt: expect.any(String) })]);
     });
 
+    it('reads one deal by its id, as seeded; none for an id it doesn’t have, and none in the trash', async () => {
+      const { crm, seed } = await make();
+      const deal = aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', closeDate: '2026-12-15' });
+      await seed.putDeal(deal);
+      await seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+      expect(await crm.deal('deal-a')).toEqual({ ok: true, value: deal });
+      expect(await crm.deal('deal-unknown')).toEqual({ ok: true, value: null });
+      await seed.remove('deal-b', 'trash');
+      expect(await crm.deal('deal-b')).toEqual({ ok: true, value: null });
+      await seed.update('deal-a', { name: 'Warehouse rollout' });
+      expect(await crm.deal('deal-a')).toMatchObject({ ok: true, value: { id: 'deal-a', name: 'Warehouse rollout', stage: 'MEETING' } });
+    });
+
     it('lists only the deals that name a partner, none in the trash and none destroyed', async () => {
       const { crm, seed } = await make();
-      await seed.deal(aDeal('deal-partner', '2026-11-01T09:00:00.000Z'));
-      await seed.deal(aDeal('deal-alone', '2026-11-01T09:00:00.000Z', { partnerCompanyIds: [] }));
-      await seed.deal(aDeal('deal-trashed', '2026-11-01T09:00:00.000Z'));
-      await seed.deal(aDeal('deal-destroyed', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-partner', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-alone', '2026-11-01T09:00:00.000Z', { partnerCompanyIds: [] }));
+      await seed.putDeal(aDeal('deal-trashed', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-destroyed', '2026-11-01T09:00:00.000Z'));
       const listed = async () => {
         const out = await crm.partnerDealIds();
         if (!out.ok) throw new Error(out.message);

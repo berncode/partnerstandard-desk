@@ -369,7 +369,7 @@ describe('crmSync', () => {
 
   it('two reads at once never show one deal twice: the later write meets the earlier, reads the file again and finds nothing to do', async () => {
     const w = await connected();
-    await w.crm.deal(crmDeal('opp-5', { name: 'Gull launch', company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(30) }));
+    await w.crm.putDeal(crmDeal('opp-5', { name: 'Gull launch', company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(30) }));
     const applyMany = w.deps.dealBooks.applyMany.bind(w.deps.dealBooks);
     let nested = false;
     w.deps.dealBooks.applyMany = async (...args) => {
@@ -408,6 +408,36 @@ describe('crmPickType', () => {
     const heron = book.deals.find((d) => d.crmId === 'opp-4')!;
     expect(heron).toMatchObject({ partnerId: w.fabReferral, stage: 'negotiation' });
     expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.pickType', [connection(w).id]], ['crm.sync', [heron.id]]]);
+  });
+
+  it('reads the picked deal by its id, wherever it is among the CRM’s deals, and leaves the cursor where it was', async () => {
+    const before = Array.from({ length: CRM_PAGE }, (_, i) =>
+      crmDeal(`opp-a${String(i).padStart(2, '0')}`, { company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(i) }));
+    const heron = crmDeal('opp-heron', { name: 'Heron expansion', company: HERON, partnerCompanyIds: ['crm-fab'], stage: 'PROPOSAL', updatedAt: at(200) });
+    const w = await connected({ deals: [...before, heron] }, (x) => [
+      { crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: x.northwind }, { crmCompanyId: 'crm-fab', crmName: 'Fabrikam', accountId: x.fabrikam },
+    ]);
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'problem').map((r) => r.crmId)).toEqual(['opp-heron']);
+    const cursor = connection(w).cursor;
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    const one = vi.spyOn(w.crm, 'deal');
+    value(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-heron', partnerId: w.fabReferral }));
+    expect(one).toHaveBeenCalledWith('opp-heron');
+    expect(pages).not.toHaveBeenCalled();
+    expect(connection(w).cursor).toEqual(cursor);
+    expect((await bookOf(w)).deals.find((d) => d.crmId === 'opp-heron')).toMatchObject({ partnerId: w.fabReferral, stage: 'negotiation' });
+  });
+
+  it('a picked deal Twenty no longer has, or has in its trash, is left to the next read; the pick stays', async () => {
+    const w = await connected({}, (x) => [
+      { crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: x.northwind }, { crmCompanyId: 'crm-fab', crmName: 'Fabrikam', accountId: x.fabrikam },
+    ]);
+    await w.crm.remove('opp-4', 'trash');
+    const out = value(await crmPickType(w.deps, owner, { companyId, crmDealId: 'opp-4', partnerId: w.fabReferral }));
+    expect(out.snapshot.value.crm.filter((r) => r.kind === 'pick').map((r) => r.desk)).toEqual([w.fabReferral]);
+    expect(out.snapshot.value.deals.find((d) => d.crmId === 'opp-4')).toBeUndefined();
+    expect(w.deps.events.events.map((e) => e.command)).toEqual(['crm.pickType']);
   });
 
   it('refuses a partner type that isn’t in the Partners file, and an agent', async () => {
@@ -455,6 +485,7 @@ describe('crmCandidates', () => {
       { accountId: w.northwind, company: 'Northwind', website: 'https://northwind.example', proposal: NORTHWIND, candidates: [NORTHWIND] },
       { accountId: w.fabrikam, company: 'Fabrikam', website: 'fabrikam.example', proposal: FABRIKAM, candidates: [FABRIKAM] },
     ]);
+    expect(out.more).toBe(false);
     expect(w.deps.events.events).toEqual([]);
   });
 
@@ -468,6 +499,33 @@ describe('crmCandidates', () => {
       proposal: { id: 'crm-fab', name: 'Fabrikam', website: '' }, candidates: [NORTHWIND],
     });
     expect(out.partners.find((p) => p.accountId === w.fabrikam)?.proposal).toEqual(FABRIKAM);
+    // The accounts with no match yet come first.
+    expect(out.partners.map((p) => p.accountId)).toEqual([w.fabrikam, w.northwind]);
+  });
+
+  it('looks up at most 40 accounts a call, those with no match first, and goes on after the account it is given', async () => {
+    const w = await world();
+    value(await connect(w));
+    const others: string[] = [];
+    for (let i = 0; i < 43; i++) {
+      const accountId = value(await changePartner(w.deps, owner, {
+        companyId, change: { kind: 'add', entity: 'account', values: { company: `Partner ${i}`, website: `partner${i}.example` } },
+      })).entityId!;
+      value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } } }));
+      others.push(accountId);
+    }
+    value(await match(w));
+    const search = vi.spyOn(w.crm, 'findCompanies');
+    const first = value(await crmCandidates(w.deps, owner, { companyId }));
+    expect(first.partners.map((p) => p.accountId)).toEqual([w.fabrikam, ...others.slice(0, 39)]);
+    expect(first.more).toBe(true);
+    expect(search).toHaveBeenCalledTimes(40);
+    const rest = value(await crmCandidates(w.deps, owner, { companyId, after: first.partners.at(-1)!.accountId }));
+    // Northwind is matched: it comes last.
+    expect(rest.partners.map((p) => p.accountId)).toEqual([...others.slice(39), w.northwind]);
+    expect(rest.more).toBe(false);
+    expect(rest.stages).toEqual(first.stages);
+    expect(await crmCandidates(w.deps, owner, { companyId, after: 'x'.repeat(65) })).toMatchObject({ ok: false, error: 'invalid' });
   });
 
   it('is the owner’s: an agent may not', async () => {

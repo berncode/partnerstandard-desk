@@ -117,13 +117,17 @@ export function createFakeCrm(
       const last = page.at(-1);
       return ok({ deals: page.map(copyDeal), next: after.length > page.length && last ? { updatedAt: last.updatedAt, id: last.id } : null });
     }),
+    deal: (id) => answer(() => {
+      const deal = deals.get(id);
+      return ok(deal === undefined || deal.deletedAt !== null ? null : copyDeal(deal));
+    }),
     partnerDealIds: () => answer(() => ok([...deals.values()].filter((deal) => deal.deletedAt === null && deal.partnerCompanyIds.length > 0).map((deal) => deal.id))),
     dealUrl: (id) => `https://crm.example.com/object/opportunity/${encodeURIComponent(id)}`,
 
     async company(company) {
       keepCompany(company);
     },
-    async deal(deal) {
+    async putDeal(deal) {
       keepDeal(deal);
     },
     async update(id, patch) {

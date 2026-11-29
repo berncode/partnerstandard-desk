@@ -83,6 +83,8 @@ export interface CrmAdapter {
    * (`updatedAt`, `id`), at most `limit`. `next` is where the next page starts; null when nothing is left.
    */
   changedSince(cursor: CrmCursor | null, limit: number): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
+  /** One deal by its id, as `changedSince` gives it. Null: the CRM has no such deal, or it is in the trash. */
+  deal(id: string): Promise<CrmResult<CrmDeal | null>>;
   /** The ids of every deal that names a partner, none in the trash. */
   partnerDealIds(): Promise<CrmResult<string[]>>;
   /** Where a person opens the deal in the CRM. */
@@ -95,8 +97,11 @@ export interface CrmAdapter {
  */
 export interface CrmSeeder {
   company(c: CrmCompany): Promise<void>;
-  /** Adds a deal as given, its `updatedAt` too, or replaces the one with its id. */
-  deal(d: CrmDeal): Promise<void>;
+  /**
+   * Adds a deal as given, its `updatedAt` too, or replaces the one with its id. (Named apart from `CrmAdapter.deal`, the
+   * read of one deal: the fake CRM is both.)
+   */
+  putDeal(d: CrmDeal): Promise<void>;
   update(id: string, patch: Partial<CrmDeal>): Promise<void>;
   /** trash: the deal comes back from `changedSince` with `deletedAt`. destroy: it never comes back. */
   remove(id: string, mode: 'trash' | 'destroy'): Promise<void>;

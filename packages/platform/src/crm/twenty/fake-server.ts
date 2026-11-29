@@ -387,6 +387,13 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
         const fields = ['id', 'name', 'stage', 'updatedAt', 'deletedAt', 'companyId', ...(hasPartnerRelation() ? ['partnerId'] : [])];
         return send(res, 200, list('opportunities', rows, url.searchParams, fields, ['updatedAt', 'createdAt', 'id']));
       }
+      const one = /^\/rest\/opportunities\/([^/]+)$/.exec(url.pathname);
+      if (method === 'GET' && one) {
+        const o = opportunities.get(decodeURIComponent(one[1]!));
+        // As Twenty answers (live check): 404 for a deal it doesn't have, and for one in the trash. The body is the fake's.
+        if (!o || o.deletedAt !== null) return send(res, 404, { statusCode: 404, error: 'NotFoundException', messages: ['Record not found'] });
+        return send(res, 200, { data: { opportunity: opportunityJson(o, Number(url.searchParams.get('depth') ?? 0)) } });
+      }
       if (method === 'GET' && url.pathname === '/rest/companies') {
         const rows = [...companies.values()].map((c) => ({ json: companyJson(c), sub: 0 }));
         return send(res, 200, list('companies', rows, url.searchParams, ['id', 'name', 'domainName.primaryLinkUrl', 'updatedAt', 'deletedAt'], ['updatedAt', 'id']));
@@ -472,7 +479,7 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     async company(company) {
       keepCompany(company);
     },
-    async deal(deal: CrmDeal) {
+    async putDeal(deal: CrmDeal) {
       if (deal.company !== null && !companies.has(deal.company.id)) keepCompany(deal.company);
       const opportunity: Opportunity = {
         id: deal.id, name: deal.name, companyId: deal.company?.id ?? null, partnerId: partnerOf(deal.partnerCompanyIds), ownerId: memberFor(deal.ownerName),

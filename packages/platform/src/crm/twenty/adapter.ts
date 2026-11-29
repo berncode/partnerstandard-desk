@@ -122,6 +122,9 @@ function dealOf(record: Json): CrmDeal | null {
   };
 }
 
+/** An id Desk puts into a path or a filter: Twenty's are UUIDs, so anything else is no id of Twenty's. */
+const ID = /^[A-Za-z0-9_-]+$/;
+
 /** Desk's order: (`updatedAt`, `id`), the times as instants. */
 const compare = (a: CrmCursor, b: CrmCursor): number => (time(a.updatedAt) - time(b.updatedAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -316,6 +319,17 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     return ok({ deals, horizon });
   }
 
+  /**
+   * When a deal last moved to another stage, from its history: the newest entry that changed the stage. A history Twenty
+   * can't give now is `unavailable` (or the error it gave); the caller leaves the date unknown, except for auth and address.
+   */
+  async function stageChangedAtOf(id: string): Promise<CrmResult<string | null>> {
+    const out = await rest('GET', `/rest/timelineActivities?${query({
+      filter: `targetOpportunityId[eq]:"${id}"`, order_by: 'happensAt[DescNullsLast]', limit: String(HISTORY),
+    })}`);
+    return out.ok ? ok(stageChangeOf(out.value)) : out;
+  }
+
   return {
     kind: 'twenty',
 
@@ -435,18 +449,36 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       // the rest of the page asks no more, so a busy Twenty isn't asked again and again.
       let history = true;
       for (const deal of page) {
-        if (!history || deal.deletedAt !== null || deal.partnerCompanyIds.length === 0 || !/^[A-Za-z0-9_-]+$/.test(deal.id)) continue;
-        const out = await rest('GET', `/rest/timelineActivities?${query({
-          filter: `targetOpportunityId[eq]:"${deal.id}"`, order_by: 'happensAt[DescNullsLast]', limit: String(HISTORY),
-        })}`);
+        if (!history || deal.deletedAt !== null || deal.partnerCompanyIds.length === 0 || !ID.test(deal.id)) continue;
+        const out = await stageChangedAtOf(deal.id);
         if (!out.ok) {
           if (out.error === 'auth' || out.error === 'address') return out;
           history = false;
           continue;
         }
-        deal.stageChangedAt = stageChangeOf(out.value);
+        deal.stageChangedAt = out.value;
       }
       return ok({ deals: page, next: more && last ? { updatedAt: last.updatedAt, id: last.id } : null });
+    },
+
+    // `GET /rest/opportunities/{id}` answers `{ data: { opportunity } }`, and 404 for a deal in the trash too (live check).
+    async deal(id) {
+      if (!ID.test(id)) return ok(null);
+      const out = await restRaw('GET', `/rest/opportunities/${encodeURIComponent(id)}?${query({ depth: '1' })}`);
+      if (!out.ok) return out;
+      if (out.value.status === 404) return ok(null);
+      if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
+      const record = asJson(asJson(asJson(out.value.json)?.data)?.opportunity);
+      const deal = record === null ? null : dealOf(record);
+      if (deal === null || deal.id !== id) return unreachable();
+      if (deal.deletedAt !== null) return ok(null);
+      // Its stage date as a list's deal gets it: only for a deal that names a partner, and best effort.
+      if (deal.partnerCompanyIds.length > 0) {
+        const history = await stageChangedAtOf(deal.id);
+        if (history.ok) deal.stageChangedAt = history.value;
+        else if (history.error === 'auth' || history.error === 'address') return history;
+      }
+      return ok(deal);
     },
 
     async partnerDealIds() {
