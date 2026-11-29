@@ -21,7 +21,7 @@ const { PreviewProvider } = await import('@/ui/preview');
 const { StorageProvider } = await import('@/storage-context');
 
 const TODAY = '2026-10-31';
-const empty: ThisWeek = { reviews: [], needYou: [], due: [], waiting: [] };
+const empty: ThisWeek = { reviews: [], needYou: [], due: [], waiting: [], quiet: [] };
 const waiting = (n: number): ThisWeek['waiting'] =>
   Array.from({ length: n }, (_, i) => ({
     partnerId: `p_${i}`, accountId: `acc_${i}`, name: `Company ${i}`, partnerType: 'reseller', reason: 'stalled', days: 20,

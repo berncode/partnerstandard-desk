@@ -6,6 +6,8 @@ import { afterExit, endedWithoutSigning, type Activity, type JoinedPlan } from '
 import { signNudge } from '../partners/lifecycle';
 import type { IsoDate, IsoDateTime, PartnerBook } from '../partners/types';
 import { reviewStatus } from '../reviews/rules';
+import type { DealBook } from '../deals/types';
+import { quietPartners, type QuietLine } from './quiet';
 
 /** A partner in Recruitment waits for you when its step hasn't moved for this many days [builder's call]. */
 export const RECRUITMENT_WAITING_DAYS = 14;
@@ -70,6 +72,8 @@ export interface ThisWeek {
   needYou: NeedLine[];
   due: DueGroup[];
   waiting: WaitingLine[];
+  /** Signed partners with nothing happening for 90 days; their stalled MAP reasons are not repeated in `needYou`. */
+  quiet: QuietLine[];
 }
 
 export interface ThisWeekInput {
@@ -77,6 +81,12 @@ export interface ThisWeekInput {
   maps: WeekMap[];
   /** When each partner's step last moved, by partner id. A partner without one counts from its last update. */
   stepMovedAt: Record<string, IsoDateTime>;
+  /** The company's Deals file; null when it has none (or the actor has no access to it). */
+  deals: DealBook | null;
+  /** The Deals file exists but couldn't be read: no partner is called quiet. */
+  dealsUnread: boolean;
+  /** The newest `markSigned` event of each partner row, by partner id. */
+  signedInDesk: Record<string, IsoDateTime>;
   today: IsoDate;
   /**
    * The time now. With it, a held review's summary is unsent 48 hours after the review row was marked held; without
@@ -132,7 +142,7 @@ function reviewLines(maps: WeekMap[], today: IsoDate, now: IsoDateTime | undefin
 
 const HEALTH_RANK: Record<string, number> = { off_track: 0, at_risk: 1 };
 
-function needLines(maps: WeekMap[], today: IsoDate): NeedLine[] {
+function needLines(maps: WeekMap[], today: IsoDate, quietPartnerIds: Set<string>): NeedLine[] {
   const lines: Array<NeedLine & { rank: number }> = [];
   for (const m of maps) {
     if (!isRunning(m.plan)) continue;
@@ -148,6 +158,9 @@ function needLines(maps: WeekMap[], today: IsoDate): NeedLine[] {
         if (reason.kind === 'exit_trigger') {
           const trigger = m.plan.exitTriggers.find((t) => t.id === reason.exitTriggerId);
           out.push({ kind: 'exitTrigger', status: reason.status, condition: trigger?.condition ?? '' });
+        } else if (reason.kind === 'stalled' && quietPartnerIds.has(m.partnerId)) {
+          // On the quiet list it shows once, there (plan decision 8) [builder's call; costs if wrong: a stalled partner on both lists].
+          continue;
         } else out.push({ kind: 'health', health, reason });
       }
     }
@@ -194,6 +207,11 @@ function waitingLines(input: ThisWeekInput): WaitingLine[] {
 }
 
 export function thisWeek(input: ThisWeekInput): ThisWeek {
-  const { maps, today, now } = input;
-  return { reviews: reviewLines(maps, today, now), needYou: needLines(maps, today), due: dueGroups(maps, today), waiting: waitingLines(input) };
+  const { book, maps, deals, dealsUnread, signedInDesk, today, now } = input;
+  const quiet = quietPartners({ book, maps, deals, dealsUnread, signedInDesk, today });
+  const quietIds = new Set(quiet.map((q) => q.partnerId));
+  return {
+    reviews: reviewLines(maps, today, now), needYou: needLines(maps, today, quietIds), due: dueGroups(maps, today),
+    waiting: waitingLines(input), quiet,
+  };
 }

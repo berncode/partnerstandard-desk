@@ -50,6 +50,7 @@ export function sampleWeek(today: IsoDate): ThisWeek & { proposals: WeekProposal
       { mapId: 'map_brightwater', displayName: BRIGHTWATER, activities: [{ activity: webinar, overdueDays: 2 }, { activity: priceList, overdueDays: 0 }] },
       { mapId: 'map_tallis', displayName: TALLIS, activities: [{ activity: testPlan, overdueDays: 5 }] },
     ],
+    quiet: [],
     waiting: [
       { partnerId: 'p_fennick', accountId: 'acc_fennick', name: 'Fennick Consulting', partnerType: 'referral', reason: 'mapNotAgreed', days: null },
     ],

@@ -170,7 +170,7 @@ describe('runTool', () => {
 
   it('a tool with no input takes a missing input as empty', async () => {
     const ctx = await agentContext(makeTestDeps(), { ...who, level: 'read' });
-    expect(await runTool(ctx, 'this_week', undefined)).toEqual(ok({ reviews: [], needYou: [], due: [], waiting: [], registrations: [], proposalsWaiting: 0 }));
+    expect(await runTool(ctx, 'this_week', undefined)).toEqual(ok({ reviews: [], needYou: [], due: [], waiting: [], quiet: [], registrations: [], proposalsWaiting: 0 }));
   });
 });
 

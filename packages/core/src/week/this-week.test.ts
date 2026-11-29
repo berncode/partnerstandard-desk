@@ -22,7 +22,7 @@ const weekMap = (over: Partial<WeekMap> = {}): WeekMap => ({
   lastProgressAt: '2026-10-27T09:00:00.000Z', digestHealth: null, unreadable: false, ...over,
 });
 const run = (maps: WeekMap[], book = sampleBook(), stepMovedAt: Record<string, string> = {}, extra: { now?: string } = {}) =>
-  thisWeek({ book, maps, stepMovedAt, today: TODAY, ...extra });
+  thisWeek({ book, maps, stepMovedAt, deals: null, dealsUnread: false, signedInDesk: {}, today: TODAY, ...extra });
 
 describe('thisWeek: reviews', () => {
   it('has a review 21 days out, not one 22 days out', () => {
@@ -51,7 +51,7 @@ describe('thisWeek: reviews', () => {
       exitTriggers: [makeExitTrigger({ status: 'triggered' })],
     }, { stage: 'exit', nextReviewDate: addDays(TODAY, -3) });
     const out = run([weekMap({ plan: exited })], sampleBook({ partners: [] }));
-    expect(out).toEqual({ reviews: [], needYou: [], due: [], waiting: [] });
+    expect(out).toEqual({ reviews: [], needYou: [], due: [], waiting: [], quiet: [] });
   });
 
   it('leaves a partnership that is not signed out', () => {
@@ -201,5 +201,41 @@ describe('thisWeek: waiting', () => {
     });
     const stepMovedAt = { p_old: moved(15), p_older: moved(40), p_closed: moved(50), p_signed: moved(50) };
     expect(run([], b, stepMovedAt).waiting.map((w) => w.partnerId)).toEqual(['p_older', 'p_old']);
+  });
+});
+
+describe('thisWeek: the quiet partners', () => {
+  // Signed in June, nothing since: 150 days quiet, and its MAP counts as stalled.
+  const signed = aPartner({ stage: 'onboarding', step: null, signedDate: '2026-06-01' });
+  const book = () => sampleBook({ partners: [signed] });
+  const stalledMap = (rest: Partial<JoinedPlan> = {}) =>
+    weekMap({ plan: planWith('2026-06-01', { activities: [makeActivity({ id: 'a_old', side: 'partner', dueDate: null, updatedAt: null })], ...rest }), lastProgressAt: '2026-06-05T09:00:00.000Z' });
+
+  it('lists a quiet partner in quiet', () => {
+    expect(run([stalledMap()], book()).quiet).toMatchObject([{ partnerId: 'p_abc123', mapId: 'map_1', signedDate: '2026-06-01' }]);
+  });
+
+  it('shows the stalled reason once: on the quiet list, and not under need you, and the line drops when it was the only reason', () => {
+    const stalled = run([stalledMap()], sampleBook({ partners: [] }));
+    expect(stalled.needYou.flatMap((n) => n.reasons).some((r) => r.kind === 'health' && r.reason.kind === 'stalled')).toBe(true);
+    const out = run([stalledMap()], book());
+    expect(out.quiet).toHaveLength(1);
+    expect(out.needYou).toEqual([]);
+  });
+
+  it('keeps an overdue activity of the same MAP under need you, without its stalled reason', () => {
+    const plan = { activities: [makeActivity({ id: 'a_old', side: 'partner', dueDate: null, updatedAt: null }), makeActivity({ id: 'a_late', side: 'us', dueDate: '2026-10-20', updatedAt: null })] };
+    const out = run([stalledMap(plan)], book());
+    expect(out.quiet).toHaveLength(1);
+    expect(out.needYou).toHaveLength(1);
+    const reasons = out.needYou[0]!.reasons;
+    expect(reasons.some((r) => r.kind === 'health' && r.reason.kind === 'stalled')).toBe(false);
+    expect(reasons).toContainEqual(expect.objectContaining({ kind: 'health', reason: expect.objectContaining({ kind: 'overdue' }) }));
+  });
+
+  it('never calls a partner quiet from a MAP it could not read, which stays under need you', () => {
+    const out = run([weekMap({ unreadable: true })], book());
+    expect(out.quiet).toEqual([]);
+    expect(out.needYou).toEqual([{ mapId: 'map_1', displayName: 'Acme as reseller', reasons: [] }]);
   });
 });

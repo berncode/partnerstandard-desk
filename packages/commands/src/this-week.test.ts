@@ -97,7 +97,7 @@ describe('readThisWeek', () => {
 
   it('gives an empty week to a company whose Partners file isn’t made yet (the first visit after sign-in)', async () => {
     const deps = makeTestDeps({ companies: { u1: 'co_aaaaaaaaaa', u2: 'co_bbbbbbbbbb' } });
-    expect(await readThisWeek(deps, owner, { companyId })).toEqual({ ok: true, value: { reviews: [], needYou: [], due: [], waiting: [], proposals: [], registrations: [] } });
+    expect(await readThisWeek(deps, owner, { companyId })).toEqual({ ok: true, value: { reviews: [], needYou: [], due: [], waiting: [], quiet: [], proposals: [], registrations: [] } });
     expect(await deps.directory.partnerBook(companyId)).toBeNull();
   });
 
@@ -260,5 +260,57 @@ describe('readThisWeek: the registrations that wait', () => {
     expect(log).toHaveBeenCalledWith('week_registrations_failed', expect.objectContaining({ companyId }));
     read.mockRejectedValue(new Error('down'));
     expect(value(await readThisWeek(deps, owner, { companyId })).registrations).toEqual([]);
+  });
+});
+
+describe('readThisWeek: the quiet partners', () => {
+  /** An account and a partner type, signed 120 days before today (2026-10-28) straight through the store: no event. */
+  async function oldSigning() {
+    const deps = await setup();
+    const accountId = (await partnerChange(deps, { kind: 'add', entity: 'account', values: { company: 'Litware Group' } })).entityId!;
+    const partnerId = (await partnerChange(deps, { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } })).entityId!;
+    const book = (await deps.directory.partnerBook(companyId))!;
+    const signed = await deps.partnerBooks.apply({ fileId: book.fileId }, { kind: 'markSigned', partnerId, signedDate: '2026-06-30' }, { now: '2026-06-30T08:00:00.000Z', actor: 'Hand' });
+    if (!signed.ok) throw new Error('setup');
+    return { deps, partnerId, accountId };
+  }
+
+  it('lists a partner signed 120 days ago with no event and no MAP', async () => {
+    const { deps, partnerId, accountId } = await oldSigning();
+    expect(value(await readThisWeek(deps, owner, { companyId })).quiet).toEqual([{
+      partnerId, accountId, name: 'Litware Group', partnerType: 'reseller', mapId: null, signedDate: '2026-06-30',
+      mapChangedOn: null, lastDealOn: null, lastReviewOn: null,
+    }]);
+  });
+
+  it('does not list the same partner signed through changePartner today: its markSigned event is today', async () => {
+    const deps = await setup();
+    const accountId = (await partnerChange(deps, { kind: 'add', entity: 'account', values: { company: 'Litware Group' } })).entityId!;
+    const partnerId = (await partnerChange(deps, { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } })).entityId!;
+    await partnerChange(deps, { kind: 'markSigned', partnerId, signedDate: '2026-06-30' });
+    expect(value(await readThisWeek(deps, owner, { companyId })).quiet).toEqual([]);
+  });
+
+  it('reads the Deals file once, also when registrations wait, and a recent registration keeps the partner off the list', async () => {
+    const { deps, partnerId } = await oldSigning();
+    const made = await ensureDealBook(deps, owner, companyId);
+    if (!made.ok) throw new Error('setup');
+    const out = await deps.dealBooks.apply({ fileId: made.fileId }, {
+      kind: 'register', registeredOn: '2026-10-20', answerHours: 48,
+      values: { partnerId, registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example', workDone: 'Calls.' },
+    }, { now: '2026-10-20T09:00:00.000Z', actor: 'Test' });
+    if (!out.ok) throw new Error('setup');
+    const read = vi.spyOn(deps.dealBooks, 'read');
+    const week = value(await readThisWeek(deps, owner, { companyId }));
+    expect(week.registrations).toHaveLength(1);
+    expect(week.quiet).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls nobody quiet while the Deals file can not be read', async () => {
+    const { deps } = await oldSigning();
+    await ensureDealBook(deps, owner, companyId);
+    vi.spyOn(deps.dealBooks, 'read').mockResolvedValue({ ok: false, error: 'unavailable' } as never);
+    expect(value(await readThisWeek(deps, owner, { companyId })).quiet).toEqual([]);
   });
 });

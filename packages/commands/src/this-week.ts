@@ -1,15 +1,16 @@
 // This week (spec 4): the read model's inputs, gathered. It only reads: no event, no resumed emails, no renamed row, no
 // summary write. A visit to the home page changes nothing.
 import {
-  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingForAnswer,
-  type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek, type WeekMap,
+  changeLogCall, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingForAnswer,
+  type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
 import { can } from './access';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
-import { lastProgress, ownerToday, recordIn, startedOn } from './map-shared';
+import { ownerToday } from './map-shared';
+import { gatherWeekMaps, readDealsOnce, signedInDesk, type DealsRead } from './quiet';
 import { logQuietly } from './shared';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, type CommandResult } from './result';
 import { ownCompanyOnly } from './own-company';
@@ -101,39 +102,26 @@ async function waitingProposals(
 }
 
 /**
- * The registrations that wait, earliest answer-by first, from one read of the company's Deals file (the read cache in the
- * app) and the Partners book read already. No Deals file, one that isn't the actor's or can't be read (also by a throw):
- * none, and the week reads on [builder's call: a failure is logged, not shown; costs if wrong, a week that quietly omits
- * the list while the Deals file is down]. A registration whose partner type is gone from Partners is left out.
+ * The registrations that wait, earliest answer-by first, from the one read of the company's Deals file (`readDealsOnce`)
+ * and the Partners book read already. No Deals file, one that isn't the actor's or can't be read: none, and the week reads
+ * on [builder's call: a failure is logged, not shown; costs if wrong, a week that quietly omits the list while the Deals
+ * file is down]. A registration whose partner type is gone from Partners is left out.
  */
-async function waitingOnYou(
-  deps: Deps, actor: Actor, company: string, book: PartnerBook, now: IsoDateTime,
-): Promise<WeekRegistration[]> {
-  try {
-    const entry = await deps.directory.dealBook(company);
-    if (!entry || !isOwner(actor, entry) || !can(actor, 'registrations.read', entry)) return [];
-    const read = await deps.dealBooks.read({ fileId: entry.fileId });
-    if (!read.ok) {
-      logQuietly(deps, 'week_registrations_failed', { companyId: company, error: read.error });
-      return [];
-    }
-    const rows: WeekRegistration[] = [];
-    // The same rows the count beside This week counts (`countWaitingRegistrations`).
-    for (const row of waitingForAnswer(read.snapshot.value, book)) {
-      const partner = book.partners.find((p) => p.id === row.partnerId);
-      const account = partner && book.accounts.find((a) => a.id === partner.accountId);
-      if (!partner || !account) continue;
-      rows.push({
-        registrationId: row.id, partnerId: partner.id, accountId: account.id, partnerName: account.company,
-        partnerType: partner.partnerType, customer: row.customer, answerBy: row.answerBy,
-        late: Date.parse(now) > Date.parse(row.answerBy),
-      });
-    }
-    return rows;
-  } catch {
-    logQuietly(deps, 'week_registrations_failed', { companyId: company });
-    return [];
+function waitingOnYou(read: DealsRead, book: PartnerBook, now: IsoDateTime): WeekRegistration[] {
+  if (!read.deals) return [];
+  const rows: WeekRegistration[] = [];
+  // The same rows the count beside This week counts (`countWaitingRegistrations`).
+  for (const row of waitingForAnswer(read.deals, book)) {
+    const partner = book.partners.find((p) => p.id === row.partnerId);
+    const account = partner && book.accounts.find((a) => a.id === partner.accountId);
+    if (!partner || !account) continue;
+    rows.push({
+      registrationId: row.id, partnerId: partner.id, accountId: account.id, partnerName: account.company,
+      partnerType: partner.partnerType, customer: row.customer, answerBy: row.answerBy,
+      late: Date.parse(now) > Date.parse(row.answerBy),
+    });
   }
+  return rows;
 }
 
 /**
@@ -153,38 +141,24 @@ export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   const company = parsed.data.companyId;
   const bookEntry = await deps.directory.partnerBook(company);
   // A new company has no Partners file until Partners makes it: its week is empty, and this read makes nothing.
-  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], proposals: [], registrations: [] });
+  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], quiet: [], proposals: [], registrations: [] });
   if (!isOwner(actor, bookEntry)) return NOT_FOUND_FILE;
   const bookRead = await deps.partnerBooks.read({ fileId: bookEntry.fileId });
   if (!bookRead.ok) return fromStore(bookRead);
   const book = bookRead.snapshot.value;
   const today = await ownerToday(deps, actor.userId);
   const stepMovedAt = await deps.events.latestByEntity(bookEntry.fileId, 'setStep');
+  const signedAt = await signedInDesk(deps, bookEntry.fileId);
 
-  const maps: WeekMap[] = [];
-  for (const listed of (await deps.directory.maps(company)).filter((m) => isOwner(actor, m))) {
-    const found = recordIn(book, listed);
-    // Nothing in a MAP of a partner type that is gone, one not signed or one that has ended is This week's business.
-    if (!found || found.record.signedDate === null || found.record.stage === 'exit') continue;
-    const base = {
-      mapId: listed.mapId, partnerId: listed.partnerId, displayName: listed.displayName, lastProgressAt: lastProgress(listed),
-    };
-    const entry = await deps.directory.map(listed.mapId);
-    const read = entry ? await deps.maps.read({ fileId: entry.fileId }) : null;
-    if (!entry || !read || !read.ok) {
-      if (read && !read.ok) logQuietly(deps, 'week_read_failed', { mapId: listed.mapId, error: read.error });
-      // The record's facts alone: enough to tell it is a running partnership.
-      const plan = joinPlan(newMapPlan({ partnerId: listed.partnerId, partnerType: listed.partnerType, contacts: [] }), found.record, startedOn(listed));
-      maps.push({ ...base, plan, digestHealth: null, unreadable: true });
-      continue;
-    }
-    const notify = await deps.directory.mapNotifyState(listed.mapId);
-    maps.push({
-      ...base, plan: joinPlan(read.snapshot.value, found.record, startedOn(entry)), digestHealth: notify?.digestHealth ?? null, unreadable: false,
-    });
-  }
+  const maps = await gatherWeekMaps(deps, actor, company, book);
   const now = deps.clock();
   const proposals = await waitingProposals(deps, actor, bookEntry.fileId, book, now, today);
-  const registrations = await waitingOnYou(deps, actor, company, book, now);
-  return ok({ ...thisWeek({ book, maps, stepMovedAt, today, now }), proposals, registrations });
+  const dealsRead = await readDealsOnce(deps, actor, company);
+  const registrations = waitingOnYou(dealsRead, book, now);
+  return ok({
+    ...thisWeek({
+      book, maps, stepMovedAt, deals: dealsRead.deals, dealsUnread: dealsRead.dealsUnread, signedInDesk: signedAt, today, now,
+    }),
+    proposals, registrations,
+  });
 });
