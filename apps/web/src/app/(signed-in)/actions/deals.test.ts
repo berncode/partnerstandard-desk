@@ -114,7 +114,7 @@ describe('dealsRecreate', () => {
     const old = (await state.deps.directory.dealBook(COMPANY))!.fileId;
     await state.deps.dealBooks.discard({ fileId: old });
     expect(await dealsRead({})).toMatchObject({ ok: false, error: 'file_not_found' });
-    expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [], registrations: [], dealFlows: [] }, issues: [] });
+    expect(await dealsRecreate()).toEqual({ ok: true, value: { companyId: COMPANY, deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [] });
     expect(await dealsRead({})).toEqual({ ok: true, deals: [], issues: [], flows: [] });
     expect(await dealAdd({ values: { partnerId, customer: 'Moss Cafe' } })).toMatchObject({ ok: true });
     expect((await state.deps.directory.dealBook(COMPANY))!.fileId).not.toBe(old);

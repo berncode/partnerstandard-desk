@@ -3,7 +3,7 @@
 // Recruitment app did this for "Updated" only).
 import {
   COLLECTION, DEFAULT_HORIZON_DAYS, MAP_COLLECTION, MAP_ENTITY_SCHEMAS, MARKET_COLLECTION, MARKET_ENTITY_SCHEMAS, MARKET_FIELD_NAMES,
-  PARTNER_ENTITY_SCHEMAS, dealFlowSchema, dealSchema, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, registrationSchema,
+  PARTNER_ENTITY_SCHEMAS, crmRowSchema, dealFlowSchema, dealSchema, horizonDaysSchema, isoDateSchema, marketInfoSchema, normalizeName, registrationSchema,
   toFieldErrors,
   type DealBook, type DealEntity, type EntityKind, type IsoDate, type IsoDateTime, type MapInfo, type MapPlan, type Market, type MarketEntity,
   type MarketInfo, type PartnerBook, type PartnerEntity,
@@ -645,11 +645,14 @@ export function decodeDeals(input: Workbook): DealsDecodeResult {
   const layout = DEALS_LAYOUT;
   const read = readFrame('deals', layout, input, ['companyId'], []);
   if (!read.ok) return read;
-  const schemas = { deal: dealSchema, registration: registrationSchema, dealFlow: dealFlowSchema };
-  const { items, rows } = decodeAllRows(layout, read.frame, schemas, [], () => ({}));
+  const schemas = { deal: dealSchema, registration: registrationSchema, dealFlow: dealFlowSchema, crmRow: crmRowSchema };
+  // A deal's CRM id reads as none until the file has the column (the next task).
+  const { items, rows } = decodeAllRows(layout, read.frame, schemas, [], (entity) => (entity === 'deal' ? { crmId: null } : {}));
   const book: DealBook = {
     companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'], registrations: items.registration as DealBook['registrations'],
     dealFlows: items.dealFlow as DealBook['dealFlows'],
+    // The CRM tab is not in the file yet (the next task reads it).
+    crm: [],
   };
   return { ok: true, value: { value: book, ...rows } };
 }

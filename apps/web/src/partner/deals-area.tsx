@@ -72,7 +72,7 @@ const STALE = new Set(['conflict', 'not_found']);
  * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
 export function checkDealPatch(deal: Deal, patch: DealPatch): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
-  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
   if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
@@ -369,7 +369,7 @@ function AddDealForm({ partnerId, add, onAdded, onClose }: {
   const submit = async () => {
     if (pending) return;
     const values = { partnerId, customer: customer.trim() };
-    const checked = applyDealChange({ companyId: '', deals: [], registrations: [], dealFlows: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
+    const checked = applyDealChange({ companyId: '', deals: [], registrations: [], dealFlows: [], crm: [] }, { kind: 'add', values }, { now: new Date().toISOString(), actor: 'check' });
     if (!checked.ok) return setError(checked.fieldErrors?.customer ?? checked.message);
     setPending(true);
     const answer = await attempt(() => add({ values }));

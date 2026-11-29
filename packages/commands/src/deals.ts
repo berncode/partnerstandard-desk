@@ -50,7 +50,7 @@ export const stampOf = (deps: Deps, actor: Actor) => ({ now: deps.clock(), actor
 const FIRST_DEAL_FIRST: Failure = { ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL };
 
 /** A company's deals before its first deal: no file, nothing in it. */
-const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [] });
+const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [], crm: [] });
 
 /**
  * The company's Deals file for `command`, or null before its first deal. Someone who doesn't own it can't tell it

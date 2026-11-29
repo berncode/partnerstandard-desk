@@ -1,13 +1,14 @@
 // The deals' changes: add, update and delete one deal, alone or in a batch, and the next step the deal's owner at the
 // partner sets from their own page. A deal's stage and the day it got there follow the rules here, beside its status,
 // and so does its lead for that stage. A partner type's deal-flow agreement is set in deal-flow.ts.
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import { newId } from '../ids';
 import type { IsoDateTime } from '../partners/types';
 import { applyBatch, type BatchResult } from '../shared/batch';
 import type { ApplyFailure, ApplyOutcome } from '../shared/outcome';
 import { toFieldErrors } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
+import { applyCrmRowChange, type CrmRowChange } from './crm-rows';
 import { applyDealFlowChange, type DealFlowChange } from './deal-flow';
 import { DEAL_MANAGED, dealSchema } from './schemas';
 import { applyRegistrationChange, type RegistrationChange } from './registrations';
@@ -23,7 +24,24 @@ export type DealChange =
    * of `partnerIds` (their company's partner types) whose partner's owner is `partnerOwnerId`, while it is open, and only
    * while its next step is still `expectedNextStep`. Nothing else of the deal changes.
    */
-  | { kind: 'setNextStep'; id: string; nextStep: string; expectedNextStep: string; partnerOwnerId: string; partnerIds: readonly string[] };
+  | { kind: 'setNextStep'; id: string; nextStep: string; expectedNextStep: string; partnerOwnerId: string; partnerIds: readonly string[] }
+  /**
+   * The CRM sync sets a deal: without an `id` it adds one (brought by not set yet, no next step, no lead, no partner
+   * owner); with one it overwrites only what the CRM holds and keeps the deal's Desk-only fields. The stage and its day
+   * are taken as the CRM says; no rule of `update` applies.
+   */
+  | { kind: 'crmSet'; id?: string; values: CrmDealValues };
+
+/**
+ * The fields of a deal a connected CRM holds: Desk shows them and the sync writes them, a screen never changes them
+ * on a deal from the CRM. The CRM id and the day of the stage come with them (`CrmDealValues`).
+ */
+export const CRM_HELD_FIELDS = ['customer', 'customerWebsite', 'name', 'value', 'status', 'stage', 'closedOn', 'ourOwner'] as const;
+
+/** What the sync sets on a deal from the CRM: the CRM-held fields, the CRM id, the day of its stage and its partner type. */
+export type CrmDealValues = Pick<
+  Deal, 'partnerId' | 'crmId' | 'customer' | 'customerWebsite' | 'name' | 'value' | 'status' | 'stage' | 'stageSince' | 'closedOn' | 'ourOwner'
+>;
 
 /** Why the partner's owner may not change a deal's next step: it isn't theirs, or it is won or lost. */
 export type PartnerNextStepBlock = 'notYours' | 'closed';
@@ -38,10 +56,10 @@ export function partnerNextStepBlock(deal: Pick<Deal, 'partnerOwnerId' | 'status
   return deal.status === 'open' ? null : 'closed';
 }
 
-/** What the Deals file takes: a deal's change, a registration's, or a partner type's deal-flow agreement. */
-export type DealBookChange = DealChange | RegistrationChange | DealFlowChange;
+/** What the Deals file takes: a deal's change, a registration's, a partner type's deal-flow agreement, or a CRM row's. */
+export type DealBookChange = DealChange | RegistrationChange | DealFlowChange | CrmRowChange;
 
-export const DEAL_COLLECTION = { deal: 'deals', registration: 'registrations', dealFlow: 'dealFlows' } as const;
+export const DEAL_COLLECTION = { deal: 'deals', registration: 'registrations', dealFlow: 'dealFlows', crmRow: 'crm' } as const;
 
 export type DealBatchOutcome = BatchResult<DealBook>;
 
@@ -71,8 +89,19 @@ const NEXT_STEP_BLOCKED: Readonly<Record<PartnerNextStepBlock, ApplyFailure>> = 
 /** What a new deal starts with. */
 const DEFAULTS = {
   partnerId: '', customer: '', customerWebsite: '', name: '', value: null, status: 'open', closedOn: null, broughtBy: 'partner',
-  ourOwner: '', partnerOwnerId: null, nextStep: '',
+  ourOwner: '', partnerOwnerId: null, nextStep: '', crmId: null,
 } as const;
+
+/**
+ * [builder's call] The CRM is named in the refusal by its only name for now (Twenty), since core does not know which
+ * CRM a deal came from. Costs if wrong: the second CRM's task gives the change a name.
+ */
+const CRM_HELD_REFUSAL = COPY.CRM_HELD(CRM_NAMES.twenty);
+/** A CRM-held field of a deal from the CRM, named in a patch: refused at the first such field. */
+const crmHeldBlock = (patch: Record<string, unknown>): ApplyFailure | null => {
+  const field = CRM_HELD_FIELDS.find((key) => key in patch);
+  return field === undefined ? null : { ok: false, error: 'invalid', message: CRM_HELD_REFUSAL, fieldErrors: { [field]: CRM_HELD_REFUSAL } };
+};
 
 function omitKeys(values: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   const copy = { ...values };
@@ -104,6 +133,25 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
     case 'setFlow':
       return applyDealFlowChange(book, change, stamp);
 
+    case 'crmPut':
+    case 'crmDrop':
+      return applyCrmRowChange(book, change, stamp);
+
+    case 'crmSet': {
+      const values = { ...change.values };
+      if (change.id === undefined) {
+        const id = (stamp.newId ?? newId)('deal');
+        return write(book, -1, {
+          ...DEFAULTS, ...values, id, broughtBy: 'unset', nextStep: '', lead: null, partnerOwnerId: null, updatedAt: stamp.now, updatedBy: stamp.actor,
+        });
+      }
+      const index = book.deals.findIndex((deal) => deal.id === change.id);
+      if (index === -1) return GONE;
+      const current = book.deals[index]!;
+      // The deal stays with its partner type; every other value is the CRM's.
+      return write(book, index, { ...current, ...omitKeys(values, ['partnerId']), id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor });
+    }
+
     case 'add': {
       const id = (stamp.newId ?? newId)('deal');
       // [builder's call] A new deal starts at the first stage, since the stamp's day, whatever stage it was given (a
@@ -112,7 +160,7 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       // Costs if wrong: a pasted lead is lost.
       const values = omitKeys(change.values, [...DEAL_MANAGED, 'stage', 'lead']);
       const row: Record<string, unknown> = {
-        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), lead: null, updatedAt: stamp.now, updatedBy: stamp.actor,
+        ...DEFAULTS, ...values, id, stage: 'registered', stageSince: dayOf(stamp), lead: null, crmId: null, updatedAt: stamp.now, updatedBy: stamp.actor,
       };
       row.closedOn = closedOnFor(row, stamp);
       return write(book, -1, row);
@@ -124,6 +172,8 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       const current = book.deals[index]!;
       if (change.expectedUpdatedAt !== undefined && current.updatedAt !== change.expectedUpdatedAt) return CONFLICT;
       if ('partnerId' in change.patch) return PARTNER_FIXED;
+      const held = current.crmId !== null ? crmHeldBlock(change.patch) : null;
+      if (held !== null) return held;
       const patch = omitKeys(change.patch, DEAL_MANAGED);
       // Checked before anything else of the patch, so a refused stage never opens, closes or dates the deal.
       if (patch.stage !== undefined && !(DEAL_STAGES as readonly unknown[]).includes(patch.stage)) return STAGE_PICK;

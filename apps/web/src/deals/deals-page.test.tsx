@@ -42,7 +42,7 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: NORTH, customer: 'Contoso', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
     stageSince: '2026-10-01', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    lead: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    lead: null, crmId: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Anna', ...over,
   };
 }
 const DEALS = [
@@ -51,7 +51,7 @@ const DEALS = [
   deal({ id: 'd_lost01', customer: 'Tailspin', status: 'lost', closedOn: '2026-10-03' }),
 ];
 
-const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [] }, issues: [] } });
+const removeOk: Remove = async () => ({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [] } });
 
 type Issues = Parameters<typeof DealsPage>[0]['dealIssues'];
 
@@ -242,7 +242,7 @@ describe('registrations', () => {
     deals: [...DEALS, northwindDeal()], registrations: [NORTHWIND, WOODGROVE, FABRIKAM_DECLINED], ...over,
   });
   const group = () => screen.getByRole('list', { name: COPY.REGISTRATIONS_WAITING });
-  const snap = (value: Partial<DealBook>): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], ...value }, issues: [] });
+  const snap = (value: Partial<DealBook>): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [], ...value }, issues: [] });
   const acceptedFile = snap({
     deals: [...DEALS, northwindDeal(), northwindDeal({ id: 'd_new001', partnerId: LITWARE.id, status: 'open', closedOn: null, broughtBy: 'partner' })],
     registrations: [registration({ state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-02-25', dealId: 'd_new001' }), WOODGROVE, FABRIKAM_DECLINED],

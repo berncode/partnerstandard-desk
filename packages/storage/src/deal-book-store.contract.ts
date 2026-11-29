@@ -14,7 +14,7 @@ const PARTNER_ID = 'p_contract1';
 const PERSON_ID = 'e_contract1';
 const SEEDED_AT = '2026-10-01T09:00:00.000Z';
 /** What an add starts every deal at: the first stage, since the stamp's day, as agreed. */
-const SEEDED_STAGE = { stage: 'registered', stageSince: SEEDED_AT.slice(0, 10), lead: null } as const;
+const SEEDED_STAGE = { stage: 'registered', stageSince: SEEDED_AT.slice(0, 10), lead: null, crmId: null } as const;
 
 /** Every field a deal has, as an add gives it. */
 const OPEN_DEAL: Record<string, unknown> = {
@@ -83,7 +83,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       const { store, owner, raw } = make();
       const file = await store.create(owner, COMPANY_ID);
       expect(snapshotOf(await store.read({ fileId: file.fileId }))).toEqual({
-        value: { companyId: COMPANY_ID, deals: [], registrations: [], dealFlows: [] }, issues: [],
+        value: { companyId: COMPANY_ID, deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [],
       });
       // The file's tabs, in order, where the adapter keeps a workbook.
       if (raw) {
@@ -101,9 +101,9 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
       expect(result.snapshot).toEqual(after);
       expect(after.value).toEqual({
         companyId: COMPANY_ID,
-        deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, stage: 'registered', stageSince: NOW.slice(0, 10), lead: null, updatedAt: NOW, updatedBy: 'Ruth' }],
+        deals: [...book.deals, { ...OPEN_DEAL, id: result.entityId, stage: 'registered', stageSince: NOW.slice(0, 10), lead: null, crmId: null, updatedAt: NOW, updatedBy: 'Ruth' }],
         registrations: [],
-        dealFlows: [],
+        dealFlows: [], crm: [],
       });
       expect(after.issues).toEqual([]);
     });
@@ -455,7 +455,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(read2.value.deals).toEqual([
           { ...other.open, stage: null, stageSince: null }, { ...other.won, stage: null, stageSince: null },
           { partnerId: PARTNER_ID, customer: 'Kappa SE', customerWebsite: '', name: '', value: null, status: 'open', stage: 'registered',
-            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
+            stageSince: NOW.slice(0, 10), closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, crmId: null,
             id: added.entityId, updatedAt: NOW, updatedBy: 'Ruth' },
         ]);
         expect(read2.issues).toEqual([]);
@@ -618,7 +618,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         const read = snapshotOf(await store.read(ref));
         expect(result.snapshot).toEqual(read);
         expect(read.value).toEqual({
-          companyId: COMPANY_ID, deals: [], dealFlows: [],
+          companyId: COMPANY_ID, deals: [], dealFlows: [], crm: [],
           registrations: [{
             ...REGISTERED, id: result.entityId, registeredAt: NOW, registeredOn: REGISTERED_ON, answerBy: '2026-10-30T10:00:00.000Z',
             state: 'waiting', answeredOn: null, reason: null, note: '', protectedUntil: null, extendedOn: null, dealId: null,
@@ -641,7 +641,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
         expect(read.value.deals).toEqual([{
           id: accepted.entityId, partnerId: PARTNER_ID, customer: 'Northwind GmbH', customerWebsite: 'https://northwind.example',
           name: 'Warehouse rollout', value: 18000.5, status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: PERSON_ID,
-          nextStep: '', stage: 'registered', stageSince: '2026-10-29', lead: null, updatedAt: LATER, updatedBy: 'Lena Ortiz',
+          nextStep: '', stage: 'registered', stageSince: '2026-10-29', lead: null, crmId: null, updatedAt: LATER, updatedBy: 'Lena Ortiz',
         }]);
         expect(read.issues).toEqual([]);
 
@@ -705,7 +705,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           await raw.addTab(ref.fileId, 'My notes', [['Note', 'When'], ['Ask Northwind about the second site', '2026-11-10']]);
           const notes = await raw.tabRows(ref.fileId, 'My notes');
           const unread = await raw.dump(ref.fileId);
-          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [] }, issues: [] });
+          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [], crm: [] }, issues: [] });
           // Reading writes nothing.
           expect(await raw.tabRows(ref.fileId, tab)).toBeNull();
           expect(await raw.dump(ref.fileId)).toEqual(unread);
@@ -716,7 +716,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           expect(await raw.tabRows(ref.fileId, 'My notes')).toEqual(notes);
           const after = snapshotOf(await store.read(ref));
           expect(after.value).toEqual({
-            companyId: COMPANY_ID, deals: [{ ...deal, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [], dealFlows: [],
+            companyId: COMPANY_ID, deals: [{ ...deal, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' }], registrations: [], dealFlows: [], crm: [],
           });
           expect(after.issues).toEqual([]);
 
@@ -731,7 +731,7 @@ export function runDealBookStoreContract(name: string, make: () => ContractHarne
           // A save that made the tab and stopped before its header.
           const { tab } = await raw.removeTab(ref.fileId, 'registration');
           await raw.addTab(ref.fileId, tab, []);
-          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [] }, issues: [] });
+          expect(snapshotOf(await store.read(ref))).toEqual({ value: { companyId: COMPANY_ID, deals: [deal], registrations: [], dealFlows: [], crm: [] }, issues: [] });
           await apply(store, ref, { kind: 'update', id: deal.id, patch: { nextStep: 'Call on Monday' } });
           expect(await raw.tabRows(ref.fileId, tab)).toEqual([header()]);
           expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);

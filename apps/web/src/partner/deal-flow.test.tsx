@@ -23,7 +23,7 @@ const flow = (over: Partial<DealFlow> = {}): DealFlow => ({
   id: 'df_aaaaaa', partnerId: 'p_abc123', ...NONE, registered: 'partner', demo: 'together', updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
 });
 type Save = ComponentProps<typeof DealFlowLine>['onSave'];
-const okAnswer = (dealFlows: DealFlow[]) => ({ ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows }, issues: [] } });
+const okAnswer = (dealFlows: DealFlow[]) => ({ ok: true as const, snapshot: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows, crm: [] }, issues: [] } });
 
 function line(over: Partial<ComponentProps<typeof DealFlowLine>> = {}) {
   const onSave = vi.fn<Save>(async () => okAnswer([]));
@@ -141,13 +141,13 @@ describe('DealFlowLine on the partner’s Deals section', () => {
   const signed = sampleBook({ partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })] });
   const deal: Deal = {
     id: 'd_aaaaaa', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: '', value: null, status: 'open', stage: 'demo',
-    stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
+    stageSince: '2026-11-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, crmId: null,
     updatedAt: '2026-11-20T09:00:00.000Z', updatedBy: 'Anna',
   };
 
   /** The server's side, with core's rules: each write is stamped a second later. */
   function server() {
-    let book: DealBook = { companyId: 'co_abcdefghij', deals: [deal], registrations: [], dealFlows: [flow()] };
+    let book: DealBook = { companyId: 'co_abcdefghij', deals: [deal], registrations: [], dealFlows: [flow()], crm: [] };
     let second = 0;
     const write = (change: DealBookChange) => {
       const out = applyDealChange(book, change, { now: `2026-11-27T09:00:${String(++second).padStart(2, '0')}.000Z`, actor: 'Anna', newId: () => 'df_new001' });

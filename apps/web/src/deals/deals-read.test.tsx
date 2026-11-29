@@ -13,7 +13,7 @@ const book = {
   companyId: 'co_abcdefghij', accounts: [{ id: 'a_1', company: 'Northwind' }], partners: [{ id: 'p_1', accountId: 'a_1', partnerType: 'reseller' }],
   people: [{ id: 'e_1', accountId: 'a_1', name: 'Lena Ortiz', email: 'lena.ortiz@example.com', role: 'seller' }],
 } as unknown as PartnerBook;
-const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [] }, issues: [], currency: undefined } };
+const dealsOk = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [] }, issues: [], currency: undefined } };
 const dealIssue = { tab: 'Deals', row: 3, message: 'Value isn’t a number' };
 const partnerIssue = { tab: 'People', row: 2, message: 'Email isn’t an email' };
 
@@ -53,7 +53,7 @@ describe('dealsPageData', () => {
   it('gives the registrations and the rules the read answered, and only the people’s names and ids, never their addresses', () => {
     const rules = { protect: 60, extend: 15, answer: 24, conflict: 'case' as const };
     const row = { id: 'dr_a00001' };
-    const deals = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [row], dealFlows: [] }, issues: [], rules } };
+    const deals = { ok: true as const, value: { value: { companyId: 'co_abcdefghij', deals: [], registrations: [row], dealFlows: [], crm: [] }, issues: [], rules } };
     const data = dealsPageData(deals as never, { ok: true, value: { value: book, issues: [] } });
     expect(data).toMatchObject({ ok: true, registrations: [row], rules });
     expect(JSON.stringify(data)).not.toContain('example.com');

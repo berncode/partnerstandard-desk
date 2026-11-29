@@ -17,7 +17,7 @@ type Props = Parameters<typeof RegistrationAnswer>[0];
 
 const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict: 'first' };
 const subject = registration();
-const snapshot = (over: Partial<DealBook> = {}): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], ...over }, issues: [] });
+const snapshot = (over: Partial<DealBook> = {}): Snapshot<DealBook> => ({ value: { companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [], ...over }, issues: [] });
 const acceptedBook = snapshot({
   deals: [northwindDeal({ id: 'd_new001', partnerId: LITWARE.id, status: 'open', broughtBy: 'partner', closedOn: null })],
   registrations: [registration({ state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-02-25', dealId: 'd_new001', updatedAt: '2026-11-27T10:00:00.000Z' })],

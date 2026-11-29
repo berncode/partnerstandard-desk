@@ -666,7 +666,7 @@ describe('decodeDeals: the Registrations tab', () => {
     deals: [{
       id: 'd_acc001', partnerId: 'p_res001', customer: 'Contoso', customerWebsite: 'contoso.example', name: 'Rollout', value: 24000, status: 'open',
       stage: 'registered', stageSince: '2026-11-28', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '',
-      lead: null, updatedAt: at, updatedBy: 'Anna',
+      lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna',
     }],
     registrations: [
       { ...waiting },
@@ -676,7 +676,7 @@ describe('decodeDeals: the Registrations tab', () => {
       },
       { ...waiting, id: 'dr_dec001', customer: 'Litware', customerWebsite: 'litware.example', state: 'declined', answeredOn: '2026-11-28', reason: 'further', note: 'Fabrikam is further along.' },
     ],
-    dealFlows: [],
+    dealFlows: [], crm: [],
   });
   const encodedDeals = (b: DealBook = book()) => encodeDeals(b, { appUrl: 'https://desk.test/deals' });
   /** The file as the version before the tab left it. */
@@ -779,7 +779,7 @@ describe('decodeDeals: the stage columns (version 2)', () => {
   const deal = (over: Partial<Deal> = {}): Deal => ({
     id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
     status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerId: 'e_lena01',
-    nextStep: 'Demo on Friday', lead: null, updatedAt: at, updatedBy: 'Anna', ...over,
+    nextStep: 'Demo on Friday', lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna', ...over,
   });
   /** An open deal at Demo, a won one that kept its stage, and an open one at Registered. */
   const book = (): DealBook => ({
@@ -790,7 +790,7 @@ describe('decodeDeals: the stage columns (version 2)', () => {
       deal({ id: 'd_reg001', customer: 'Tailspin', stage: 'registered', stageSince: '2026-11-20' }),
     ],
     registrations: [],
-    dealFlows: [],
+    dealFlows: [], crm: [],
   });
   const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
   const REGISTRATIONS_UPGRADE = DEALS_LAYOUT.columns.registration.map((c, col) => ({ tab: 'Registrations', row: 1, col, value: c.header, anchorCol: null }));
@@ -861,7 +861,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
   const deal = (over: Partial<Deal> = {}): Deal => ({
     id: 'd_dem001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Rollout', value: 12000,
     status: 'open', stage: 'demo', stageSince: '2026-12-03', closedOn: null, broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerId: 'e_lena01',
-    nextStep: 'Demo on Friday', lead: null, updatedAt: at, updatedBy: 'Anna', ...over,
+    nextStep: 'Demo on Friday', lead: null, crmId: null, updatedAt: at, updatedBy: 'Anna', ...over,
   });
   /** A deal that follows the agreement, one we lead at its stage, and the agreements of two partner types. */
   const book = (): DealBook => ({
@@ -872,6 +872,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
       { id: 'df_res001', partnerId: 'p_res001', registered: 'partner', first_call: 'partner', demo: 'together', negotiation: 'us', updatedAt: at, updatedBy: 'Anna' },
       { id: 'df_ref001', partnerId: 'p_ref001', registered: null, first_call: 'us', demo: null, negotiation: null, updatedAt: at, updatedBy: 'Desk Agent for Anna' },
     ],
+    crm: [],
   });
   const encodedDeals = () => encodeDeals(book(), { appUrl: 'https://desk.test/deals' });
   const DEAL_FLOW_UPGRADE = FLOW_HEADER.map((value, col) => ({ tab: FLOW, row: 1, col, value, anchorCol: null }));
@@ -923,7 +924,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     v2[DEALS]![1]![width] = 'Call in May';
     const decoded = decodeDealsOk(v2);
     expect(decoded.issues).toEqual([]);
-    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, lead: null })), dealFlows: [] });
+    expect(decoded.value).toEqual({ ...book(), deals: book().deals.map((d) => ({ ...d, lead: null })), dealFlows: [], crm: [] });
     expect(decoded.columns.deal.lead).toBe(width + 1);
     expect(decoded.upgrade).toEqual([
       { tab: DEALS, row: 1, col: width + 1, value: 'Who leads', anchorCol: 0 },
@@ -940,7 +941,7 @@ describe('decodeDeals at version 3: a deal’s lead and the Deal flow tab', () =
     const withoutTab = encodedDeals();
     delete withoutTab[FLOW];
     expect(decodeDealsOk(withoutTab).upgrade).toEqual(DEAL_FLOW_UPGRADE);
-    expect(decodeDealsOk(withoutTab).value).toEqual({ ...book(), dealFlows: [] });
+    expect(decodeDealsOk(withoutTab).value).toEqual({ ...book(), dealFlows: [], crm: [] });
   });
 
   it('an unreadable Who leads or Deal flow lead is held empty with an issue on its tab, the row kept', () => {

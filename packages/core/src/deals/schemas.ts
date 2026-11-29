@@ -11,8 +11,8 @@ export const DEAL_NEXT_STEP_MAX = 300;
 /** [builder's call] A website is a link, so it gets the same room as the customer name. */
 export const DEAL_WEBSITE_MAX = 200;
 
-/** Deal fields the app sets; values and patches never do. The day of a deal's stage follows its stage and status (changes.ts). */
-export const DEAL_MANAGED = ['id', 'updatedAt', 'updatedBy', 'stageSince'] as const;
+/** Deal fields the app sets (the CRM sync sets the CRM id); values and patches never do. The day of a deal's stage follows its stage and status (changes.ts). */
+export const DEAL_MANAGED = ['id', 'updatedAt', 'updatedBy', 'stageSince', 'crmId'] as const;
 
 const short = (max: number) => z.string().max(max, COPY.DEAL_TOO_LONG(max));
 
@@ -32,6 +32,7 @@ export const dealSchema = z.object({
   partnerOwnerId: idSchema.nullable(),
   nextStep: short(DEAL_NEXT_STEP_MAX),
   lead: z.enum(DEAL_LEADS).nullable(),
+  crmId: z.string().min(1).nullable(),
   updatedAt: updatedAtSchema,
   updatedBy: updatedBySchema,
 }) satisfies z.ZodType<Deal>;

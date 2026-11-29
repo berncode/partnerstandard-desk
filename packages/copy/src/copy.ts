@@ -89,6 +89,8 @@ export const COPY = {
   DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A deal stays with the partner it was added to. */
+  /** A field the CRM holds, on a deal that comes from it. */
+  CRM_HELD: (crm: string) => `Change this in ${crm}.`,
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
   DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',

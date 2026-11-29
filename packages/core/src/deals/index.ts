@@ -1,6 +1,7 @@
 export * from './types';
 export * from './schemas';
 export * from './changes';
+export * from './crm-rows';
 export * from './deal-flow';
 export * from './stages';
 export * from './derived';

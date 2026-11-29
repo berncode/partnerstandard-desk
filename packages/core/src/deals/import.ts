@@ -26,6 +26,7 @@ const STATUS_LABELS: ReadonlyArray<readonly [string, DealStatus]> = [
 ];
 const BROUGHT_BY_LABELS: ReadonlyArray<readonly [string, DealBroughtBy]> = [
   [DEAL_BROUGHT_BY_LABELS.partner, 'partner'], ['Partner', 'partner'], [DEAL_BROUGHT_BY_LABELS.us, 'us'],
+  [DEAL_BROUGHT_BY_LABELS.unset, 'unset'],
 ];
 
 const labelsText = (labels: ReadonlyArray<readonly [string, unknown]>) => labels.map(([label]) => label).join(', ');
@@ -101,7 +102,7 @@ function schemaProblem(values: Record<string, unknown>, partnerId: string): stri
   // The stage and the lead are the add's (changes.ts): a paste reads neither.
   const result = dealSchema.safeParse({
     ...values, id: 'd_preview', partnerId, closedOn: values.closedOn ?? null, partnerOwnerId: null, stage: 'registered', stageSince: null,
-    lead: null, updatedAt: null, updatedBy: 'preview',
+    lead: null, crmId: null, updatedAt: null, updatedBy: 'preview',
   });
   return result.success ? null : (result.error.issues[0]?.message ?? COPY.FIX_FIELDS);
 }

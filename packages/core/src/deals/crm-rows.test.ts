@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { newId } from '../ids';
+import { NOW, stamp } from '../test-builders';
+import { applyDealChange } from './changes';
+import { CRM_ROW_KINDS, crmRowSchema } from './crm-rows';
+import type { DealBook } from './types';
+
+const book = (): DealBook => ({ companyId: 'co_abcdefghij', deals: [], registrations: [], dealFlows: [], crm: [] });
+const row = { id: 'cr_aaaaaa', kind: 'stage', crmId: 'stage-1', crmName: 'Meeting', desk: 'demo' } as const;
+
+describe('the CRM tab', () => {
+  it('makes ids that start with cr_', () => {
+    expect(newId('crmRow')).toMatch(/^cr_[0-9a-z]{6}$/);
+  });
+
+  it('puts and drops CRM rows by id', () => {
+    const put = applyDealChange(book(), { kind: 'crmPut', row }, stamp());
+    expect(put.ok && put.value.crm).toEqual([{ ...row, updatedAt: NOW, updatedBy: 'Ruth' }]);
+    expect(put.ok && put.entityId).toBe('cr_aaaaaa');
+    if (!put.ok) return;
+    const replaced = applyDealChange(put.value, { kind: 'crmPut', row: { ...row, desk: 'won' } }, stamp());
+    expect(replaced.ok && replaced.value.crm).toEqual([{ ...row, desk: 'won', updatedAt: NOW, updatedBy: 'Ruth' }]);
+    if (!replaced.ok) return;
+    const dropped = applyDealChange(replaced.value, { kind: 'crmDrop', id: 'cr_aaaaaa' }, stamp());
+    expect(dropped.ok && dropped.value.crm).toEqual([]);
+    expect(applyDealChange(replaced.value, { kind: 'crmDrop', id: 'cr_zzzzzz' }, stamp())).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('refuses an unknown kind', () => {
+    const out = applyDealChange(book(), { kind: 'crmPut', row: { ...row, kind: 'colour' as never } }, stamp());
+    expect(out).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { kind: expect.any(String) } });
+    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem']);
+    expect(crmRowSchema.safeParse({ ...row, updatedAt: null, updatedBy: 'x' }).success).toBe(true);
+  });
+
+  it('refuses a row with no CRM id', () => {
+    expect(applyDealChange(book(), { kind: 'crmPut', row: { ...row, crmId: '' } }, stamp())).toMatchObject({ ok: false, fieldErrors: { crmId: expect.any(String) } });
+  });
+});

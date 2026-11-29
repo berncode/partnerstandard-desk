@@ -5,7 +5,7 @@ import { applyDealChange, applyDealChanges, type DealChange } from './changes';
 import type { Registration, RegistrationChange } from './registrations';
 import type { Deal, DealBook } from './types';
 
-const EMPTY: DealBook = { companyId: 'co_test000001', deals: [], registrations: [], dealFlows: [] };
+const EMPTY: DealBook = { companyId: 'co_test000001', deals: [], registrations: [], dealFlows: [], crm: [] };
 const STAMP = { now: '2026-11-27T09:30:00.000Z', actor: 'Lena Ortiz (by link)' };
 const VALUES = {
   partnerId: 'p_res001', registeredById: 'e_lena01', customer: 'Northwind', customerWebsite: 'northwind.example',
@@ -150,7 +150,7 @@ describe('accept', () => {
       id: deal.id, updatedAt: '2026-11-27T09:30:00.000Z', updatedBy: 'Lena Ortiz (by link)',
       partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: '', value: null, status: 'open',
       closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: 'e_lena01', nextStep: '', stage: 'registered', stageSince: '2026-11-28',
-      lead: null,
+      lead: null, crmId: null,
     });
     // The day it got to its stage is the accept's own day, not the stamp's: late on 27 Nov in UTC is 28 Nov at the company.
     const late = applyDealChange(

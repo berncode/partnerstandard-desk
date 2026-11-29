@@ -12,7 +12,7 @@ class GoogleDealBookStore extends GoogleWorkbookStore<DealBook, DealBookChange, 
   }
 
   create(owner: OwnerContext, companyId: string): Promise<CreatedFile> {
-    const book: DealBook = { companyId, deals: [], registrations: [], dealFlows: [] };
+    const book: DealBook = { companyId, deals: [], registrations: [], dealFlows: [], crm: [] };
     return this.createFile(owner, SHEET_COPY.DRIVE.dealsFile, encodeDeals(book, { appUrl: `${this.appBaseUrl}/deals` }));
   }
 }

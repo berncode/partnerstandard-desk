@@ -22,6 +22,8 @@ const PREFIX: Record<PartnerEntity | MarketEntity | DealEntity | RegistrationIdK
   registration: 'dr',
   /** A partner type's deal-flow agreement: a row of the Deals file's Deal flow tab. */
   dealFlow: 'df',
+  /** A row of the Deals file's CRM tab. */
+  crmRow: 'cr',
 };
 
 export function randomSuffix(length = 6): string {

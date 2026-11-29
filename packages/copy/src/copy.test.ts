@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, SOURCE_LABELS } from './index';
+import { COPY, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -33,6 +33,11 @@ describe('the app’s words', () => {
   it('says remove for a deal, as the deals section does, and that a value is a number however it is written', () => {
     expect(COPY.DEAL_PARTNER_FIXED).toBe('A deal can’t move to another partner. Add it to the right partner, then remove this one.');
     expect(COPY.DEAL_IMPORT_BAD_VALUE('12k')).toBe('We couldn’t read “12k” as a number. Use a number, like 12000.');
+  });
+
+  it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
+    expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
+    expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');
   });
 
   it('says a lost deal stays on the list, not that it counts: a lost deal feeds no number', () => {

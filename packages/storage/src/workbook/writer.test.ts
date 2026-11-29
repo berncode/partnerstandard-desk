@@ -565,11 +565,11 @@ describe('planChanges: an older file is upgraded on its next save', () => {
     const FLOW = DEALS_LAYOUT.tabs.dealFlow;
     const deal = (over: Partial<Deal>): Deal => ({
       id: 'd_one001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: '', name: '', value: 12000, status: 'open', stage: 'demo',
-      stageSince: '2026-10-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null,
+      stageSince: '2026-10-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, crmId: null,
       updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
     });
     const deals = [deal({}), deal({ id: 'd_two001', customer: 'Contoso' })];
-    const v1 = asDealsVersion1(encodeDeals({ companyId: 'co_test000001', deals, registrations: [], dealFlows: [] }, { appUrl: 'https://desk.test/deals' }));
+    const v1 = asDealsVersion1(encodeDeals({ companyId: 'co_test000001', deals, registrations: [], dealFlows: [], crm: [] }, { appUrl: 'https://desk.test/deals' }));
     setCell(v1, DEALS, 1, 'Value', '12k');
     const unreadable = v1[DEALS]![1]!.slice();
     const width = v1[DEALS]![0]!.length;

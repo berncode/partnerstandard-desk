@@ -257,7 +257,8 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
  * person's own tab of that name gets the rename message. Costs if wrong: the tab moved into the migration.
  */
 export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
-  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, dealFlow: TABS.dealFlow, meta: META_TAB },
+  // `crmRow` has a name and no columns, and is in neither order: the CRM tab is not in the file yet (the next task adds it).
+  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, dealFlow: TABS.dealFlow, crmRow: 'CRM', meta: META_TAB },
   tabOrder: [TABS.start, TABS.deals, TABS.registrations, TABS.dealFlow, META_TAB],
   entityOrder: ['deal', 'registration', 'dealFlow'],
   addedTabs: ['registration', 'dealFlow'],
@@ -322,6 +323,7 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       ...DEAL_STAGES.map((stage): ColumnDef => ({ key: stage, header: DEAL_STAGE_LABELS[stage], kind: 'enum', enumName: 'dealLead' })),
       ...stampColumns,
     ],
+    crmRow: [],
   },
   idKey: 'companyId',
 };

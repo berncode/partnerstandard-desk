@@ -9,10 +9,10 @@ function deal(over: Partial<Deal> = {}): Deal {
   return {
     id: 'd_aaaaaa', partnerId: 'p_1', customer: 'Northwind', customerWebsite: 'https://northwind.example', name: 'Rollout', value: null,
     status: 'open', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '',
-    lead: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', stage: 'registered', stageSince: '2026-10-01', ...over,
+    lead: null, crmId: null, updatedAt: '2026-10-01T09:00:00.000Z', updatedBy: 'Sam', stage: 'registered', stageSince: '2026-10-01', ...over,
   };
 }
-const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [] });
+const book = (...deals: Deal[]): DealBook => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [], crm: [] });
 
 const HEADERS = ['Customer', 'Customer website', 'Deal', 'Value', 'Status', 'Closed on', 'Brought by', 'Our owner', 'Next step'];
 function tableOf(...rows: Partial<Record<(typeof HEADERS)[number], string>>[]): ParsedTable {
@@ -138,6 +138,7 @@ describe('previewDealImport', () => {
     expect(only({ Customer: 'A', 'Brought by': 'PARTNER' }).values.broughtBy).toBe('partner');
     expect(only({ Customer: 'A', 'Brought by': 'us' }).values.broughtBy).toBe('us');
     expect(only({ Customer: 'A', 'Brought by': '' }).values.broughtBy).toBe('partner');
+    expect(only({ Customer: 'A', 'Brought by': 'Not set yet' }).values.broughtBy).toBe('unset');
     expect(only({ Customer: 'A', 'Brought by': 'Them' }).state).toBe('invalid');
   });
 

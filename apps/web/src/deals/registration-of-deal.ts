@@ -11,7 +11,7 @@ export function registrationOfRow(
   deal: Deal, registrations: readonly Registration[], people: readonly { id: string; name: string }[],
   today: IsoDate, extendDays: number, onExtend?: (registration: Registration) => void, extending: ReadonlySet<string> = new Set(),
 ): DealRegistration | undefined {
-  const row = registrationOfDeal({ companyId: '', deals: [deal], registrations: [...registrations], dealFlows: [] }, deal.id);
+  const row = registrationOfDeal({ companyId: '', deals: [deal], registrations: [...registrations], dealFlows: [], crm: [] }, deal.id);
   if (row === null) return undefined;
   return {
     by: people.find((p) => p.id === row.registeredById)?.name ?? null,
