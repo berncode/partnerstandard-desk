@@ -14,8 +14,11 @@ export interface CrmConnection {
   baseUrl: string;
   /** The key's last four characters, to tell keys apart on screen. The key itself never leaves the store but by `key`. */
   keyLast4: string;
-  /** needs_key: the CRM refused the key on a read; nothing is read until a new one is saved. */
-  status: 'active' | 'needs_key';
+  /**
+   * needs_key: the CRM refused the key on a read; nothing is read until a new one is saved. off: disconnected by a person;
+   * the key is gone, the id, match and cursor stay, and nothing is read or written until a new key is saved.
+   */
+  status: 'active' | 'needs_key' | 'off';
   createdAt: IsoDateTime;
   /** When the stages and partners were first matched; null until then, and nothing is read before it. */
   matchedAt: IsoDateTime | null;
@@ -41,7 +44,9 @@ export interface CrmConnectionStore {
   save(input: { userId: string; companyId: string; kind: CrmKind; baseUrl: string; key: string }): Promise<CrmConnection>;
   /**
    * A new key for the connection, at the same address (final review, B-C1): the key, its last four characters and the
-   * status `active`; its id, match, cursor and times stay. Null when there is no such connection.
+   * status `active`; its id, match, cursor and times stay. On an `off` connection too, but there the cursor, the first
+   * walk and the last full pass are cleared as well: the next read walks every partner deal, so the CRM's values replace
+   * what was changed in Desk meanwhile (the match stays). Null when there is no such connection.
    */
   replaceKey(id: string, key: string): Promise<CrmConnection | null>;
   /** Matched (again): the next read walks the partner deals from the start, the cursor and the first walk cleared. */
@@ -50,9 +55,12 @@ export interface CrmConnectionStore {
   markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean; walked?: boolean }): Promise<void>;
   /** The scheduled job begins a read (B-I1). */
   markTried(id: string, at: IsoDateTime): Promise<void>;
+  /** The CRM refused the key: `needs_key`, never over `off` (ruling F5), so a read that began before a Disconnect leaves it off. */
   markNeedsKey(id: string): Promise<void>;
+  /** Disconnect: the status `off`, the key and its last four characters emptied; the id, match, cursor and times stay. */
+  disconnect(id: string): Promise<void>;
   /**
-   * Active, matched connections read `everyMs` ago or longer, or never: the one tried longest ago first (never tried
+   * Active (never `off`), matched connections read `everyMs` ago or longer, or never: the one tried longest ago first (never tried
    * first), then the longest waiting, so one that keeps failing never stays ahead of the others.
    */
   due(now: IsoDateTime, everyMs: number): Promise<CrmConnection[]>;

@@ -19,11 +19,16 @@ export interface DealsCrm {
   stageLabels: Record<string, string>;
   /** The owner's time zone (Settings): the time of the last read is shown in it. */
   timeZone: string;
+  /** The CRM ids of the deals PartnerStandard Desk added to the CRM (the CRM tab's made rows): Remove's question says so. */
+  made: string[];
 }
 
 /** The CRM's stages' names by value, from the CRM tab's stage rows. */
 export const stageLabelsOf = (rows: readonly CrmRow[]): Record<string, string> =>
   Object.fromEntries(rows.filter((row) => row.kind === 'stage').map((row) => [row.crmId, row.crmName]));
+
+/** The CRM ids of the deals Desk added to the CRM, from the CRM tab's made rows. */
+export const madeOf = (rows: readonly CrmRow[]): string[] => [...new Set(rows.filter((row) => row.kind === 'made').map((row) => row.crmId))];
 
 /** A deal's link in the CRM: the connection's address with the deal's id in its place. */
 export const crmDealLink = (openUrl: string, crmId: string): string => openUrl.replace('{id}', encodeURIComponent(crmId));

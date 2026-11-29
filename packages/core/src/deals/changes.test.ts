@@ -461,4 +461,42 @@ describe('a deal from a CRM', () => {
   });
 
   it('labels brought by', () => expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet'));
+
+  it('links a Desk deal to a CRM id once', () => {
+    const b = book(deal(), deal({ id: 'd_bbbbbb', crmId: 'opp-2' }));
+    const linked = ok(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-1' });
+    expect(linked.entityId).toBe('d_aaaaaa');
+    expect(linked.value.deals).toEqual([{ ...deal(), crmId: 'opp-1', updatedAt: NOW, updatedBy: 'Ruth' }, b.deals[1]]);
+    // A second link: the deal is in the CRM already, linked elsewhere since the person looked (a conflict).
+    expect(applyDealChange(linked.value, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-3' }, stamp()))
+      .toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    // A deal won or lost meanwhile is history: never linked.
+    for (const status of ['won', 'lost'] as const) {
+      const closed = book(deal({ status, stage: null, closedOn: '2026-11-25' }));
+      expect(applyDealChange(closed, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-1' }, stamp()), status)
+        .toEqual({ ok: false, error: 'invalid', message: COPY.REGISTRATION_ONTO_CLOSED });
+    }
+    // A CRM deal another deal shows already.
+    expect(applyDealChange(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-2' }, stamp())).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    expect(applyDealChange(b, { kind: 'crmLink', id: 'd_zzzzzz', crmId: 'opp-1' }, stamp())).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(applyDealChange(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: '' }, stamp())).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { crmId: expect.any(String) } });
+  });
+
+  it('changes and removes a CRM deal as a Desk deal with crmOff', () => {
+    const fromCrm = book(deal({ crmId: 'opp-1' }));
+    const updated = ok(fromCrm, { kind: 'update', id: 'd_aaaaaa', patch: { value: 5, stage: 'demo', crmId: null }, crmOff: true });
+    // Its CRM id stays: a screen never sets it.
+    expect(updated.value.deals[0]).toMatchObject({ value: 5, stage: 'demo', crmId: 'opp-1', updatedAt: NOW });
+    expect(ok(fromCrm, { kind: 'delete', id: 'd_aaaaaa', crmOff: true }).value.deals).toEqual([]);
+    // Without it, the refusals of a connected CRM.
+    const held = COPY.CRM_HELD(CRM_NAMES.twenty);
+    expect(applyDealChange(fromCrm, { kind: 'update', id: 'd_aaaaaa', patch: { value: 5 } }, stamp()))
+      .toEqual({ ok: false, error: 'invalid', message: held, fieldErrors: { value: held } });
+    expect(applyDealChange(fromCrm, { kind: 'delete', id: 'd_aaaaaa' }, stamp()))
+      .toEqual({ ok: false, error: 'invalid', message: COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty) });
+    // The rules of every deal still hold.
+    expect(applyDealChange(fromCrm, { kind: 'update', id: 'd_aaaaaa', patch: { partnerId: 'p_2' }, crmOff: true }, stamp()))
+      .toMatchObject({ ok: false, fieldErrors: { partnerId: COPY.DEAL_PARTNER_FIXED } });
+    expect(remapDealChange({ kind: 'delete', id: 'local', crmOff: true }, { local: 'd_real' })).toEqual({ kind: 'delete', id: 'd_real', crmOff: true });
+  });
 });

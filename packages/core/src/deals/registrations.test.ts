@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import { dayLabel } from '../shared/day';
 import { applyDealChange, applyDealChanges, type DealChange } from './changes';
+import type { CrmRow } from './crm-rows';
 import type { Registration, RegistrationChange } from './registrations';
 import type { Deal, DealBook } from './types';
 
@@ -201,6 +202,131 @@ describe('accept', () => {
       EMPTY, { kind: 'accept', id: 'dr_nobody', expectedUpdatedAt: null, today: ACCEPT_AT, protectDays: 90, partnerOwnerId: null }, STAMP,
     );
     expect(!out.ok && out.error).toBe('not_found');
+  });
+});
+
+describe('accept with a CRM', () => {
+  /** A deal from Twenty already on the list under the registration's partner type: nobody has said who brought it. */
+  const ON_LIST: Deal = {
+    id: 'd_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Warehouse rollout', value: 18000,
+    status: 'open', stage: 'demo', stageSince: '2026-11-20', closedOn: null, broughtBy: 'unset', ourOwner: 'Ruth Meyer', partnerOwnerId: null,
+    nextStep: 'Send the offer', lead: 'us', crmId: 'opp-1', updatedAt: '2026-11-20T10:00:00.000Z', updatedBy: 'From Twenty',
+  };
+  const withDeal = (book: DealBook, deal: Deal = ON_LIST): DealBook => ({ ...book, deals: [deal] });
+
+  it('accepts a registration as a new deal that carries its CRM id', () => {
+    const { book, reg } = waiting();
+    const out = accept(book, reg, { crmId: 'opp-1' });
+    if (!out.ok) throw new Error(out.message);
+    const deal = out.value.deals[0]!;
+    expect(deal).toMatchObject({ crmId: 'opp-1', broughtBy: 'partner', stage: 'registered', status: 'open', partnerOwnerId: 'e_lena01' });
+    expect(out.value.registrations[0]).toMatchObject({ state: 'accepted', dealId: deal.id, protectedUntil: '2027-02-25' });
+    expect(out.entityId).toBe(deal.id);
+  });
+
+  it('gives a CRM deal off the list the Desk id and Desk-only fields its kept row holds for the registration’s type (ruling F2)', () => {
+    const { book, reg } = waiting();
+    const kept = (over: Record<string, unknown> = {}): CrmRow => ({
+      id: 'cr_kept1', kind: 'kept', crmId: 'opp-1', crmName: 'Warehouse rollout', updatedAt: '2026-11-20T10:00:00.000Z', updatedBy: 'From Twenty',
+      desk: JSON.stringify({
+        id: 'd_aaaaaa', partnerId: 'p_res001', broughtBy: 'unset', lead: 'us', leadStage: 'registered', partnerOwnerId: null, nextStep: 'Send the offer', ...over,
+      }),
+    });
+    const out = accept({ ...book, crm: [kept()] }, reg, { crmId: 'opp-1' });
+    if (!out.ok) throw new Error(out.message);
+    // Its old Desk id, so an earlier registration of it and its next step stay; the accept's partner and person as for any.
+    expect(out.value.deals).toEqual([expect.objectContaining({
+      id: 'd_aaaaaa', crmId: 'opp-1', partnerId: 'p_res001', broughtBy: 'partner', partnerOwnerId: 'e_lena01', nextStep: 'Send the offer', lead: 'us',
+      stage: 'registered', status: 'open',
+    })]);
+    expect(out.value.registrations[0]).toMatchObject({ state: 'accepted', dealId: 'd_aaaaaa' });
+    expect(out.entityId).toBe('d_aaaaaa');
+    // On the list again, it has no kept row of that type.
+    expect(out.value.crm).toEqual([]);
+    // Who brought it and its partner's owner, when it had them; a lead only at the stage it was set for.
+    const ours = accept({ ...book, crm: [kept({ broughtBy: 'us', partnerOwnerId: 'e_benk01', leadStage: 'demo' })] }, reg, { crmId: 'opp-1' });
+    expect(ours.ok && ours.value.deals[0]).toMatchObject({ id: 'd_aaaaaa', broughtBy: 'us', partnerOwnerId: 'e_benk01', lead: null });
+    // A kept row of another partner type stays, and the deal starts fresh; so it does when its old id is taken.
+    const other = accept({ ...book, crm: [kept({ partnerId: 'p_ref001' })] }, reg, { crmId: 'opp-1' });
+    expect(other.ok && other.value.deals[0]).toMatchObject({ broughtBy: 'partner', nextStep: '', lead: null });
+    expect(other.ok && other.value.deals[0]!.id).not.toBe('d_aaaaaa');
+    expect(other.ok && other.value.crm).toEqual([kept({ partnerId: 'p_ref001' })]);
+    const taken = { ...book, deals: [{ ...ON_LIST, crmId: null }], crm: [kept()] };
+    const fresh = accept(taken, reg, { crmId: 'opp-1' });
+    expect(fresh.ok && fresh.value.deals.map((d) => [d.id === 'd_aaaaaa', d.crmId, d.nextStep])).toEqual([[true, null, 'Send the offer'], [false, 'opp-1', 'Send the offer']]);
+  });
+
+  it('[builder’s call] refuses a new deal with a CRM id a deal on the list has already: one CRM deal is never two rows', () => {
+    const { book, reg } = waiting();
+    const b = withDeal(book, { ...ON_LIST, partnerId: 'p_ref001' });
+    expect(accept(b, reg, { crmId: 'opp-1' })).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+  });
+
+  it('accepts a registration onto a deal already on the list', () => {
+    const { book, reg } = waiting();
+    const out = accept(withDeal(book), reg, { ontoDealId: 'd_aaaaaa' });
+    if (!out.ok) throw new Error(out.message);
+    expect(out.entityId).toBe('d_aaaaaa');
+    expect(out.value.registrations[0]).toMatchObject({
+      id: reg.id, state: 'accepted', answeredOn: ACCEPT_AT, protectedUntil: '2027-02-25', dealId: 'd_aaaaaa',
+    });
+    // No new deal: this one is brought by the partner now, and the person who registered it owns it at the partner.
+    expect(out.value.deals).toEqual([{ ...ON_LIST, broughtBy: 'partner', partnerOwnerId: 'e_lena01', updatedAt: STAMP.now, updatedBy: STAMP.actor }]);
+  });
+
+  it('keeps who brought the deal and its partner’s owner when it has them, and then leaves the deal as it was', () => {
+    const { book, reg } = waiting();
+    const ours: Deal = { ...ON_LIST, broughtBy: 'us', partnerOwnerId: 'e_benk01' };
+    const out = accept(withDeal(book, ours), reg, { ontoDealId: 'd_aaaaaa' });
+    expect(out.ok && out.value.deals).toEqual([ours]);
+    expect(out.ok && out.value.registrations[0]!.dealId).toBe('d_aaaaaa');
+    // A partner's owner is set when it had none, though it was brought by someone already.
+    const noOwner = accept(withDeal(book, { ...ours, partnerOwnerId: null }), reg, { ontoDealId: 'd_aaaaaa' });
+    expect(noOwner.ok && noOwner.value.deals[0]).toMatchObject({ broughtBy: 'us', partnerOwnerId: 'e_lena01', updatedAt: STAMP.now });
+  });
+
+  it('refuses onto a deal of another partner type, and onto a won one', () => {
+    const { book, reg } = waiting();
+    const closed = { status: 'won', stage: null, closedOn: '2026-11-25' } as const;
+    const refusals: Array<[Deal, string]> = [
+      [{ ...ON_LIST, partnerId: 'p_ref001' }, COPY.REGISTRATION_ONTO_OTHER_TYPE],
+      [{ ...ON_LIST, ...closed }, COPY.REGISTRATION_ONTO_CLOSED],
+      [{ ...ON_LIST, ...closed, status: 'lost' }, COPY.REGISTRATION_ONTO_CLOSED],
+    ];
+    for (const [deal, message] of refusals) {
+      const b = withDeal(book, deal);
+      expect(accept(b, reg, { ontoDealId: 'd_aaaaaa' }), message).toEqual({ ok: false, error: 'invalid', message });
+      expect(b.deals).toEqual([deal]);
+      expect(b.registrations).toEqual([reg]);
+    }
+    expect(COPY.REGISTRATION_ONTO_OTHER_TYPE).toBe('This deal is on your list under another partner type.');
+    expect(COPY.REGISTRATION_ONTO_CLOSED).toBe('This deal is won or lost already.');
+  });
+
+  it('says not found for a deal that is gone, and refuses a CRM id and a deal at once', () => {
+    const { book, reg } = waiting();
+    expect(accept(book, reg, { ontoDealId: 'd_zzzzzz' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(accept(withDeal(book), reg, { crmId: 'opp-2', ontoDealId: 'd_aaaaaa' })).toMatchObject({ ok: false, error: 'invalid' });
+  });
+});
+
+describe('withdraw', () => {
+  const withdraw = (book: DealBook, reg: Registration, over: Partial<Extract<RegistrationChange, { kind: 'withdraw' }>> = {}) =>
+    applyDealChange(book, { kind: 'withdraw', id: reg.id, expectedUpdatedAt: reg.updatedAt, registeredById: 'e_lena01', ...over }, STAMP);
+
+  it('withdraws a waiting registration of its own person only', () => {
+    const { book, reg } = waiting();
+    const out = withdraw(book, reg);
+    expect(out).toEqual({ ok: true, value: { ...book, registrations: [] }, entityId: null });
+    // Another person's is not there for them.
+    expect(withdraw(book, reg, { registeredById: 'e_benk01' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(withdraw(book, { ...reg, id: 'dr_nobody' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    // Answered: it stays, with its deal.
+    const { book: done, reg: answered } = accepted();
+    expect(withdraw(done, answered)).toEqual({ ok: false, error: 'conflict', message: COPY.REGISTRATION_ANSWERED });
+    expect(withdraw(done, answered, { registeredById: 'e_benk01' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    // Changed since the person's page read it.
+    expect(withdraw(book, reg, { expectedUpdatedAt: '2026-11-01T00:00:00.000Z' })).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
   });
 });
 

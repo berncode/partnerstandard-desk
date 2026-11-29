@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import type { CustomerMatches } from '@partner-desk/commands';
 import type { DealBook, RegistrationRules } from '@partner-desk/core';
 import { COPY, DECLINE_REASON_LABELS } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FABRIKAM_DECLINED, LITWARE, northwindDeal, PEOPLE, registration, REGISTRATION_PARTNERS } from './registration-fixtures';
@@ -185,5 +186,153 @@ describe('RegistrationAnswer', () => {
     expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_PIPELINE);
     expect(dialog).toHaveTextContent(COPY.REGISTRATION_SAME_CUSTOMER);
+  });
+
+  it('not connected to a CRM: no Twenty section, and Accept sends no CRM choice', async () => {
+    const { user, dialog, accept } = setup();
+    expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_CRM_TITLE('Twenty'));
+    expect(within(dialog).queryByRole('group', { name: COPY.REGISTRATION_ACCEPT_HOW })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+    await waitFor(() => expect(accept).toHaveBeenCalledTimes(1));
+    expect(accept.mock.calls[0]).toEqual([{ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' }]);
+  });
+});
+
+describe('RegistrationAnswer while Twenty is connected', () => {
+  const NORTHWIND = { id: 'crm-nw', name: 'Northwind', website: 'northwind.example' };
+  type Match = CustomerMatches['deals'][number];
+  const match = (id: string, name: string, partner: Match['partner'], over: Partial<Match> = {}): Match => ({
+    id, name, stageLabel: 'Meeting', ownerName: 'Ruth Meyer', partner, ...over,
+  });
+  const FREE = match('opp-free', 'Northwind rollout', { kind: 'none' });
+  const THIS = match('opp-lit', 'Northwind expansion', { kind: 'this', dealId: null }, { stageLabel: 'Proposal', ownerName: '' });
+  const LISTED = match('opp-listed', 'Northwind support', { kind: 'this', dealId: 'd_list01' });
+  const OTHER = match('opp-contoso', 'Northwind pilot', { kind: 'other', name: 'Contoso Partners' });
+  const found = (deals: Match[], companies = [NORTHWIND]) => ({ ok: true as const, lookedUp: true, companies, deals });
+
+  function connected(answer: () => Promise<Awaited<ReturnType<NonNullable<Props['crm']>['matches']>>>, over: Partial<Props> = {}) {
+    const matches = vi.fn(answer);
+    return { matches, ...setup({ crm: { name: 'Twenty', matches }, ...over }) };
+  }
+  const radios = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: COPY.REGISTRATION_ACCEPT_HOW })).getAllByRole('radio') as HTMLInputElement[];
+  const acceptButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: COPY.REGISTRATION_ACCEPT });
+
+  it('looks up the customer’s website for this partner type, and shows each open deal there in place of the pipeline line', async () => {
+    const { dialog, matches } = connected(async () => found([FREE, THIS, LISTED, OTHER]));
+    const list = await within(dialog).findByRole('list', { name: COPY.REGISTRATION_CRM_TITLE('Twenty') });
+    expect(matches).toHaveBeenCalledWith({ website: 'northwind.example', partnerId: 'p_lit001' });
+    expect(within(dialog).getByRole('heading', { name: COPY.REGISTRATION_CRM_TITLE('Twenty') })).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_PIPELINE);
+    const lines = within(list).getAllByRole('listitem');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toHaveTextContent('Northwind rollout');
+    expect(lines[0]).toHaveTextContent('Meeting · Ruth Meyer');
+    expect(lines[0]).toHaveTextContent(COPY.REGISTRATION_CRM_NO_PARTNER);
+    expect(lines[1]).toHaveTextContent(COPY.REGISTRATION_CRM_THIS);
+    expect(lines[1]).toHaveTextContent('Proposal');
+    expect(lines[1]).not.toHaveTextContent('·');
+    expect(lines[2]).toHaveTextContent(COPY.REGISTRATION_CRM_ON_LIST);
+    expect(lines[3]).toHaveTextContent(COPY.REGISTRATION_CRM_OTHER('Contoso Partners'));
+  });
+
+  it('with a deal to link, picks nothing: Accept is off until the person picks Create or a deal', async () => {
+    const { dialog } = connected(async () => found([FREE, THIS, LISTED, OTHER]));
+    await within(dialog).findByRole('list', { name: COPY.REGISTRATION_CRM_TITLE('Twenty') });
+    expect(radios(dialog).map((r) => r.labels?.[0]?.textContent)).toEqual([
+      COPY.REGISTRATION_CRM_CREATE('Twenty'), COPY.REGISTRATION_CRM_LINK('Twenty', 'Northwind rollout'),
+      COPY.REGISTRATION_CRM_LINK('Twenty', 'Northwind expansion'), COPY.REGISTRATION_CRM_LINK('Twenty', 'Northwind support'),
+    ]);
+    expect(radios(dialog).every((r) => !r.checked)).toBe(true);
+    expect(acceptButton(dialog)).toBeDisabled();
+    expect(dialog).toHaveTextContent(COPY.REGISTRATION_CRM_CREATE_HINT('Twenty'));
+  });
+
+  it('a deal that names another partner can’t be picked', async () => {
+    const { dialog } = connected(async () => found([FREE, OTHER]));
+    await within(dialog).findByRole('list', { name: COPY.REGISTRATION_CRM_TITLE('Twenty') });
+    expect(within(dialog).queryByRole('radio', { name: COPY.REGISTRATION_CRM_LINK('Twenty', 'Northwind pilot') })).toBeNull();
+    expect(radios(dialog)).toHaveLength(2);
+  });
+
+  it('accepts onto the deal picked: the link with its id in Twenty', async () => {
+    const { user, dialog, accept, props } = connected(async () => found([FREE, THIS]));
+    await user.click(await within(dialog).findByRole('radio', { name: COPY.REGISTRATION_CRM_LINK('Twenty', 'Northwind expansion') }));
+    expect(acceptButton(dialog)).toBeEnabled();
+    await user.click(acceptButton(dialog));
+    await waitFor(() => expect(accept).toHaveBeenCalledTimes(1));
+    expect(accept).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z', crm: { mode: 'link', crmDealId: 'opp-lit' } });
+    await waitFor(() => expect(props.onAnswered).toHaveBeenCalledWith(acceptedBook));
+  });
+
+  it('accepts with Create once the person picks it', async () => {
+    const { user, dialog, accept } = connected(async () => found([FREE]));
+    await user.click(await within(dialog).findByRole('radio', { name: COPY.REGISTRATION_CRM_CREATE('Twenty') }));
+    await user.click(acceptButton(dialog));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z', crm: { mode: 'create' } }));
+  });
+
+  it('with no deal to link, Create is picked: a company with no open deal, or only a deal of another partner', async () => {
+    const { user, dialog, accept } = connected(async () => found([]));
+    expect(await within(dialog).findByText(COPY.REGISTRATION_CRM_NO_DEALS('Twenty', 'Northwind'))).toBeInTheDocument();
+    expect(radios(dialog)).toHaveLength(1);
+    expect(radios(dialog)[0]).toBeChecked();
+    await user.click(acceptButton(dialog));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith(expect.objectContaining({ crm: { mode: 'create' } })));
+    cleanup();
+    const other = connected(async () => found([OTHER]));
+    await within(other.dialog).findByRole('list', { name: COPY.REGISTRATION_CRM_TITLE('Twenty') });
+    expect(radios(other.dialog)).toHaveLength(1);
+    expect(radios(other.dialog)[0]).toBeChecked();
+    expect(acceptButton(other.dialog)).toBeEnabled();
+  });
+
+  it('no company with this website in Twenty: says so, and Create is picked', async () => {
+    const { dialog } = connected(async () => found([], []));
+    expect(await within(dialog).findByText(COPY.REGISTRATION_CRM_NONE('Twenty'))).toBeInTheDocument();
+    expect(radios(dialog)[0]).toBeChecked();
+  });
+
+  it('no website to look up (none, or a free mail one): says so, and Create is picked', async () => {
+    const { dialog } = connected(async () => ({ ok: true as const, lookedUp: false, companies: [], deals: [] }));
+    expect(await within(dialog).findByText(COPY.REGISTRATION_CRM_NO_WEBSITE('Twenty'))).toBeInTheDocument();
+    expect(radios(dialog)[0]).toBeChecked();
+    expect(acceptButton(dialog)).toBeEnabled();
+  });
+
+  it('while Twenty is asked, Accept waits', () => {
+    const { dialog } = connected(() => new Promise(() => {}));
+    expect(dialog).toHaveTextContent(COPY.CRM_LOADING);
+    expect(acceptButton(dialog)).toBeDisabled();
+    expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_PIPELINE);
+  });
+
+  it('matches that can’t be read say so and keep Accept off; Decline still works', async () => {
+    const { user, dialog, accept, decline } = connected(async () => ({ ok: false as const, error: 'unavailable' as const, message: COPY.CRM_UNREACHABLE('Twenty') }));
+    expect(await within(dialog).findByText(COPY.CRM_UNREACHABLE('Twenty'))).toBeInTheDocument();
+    expect(within(dialog).queryByRole('group', { name: COPY.REGISTRATION_ACCEPT_HOW })).toBeNull();
+    expect(acceptButton(dialog)).toBeDisabled();
+    await user.click(acceptButton(dialog));
+    expect(accept).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('radio', { name: DECLINE_REASON_LABELS.known }));
+    await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_DECLINE }));
+    await waitFor(() => expect(decline).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z', reason: 'known' }));
+  });
+
+  it('a lookup that throws says Twenty can’t be reached, and Accept stays off', async () => {
+    const { dialog } = connected(async () => { throw new Error('network'); });
+    expect(await within(dialog).findByText(COPY.CRM_UNREACHABLE('Twenty'))).toBeInTheDocument();
+    expect(acceptButton(dialog)).toBeDisabled();
+  });
+
+  it('a refused key says so, in the command’s words', async () => {
+    const { dialog } = connected(async () => ({ ok: false as const, error: 'invalid' as const, message: COPY.CRM_KEY_REFUSED('Twenty') }));
+    expect(await within(dialog).findByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
+    expect(acceptButton(dialog)).toBeDisabled();
+  });
+
+  it('a person who may not answer sees no Twenty section, and Twenty isn’t asked', () => {
+    const { dialog, matches } = connected(async () => found([FREE]), { canAnswer: false });
+    expect(matches).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveTextContent(COPY.REGISTRATION_CRM_TITLE('Twenty'));
   });
 });

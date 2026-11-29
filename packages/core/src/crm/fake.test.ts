@@ -7,7 +7,7 @@ import * as core from '../index';
 runCrmContract('fake', async () => {
   const crm = createFakeCrm();
   return { crm, seed: crm };
-});
+}, { writes: true });
 
 const DEAL: CrmDeal = {
   id: 'deal-a', name: 'Rollout', company: { id: 'company-northwind', name: 'Northwind', website: 'northwind.example' },
@@ -71,5 +71,19 @@ describe('the fake CRM', () => {
     expect(await crm.partnerDealIds()).toEqual({ ok: true, value: ['deal-a'] });
     const again = await crm.changedSince(null, 10);
     expect(again.ok && again.value.deals[0]!.partnerCompanyIds).toEqual(['company-fabrikam']);
+  });
+
+  it('fails the next write once when told', async () => {
+    const crm = createFakeCrm({ deals: [DEAL] });
+    crm.failNext('unavailable');
+    expect(await crm.trashDeal('deal-a')).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+  });
+
+  it('answers conflict for a website a company in the trash has', async () => {
+    const crm = createFakeCrm({ companies: [{ id: 'company-old', name: 'Old', website: 'old.example' }] });
+    await crm.trashCompany('company-old');
+    expect(await crm.createCompany({ name: 'New', website: 'www.old.example' })).toMatchObject({ ok: false, error: 'conflict' });
+    expect(await crm.findCompanies({ website: 'old.example', name: '' })).toEqual({ ok: true, value: [] });
   });
 });

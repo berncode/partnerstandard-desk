@@ -374,7 +374,7 @@ export const crmConnections = sqliteTable('crm_connections', {
   baseUrl: text('base_url').notNull(),
   keyEnc: text('key_enc').notNull(),
   keyLast4: text('key_last4').notNull(),
-  status: text('status', { enum: ['active', 'needs_key'] }).notNull(),
+  status: text('status', { enum: ['active', 'needs_key', 'off'] }).notNull(),
   createdAt: text('created_at').notNull(),
   matchedAt: text('matched_at'),
   /** The read cursor: both set, or both null (read from the start). */

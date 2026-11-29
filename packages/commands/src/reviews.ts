@@ -13,6 +13,7 @@ import { COPY } from '@partner-desk/copy';
 import type { MapFileChange, StoreError } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can } from './access';
+import { crmWrites } from './deals';
 import { actorLabel, type Actor } from './actor';
 import { type Deps, wordsOf } from './deps';
 import type { MapEntry } from './directory';
@@ -52,7 +53,11 @@ const YEAR_DAYS = 365;
  */
 export type ReviewDeals =
   | { kind: 'none' }
-  | ({ kind: 'live'; lines: DealLines } & LiveDealLinesInput & { deals: Deal[] })
+  | ({ kind: 'live'; lines: DealLines } & LiveDealLinesInput & {
+    deals: Deal[];
+    /** No CRM is connected (`crmWrites` answers none): a deal from the CRM is changed as a Desk deal, its stage a control. */
+    crmOff: boolean;
+  })
   | { kind: 'kept'; lines: DealLines }
   | { kind: 'noLines' }
   | { kind: 'unavailable' };
@@ -268,7 +273,7 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, book: Deal
  * before lines were kept, Deals file unreadable at close). Costs if wrong: the page can't tell them apart].
  */
 function dealsSection(
-  at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead,
+  at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead, crmOff: boolean,
 ): ReviewDeals {
   const previous = previousKept(joined, review);
   if (review.state === 'held') {
@@ -282,7 +287,7 @@ function dealsSection(
   );
   const deals = book.deals.filter((d) => d.partnerId === entry.partnerId);
   const input: LiveDealLinesInput = { deals, partnerId: entry.partnerId, from, partnerOwners, previous };
-  return { kind: 'live', ...input, deals, lines: liveDealLines(input) };
+  return { kind: 'live', ...input, deals, crmOff, lines: liveDealLines(input) };
 }
 
 /**
@@ -339,7 +344,7 @@ async function reviewRead(
   // One Deals read serves the scorecard's offer and the section's lines; the quiet read reads none.
   const dealBook = cases ? await readDealBook(deps, mapId, entry) : null;
   const offered = dealBook ? await dealsOffer(deps, mapId, entry, dealBook, period.from, period.until, caseCurrency) : NO_DEALS;
-  const deals: ReviewDeals = review && dealBook ? dealsSection({ entry, facts }, joined, review, period.from, dealBook) : { kind: 'none' };
+  const deals: ReviewDeals = review && dealBook ? dealsSection({ entry, facts }, joined, review, period.from, dealBook, (await crmWrites(deps, entry.companyId)) === null) : { kind: 'none' };
 
   return {
     mapId, partnerName: facts.record.partnerName, partnerType: entry.partnerType, record: facts.record, info,
@@ -525,6 +530,8 @@ export async function closeReview(
   if (asked?.state === 'prep' && scored) {
     const section = dealsSection(
       { entry, facts }, joined, asked, dealsPeriodOf(joined, asked, scored.horizon, today).from, await readDealBook(deps, mapId, entry),
+      // The closing keeps the lines only; whether a CRM is connected doesn't change them.
+      false,
     );
     if (section.kind === 'live') deals = dealLineRows(section.lines);
     else dealLines = 'unread';

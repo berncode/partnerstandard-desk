@@ -53,7 +53,10 @@ export interface Deal {
    * Null: as agreed. It holds for the stage it was set at: a move, Won, Lost or reopening clears it (changes.ts).
    */
   lead: DealLead | null;
-  /** The deal's id in the connected CRM; null: Desk holds the deal. Set only by the CRM sync, never from a screen. */
+  /**
+   * The deal's id in the connected CRM; null: Desk holds the deal. Set only by the CRM sync and by Desk's own writes to
+   * the CRM (an accept, `crmLink`), never by a patch from a screen.
+   */
   crmId: string | null;
   updatedAt: IsoDateTime | null;
   updatedBy: string;

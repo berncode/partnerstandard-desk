@@ -351,10 +351,20 @@ describe('DealRow: a deal from a connected CRM', () => {
     expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
   });
 
-  it('offers no Remove on a deal from the CRM, and keeps it on a deal only here', () => {
+  it('without a connected CRM (disconnected), a deal from it is as a deal here: its fields are controls and it can be removed', () => {
     const removed = vi.fn();
-    row({ deal: FROM_CRM, crm: CRM, onRemove: removed });
-    expect(screen.queryByRole('button', { name: COPY.REMOVE })).toBeNull();
+    row({ deal: FROM_CRM, onRemove: removed });
+    expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
+  });
+
+  it('offers Remove on a deal from the CRM too (its list asks what happens there), and on a deal only here', async () => {
+    const removed = vi.fn();
+    const { user } = row({ deal: FROM_CRM, crm: CRM, onRemove: removed });
+    await user.click(screen.getByRole('button', { name: COPY.REMOVE }));
+    expect(removed).toHaveBeenCalledTimes(1);
     cleanup();
     row({ crm: CRM, onRemove: removed });
     expect(screen.getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();

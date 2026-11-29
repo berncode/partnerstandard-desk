@@ -6,9 +6,10 @@ import type { DealBook } from '../deals/types';
  * stage: the deal's stage has no match (detail: the stage's value). currency: its value is in another currency (the
  * code). partner: its partner company has no match, or no partner type that runs (the CRM company id). type: its
  * account has several partner types and none is picked (the account id). two_partners: it names two partners. same:
- * it may be a deal Desk had before (that deal's id).
+ * it may be a deal Desk had before (that deal's id). protected: the CRM no longer names the partner whose registration
+ * still protects the deal (the registration's id; read-plan.ts).
  */
-export const CRM_PROBLEM_KINDS = ['stage', 'currency', 'partner', 'type', 'two_partners', 'same'] as const;
+export const CRM_PROBLEM_KINDS = ['stage', 'currency', 'partner', 'type', 'two_partners', 'same', 'protected'] as const;
 export type CrmProblemKind = (typeof CRM_PROBLEM_KINDS)[number];
 
 export type CrmProblem = { crmDealId: string; dealName: string; kind: CrmProblemKind; detail: string };

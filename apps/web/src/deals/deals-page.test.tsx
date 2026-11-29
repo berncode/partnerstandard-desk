@@ -62,7 +62,7 @@ const RULES: RegistrationRules = { protect: 90, extend: 30, answer: 48, conflict
 type Over = {
   deals?: Deal[]; currency?: 'EUR' | null; viewer?: boolean; remove?: Remove; known?: DealPartner[]; dealIssues?: Issues; partnerIssues?: Issues;
   registrations?: Registration[]; answers?: Partial<Answers>; mail?: boolean; rules?: RegistrationRules; today?: string; readAt?: string;
-  flows?: DealFlow[]; crm?: DealsCrm | null; crmActions?: { read: ReturnType<typeof vi.fn>; pick: ReturnType<typeof vi.fn> };
+  flows?: DealFlow[]; crm?: DealsCrm | null; crmActions?: Record<string, ReturnType<typeof vi.fn>>;
 };
 
 function setup(over: Over = {}) {
@@ -632,9 +632,14 @@ describe('DealsPage with a connected CRM', () => {
   const NOW = '2026-12-01T09:00:00.000Z';
   const CRM: DealsCrm = {
     name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-12-01T08:59:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
-    stageLabels: {}, timeZone: 'Europe/Berlin',
+    stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
   };
-  const actions = () => ({ read: vi.fn(async () => ({ ok: true as const, changed: 0, more: false })), pick: vi.fn(async () => ({ ok: true as const })) });
+  const actions = () => ({
+    read: vi.fn(async () => ({ ok: true as const, changed: 0, more: false })), pick: vi.fn(async () => ({ ok: true as const })),
+    matches: vi.fn(async () => ({ ok: true as const, lookedUp: true, companies: [], deals: [] })),
+    earlier: vi.fn(async () => ({ ok: true as const, deals: [], more: false })),
+    link: vi.fn(), create: vi.fn(),
+  });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -690,7 +695,7 @@ describe('DealsPage with a connected CRM', () => {
   it('reads the CRM when the last read is older than 2 minutes, then takes the new read', async () => {
     const crmActions = actions();
     const fresh = { ...CRM, lastReadAt: NOW };
-    const read = vi.fn(async () => ({ ok: true as const, deals: [deal({ id: 'd_new001', customer: 'Brought by Twenty' })], registrations: [], crm: fresh }));
+    const read = vi.fn(async () => ({ ok: true as const, deals: [deal({ id: 'd_new001', customer: 'Brought by Twenty', crmId: 'opp-new' })], registrations: [], crm: fresh }));
     setup({ crm: { ...CRM, lastReadAt: '2026-12-01T08:00:00.000Z' }, crmActions, answers: { read } });
     await waitFor(() => expect(crmActions.read).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(read).toHaveBeenCalledWith({ withRules: true, withCrm: true }));
@@ -707,6 +712,12 @@ describe('DealsPage with a connected CRM', () => {
     expect(within(crmRow!).getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm%201');
     expect(within(crmRow!).queryByRole('button', { name: COPY.REMOVE })).toBeNull();
     expect(within(hereRow!).getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+  });
+
+  it('a deal of a removed partner that came from a CRM now disconnected has its Remove again, as without a CRM', () => {
+    setup({ crm: null, deals: [deal({ id: 'd_crm001', partnerId: 'p_gone01', customer: 'Contoso', crmId: 'crm 1' })] });
+    expect(within(rows()[0]!).getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toBeNull();
   });
 
   it('has no mark on a row without a CRM', () => {
@@ -743,5 +754,74 @@ describe('DealsPage with a connected CRM', () => {
     expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout'))).toBeInTheDocument();
     expect(screen.getByText(/last read/)).toBeInTheDocument();
     expect(screen.queryByText(COPY.DEALS_CRM_NOTE)).toBeNull();
+  });
+
+  it('names the partner and the last day of a registration that still protects a deal Twenty no longer names it on', () => {
+    const accepted = registration({ id: 'dr_prot01', partnerId: NORTH, state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-03-12', dealId: 'd_open01' });
+    setup({
+      registrations: [accepted], crm: { ...CRM, problems: [{ crmDealId: 'c5', dealName: 'Contoso rollout', kind: 'protected', detail: 'dr_prot01' }] }, crmActions: actions(),
+    });
+    expect(screen.getByText(COPY.CRM_PROBLEM_PROTECTED('Twenty', 'Northwind Partners', 'Contoso rollout', '12 Mar 2027'))).toBeInTheDocument();
+  });
+
+  describe('the open deals that were here before Twenty', () => {
+    const EARLIER = [deal({ id: 'd_open01', customer: 'Contoso', name: 'Rollout' }), deal({ id: 'd_crm001', customer: 'Fabrikam', crmId: 'opp-fab' })];
+
+    it('are listed in their panel, and a link takes the file it answers: the deal then shows its deal in Twenty', async () => {
+      const crmActions = actions();
+      crmActions.earlier.mockResolvedValue({
+        ok: true, more: false,
+        deals: [{ dealId: 'd_open01', matches: { lookedUp: true, companies: [], deals: [{ id: 'opp-c1', name: 'Contoso rollout', stageLabel: 'Meeting', ownerName: '', partner: { kind: 'none' } }] } }],
+      } as never);
+      const linked = EARLIER.map((d) => (d.id === 'd_open01' ? { ...d, crmId: 'opp-c1' } : d));
+      crmActions.link.mockResolvedValue({ ok: true, snapshot: { value: { companyId: 'co_abcdefghij', deals: linked, registrations: [], dealFlows: [], crm: [] }, issues: [] } });
+      const { user } = setup({ crm: CRM, crmActions, deals: EARLIER });
+      const panel = await screen.findByRole('region', { name: COPY.EARLIER_TITLE('Twenty') });
+      // Twenty is asked nothing until the person asks.
+      expect(crmActions.earlier).not.toHaveBeenCalled();
+      await user.click(within(panel).getByRole('button', { name: COPY.EARLIER_LOOK_UP('Twenty') }));
+      expect(crmActions.earlier).toHaveBeenCalledWith({});
+      await user.click(await within(panel).findByRole('button', { name: COPY.EARLIER_LINK }));
+      expect(crmActions.link).toHaveBeenCalledWith({ dealId: 'd_open01', crmDealId: 'opp-c1' });
+      await waitFor(() => expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull());
+      expect(within(rows().find((r) => r.textContent?.includes('Contoso'))!).getByRole('link', { name: COPY.CRM_OPEN('Twenty') }))
+        .toHaveAttribute('href', 'https://crm.example.com/object/opportunity/opp-c1');
+    });
+
+    it('are not shown to a viewer, without a CRM, or before the match', () => {
+      const crmActions = actions();
+      const { readAgain } = setup({ crm: CRM, crmActions, deals: EARLIER, viewer: true });
+      expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull();
+      readAgain({ viewer: false, crm: { ...CRM, matched: false }, readAt: '2026-12-01T09:01:00.000Z' });
+      expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull();
+      readAgain({ viewer: false, crm: null, readAt: '2026-12-01T09:02:00.000Z' });
+      expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull();
+      expect(crmActions.earlier).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the answer to a registration', () => {
+    const waiting = registration({ partnerId: NORTH });
+
+    it('shows what Twenty has at the customer, and Accept sends the way picked', async () => {
+      const crmActions = actions();
+      const accept = vi.fn(async () => ({ ok: false as const, error: 'unavailable' as const, message: COPY.CRM_UNREACHABLE('Twenty') }));
+      at('registration=dr_a00001');
+      const { user } = setup({ crm: CRM, crmActions, registrations: [waiting], answers: { accept } });
+      const dialog = await screen.findByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') });
+      expect(await within(dialog).findByText(COPY.REGISTRATION_CRM_NONE('Twenty'))).toBeInTheDocument();
+      expect(crmActions.matches).toHaveBeenCalledWith({ website: 'northwind.example', partnerId: NORTH });
+      await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
+      await waitFor(() => expect(accept).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z', crm: { mode: 'create' } }));
+    });
+
+    it('before the match it is as without a CRM: the pipeline line, and nothing asked of Twenty', async () => {
+      const crmActions = actions();
+      at('registration=dr_a00001');
+      setup({ crm: { ...CRM, matched: false }, crmActions, registrations: [waiting] });
+      const dialog = await screen.findByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') });
+      expect(dialog).toHaveTextContent(COPY.REGISTRATION_PIPELINE);
+      expect(crmActions.matches).not.toHaveBeenCalled();
+    });
   });
 });

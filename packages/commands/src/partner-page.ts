@@ -70,6 +70,13 @@ export interface MyRegistration {
   note: string;
   /** An accepted registration whose deal is in the book; else null (waiting, declined, or the deal removed). */
   deal: RegistrationDeal | null;
+  /**
+   * Only on the person's own rows: the row's stamp while it waits (the time it was registered), else null. It is what
+   * Withdraw names, so a row the company answered meanwhile is refused. [builder's call] Never answered once the row is
+   * answered, so a change's time stays unseen. In the company's list (ruling F3) only on the person's own waiting rows,
+   * while Register deals is ticked; left out of every other row there. Costs if wrong: one optional field and one option.
+   */
+  updatedAt?: IsoDateTime | null;
 }
 
 export interface PartnerTypeOption { partnerId: string; partnerType: PartnerType; block: RegisterBlock | null }
@@ -94,6 +101,7 @@ export interface PartnerPage {
 }
 
 const readInput = z.object({}).strict();
+const withdrawInput = z.object({ id: z.string().min(1).max(64), expectedUpdatedAt: z.string().max(64).nullable() }).strict();
 /** Lengths and the rest are core's to judge, with its own messages; these only keep a hostile body small. */
 const submitInput = z.object({
   partnerId: z.string().min(1).max(64), customer: z.string().max(1000), customerWebsite: z.string().max(1000),
@@ -119,7 +127,7 @@ const isUnavailable = (error: Failure['error']): boolean => !['invalid', 'confli
  * only where the next step shows, and false without it.
  */
 export const myRegistrationOf = (
-  row: Registration, deals: readonly Deal[], options: { nextStep: boolean; mayChange?: (deal: Deal) => boolean },
+  row: Registration, deals: readonly Deal[], options: { nextStep: boolean; mayChange?: (deal: Deal) => boolean; stamp?: boolean },
 ): MyRegistration => {
   const found = dealOfRegistration(row, deals);
   const shown = found?.status === 'open' && options.nextStep;
@@ -135,6 +143,7 @@ export const myRegistrationOf = (
     id: row.id, partnerId: row.partnerId, customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
     registeredOn: row.registeredOn, answerBy: row.answerBy, state: row.state, protectedUntil, extended: extendedOn !== null,
     reason: row.reason, note: row.note, deal,
+    ...(options.stamp ? { updatedAt: row.state === 'waiting' ? row.updatedAt : null } : {}),
   };
 };
 
@@ -174,7 +183,7 @@ export async function readMyRegistrations(deps: Deps, actor: Actor, input: unkno
     timeZone: await ownerTimeZone(deps, entry.ownerUserId), now: deps.clock(),
     partnerTypes: mine.map((p) => ({ partnerId: p.id, partnerType: p.partnerType, block: registerBlock(p) })),
     registrations: [...rows].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
-      .map((r) => myRegistrationOf(r, dealsOf, { nextStep: true, mayChange })),
+      .map((r) => myRegistrationOf(r, dealsOf, { nextStep: true, mayChange, stamp: true })),
   });
 }
 
@@ -226,5 +235,29 @@ export async function submitRegistration(
   if (!row) throw new Error('registration_without_id');
   await record(deps, named, 'registrations.submit', deals.fileId, [row.id]);
   // A new registration waits, so it has no deal; the book's deals are passed all the same, as every other caller does.
-  return ok({ registration: myRegistrationOf(row, out.snapshot.value.deals, { nextStep: true }) });
+  return ok({ registration: myRegistrationOf(row, out.snapshot.value.deals, { nextStep: true, stamp: true }) });
+}
+
+/**
+ * The person takes back their own registration while it waits for an answer (owner, 2026-11-29): its row leaves the
+ * Deals file, as a removed one does, and the event holds its id only. Core refuses a row that is not theirs (gone), one
+ * answered meanwhile (`COPY.REGISTRATION_ANSWERED`) and one changed since the person's page read it (conflict). The
+ * link's row is read again right before the write, as registering does.
+ */
+export async function withdrawRegistration(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<null>> {
+  const parsed = withdrawInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const who = await standing(deps, actor, 'registrations.withdraw');
+  if (!who.ok) return who;
+  const { entry, person, named } = who.standing;
+  const deals = await deps.directory.dealBook(named.companyId);
+  if (!deals || deals.ownerUserId !== entry.ownerUserId) return unavailable();
+  if (!(await liveLink(deps, named, 'registerDeals'))) return FORBIDDEN;
+  const change: RegistrationChange = {
+    kind: 'withdraw', id: parsed.data.id, expectedUpdatedAt: parsed.data.expectedUpdatedAt as IsoDateTime | null, registeredById: person.id,
+  };
+  const out = await deps.dealBooks.apply({ fileId: deals.fileId }, change, { now: deps.clock(), actor: actorLabel(named) });
+  if (!out.ok) return isUnavailable(out.error) ? unavailable(out.error) : fromStore(out);
+  await record(deps, named, 'registrations.withdraw', deals.fileId, [parsed.data.id]);
+  return ok(null);
 }

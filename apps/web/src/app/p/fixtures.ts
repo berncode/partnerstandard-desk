@@ -9,7 +9,7 @@ import { EXAMPLES, partnerSide, type PartnerCaseView } from '@partner-desk/core'
 
 export const registration = (over: Partial<MyRegistration> = {}): MyRegistration => ({
   id: 'dr_aaaaaa', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Support plan', value: 12000,
-  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, ...over,
+  registeredOn: '2026-11-27', answerBy: '2026-11-29T09:30:00.000Z', state: 'waiting', protectedUntil: null, extended: false, reason: null, note: '', deal: null, updatedAt: '2026-11-27T09:30:00.000Z', ...over,
 });
 
 /** The deal an accepted registration became, as its registrant sees it: open at the first stage, no Change, unless said otherwise. */
@@ -33,9 +33,12 @@ export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
   broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, lead: null, ...over,
 });
 
-export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => ({
-  ...registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null }), registeredByName: 'Lena Ortiz', ...over,
-});
+/** A row of the company's list: another person's as a rule, so without the stamp only the reader's own waiting rows carry (F3). */
+export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => {
+  const row: SharedRegistration = { ...registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null }), registeredByName: 'Lena Ortiz' };
+  delete row.updatedAt;
+  return { ...row, ...over };
+};
 
 export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({
   partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',

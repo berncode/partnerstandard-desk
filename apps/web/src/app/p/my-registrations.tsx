@@ -6,6 +6,7 @@ import { timeWithZoneIn } from '@/ui/dates';
 import { DealRowAnchor } from './deal-row-anchor';
 import { MY_REGISTRATIONS_HEADING_ID } from './focus-after-read';
 import { NextStepLine } from './next-step';
+import { WithdrawRegistration } from './withdraw-registration';
 
 /** What a row needs of its read besides itself: the currency, the owner's zone and the read's own clock. */
 export type RegistrationContext = Pick<PartnerPage, 'currency' | 'timeZone' | 'now'>;
@@ -86,6 +87,9 @@ export function RegistrationRow({ row, page, today, who }: { row: MyRegistration
       </div>
       <p className="text-xs text-ink-3">{who ?? COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
       <Standing row={row} page={page} today={today} />
+      {/* Only the person's own rows, while they wait: those carry their stamp, in their own list and in the company-wide
+          list that takes its place (ruling F3); no other row has one. */}
+      {row.state === 'waiting' && row.updatedAt !== undefined && <WithdrawRegistration id={row.id} updatedAt={row.updatedAt} />}
     </>
   );
   const ROW = 'grid gap-0.5 px-3 py-2';

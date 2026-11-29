@@ -1,5 +1,6 @@
 import { addDeal, changePartner, ownerOf, readPartners, type Actor } from '@partner-desk/commands';
-import { newCompanyFacts } from '@partner-desk/core';
+import { newCompanyFacts, type CrmDeal } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { makeTestDeps } from '@partner-desk/commands/testing';
 import { COPY } from '@partner-desk/copy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +15,10 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { crmPickTypeAction, crmReadNow, dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } = await import('./deals');
+const {
+  crmCreateDealAction, crmCustomerMatchesAction, crmEarlierDealsAction, crmLinkDealAction, crmPickTypeAction, crmReadNow, dealAdd, dealChange, dealFlowSet,
+  dealRemove, dealsImport, dealsRead, dealsRecreate,
+} = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -227,6 +231,16 @@ describe('the CRM on the Deals page', () => {
     expect(await crmReadNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 
+  it('dealsRead names the CRM deals PartnerStandard Desk added there (the CRM tab’s made rows)', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    await connect();
+    const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    await state.deps.dealBooks.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_made01', kind: 'made', crmId: 'opp-made', crmName: 'Rollout', desk: '' } },
+      { now: '2026-11-27T09:10:00.000Z', actor: 'Anna' });
+    expect(await dealsRead({ withCrm: true })).toMatchObject({ ok: true, crm: { made: ['opp-made'] } });
+  });
+
   it('crmPickTypeAction saves the pick for the signed-in person’s company, and answers no file', async () => {
     const partnerId = await partnerType('reseller');
     await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
@@ -239,5 +253,87 @@ describe('the CRM on the Deals page', () => {
     expect(await crmPickTypeAction({ crmDealId: 'crm-9', partnerId: 'p_nobody' })).toMatchObject({ ok: false });
     state.session = null;
     expect(await crmPickTypeAction({ crmDealId: 'crm-9', partnerId })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+});
+
+describe('writing deals to Twenty from the Deals page', () => {
+  const NORTHWIND = { id: 'crm-nw', name: 'Northwind', website: 'northwind.example' };
+  const OPEN_DEAL: CrmDeal = {
+    id: 'opp-1', name: 'Northwind rollout', company: NORTHWIND, partnerCompanyIds: [], stage: 'NEW', stageChangedAt: null, amount: null, closeDate: null,
+    ownerName: 'Ruth Meyer', updatedAt: '2026-11-20T09:00:00.000Z', deletedAt: null,
+  };
+  /** A reseller with one open deal here (Northwind), and Twenty connected and matched, with one deal at Northwind. */
+  async function world() {
+    const crm = createFakeCrm({ companies: [NORTHWIND], deals: [OPEN_DEAL] });
+    state.deps.crmFor = () => crm;
+    const partnerId = await partnerType('reseller');
+    const added = await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Northwind', customerWebsite: 'https://northwind.example' } });
+    if (!added.ok || !added.value.entityId) throw new Error('setup');
+    const saved = await state.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    await state.deps.crmConnections.markMatched(saved.id, '2026-11-27T09:00:00.000Z');
+    const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+    await state.deps.dealBooks.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_stage1', kind: 'stage', crmId: 'NEW', crmName: 'New', desk: 'registered' } },
+      { now: '2026-11-27T09:00:00.000Z', actor: 'Anna' });
+    return { crm, partnerId, dealId: added.value.entityId };
+  }
+  const NO_DEAL = { lookedUp: true, companies: [NORTHWIND], deals: [{ id: 'opp-1', name: 'Northwind rollout', stageLabel: 'New', ownerName: 'Ruth Meyer', partner: { kind: 'none' } }] };
+
+  it('crmCustomerMatchesAction answers what Twenty has at a website for a partner type', async () => {
+    const { partnerId } = await world();
+    expect(await crmCustomerMatchesAction({ website: 'https://www.northwind.example', partnerId })).toEqual({ ok: true, ...NO_DEAL });
+  });
+
+  it('crmEarlierDealsAction answers the open deals only here, with what Twenty has at each customer', async () => {
+    const { dealId } = await world();
+    expect(await crmEarlierDealsAction()).toEqual({ ok: true, more: false, deals: [{ dealId, matches: NO_DEAL }] });
+    expect(await crmEarlierDealsAction({ after: dealId })).toEqual({ ok: true, more: false, deals: [] });
+  });
+
+  it('crmLinkDealAction links a deal here to the deal in Twenty, and answers the file', async () => {
+    const { crm, dealId } = await world();
+    const out = await crmLinkDealAction({ dealId, crmDealId: 'opp-1' });
+    expect(out.ok && out.snapshot.value.deals.find((d) => d.id === dealId)?.crmId).toBe('opp-1');
+    const there = await crm.deal('opp-1', { until: Number.MAX_SAFE_INTEGER });
+    expect(there.ok && there.value?.partnerCompanyIds).toHaveLength(1);
+  });
+
+  it('crmCreateDealAction creates a deal here in Twenty, and answers the file', async () => {
+    const { dealId } = await world();
+    const out = await crmCreateDealAction({ dealId });
+    const crmId = out.ok ? out.snapshot.value.deals.find((d) => d.id === dealId)?.crmId : undefined;
+    expect(crmId).toEqual(expect.any(String));
+    expect(crmId).not.toBe('opp-1');
+  });
+
+  it('takes the company from the session, never from the input, refuses keys it doesn’t know, and answers auth when signed out', async () => {
+    const { partnerId, dealId } = await world();
+    const other = { companyId: 'co_bbbbbbbbbb' };
+    expect(await crmCustomerMatchesAction({ ...other, website: 'northwind.example', partnerId })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crmEarlierDealsAction(other)).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crmLinkDealAction({ ...other, dealId, crmDealId: 'opp-1' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crmCreateDealAction({ ...other, dealId })).toMatchObject({ ok: false, error: 'invalid' });
+    state.session = null;
+    for (const out of [
+      await crmCustomerMatchesAction({ website: 'northwind.example', partnerId }), await crmEarlierDealsAction(),
+      await crmLinkDealAction({ dealId, crmDealId: 'opp-1' }), await crmCreateDealAction({ dealId }),
+    ]) expect(out).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+
+  it('dealRemove passes the answer to Remove’s question: delete moves the deal in Twenty to its trash', async () => {
+    const { crm, dealId } = await world();
+    expect((await crmLinkDealAction({ dealId, crmDealId: 'opp-1' })).ok).toBe(true);
+    // Connected, a deal from Twenty needs the answer.
+    expect(await dealRemove({ id: dealId })).toMatchObject({ ok: false, error: 'invalid' });
+    const removed = await dealRemove({ id: dealId, inCrm: 'delete' });
+    expect(removed.ok && removed.snapshot.value.deals).toEqual([]);
+    expect(await crm.deal('opp-1', { until: Number.MAX_SAFE_INTEGER })).toEqual({ ok: true, value: null });
+  });
+
+  it('dealRemove refuses an answer about the CRM without one connected', async () => {
+    const partnerId = await partnerType('reseller');
+    const added = await dealAdd({ values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!added.ok) throw new Error(added.message);
+    expect(await dealRemove({ id: added.entityId, inCrm: 'keep' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await dealRemove({ id: added.entityId, inCrm: 'keep', extra: 1 })).toMatchObject({ ok: false, error: 'invalid' });
   });
 });

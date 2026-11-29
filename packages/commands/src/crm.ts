@@ -1,10 +1,11 @@
 // A company's CRM connection (Connect a CRM, part 1): connect Twenty with its address and a key, add what Desk needs
 // there, match its stages and partners, pick a deal's partner type, and read its partner deals into the Deals file.
 // Our database holds the connection (crm-connections.ts); what the CRM's stages, companies and deals mean in Desk lives
-// in the Deals file's CRM tab. Only the setup writes to the CRM. Events and logs carry ids only, never a key or a name.
+// in the Deals file's CRM tab. Of these, only the setup writes to the CRM (deals are written there by crm-push.ts).
+// Events and logs carry ids only, never a key or a name.
 import {
   crmProblems, DEAL_STAGES, newCompanyFacts, newId, planCrmRead, proposePartner, proposeStageMatch,
-  stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeskStage, type CrmFailure, type CrmKind,
+  stageMatchOf, type ChangeStamp, type CrmCompany, type CrmDeadline, type CrmDeskStage, type CrmFailure, type CrmKind,
   type CrmProblem, type CrmRow, type CrmSetup, type CrmStage, type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
@@ -13,6 +14,9 @@ import { z } from 'zod';
 import { can } from './access';
 import type { Actor } from './actor';
 import type { CrmConnection } from './crm-connections';
+import {
+  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, noCrm, NOT_CONNECTED, pastOf, type Connected,
+} from './crm-shared';
 import { dealsEntry, emptyBook, ensureDealBook, partnerBookOf, stampOf, withCompany } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
@@ -46,8 +50,6 @@ const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.stri
 const syncInput = z.object({ companyId, full: z.boolean().optional() }).strict();
 const searchInput = z.object({ companyId, query: z.string().trim().min(2).max(100) }).strict();
 
-/** Before a connection, or another person's: nothing to work on. */
-const NOT_CONNECTED: Failure = { ok: false, error: 'not_found', message: COPY.GONE };
 /** The CRM's link for a deal, with this in place of its id: the screens put the id there (Ruling H). */
 const DEAL_ID_SLOT = '{id}';
 
@@ -58,18 +60,8 @@ const DEAL_ID_SLOT = '{id}';
 export type CrmBudget = CrmDeadline;
 /** A read's budget when the caller gives none: "Read now" and a pick. */
 export const CRM_READ_BUDGET_MS = 25_000;
-/**
- * The one deadline of connecting, setting up, matching (its read included) and the match screen's search, for every
- * call to the CRM they make: a server action runs up to 60 seconds, and a slow CRM must never hold it past that.
- */
-export const CRM_COMMAND_BUDGET_MS = 40_000;
-
-/** A deadline `ms` from now, on the commands' own clock (a test's clock too). */
-function deadlineIn(deps: Deps, ms: number): CrmDeadline {
-  const now = () => Date.parse(deps.clock());
-  return { until: now() + ms, now };
-}
-const pastOf = (deadline: CrmDeadline): boolean => (deadline.now ?? Date.now)() >= deadline.until;
+/** The one deadline of a command that asks the CRM (crm-shared.ts). */
+export { CRM_COMMAND_BUDGET_MS } from './crm-shared';
 
 /** What Settings and the Deals page show of the connection. The key never: its last four characters only. */
 export interface CrmStatus {
@@ -110,32 +102,6 @@ export interface CrmFirstRead {
   problems: number;
 }
 
-/**
- * The CRM at a connection's address; null without `crmFor`, which the commands then answer as a CRM that can't be
- * reached (final review, A4). Never a fake CRM: an empty one's full pass would remove every CRM deal. The commands'
- * test deps set the fake on purpose.
- */
-function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter | null {
-  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl }, key) : null;
-}
-/** No CRM adapter to call (`crmOf` null). */
-const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
-
-/** A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found. */
-function fromCrm(failure: CrmFailure, crm: string): Failure {
-  switch (failure.error) {
-    case 'auth':
-    case 'forbidden':
-      return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
-    case 'address':
-      return { ok: false, error: 'invalid', message: COPY.CRM_ADDRESS };
-    case 'old_version':
-      return { ok: false, error: 'invalid', message: failure.message };
-    default:
-      return { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) };
-  }
-}
-
 /** The connect form's answer: at the field the person must change, the key or the address. */
 function atField(failure: CrmFailure, crm: string): Failure {
   const out = fromCrm(failure, crm);
@@ -164,45 +130,21 @@ function cleanAddress(text: string): string | null {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-type Connected = { ok: true; connection: CrmConnection; crm: CrmAdapter; name: string };
-
-/** The company's connection, the actor's own, with its CRM reached with its key; refused while the key is refused. */
-async function connectedOf(deps: Deps, actor: Actor, company: string): Promise<Connected | Failure> {
-  const connection = await deps.crmConnections.forCompany(company);
-  if (!connection || connection.userId !== actor.userId) return NOT_CONNECTED;
-  const name = CRM_NAMES[connection.kind];
-  if (connection.status === 'needs_key') return fromCrm({ ok: false, error: 'auth', message: '' }, name);
-  const key = await deps.crmConnections.key(connection.id);
-  // A key that can't be decrypted any more (the server's secret changed) is no key: a new one must be pasted.
-  if (key === null) {
-    await deps.crmConnections.markNeedsKey(connection.id);
-    return fromCrm({ ok: false, error: 'auth', message: '' }, name);
-  }
-  const crm = crmOf(deps, connection, key);
-  return crm === null ? noCrm(name) : { ok: true, connection, crm, name };
-}
-
-/** A call to the CRM failed: a refused key marks the connection, so nothing is read until a new one is saved. */
-async function crmFailed(deps: Deps, connection: CrmConnection, failure: CrmFailure, name: string): Promise<Failure> {
-  if (failure.error === 'auth') await deps.crmConnections.markNeedsKey(connection.id);
-  return fromCrm(failure, name);
-}
-
 /** The Deals file as it is now, or the empty book before the company's first deal. */
-async function bookOf(deps: Deps, company: string, fileId: string | null): Promise<{ ok: true; snapshot: Snapshot<DealBook> } | Failure> {
+export async function bookOf(deps: Deps, company: string, fileId: string | null): Promise<{ ok: true; snapshot: Snapshot<DealBook> } | Failure> {
   if (fileId === null) return { ok: true, snapshot: { value: emptyBook(company), issues: [] } };
   const read = await deps.dealBooks.read({ fileId });
   return read.ok ? { ok: true, snapshot: withCompany(read.snapshot, company) } : fromStore(read);
 }
 
-type Written = { ok: true; fileId: string | null; snapshot: Snapshot<DealBook>; dealIds: string[]; wrote: boolean };
+export type Written = { ok: true; fileId: string | null; snapshot: Snapshot<DealBook>; dealIds: string[]; wrote: boolean };
 
 /**
  * Writes what `plan` makes of the Deals file as it is now, in one write, and nothing when it makes nothing. The file is
  * made only for a plan that writes. A write that meets another (a deal added or removed meanwhile, `conflict` or
  * `not_found`) reads the file again and plans once more: the conflict check of a read.
  */
-async function writePlan(
+export async function writePlan(
   deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, plan: (book: DealBook) => DealBookChange[], stamp: ChangeStamp,
 ): Promise<Written | Failure> {
   let fileId = entry?.fileId ?? null;
@@ -240,7 +182,7 @@ function dealIdsOf(changes: DealBookChange[], entityIds: Array<string | null>): 
 }
 
 /** The company's currency, from Company facts: the starting one before the file is made; a file that can't be read fails. */
-async function currencyOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; currency: string } | Failure> {
+export async function currencyOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; currency: string } | Failure> {
   const entry = await deps.directory.companyFacts(company);
   if (!entry) return { ok: true, currency: newCompanyFacts('').currency };
   if (!isOwner(actor, entry) || !can(actor, 'companyFacts.read', entry)) return NOT_FOUND_FILE;
@@ -252,7 +194,7 @@ async function currencyOf(deps: Deps, actor: Actor, company: string): Promise<{ 
  * What a read plans with, beside the Deals file: the Partners file's rows, a row active when it is not at Exit and not
  * marked exited (Ruling I), and the company's currency.
  */
-async function readContext(deps: Deps, actor: Actor, company: string): Promise<
+export async function readContext(deps: Deps, actor: Actor, company: string): Promise<
   { ok: true; partners: { id: string; accountId: string; active: boolean }[]; currency: string } | Failure
 > {
   const book = await partnerBookOf(deps, actor, company);
@@ -264,7 +206,7 @@ async function readContext(deps: Deps, actor: Actor, company: string): Promise<
 }
 
 /** The stamp of what a read writes: its time, and "From Twenty" as the one who wrote it. Each new row gets a new id. */
-const crmStamp = (at: IsoDateTime, crm: string): ChangeStamp => ({ now: at, actor: COPY.CRM_STAMP(crm), newId });
+export const crmStamp = (at: IsoDateTime, crm: string): ChangeStamp => ({ now: at, actor: COPY.CRM_STAMP(crm), newId });
 
 type ReadOutcome = { changed: number; more: boolean; snapshot: Snapshot<DealBook> | null };
 
@@ -339,9 +281,10 @@ async function readCrm(
 
 /**
  * On the full pass, the CRM deals of the Deals file it doesn't list (`listed`: those it does, and the page just read),
- * each with a Desk row or a kept row, that the CRM says it no longer has (in the trash, or deleted for good): asked one
- * by one with `deal`, at most CRM_GONE_CHECKS, a different share each day, within the read's deadline. Best effort: a
- * file that can't be read, a failure or the deadline ends the asking, and a deal not asked about counts as there.
+ * each with a Desk row, or a kept, made or problem row, that the CRM says it no longer has (in the trash, or deleted for
+ * good): asked one by one with `deal`, at most CRM_GONE_CHECKS, the next share each day (the day's turn starts
+ * CRM_GONE_CHECKS further on), within the read's deadline. Best effort: a file that can't be read, a failure or the
+ * deadline ends the asking, and a deal not asked about counts as there.
  */
 async function goneOf(
   deps: Deps, company: string, entry: { fileId: string } | null, connected: Connected, listed: Set<string>, at: IsoDateTime, deadline: CrmDeadline,
@@ -352,10 +295,11 @@ async function goneOf(
   const book = read.snapshot.value;
   const ids = [...new Set([
     ...book.deals.flatMap((deal) => (deal.crmId === null ? [] : [deal.crmId])),
-    ...book.crm.filter((row) => row.kind === 'kept').map((row) => row.crmId),
+    ...book.crm.filter((row) => row.kind === 'kept' || row.kind === 'made' || row.kind === 'problem').map((row) => row.crmId),
   ])].filter((id) => !listed.has(id));
   if (ids.length === 0) return [];
-  const start = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS) % ids.length;
+  const day = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS);
+  const start = (day * CRM_GONE_CHECKS) % ids.length;
   const turn = [...ids.slice(start), ...ids.slice(0, start)].slice(0, CRM_GONE_CHECKS);
   const gone: string[] = [];
   for (const id of turn) {
@@ -401,7 +345,7 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
  * Only then is the connection saved: a key the CRM refused is never kept. At the address of the company's connection
  * (the same address once cleaned: scheme, host and path), only its key changes, and its match, cursor and times stay,
  * so a renewed key reads on where the old one stopped (final review, B-C1); another address replaces it with a new
- * one. It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
+ * one, refused while the Deals file holds deals from the CRM at the old address (ruling F1). It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
  * that admin's account leaves it. Answers what the CRM has, for the preview, and whether the connection is matched.
  * Records `crm.connect` with the connection's id.
  */
@@ -418,6 +362,17 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (key === null) return refused('key', COPY.CRM_KEY_REFUSED(name));
   const baseUrl = cleanAddress(parsed.data.baseUrl);
   if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
+  // Another address while the Deals file holds deals from the CRM at the old one (ruling F1): refused before the new CRM
+  // is asked, since its first full pass would take those deals off the list, won and lost ones too, and its gone checks
+  // would remove them for good with their Desk-only fields and their registrations' links.
+  const existing = await deps.crmConnections.forCompany(company);
+  if (existing !== null && (existing.kind !== kind || existing.baseUrl !== baseUrl)) {
+    const book = await bookOf(deps, company, target.entry?.fileId ?? null);
+    if (!book.ok) return book;
+    if (book.snapshot.value.deals.some((deal) => deal.crmId !== null)) {
+      return refused('baseUrl', COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl));
+    }
+  }
   const crm = crmOf(deps, { kind, baseUrl }, key);
   if (crm === null) return noCrm(name);
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
@@ -425,12 +380,32 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (!checked.ok) return atField(checked, name);
   const setup = await crm.inspect(deadline);
   if (!setup.ok) return atField(setup, name);
-  const existing = await deps.crmConnections.forCompany(company);
   const same = existing !== null && existing.userId === actor.userId && existing.kind === kind && existing.baseUrl === baseUrl;
   const kept = same ? await deps.crmConnections.replaceKey(existing.id, key) : null;
   const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
   return ok({ setup: setup.value, matched: connection.matchedAt !== null });
+});
+
+/**
+ * Disconnects the company's CRM (part 2, point 9): Desk stops reading it and empties the key, and keeps the connection's
+ * id, match and cursor, so connecting again at the same address restores every link. Everything in the CRM stays as it
+ * is, the field Partner too, and the deals stay on the list with their last values, changed in Desk again. A person's
+ * only, never an agent's. Not found without the actor's own connection; already off, nothing more to do and no event.
+ * Records `crm.disconnect` with the connection's id.
+ */
+export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<null>> {
+  const parsed = companyInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const company = parsed.data.companyId;
+  const target = await dealsEntry(deps, actor, company, 'crm.disconnect');
+  if (!target.ok) return target;
+  const connection = await deps.crmConnections.forCompany(company);
+  if (!connection || connection.userId !== actor.userId) return NOT_CONNECTED;
+  if (connection.status === 'off') return ok(null);
+  await deps.crmConnections.disconnect(connection.id);
+  await record(deps, actor, 'crm.disconnect', '', [connection.id]);
+  return ok(null);
 });
 
 /**

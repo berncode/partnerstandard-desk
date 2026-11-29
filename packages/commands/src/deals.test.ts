@@ -4,7 +4,7 @@ import { COPY } from '@partner-desk/copy';
 import { StoreFailure } from '@partner-desk/storage';
 import { ownerOf, type Actor } from './actor';
 import type { PartnerLink } from './directory';
-import { addDeal, changeDeal, importDeals, readDeals, recreateDealBook, removeDeal, setDealFlow } from './deals';
+import { addDeal, changeDeal, crmWrites, importDeals, readDeals, recreateDealBook, removeDeal, setDealFlow } from './deals';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN, NOT_FOUND_FILE } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -696,6 +696,33 @@ describe('adding and importing while a CRM is connected', () => {
     await world.deps.crmConnections.markNeedsKey(connection.id);
     expect(await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).toMatchObject({ ok: false, message: COPY.CRM_ADD_THERE('Twenty') });
     expect((await changeDeal(world.deps, owner, { companyId, id: world.dealId, patch: { nextStep: 'Call' } })).ok).toBe(true);
+  });
+});
+
+describe('a disconnected CRM (status off)', () => {
+  it('counts as not connected: crmWrites answers none, and adding and importing work again', async () => {
+    const world = await withDeal();
+    const connection = await world.deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    await world.deps.crmConnections.markMatched(connection.id, TEST_NOW);
+    expect(await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).toMatchObject({ ok: false, message: COPY.CRM_ADD_THERE('Twenty') });
+    await world.deps.crmConnections.disconnect(connection.id);
+    expect(await crmWrites(world.deps, companyId)).toBeNull();
+    expect((await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).ok).toBe(true);
+    expect((await importDeals(world.deps, owner, { companyId, partnerId: world.partnerId, changes: [{ kind: 'add', values: values(world.partnerId) }] })).ok).toBe(true);
+  });
+});
+
+describe('crmWrites', () => {
+  it('answers the connection once it is matched, a key Twenty refused too; none before the match or without one', async () => {
+    const deps = makeTestDeps();
+    expect(await crmWrites(deps, companyId)).toBeNull();
+    const connection = await deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    expect(await crmWrites(deps, companyId)).toBeNull();
+    await deps.crmConnections.markMatched(connection.id, TEST_NOW);
+    expect(await crmWrites(deps, companyId)).toMatchObject({ id: connection.id, status: 'active' });
+    await deps.crmConnections.markNeedsKey(connection.id);
+    expect(await crmWrites(deps, companyId)).toMatchObject({ id: connection.id, status: 'needs_key' });
+    expect(await crmWrites(deps, 'co_bbbbbbbbbb')).toBeNull();
   });
 });
 

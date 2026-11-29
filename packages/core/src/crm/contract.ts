@@ -11,9 +11,10 @@ export interface CrmFailure {
   /**
    * auth: the key was refused. forbidden: the key may not do this. unavailable: the CRM didn't answer, or answered with
    * an error of its own. not_found: no such thing. invalid: the CRM refused what was sent. old_version: the CRM is older
-   * than Desk supports. address: the address may not be called.
+   * than Desk supports. address: the address may not be called. conflict: the CRM has this already (Twenty: a company
+   * with this website, its trash included).
    */
-  error: 'auth' | 'forbidden' | 'unavailable' | 'not_found' | 'invalid' | 'old_version' | 'address';
+  error: 'auth' | 'forbidden' | 'unavailable' | 'not_found' | 'invalid' | 'old_version' | 'address' | 'conflict';
   message: string;
 }
 
@@ -51,6 +52,20 @@ export interface CrmDeal {
   updatedAt: IsoDateTime;
   /** Set while the deal is in the CRM's trash. */
   deletedAt: IsoDateTime | null;
+}
+
+/** A deal of one company, with the name of its partner: '' when the deal names none. */
+export interface CrmDealAt extends CrmDeal {
+  partnerName: string;
+}
+
+/** What Desk sends to open a deal in the CRM. */
+export interface CrmNewDeal {
+  name: string;
+  companyId: string | null;
+  partnerCompanyId: string;
+  stage: string;
+  amount: { value: number; currency: string } | null;
 }
 
 /**
@@ -113,6 +128,15 @@ export interface CrmAdapter {
   deal(id: string, deadline?: CrmDeadline): Promise<CrmResult<CrmDeal | null>>;
   /** The ids of every deal that names a partner, none in the trash. At the `deadline`, `unavailable`: never part of them. */
   partnerDealIds(deadline?: CrmDeadline): Promise<CrmResult<string[]>>;
+  /** The company's deals, none in the trash, the last changed first, at most 20. */
+  dealsAt(companyId: string, deadline?: CrmDeadline): Promise<CrmResult<CrmDealAt[]>>;
+  /** website: a bare domain or ''. `conflict` when the website is taken. */
+  createCompany(input: { name: string; website: string }, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany>>;
+  createDeal(input: CrmNewDeal, deadline?: CrmDeadline): Promise<CrmResult<CrmDeal>>;
+  /** null clears it. `not_found`: no such deal, or it is in the trash. */
+  setPartner(dealId: string, partnerCompanyId: string | null, deadline?: CrmDeadline): Promise<CrmResult<CrmDeal>>;
+  /** To the CRM's trash. `not_found` when it isn't there (in the trash already, or gone). */
+  trashDeal(dealId: string, deadline?: CrmDeadline): Promise<CrmResult<null>>;
   /** Where a person opens the deal in the CRM. */
   dealUrl(id: string): string;
 }

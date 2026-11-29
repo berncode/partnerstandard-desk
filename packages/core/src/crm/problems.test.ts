@@ -38,5 +38,11 @@ describe('crmProblems', () => {
   it('writes the code a problem row holds', () => {
     expect(crmProblemCode('stage', 'DISQUALIFIED')).toBe('stage:DISQUALIFIED');
     expect(crmProblemCode('two_partners')).toBe('two_partners');
+    expect(crmProblemCode('protected', 'r_abc123')).toBe('protected:r_abc123');
+  });
+
+  it('lists a protected problem', () => {
+    expect(crmProblems(book(problem('cr_gggggg', 'protected:r_abc123'))))
+      .toContainEqual(expect.objectContaining({ kind: 'protected', detail: 'r_abc123' }));
   });
 });

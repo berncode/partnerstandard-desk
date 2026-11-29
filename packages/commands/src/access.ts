@@ -24,11 +24,18 @@ export const COMMAND_NAMES = [
   'deals.setFlow',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
+  // A person at a partner takes back their own registration while it waits (Connect a CRM, part 2, owner 2026-11-29).
+  'registrations.withdraw',
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
   // A company's CRM connection (Connect a CRM, part 1): its state, connecting, adding what Desk needs, the match, a deal's
   // partner type, reading the CRM, what the match screen proposes, and its search for a CRM company by name.
   'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  // Writing deals to the CRM (part 2): what the CRM has at a registration's customer, the open deals Desk had before the
+  // connection, and linking or creating one of those there. Accepting and removing keep their own commands.
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+  // Disconnecting: stops reading, keeps the ids so a reconnect restores every link (part 2, point 9).
+  'crm.disconnect',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -71,6 +78,10 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   // type is a person's answer to a problem, and reading the CRM writes as the CRM; an agent reads the deals as they are.
   // The candidates and the company search ask the CRM with the key: the match screen's, not a tool [builder's call].
   'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  // Only a person writes to the CRM (part 2); the lookups before a write ask the CRM with the key, as the candidates do.
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+  // Disconnecting changes the connection: a person's, never an agent's.
+  'crm.disconnect',
 ];
 
 /**
@@ -81,7 +92,7 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
  * agent at any level included.
  */
 export const PARTNER_PERSON_COMMANDS: readonly CommandName[] = [
-  'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+  'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
   'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
 ];
 
@@ -109,7 +120,7 @@ export const NEXT_STEP_NEED = ['registerDeals', 'sharedDeals'] as const satisfie
  * instead of ending the session, and the check sits in the command, not in this list.
  */
 export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, AccessNeed>>> = {
-  'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+  'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals', 'registrations.withdraw': 'registerDeals',
   'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
   'partnerView.plan': null, 'partnerView.nextStep': NEXT_STEP_NEED, 'partnerView.reviewDeals': 'reviewSummaries',
 };
@@ -123,7 +134,7 @@ export const ADMIN_COMMANDS: readonly CommandName[] = [
   'trash.list', 'trash.restore',
   // The CRM panel on Settings is the admin's, as Storage is [builder's call]: a partner manager reads the CRM and picks a
   // deal's partner type on Deals.
-  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
+  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
 ];
 
 /**

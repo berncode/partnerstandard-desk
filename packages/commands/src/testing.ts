@@ -755,7 +755,7 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
       return row ? plain(row) : null;
     },
     async key(id) {
-      return find(id)?.key ?? null;
+      return find(id)?.key || null;
     },
     async save({ userId, companyId, kind, baseUrl, key }) {
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.companyId === companyId) rows.splice(i, 1);
@@ -769,7 +769,9 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
     async replaceKey(id, key) {
       const row = find(id);
       if (!row) return null;
+      const wasOff = row.status === 'off';
       Object.assign(row, { key, keyLast4: key.slice(-4), status: 'active' as const });
+      if (wasOff) Object.assign(row, { cursor: null, walkedAt: null, lastFullAt: null });
       return plain(row);
     },
     async markMatched(id, at) {
@@ -790,7 +792,11 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
     },
     async markNeedsKey(id) {
       const row = find(id);
-      if (row) row.status = 'needs_key';
+      if (row && row.status !== 'off') row.status = 'needs_key';
+    },
+    async disconnect(id) {
+      const row = find(id);
+      if (row) Object.assign(row, { status: 'off' as const, key: '', keyLast4: '' });
     },
     async due(at, everyMs) {
       const before = Date.parse(at) - everyMs;

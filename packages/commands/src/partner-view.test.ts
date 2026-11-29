@@ -302,6 +302,25 @@ describe('readSharedDeals', () => {
     expect(w.deps.events.events).toEqual([]);
   });
 
+  it('the person’s own waiting row carries its stamp, for Withdraw, only with Register deals; no other row does (ruling F3)', async () => {
+    const w = await setup();
+    const mine = await w.deps.dealBooks.apply({ fileId: w.dealsFile.fileId }, {
+      kind: 'register', registeredOn: '2026-11-26', answerHours: 48,
+      values: { partnerId: 'p_res001', registeredById: 'e_benk01', customer: 'Alpine Ski', customerWebsite: 'alpineski.example', workDone: 'A call.' },
+    }, { now: '2026-11-26T08:00:00.000Z', actor: 'Test' });
+    if (!mine.ok) throw new Error('register');
+    const rows = value(await readSharedDeals(w.deps, w.ben, {})).registrations;
+    // Ben's waiting row has its stamp; Lena's waiting row and Ben's answered one have no stamp at all.
+    expect(rows.map((r) => [r.customer, r.updatedAt])).toEqual([
+      ['Alpine Ski', '2026-11-26T08:00:00.000Z'], ['Fourth Coffee', undefined], ['Wingtip', undefined],
+    ]);
+    expect(rows.filter((r) => 'updatedAt' in r).map((r) => r.customer)).toEqual(['Alpine Ski']);
+    // Without Register deals, Withdraw can't be done: no stamp, on the link row or in the session.
+    value(await setPartnerAccess(w.deps, owner, { companyId: COMPANY, accountId: 'a_lit001', personId: 'e_benk01', access: ['sharedDeals'] }));
+    const seeOnly = value(await readSharedDeals(w.deps, { ...w.ben, access: ['sharedDeals'] }, {}));
+    expect(seeOnly.registrations.filter((r) => 'updatedAt' in r)).toEqual([]);
+  });
+
   it('says which CRM the deals come from and when it was last read, and nothing else of the connection', async () => {
     const w = await setup();
     const saved = await w.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-secret-1234' });
@@ -313,6 +332,9 @@ describe('readSharedDeals', () => {
     await w.deps.crmConnections.markNeedsKey(saved.id);
     expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toStrictEqual({ kind: 'twenty', lastReadAt: '2026-11-27T09:00:00.000Z' });
     expect(JSON.stringify(r)).not.toMatch(/crm\.example|k-secret|1234|cursor/);
+    // Disconnected: the partner reads the list as without a CRM.
+    await w.deps.crmConnections.disconnect(saved.id);
+    expect(value(await readSharedDeals(w.deps, w.ben, {})).crm).toBeNull();
   });
 
   it('a deal shows its stage as it moves, and an accepted registration in the company’s list shows no next step', async () => {

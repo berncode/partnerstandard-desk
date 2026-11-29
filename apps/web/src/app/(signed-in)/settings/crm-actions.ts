@@ -3,7 +3,7 @@
 // Settings, "CRM" (design-crm-connection, "Connecting"): the admin connects, sets up and matches the company's CRM.
 // Each action acts for the signed-in person, on their own company only: the company id comes from the session, never
 // from the input. The key goes in once, on connect, and is never sent back.
-import { crmCandidates, crmConnect, crmMatch, crmSearchCompanies, crmSetUp, crmSync, type CrmCandidates, type CrmFirstRead } from '@partner-desk/commands';
+import { crmCandidates, crmConnect, crmDisconnect, crmMatch, crmSearchCompanies, crmSetUp, crmSync, type CrmCandidates, type CrmFirstRead } from '@partner-desk/commands';
 import type { CrmCompany, CrmSetup } from '@partner-desk/core';
 import type { RemoteOutcome } from '@/editor/remote';
 import { asOwner, done } from '../actions/context';
@@ -45,4 +45,12 @@ export async function crmSearchCompaniesAction(input: unknown): Promise<RemoteOu
 /** Reads the CRM once, now. */
 export async function crmSyncAction(): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
   return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId() })));
+}
+
+/** Disconnects the CRM: Desk stops reading it and empties the key; the matches stay, and so does everything in the CRM. */
+export async function crmDisconnectAction(): Promise<RemoteOutcome> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const out = await crmDisconnect(deps, actor, { companyId: await companyId() });
+    return done(out.ok ? { ok: true as const, value: {} } : out);
+  });
 }

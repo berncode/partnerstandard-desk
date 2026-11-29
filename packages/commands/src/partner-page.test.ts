@@ -4,9 +4,9 @@ import { COPY } from '@partner-desk/copy';
 import type { Actor, PartnerPersonActor } from './actor';
 import { addDeal, changeDeal, ensureDealBook, removeDeal } from './deals';
 import { emailHash } from './map-links';
-import { readMyRegistrations, REGISTRATION_LIMITS, submitRegistration, type MyRegistration } from './partner-page';
+import { readMyRegistrations, REGISTRATION_LIMITS, submitRegistration, withdrawRegistration, type MyRegistration } from './partner-page';
 import { changePartner, readPartners } from './partners';
-import { acceptRegistration, extendRegistration } from './registrations';
+import { acceptRegistration, countWaitingRegistrations, extendRegistration } from './registrations';
 import { readCompanyFacts, saveCompanyFacts } from './programs';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps } from './testing';
@@ -99,7 +99,7 @@ describe('readMyRegistrations', () => {
     expect(r.registrations.map((x) => x.customer)).toEqual(['Fabrikam Foods', 'Northwind']);
     for (const row of r.registrations) {
       expect(Object.keys(row).sort()).toEqual([
-        'answerBy', 'customer', 'customerWebsite', 'deal', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'value',
+        'answerBy', 'customer', 'customerWebsite', 'deal', 'extended', 'id', 'name', 'note', 'partnerId', 'protectedUntil', 'reason', 'registeredOn', 'state', 'updatedAt', 'value',
       ].sort());
     }
     // The time the company promised to answer by (registered at + the answer hours) and the zone it is shown in.
@@ -424,6 +424,74 @@ describe('submitRegistration', () => {
     const sent = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
     const page = value(await readMyRegistrations(w.deps, w.lena, {}));
     expect(page.registrations).toEqual<MyRegistration[]>([sent]);
+  });
+});
+
+describe('withdrawRegistration', () => {
+  const mineOf = async (w: World) => {
+    const sent = value(await submitRegistration(w.deps, w.lena, NORTHWIND, ip)).registration;
+    w.deps.events.events.length = 0;
+    return sent;
+  };
+
+  it('shows the stamp of a waiting row only, so the person can name the row they mean', async () => {
+    const w = await setup();
+    const sent = await mineOf(w);
+    expect(sent.updatedAt).toBe(NOW);
+    const row = (await w.book()).registrations.find((x: Registration) => x.id === sent.id)!;
+    value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: sent.id, expectedUpdatedAt: row.updatedAt }));
+    const page = value(await readMyRegistrations(w.deps, w.lena, {}));
+    expect(page.registrations.find((x) => x.id === sent.id)!.updatedAt).toBeNull();
+  });
+
+  it('takes the person’s waiting registration out of the file, their list and the owner’s waiting count, with one ids-only event', async () => {
+    const w = await setup();
+    const sent = await mineOf(w);
+    const before = value(await countWaitingRegistrations(w.deps, owner)).total;
+    expect(value(await withdrawRegistration(w.deps, w.lena, { id: sent.id, expectedUpdatedAt: sent.updatedAt }))).toBeNull();
+    expect((await w.book()).registrations.map((x: Registration) => x.id)).not.toContain(sent.id);
+    expect(value(await readMyRegistrations(w.deps, w.lena, {})).registrations).toEqual([]);
+    expect(value(await countWaitingRegistrations(w.deps, owner)).total).toBe(before - 1);
+    expect(w.deps.events.events).toEqual([expect.objectContaining({
+      command: 'registrations.withdraw', entityIds: [sent.id], actorKind: 'partnerPerson', actorUserId: 'u_anna', fileId: w.deals.fileId,
+    })]);
+    expect(JSON.stringify(w.deps.events.events)).not.toContain('Northwind');
+  });
+
+  it('refuses another person’s registration, and leaves it', async () => {
+    const w = await setup();
+    const benk = (await w.book()).registrations.find((x: Registration) => x.registeredById === 'e_benk01')!;
+    expect(await withdrawRegistration(w.deps, w.lena, { id: benk.id, expectedUpdatedAt: benk.updatedAt })).toMatchObject({ ok: false, error: 'not_found' });
+    expect((await w.book()).registrations.map((x: Registration) => x.id)).toContain(benk.id);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('refuses an accepted one with the answered words, and one changed meanwhile', async () => {
+    const w = await setup();
+    const sent = await mineOf(w);
+    const stale = await withdrawRegistration(w.deps, w.lena, { id: sent.id, expectedUpdatedAt: '2026-01-01T00:00:00.000Z' });
+    expect(stale).toMatchObject({ ok: false, error: 'conflict' });
+    const row = (await w.book()).registrations.find((x: Registration) => x.id === sent.id)!;
+    value(await acceptRegistration(w.deps, owner, { companyId: COMPANY, id: sent.id, expectedUpdatedAt: row.updatedAt }));
+    expect(await withdrawRegistration(w.deps, w.lena, { id: sent.id, expectedUpdatedAt: sent.updatedAt }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.REGISTRATION_ANSWERED });
+    expect((await w.book()).registrations.map((x: Registration) => x.id)).toContain(sent.id);
+    expect(w.deps.events.events.filter((e) => e.command === 'registrations.withdraw')).toEqual([]);
+  });
+
+  it('refuses a person without Register deals, an owner, an agent, a link that is off and any other input', async () => {
+    const w = await setup();
+    const sent = await mineOf(w);
+    const input = { id: sent.id, expectedUpdatedAt: sent.updatedAt };
+    expect(await withdrawRegistration(w.deps, { ...w.lena, access: [] }, input)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await withdrawRegistration(w.deps, owner, input)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await withdrawRegistration(w.deps, agent, input)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await withdrawRegistration(w.deps, w.lena, { ...input, registeredById: 'e_benk01' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await withdrawRegistration(w.deps, w.lena, { id: sent.id })).toMatchObject({ ok: false, error: 'invalid' });
+    await w.deps.partnerLinks.turnOffLink('pl_lena000000000001', NOW);
+    expect(await withdrawRegistration(w.deps, w.lena, input)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect((await w.book()).registrations.map((x: Registration) => x.id)).toContain(sent.id);
+    expect(w.deps.events.events).toEqual([]);
   });
 });
 

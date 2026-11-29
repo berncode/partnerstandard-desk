@@ -107,6 +107,36 @@ describe('registrationAccept', () => {
     state.session = null;
     expect(await registrationAccept({ id: world.id, expectedUpdatedAt: null })).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
+
+  describe('with Twenty connected', () => {
+    /** Twenty connected and matched: its first stage stands for Registered. */
+    async function connect() {
+      const saved = await state.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+      await state.deps.crmConnections.markMatched(saved.id, NOW);
+      const fileId = (await state.deps.directory.dealBook(COMPANY))!.fileId;
+      await state.deps.dealBooks.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_stage1', kind: 'stage', crmId: 'NEW', crmName: 'New', desk: 'registered' } },
+        { now: NOW, actor: 'Anna' });
+    }
+
+    it('passes the way picked: Create makes the deal in Twenty, and the deal here shows it', async () => {
+      await connect();
+      const out = await registrationAccept({ id: world.id, expectedUpdatedAt: world.stamp, crm: { mode: 'create' } });
+      expect(out).toMatchObject({ ok: true });
+      expect(out.ok && out.snapshot.value.deals.find((d) => d.id === out.dealId)?.crmId).toEqual(expect.any(String));
+      expect(state.after).toHaveLength(1);
+    });
+
+    it('refuses an accept without the way while connected, and one with a way while not', async () => {
+      expect(await registrationAccept({ id: world.id, expectedUpdatedAt: world.stamp, crm: { mode: 'create' } })).toMatchObject({ ok: false, error: 'invalid' });
+      await connect();
+      expect(await registrationAccept({ id: world.id, expectedUpdatedAt: world.stamp })).toMatchObject({ ok: false, error: 'invalid' });
+      expect(state.after).toEqual([]);
+    });
+  });
+
+  it('Extend takes no way into a CRM', async () => {
+    expect(await registrationExtend({ id: world.id, expectedUpdatedAt: world.stamp, crm: { mode: 'create' } })).toMatchObject({ ok: false, error: 'invalid' });
+  });
 });
 
 describe('registrationDecline', () => {

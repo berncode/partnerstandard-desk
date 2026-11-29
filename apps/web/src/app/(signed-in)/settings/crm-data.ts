@@ -4,7 +4,7 @@ import { crmStatus, type Actor, type Deps } from '@partner-desk/commands';
 export interface CrmPanelConnection {
   baseUrl: string;
   keyLast4: string;
-  status: 'active' | 'needs_key';
+  status: 'active' | 'needs_key' | 'off';
   matched: boolean;
 }
 

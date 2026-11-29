@@ -2,14 +2,16 @@
 // spec, issue 7). Reading never makes it; adding, importing and removing are a person's, changing a deal an agent's too,
 // and so is setting a partner type's deal-flow agreement.
 import {
-  applyDealChange, applyDealChanges, DEAL_LEADS, DEFAULT_REGISTRATION_RULES, MAX_DEAL_ROWS, type Currency, type DealBook,
-  type DealChange, type DealFlowChange, type DealFlowLeads, type PartnerBook, type RegistrationRules,
+  applyDealChange, applyDealChanges, DEAL_LEADS, DEFAULT_REGISTRATION_RULES, MAX_DEAL_ROWS, type CrmRow, type Currency, type DealBook,
+  type DealBookChange, type DealChange, type DealFlowChange, type DealFlowLeads, type PartnerBook, type RegistrationRules,
 } from '@partner-desk/core';
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { CreatedFile, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can, type CommandName } from './access';
 import { actorLabel, ownerOf, type Actor } from './actor';
+import type { CrmConnection } from './crm-connections';
+import { connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, deadlineIn } from './crm-shared';
 import type { Deps } from './deps';
 import { DuplicateEntry } from './directory';
 import { ownCompanyOnly } from './own-company';
@@ -23,7 +25,8 @@ const fields = z.record(z.string(), z.unknown());
 const readInput = z.object({ companyId, withCurrency: z.literal(true).optional(), withRules: z.literal(true).optional() }).strict();
 const addInput = z.object({ companyId, values: fields }).strict();
 const changeInput = z.object({ companyId, id, patch: fields, expectedUpdatedAt: z.string().max(64).nullable().optional() }).strict();
-const removeInput = z.object({ companyId, id }).strict();
+/** `inCrm`: the answer to Remove's question for a deal from the connected CRM (`removeDeal`). */
+const removeInput = z.object({ companyId, id, inCrm: z.enum(['delete', 'keep']).optional() }).strict();
 const recreateInput = z.object({ companyId }).strict();
 /** All four stages, each one of the three leads or none (null), and the agreement's time as read (null: none yet). */
 const lead = z.enum(DEAL_LEADS).nullable();
@@ -53,13 +56,24 @@ const FIRST_DEAL_FIRST: Failure = { ok: false, error: 'file_not_found', message:
 export const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [], crm: [] });
 
 /**
+ * The company's connection while Desk writes its deals to the CRM (Ruling P1), the one meaning of "connected": matched,
+ * and active or waiting for a new key (a write then answers that the key was refused, and changes nothing). Null: not
+ * connected (no connection, disconnected, or not matched yet), so a deal from the CRM is changed and removed in Desk only (`crmOff`).
+ */
+export async function crmWrites(deps: Deps, company: string): Promise<CrmConnection | null> {
+  const connection = await deps.crmConnections.forCompany(company);
+  if (connection === null || connection.matchedAt === null) return null;
+  return connection.status === 'active' || connection.status === 'needs_key' ? connection : null;
+}
+
+/**
  * Once the company's CRM connection is matched (a key the CRM refused since too), a new deal starts in the CRM, with
  * its partner picked there: Add deal and Paste a table are off (design "The deals list"). Null without a connection,
  * and before the match: until then the Deals list works as without a CRM (final review, C2).
  */
 async function startsInCrm(deps: Deps, company: string): Promise<Failure | null> {
-  const connection = await deps.crmConnections.forCompany(company);
-  return connection && connection.matchedAt !== null ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
+  const connection = await crmWrites(deps, company);
+  return connection ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
 }
 
 /**
@@ -243,7 +257,11 @@ export const changeDeal = ownCompanyOnly(async function changeDeal(
       if (references) return references;
     }
   }
-  const change: DealChange = { kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}) };
+  // Not connected (none, off, not matched yet): a deal from the CRM is changed as a Desk deal, with its last values.
+  const crmOff = (await crmWrites(deps, company)) === null;
+  const change: DealChange = {
+    kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}), ...(crmOff ? { crmOff: true as const } : {}),
+  };
   const out = await deps.dealBooks.apply({ fileId }, change, stampOf(deps, actor));
   if (!out.ok) return fromStore(out);
   await record(deps, actor, 'deals.change', fileId, [dealId]);
@@ -288,21 +306,77 @@ export const setDealFlow = ownCompanyOnly(async function setDealFlow(
   return ok({ snapshot: withCompany(out.snapshot, company) });
 });
 
-/** Removes one deal. A person's, never an agent's. */
+/** A CRM deal's rows on the CRM tab that go with it when a person removes it: Desk made it, its problems, kept fields, pick. */
+const REMOVED_WITH_DEAL: ReadonlySet<CrmRow['kind']> = new Set(['made', 'problem', 'kept', 'pick']);
+
+/** A CRM deal a person removed: its row on the list and its rows on the CRM tab, as the file has them (none gone meanwhile). */
+function crmRemoval(book: DealBook, dealId: string, crmId: string): DealBookChange[] {
+  return [
+    ...(book.deals.some((deal) => deal.id === dealId) ? [{ kind: 'crmRemove', id: dealId } as const] : []),
+    ...book.crm.filter((row) => row.crmId === crmId && REMOVED_WITH_DEAL.has(row.kind)).map((row) => ({ kind: 'crmDrop', id: row.id }) as const),
+  ];
+}
+
+/**
+ * Removes one deal. A person's, never an agent's. While connected (`crmWrites`), a deal from the CRM needs the person's
+ * answer to Remove's question (`inCrm`, the owner, 2026-11-29: it asks every time): `delete` moves it to the CRM's trash,
+ * `keep` clears its partner there; one the CRM no longer has (in the trash already, or gone) counts as done. Only once the
+ * CRM took it do the deal and its rows on the CRM tab leave the Deals file, in one write (planned again once when the file
+ * changed meanwhile); a CRM that refuses changes nothing. Not connected, a deal from the CRM goes as a deal Desk holds
+ * (`crmOff`), and nothing is sent to the CRM. A Desk deal goes as before. [builder's call] `inCrm` is refused (invalid)
+ * where it can't be done (not connected, a Desk deal), so a person's "delete it there too" is never dropped unsaid. Costs
+ * if wrong: a screen that sends it there anyway reads "Fix the fields". Event: the deal's id.
+ */
 export const removeDeal = ownCompanyOnly(async function removeDeal(
   deps: Deps, actor: Actor, input: unknown,
 ): Promise<CommandResult<{ snapshot: Snapshot<DealBook> }>> {
   const parsed = removeInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, id: dealId } = parsed.data;
+  const { companyId: company, id: dealId, inCrm } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'deals.remove');
   if (!target.ok) return target;
   if (!target.entry) return NOT_FOUND_FILE;
   const { fileId } = target.entry;
-  const out = await deps.dealBooks.apply({ fileId }, { kind: 'delete', id: dealId }, stampOf(deps, actor));
-  if (!out.ok) return fromStore(out);
-  await record(deps, actor, 'deals.remove', fileId, [dealId]);
-  return ok({ snapshot: withCompany(out.snapshot, company) });
+  const stamp = stampOf(deps, actor);
+  const removed = async (snapshot: Snapshot<DealBook>) => {
+    await record(deps, actor, 'deals.remove', fileId, [dealId]);
+    return ok({ snapshot: withCompany(snapshot, company) });
+  };
+  /** The deal goes from Desk only, as a deal Desk holds (`crmOff`: not connected, so a deal from the CRM too). */
+  const here = async (crmOff: boolean) => {
+    const out = await deps.dealBooks.apply({ fileId }, { kind: 'delete', id: dealId, ...(crmOff ? { crmOff: true as const } : {}) }, stamp);
+    return out.ok ? removed(out.snapshot) : fromStore(out);
+  };
+  if ((await crmWrites(deps, company)) === null) return inCrm === undefined ? here(true) : invalid();
+
+  const read = await deps.dealBooks.read({ fileId });
+  if (!read.ok) return fromStore(read);
+  const deal = read.snapshot.value.deals.find((row) => row.id === dealId);
+  // A deal that is gone is the store's to refuse, as a Desk deal's removal, whatever the answer.
+  if (deal === undefined) return here(false);
+  const { crmId } = deal;
+  if (crmId === null) return inCrm === undefined ? here(false) : invalid();
+  if (inCrm === undefined) return invalid();
+  const connected = await connectedOf(deps, actor, company);
+  if (!connected.ok) return connected;
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
+  const sent = inCrm === 'delete' ? await connected.crm.trashDeal(crmId, deadline) : await connected.crm.setPartner(crmId, null, deadline);
+  // In the trash already, or gone for good: nothing is left to do there.
+  if (!sent.ok && sent.error !== 'not_found') return crmFailed(deps, connected.connection, sent, connected.name);
+
+  let snapshot = read.snapshot;
+  for (let attempt = 1; ; attempt++) {
+    const changes = crmRemoval(snapshot.value, dealId, crmId);
+    if (changes.length === 0) return removed(snapshot);
+    const out = await deps.dealBooks.applyMany({ fileId }, changes, stamp);
+    if (out.ok) return removed(out.snapshot);
+    // A read changed the file meanwhile (a row gone, or the file written): planned again, once. The CRM has it already;
+    // what the file couldn't take is the next read's (the deal in the trash, or its partner cleared).
+    if (attempt > 1 || (out.error !== 'conflict' && out.error !== 'not_found')) return fromStore(out);
+    const again = await deps.dealBooks.read({ fileId });
+    if (!again.ok) return fromStore(again);
+    snapshot = again.snapshot;
+  }
 });
 
 /**

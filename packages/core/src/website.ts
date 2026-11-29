@@ -40,3 +40,15 @@ export function safeHref(website: string): string | null {
   const trimmed = website.trim();
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
+
+/** Mail providers anyone can sign up to: an address there says nothing about a company. */
+export const FREE_MAIL_DOMAINS: readonly string[] = [
+  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com',
+  'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'web.de', 't-online.de', 'freenet.de',
+  'mail.com', 'yandex.com', 'zoho.com',
+];
+
+/** The domain is a free mail provider's: any case, and a leading "www." ignored. */
+export function isFreeMailDomain(domain: string): boolean {
+  return FREE_MAIL_DOMAINS.includes(domain.trim().toLowerCase().replace(/^www\./, ''));
+}

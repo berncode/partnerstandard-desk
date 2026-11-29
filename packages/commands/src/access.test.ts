@@ -24,9 +24,10 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate', 'deals.setFlow',
   'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
   'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
-  'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
+  'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
-  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'];
+  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal', 'crm.disconnect'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -38,7 +39,7 @@ describe('can', () => {
     const needChange: CommandName[] = ['partners.change', 'partners.import', 'partners.remove', 'markets.change'];
     // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
     const theirs: CommandName[] = [
-      'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
       'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
     ];
     for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
@@ -185,7 +186,13 @@ describe('can', () => {
   });
 
   it('lets an agent read the CRM connection’s state, and never connect, set up, match, pick, read the CRM or its candidates', () => {
-    const crmOwners = ['crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies'] as const;
+    const crmOwners = [
+      'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+      // Writing deals to the CRM (part 2): only a person writes there, and the lookups before it ask the CRM with the key.
+      'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+      // Disconnecting changes the connection: a person's.
+      'crm.disconnect',
+    ] as const;
     for (const command of ['crm.status', ...crmOwners] as const) {
       expect(can(owner, command, mine)).toBe(true);
       expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);
@@ -461,7 +468,7 @@ describe('can by role on a company server (plan 15, task 3)', () => {
     'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.rename', 'company.timezone',
     'trash.list', 'trash.restore',
     // The CRM panel on Settings, as Storage: connecting, setting up and matching are the admin's.
-    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
+    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
   ];
 
   it('nobody without a member manages members or invites: hosted, a test user, a link (plan 15)', () => {
@@ -524,8 +531,8 @@ describe('can for the person at the partner (partner access, task 5)', () => {
   const NEW_OWNER_COMMANDS: CommandName[] = [
     'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff', 'registrations.accept', 'registrations.decline', 'registrations.extend',
   ];
-  const NEW_COMMANDS: CommandName[] = [...NEW_OWNER_COMMANDS, 'partnerAccess.read', 'registrations.read', 'registrations.mine', 'registrations.submit'];
-  const MINE: CommandName[] = ['registrations.mine', 'registrations.submit'];
+  const NEW_COMMANDS: CommandName[] = [...NEW_OWNER_COMMANDS, 'partnerAccess.read', 'registrations.read', 'registrations.mine', 'registrations.submit', 'registrations.withdraw'];
+  const MINE: CommandName[] = ['registrations.mine', 'registrations.submit', 'registrations.withdraw'];
   const agentOf = (level: 'read' | 'change' | 'propose'): Actor => ({
     kind: 'agent', userId: 'u_anna', displayName: 'Ruth', agentName: 'Claude', level, via: { kind: 'app', clientId: 'c_claude' },
   });
@@ -538,11 +545,11 @@ describe('can for the person at the partner (partner access, task 5)', () => {
 
   it('names the commands and who may run which', () => {
     expect(PARTNER_PERSON_COMMANDS).toEqual([
-      'registrations.mine', 'registrations.submit', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
       'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
     ]);
     expect(ACCESS_NEEDED).toEqual({
-      'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals',
+      'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals', 'registrations.withdraw': 'registerDeals',
       'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
       'partnerView.plan': null, 'partnerView.nextStep': ['registerDeals', 'sharedDeals'], 'partnerView.reviewDeals': 'reviewSummaries',
     });
@@ -564,6 +571,9 @@ describe('can for the person at the partner (partner access, task 5)', () => {
     expect(can(lena, 'registrations.mine', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
     expect(can(lena, 'registrations.submit', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
     expect(can(lena, 'registrations.mine', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+    expect(can(lena, 'registrations.withdraw', own)).toBe(true);
+    expect(can(lena, 'registrations.withdraw', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    for (const level of ['read', 'change', 'propose'] as const) expect(can(agentOf(level), 'registrations.withdraw', own)).toBe(false);
   });
 
   it('fails closed without an account on the resource, also when the person has the tick', () => {

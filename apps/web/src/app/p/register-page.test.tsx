@@ -111,4 +111,25 @@ describe('Register a deal, with all shared deals', () => {
     expect(within(rows[0]!).getByText('Waiting for an answer')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Wingtip')).toBeInTheDocument();
   });
+
+  it('the person’s own waiting rows show Withdraw in the company’s list, a just-registered one too; another’s never (ruling F3)', async () => {
+    const user = userEvent.setup();
+    actions.registerDeal.mockResolvedValue({ ok: true, registration: registration({ id: 'dr_new000', customer: 'Fabrikam Foods' }) });
+    showShared(sharedOf({
+      registrations: [
+        sharedRegistration({ id: 'dr_mine01', customer: 'Alpine Ski', updatedAt: '2026-11-26T08:00:00.000Z' }),
+        sharedRegistration({ registeredByName: 'Ben Kim', customer: 'Wingtip' }),
+      ],
+    }));
+    const list = screen.getByRole('region', { name: 'Registrations from Litware Group' });
+    const rowOf = (customer: string) => within(list).getAllByRole('listitem').find((row) => within(row).queryByText(customer))!;
+    expect(within(rowOf('Alpine Ski')).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+    expect(within(rowOf('Wingtip')).queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    await user.type(screen.getByLabelText('Customer'), 'Fabrikam Foods');
+    await user.type(screen.getByLabelText('Customer website'), 'fabrikamfoods.example');
+    await user.type(screen.getByLabelText('What you have done so far'), 'A call.');
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    await within(list).findByText('Fabrikam Foods');
+    expect(within(rowOf('Fabrikam Foods')).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+  });
 });

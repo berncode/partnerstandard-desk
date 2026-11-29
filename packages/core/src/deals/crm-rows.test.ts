@@ -29,8 +29,15 @@ describe('the CRM tab', () => {
   it('refuses an unknown kind', () => {
     const out = applyDealChange(book(), { kind: 'crmPut', row: { ...row, kind: 'colour' as never } }, stamp());
     expect(out).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { kind: expect.any(String) } });
-    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept']);
+    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept', 'made']);
     expect(crmRowSchema.safeParse({ ...row, updatedAt: null, updatedBy: 'x' }).success).toBe(true);
+  });
+
+  it('keeps a CRM deal Desk made, with the registration it came from or none', () => {
+    const made = { id: 'cr_made01', kind: 'made', crmId: 'opp-1', crmName: 'Warehouse rollout', desk: 'dr_abc123' } as const;
+    const put = applyDealChange(book(), { kind: 'crmPut', row: made }, stamp());
+    expect(put.ok && put.value.crm).toEqual([{ ...made, updatedAt: NOW, updatedBy: 'Ruth' }]);
+    expect(applyDealChange(book(), { kind: 'crmPut', row: { ...made, desk: '' } }, stamp()).ok).toBe(true);
   });
 
   it('refuses a row with no CRM id', () => {

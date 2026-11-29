@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./crm-actions', () => ({
   crmConnectAction: vi.fn(), crmSetUpAction: vi.fn(), crmCandidatesAction: vi.fn(), crmMatchAction: vi.fn(), crmSyncAction: vi.fn(),
-  crmSearchCompaniesAction: vi.fn(),
+  crmSearchCompaniesAction: vi.fn(), crmDisconnectAction: vi.fn(),
 }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
 const { CrmPanel } = await import('./crm-panel');
 const actions = await import('./crm-actions');
@@ -17,6 +19,7 @@ const candidates = vi.mocked(actions.crmCandidatesAction);
 const match = vi.mocked(actions.crmMatchAction);
 const sync = vi.mocked(actions.crmSyncAction);
 const search = vi.mocked(actions.crmSearchCompaniesAction);
+const disconnect = vi.mocked(actions.crmDisconnectAction);
 
 afterEach(() => {
   cleanup();
@@ -37,7 +40,7 @@ const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 
   ]) as never,
   more: over.more ?? false,
 });
-const connection = (over: Partial<{ status: 'active' | 'needs_key'; matched: boolean }> = {}) => ({ baseUrl: ADDRESS, keyLast4: 'wxyz', status: 'active' as const, matched: false, ...over });
+const connection = (over: Partial<{ status: 'active' | 'needs_key' | 'off'; matched: boolean }> = {}) => ({ baseUrl: ADDRESS, keyLast4: 'wxyz', status: 'active' as const, matched: false, ...over });
 const selected = (name: string) => (screen.getByLabelText(name) as HTMLSelectElement).selectedOptions[0]?.textContent;
 
 async function fillAndConnect(user: ReturnType<typeof userEvent.setup>) {
@@ -358,5 +361,107 @@ describe('CrmPanel', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
     expect(await screen.findByText(COPY.CRM_READ_DONE)).toBeTruthy();
     expect(sync).toHaveBeenCalledTimes(1);
+  });
+  it('Read now takes the first read’s line away, so an old count never stays beside a new read', async () => {
+    candidates.mockResolvedValue(found());
+    match.mockResolvedValue({ ok: true, firstRead: { deals: 2, problems: 1 } });
+    sync.mockResolvedValue({ ok: true, changed: 0, more: false });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={connection()} />);
+    await screen.findByText(COPY.CRM_STAGES_TITLE);
+    await user.selectOptions(screen.getByLabelText('Meeting'), 'Demo');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
+    expect(await screen.findByText(COPY.CRM_FIRST_READ(2, 1))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
+    expect(await screen.findByText(COPY.CRM_READ_DONE)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_FIRST_READ(2, 1))).toBeNull();
+  });
+
+  describe('Disconnect', () => {
+    it('asks first, says what stays, and does nothing on Cancel', async () => {
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ matched: true })} />);
+      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty'))).toBeTruthy();
+      await user.click(dialog.getByRole('button', { name: COPY.CANCEL }));
+      expect(disconnect).not.toHaveBeenCalled();
+      expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    });
+
+    it('disconnects on the answer: the line says so, the address is filled, and the button says Connect again', async () => {
+      disconnect.mockResolvedValue({ ok: true });
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ matched: true })} />);
+      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      expect(await screen.findByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(COPY.CRM_DISCONNECTED('Twenty'));
+      expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe(ADDRESS);
+      expect((screen.getByLabelText(COPY.CRM_KEY_LABEL) as HTMLInputElement).value).toBe('');
+      expect(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: COPY.CRM_CONNECT })).toBeNull();
+    });
+
+    it('a refusal keeps the summary and says why in the command’s own words, never that Twenty was too slow (T6 M2)', async () => {
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ matched: true })} />);
+      const tryIt = async () => {
+        await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: COPY.CRM_DISCONNECT }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        return screen.getByRole('alert').textContent;
+      };
+      // Disconnect never asks Twenty: an unavailable answer is the server's, as it says.
+      disconnect.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: COPY.ACTION_FAILED });
+      expect(await tryIt()).toBe(COPY.ACTION_FAILED);
+      disconnect.mockResolvedValueOnce({ ok: false, error: 'not_found', message: COPY.GONE });
+      expect(await tryIt()).toBe(COPY.GONE);
+      // No answer at all: the server couldn't be reached.
+      disconnect.mockRejectedValueOnce(new Error('network'));
+      expect(await tryIt()).toBe(COPY.ACTION_FAILED);
+      expect(screen.queryByText(COPY.CRM_TOO_SLOW('Twenty'))).toBeNull();
+      expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    });
+
+    it('a refused key offers Disconnect too, with the same question, so a Twenty that is gone is no dead end (ruling F5)', async () => {
+      disconnect.mockResolvedValue({ ok: true });
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
+      expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty'))).toBeTruthy();
+      await user.click(dialog.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      expect(await screen.findByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(COPY.CRM_DISCONNECTED('Twenty'));
+      expect(screen.queryByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeNull();
+      expect(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN })).toBeTruthy();
+      // Off, there is nothing left to disconnect; before any connection neither.
+      expect(screen.queryByRole('button', { name: COPY.CRM_DISCONNECT })).toBeNull();
+      cleanup();
+      render(<CrmPanel admin connection={null} />);
+      expect(screen.queryByRole('button', { name: COPY.CRM_DISCONNECT })).toBeNull();
+    });
+
+    it('a disconnected connection opens on the form with the address filled; a key at the same address returns to the summary', async () => {
+      connect.mockResolvedValue({ ok: true, setup: setup('present'), matched: true });
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ status: 'off', matched: true })} />);
+      expect(screen.getByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
+      expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe(ADDRESS);
+      await user.type(screen.getByLabelText(COPY.CRM_KEY_LABEL), 'new-key-abcd');
+      await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN }));
+      expect(await screen.findByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+      expect(connect).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS, key: 'new-key-abcd' });
+      expect(screen.getByText(COPY.CRM_KEY_SHOWN('abcd'))).toBeTruthy();
+      expect(screen.queryByText(COPY.CRM_OFF('Twenty'))).toBeNull();
+      expect(candidates).not.toHaveBeenCalled();
+    });
   });
 });

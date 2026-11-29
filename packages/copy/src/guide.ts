@@ -5,7 +5,7 @@
 import { COPY, copyFor } from './copy';
 import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
 import {
-  CLOSED_LABELS, DEAL_BROUGHT_BY_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
+  CLOSED_LABELS, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
 } from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
@@ -144,6 +144,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
       `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
         + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`,
+      `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
+        + 'Paste a new key at the same address to connect again: the matches stay.',
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
@@ -456,6 +458,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Click ${ui(COPY.LAYOUT_BOARD)} to see the open deals by stage, one column each with how many are in it. A card opens its partner. Won and lost deals are under ${ui(COPY.LAYOUT_LIST)}.`,
       `A person at your partner with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} registers a deal on their own page. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on top of ${ui(COPY.NAV_DEALS)}, under ${ui(COPY.REGISTRATIONS_WAITING)}.`,
       `Open it, check the other deals and registrations with the same customer, then click ${ui(COPY.REGISTRATION_ACCEPT)} or ${ui(COPY.REGISTRATION_DECLINE)}. Declining asks for one of the three reasons in ${ui(COPY.NAV_COMPANY_FACTS)}, and you may add a line.`,
+      'Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
+        + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`,
       // [builder's call] "while the deal is open": owner point 6 ends the protection with the deal. Costs if wrong: five words.
       `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected, while the deal is open. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
     ],
@@ -465,6 +469,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
       `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
       'PartnerStandard Desk works without a CRM. Connected to Twenty, the deals there that name a partner fill this list every 15 minutes, and what Twenty holds is read only here: change it in Twenty. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
+      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
+      // [builder's call] The plan's line names no button; the panel asks Twenty only after Look up (Task 7's review I1),
+      // so the line says to press it first. Costs if wrong: a line the owner rewords.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(CRM_NAMES.twenty)}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP(CRM_NAMES.twenty)}”, then link each to its deal in Twenty, or create it there.`,
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
       `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`,
       `A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, and the section says who.`,
@@ -602,6 +611,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(V.deals)} and ${ui(V.plan)}.`,
       `When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`,
       `With ${ui(A.registerDeals)}, the person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
+      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} beside it: in ${ui(COPY.MY_REGISTRATIONS)}, or in their company’s registrations where those take its place.`,
       `In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`,
       `With ${ui(A.sharedDeals)}, they see every deal you work on together with their company, each with its stage and its next step, and every registration from their company, also the ones that wait or were declined.`,
       `Accepting a registration names the person who registered it as the deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)}. The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(A.registerDeals)} and ${ui(A.sharedDeals)}.`,
