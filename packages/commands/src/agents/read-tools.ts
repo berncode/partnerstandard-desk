@@ -210,8 +210,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'this_week', title: 'This week', level: 'read', rest: { method: 'GET', path: '/this-week' },
     description: 'What needs the partner manager this week: business reviews coming up, partnerships that need attention, '
-      + 'MAP activities due, and partners waiting in recruitment. quiet lists the signed partners with no activity for 90 days '
-      + '(nothing in their MAP, deals or reviews, and signed that long ago). Each item has its mapId or partnerId for get_map or list_partners. '
+      + 'MAP activities due, and partners waiting in recruitment. quiet lists the signed partners with no activity for '
+      + `${QUIET_DAYS} days (nothing in their MAP, deals or reviews, and signed that long ago). Each item has its mapId or partnerId for get_map or list_partners. `
       + 'proposalsWaiting counts the proposals, from all agents, that wait for the person. '
       + 'registrations lists the deal registrations that wait for the company\'s answer (registrationId, partnerId, customer, '
       + 'answerBy, late), the earliest answer first; a person answers them in PartnerStandard Desk.',
@@ -247,7 +247,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'list_partners', title: 'List partners', level: 'read', rest: { method: 'GET', path: '/partners' },
     description: 'The partners, one row per partner type of a company: accountId, partnerId, name, partner type, stage, step, '
-      + 'MAP health and next date. Filter by stage, partnerType or marketId, or pass quiet: true for the signed partners with no activity for 90 days. Paged: pass nextCursor as cursor. '
+      + 'MAP health and next date. Filter by stage, partnerType or marketId, or pass quiet: true for the signed partners with no activity for '
+      + `${QUIET_DAYS} days. Paged: pass nextCursor as cursor. `
       + 'Use get_partner with the accountId for the details.',
     input: z.object({
       stage: z.enum(STAGES).optional(), partnerType: z.enum(PARTNER_TYPES).optional(), marketId: id.optional(),
