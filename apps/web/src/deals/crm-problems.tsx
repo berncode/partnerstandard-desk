@@ -2,7 +2,7 @@
 
 // The deals a read of the CRM could not place, one row each with what the person can do: pick the partner type of a
 // deal whose company is several here, or go to Settings to match a stage or a partner. Plain words, one line each.
-import type { CrmProblem, Deal } from '@partner-desk/core';
+import { dayLabel, type CrmProblem, type Deal, type IsoDate, type Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import Link from 'next/link';
@@ -31,11 +31,15 @@ export function problemsOfDeals(problems: readonly CrmProblem[], deals: Readonly
   });
 }
 
-export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
+export function CrmProblems({ crm, deals, partners, registrations, today, canPick, pick, onPicked }: {
   crm: Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'>;
   /** The Desk deals: a `same` problem names the one it may repeat. */
   deals: ReadonlyArray<Pick<Deal, 'id' | 'customer' | 'name' | 'broughtBy' | 'partnerId'>>;
   partners: readonly DealPartner[];
+  /** The registrations as the page holds them: a `protected` problem names its registration's partner and last day. */
+  registrations: ReadonlyArray<Pick<Registration, 'id' | 'partnerId' | 'protectedUntil'>>;
+  /** The owner's today (Settings time zone): a protection that ended shows no problem. */
+  today: IsoDate;
   /** False for a viewer: the question shows, with no pick. */
   canPick: boolean;
   pick: PickType;
@@ -93,9 +97,16 @@ export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
         // A deal that is gone from the list leaves nothing to compare with: the problem has no one to name.
         return other ? { text: COPY.CRM_PROBLEM_SAME(p.dealName, other.name || other.customer) } : null;
       }
-      case 'protected':
-        // Not shown yet: its line names the partner and the registration's last day, which this list doesn't have.
-        return null;
+      case 'protected': {
+        // The problem holds its registration's id. A registration that is gone, or whose protection ended before the
+        // owner's today (the read drops the row later), leaves nothing to say. [builder's call] So does one whose
+        // partner type this page doesn't know: the line can't name it. Costs if wrong: a line with no partner's name.
+        const registration = registrations.find((r) => r.id === p.detail);
+        const partner = registration && partners.find((x) => x.id === registration.partnerId);
+        const until = registration?.protectedUntil ?? null;
+        if (!partner || until === null || until < today) return null;
+        return { text: COPY.CRM_PROBLEM_PROTECTED(crm.name, partner.company, p.dealName, dayLabel(until)) };
+      }
     }
   };
 

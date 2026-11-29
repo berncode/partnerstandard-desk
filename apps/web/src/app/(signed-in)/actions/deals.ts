@@ -1,6 +1,9 @@
 'use server';
 
-import { addDeal, changeDeal, crmPickType, crmSync, importDeals, invalid, readDeals, recreateDealBook, removeDeal, setDealFlow } from '@partner-desk/commands';
+import {
+  addDeal, changeDeal, crmCreateDeal, crmCustomerMatches, crmEarlierDeals, crmLinkDeal, crmPickType, crmSync, importDeals, invalid, readDeals,
+  recreateDealBook, removeDeal, setDealFlow, type CustomerMatches,
+} from '@partner-desk/commands';
 import type { Currency, Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
@@ -15,9 +18,13 @@ import { asOwner, done, refused } from './context';
 const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.literal(true).optional(), withRules: z.literal(true).optional(), withCrm: z.literal(true).optional() }).strict();
 const addInput = z.object({ values: z.unknown() }).strict();
 const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpdatedAt: z.unknown().optional() }).strict();
-const removeInput = z.object({ id: z.unknown() }).strict();
+const removeInput = z.object({ id: z.unknown(), inCrm: z.unknown().optional() }).strict();
 const recreateInput = z.object({}).strict();
 const pickTypeInput = z.object({ crmDealId: z.unknown(), partnerId: z.unknown() }).strict();
+const matchesInput = z.object({ website: z.unknown(), partnerId: z.unknown() }).strict();
+const earlierInput = z.object({ after: z.unknown().optional() }).strict();
+const linkInput = z.object({ dealId: z.unknown(), crmDealId: z.unknown() }).strict();
+const createInput = z.object({ dealId: z.unknown() }).strict();
 const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).strict();
 const setFlowInput = z.object({ partnerId: z.unknown(), leads: z.unknown(), expectedUpdatedAt: z.unknown() }).strict();
 
@@ -90,12 +97,16 @@ export async function dealFlowSet(input: unknown): Promise<RemoteOutcome<{ snaps
   });
 }
 
-/** Removes one deal (`{ id }`). */
+/**
+ * Removes one deal (`{ id, inCrm? }`). `inCrm`, the answer to Remove's question for a deal from the connected CRM:
+ * `delete` (to its trash there) or `keep` (there, without a partner); the command needs it then, and refuses it otherwise.
+ */
 export async function dealRemove(input: unknown): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = removeInput.safeParse(input);
     if (!parsed.success) return refused(invalid());
-    return done(await removeDeal(deps, actor, { companyId: await companyId(), id: parsed.data.id }));
+    const { id, inCrm } = parsed.data;
+    return done(await removeDeal(deps, actor, { companyId: await companyId(), id, ...(inCrm !== undefined ? { inCrm } : {}) }));
   });
 }
 
@@ -137,5 +148,45 @@ export async function crmPickTypeAction(input: unknown): Promise<RemoteOutcome> 
     if (!parsed.success) return refused(invalid());
     const out = await crmPickType(deps, actor, { companyId: await companyId(), ...parsed.data });
     return done(out.ok ? { ok: true as const, value: {} } : out);
+  });
+}
+
+/** What the connected CRM has at a registration's customer (`{ website, partnerId }`), for its answer. Writes nothing. */
+export async function crmCustomerMatchesAction(input: unknown): Promise<RemoteOutcome<CustomerMatches>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = matchesInput.safeParse(input);
+    if (!parsed.success) return refused(invalid());
+    return done(await crmCustomerMatches(deps, actor, { companyId: await companyId(), ...parsed.data }));
+  });
+}
+
+/**
+ * The open deals Desk had before the CRM was connected, 20 at a time (`{ after? }`: a deal's id, for those after it),
+ * each with what the CRM has at its customer. Writes nothing.
+ */
+export async function crmEarlierDealsAction(input?: unknown): Promise<RemoteOutcome<{ deals: { dealId: string; matches: CustomerMatches }[]; more: boolean }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = earlierInput.safeParse(input ?? {});
+    if (!parsed.success) return refused(invalid());
+    const { after } = parsed.data;
+    return done(await crmEarlierDeals(deps, actor, { companyId: await companyId(), ...(after !== undefined ? { after } : {}) }));
+  });
+}
+
+/** Links an open deal Desk had before the connection to its deal in the CRM (`{ dealId, crmDealId }`). */
+export async function crmLinkDealAction(input: unknown): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = linkInput.safeParse(input);
+    if (!parsed.success) return refused(invalid());
+    return done(await crmLinkDeal(deps, actor, { companyId: await companyId(), ...parsed.data }));
+  });
+}
+
+/** Creates an open deal Desk had before the connection in the CRM (`{ dealId }`). */
+export async function crmCreateDealAction(input: unknown): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = createInput.safeParse(input);
+    if (!parsed.success) return refused(invalid());
+    return done(await crmCreateDeal(deps, actor, { companyId: await companyId(), ...parsed.data }));
   });
 }

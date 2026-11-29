@@ -1,7 +1,7 @@
 import { crmStatus, ownerTimeZone, type Actor, type Deps } from '@partner-desk/commands';
 import type { DealBook } from '@partner-desk/core';
 import { CRM_NAMES } from '@partner-desk/copy';
-import { stageLabelsOf, type DealsCrm } from '@/deals/crm-info';
+import { madeOf, stageLabelsOf, type DealsCrm } from '@/deals/crm-info';
 
 /**
  * The connected CRM as the Deals page and a partner's Deals tab show it, or null without a connection (or a disconnected one). A status that can't
@@ -16,7 +16,7 @@ export async function dealsCrm(deps: Deps, actor: Actor, companyId: string, book
     if (c.status === 'off') return null;
     return {
       name: CRM_NAMES[c.kind], status: c.status, matched: c.matched, lastReadAt: c.lastReadAt, openUrl: c.openUrl, problems: status.value.problems,
-      stageLabels: stageLabelsOf(book.crm), timeZone: await ownerTimeZone(deps, actor.userId),
+      stageLabels: stageLabelsOf(book.crm), timeZone: await ownerTimeZone(deps, actor.userId), made: madeOf(book.crm),
     };
   } catch {
     return null;

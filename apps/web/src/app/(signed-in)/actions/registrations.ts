@@ -14,6 +14,8 @@ import { asOwner, done, refused, type OwnerContext } from './context';
 // input. Each one calls only its command; the email to the person who registered is sent after the answer, in `after`.
 
 const answerInput = z.object({ id: z.unknown(), expectedUpdatedAt: z.unknown() }).strict();
+/** `crm`: how the deal gets to the connected CRM (a new deal there, or a link to one): needed while connected, refused while not. */
+const acceptInput = z.object({ id: z.unknown(), expectedUpdatedAt: z.unknown(), crm: z.unknown().optional() }).strict();
 const declineInput = z.object({ id: z.unknown(), expectedUpdatedAt: z.unknown(), reason: z.unknown(), note: z.unknown().optional() }).strict();
 
 /** The answer email, once the answer is written: a failed or throwing send never fails the answer, and only ids are logged. */
@@ -27,13 +29,17 @@ function mailAnswer({ deps, actor, sender }: OwnerContext, company: string, regi
   });
 }
 
-/** Accepts one waiting registration (`{ id, expectedUpdatedAt }`): the deal it became comes back with the file. */
+/**
+ * Accepts one waiting registration (`{ id, expectedUpdatedAt, crm? }`): the deal it became comes back with the file.
+ * While a CRM is connected, `crm` says how it gets there, and the CRM is written first.
+ */
 export async function registrationAccept(input: unknown): Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; dealId: string }>> {
   return asOwner(async (owner) => {
-    const parsed = answerInput.safeParse(input);
+    const parsed = acceptInput.safeParse(input);
     if (!parsed.success) return refused(invalid());
     const company = await owner.companyId();
-    const out = await acceptRegistration(owner.deps, owner.actor, { companyId: company, ...parsed.data });
+    const { crm, ...answer } = parsed.data;
+    const out = await acceptRegistration(owner.deps, owner.actor, { companyId: company, ...answer, ...(crm !== undefined ? { crm } : {}) });
     if (out.ok && typeof parsed.data.id === 'string') mailAnswer(owner, company, parsed.data.id);
     return done(out);
   });

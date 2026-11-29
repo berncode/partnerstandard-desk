@@ -184,6 +184,15 @@ export const COPY = {
   CRM_NO_STAGE_FOR: (crm: string, stage: string) => `No stage in ${crm} is matched to ${stage}. Change the match on Settings.`,
   /** A CRM deal that names another partner can't be linked to this one. */
   CRM_LINK_OTHER: (crm: string, partner: string) => `This deal names ${partner} as partner in ${crm}.`,
+  /** The owner's Deals page while connected: the open deals Desk had before, each linked or created there once (part 2). */
+  EARLIER_TITLE: (crm: string) => `Deals not in ${crm} yet`,
+  EARLIER_INTRO: (crm: string) =>
+    `These open deals were here before ${crm} was connected. Link each to its deal in ${crm}, or create it there. A deal you leave stays in PartnerStandard Desk only.`,
+  EARLIER_NO_MATCH: (crm: string) => `No open deal at this customer in ${crm}.`,
+  EARLIER_LINK: 'Link',
+  EARLIER_CREATE: (crm: string) => `Create in ${crm}`,
+  /** The deals are looked up 20 at a time. */
+  EARLIER_MORE: 'Look up more deals',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
@@ -2354,6 +2363,16 @@ export const COPY = {
   DEAL_NOBODY: 'Nobody',
   DEAL_REMOVE_TITLE: 'Remove this deal?',
   DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it stays on the list.',
+  /**
+   * Remove on a deal from the connected CRM asks every time what happens there (the owner, 2026-11-29): neither answer
+   * is picked for the person. `deal`: its name, else its customer.
+   */
+  REMOVE_CRM_TITLE: (deal: string) => `Remove ${deal} from PartnerStandard Desk?`,
+  /** Only for a deal Desk added to the CRM (a made row of the CRM tab has its id). */
+  REMOVE_CRM_MADE: (crm: string) => `PartnerStandard Desk added this deal to ${crm}.`,
+  REMOVE_CRM_TRASH: (crm: string) => `Deleting moves it to ${crm}’s trash.`,
+  REMOVE_CRM_DELETE: (crm: string) => `Also delete it in ${crm}`,
+  REMOVE_CRM_KEEP: (crm: string) => `Keep it in ${crm}, without a partner`,
   /** The Deals page, every deal of every partner (the deals list's spec). */
   NAV_DEALS: 'Deals',
   DEALS_SUBTITLE: 'The deals you work on together with your partners. Open ones come first.',
@@ -2392,6 +2411,25 @@ export const COPY = {
   REGISTRATION_DECLINED_GONE: 'Declined.',
   DECLINED_ON: (date: string) => `Declined on ${date}`,
   REGISTRATION_NO_MAIL: (name: string) => `Email isn’t set up, so ${name} sees your answer only on their page.`,
+  /**
+   * The answer while a CRM is connected (part 2): in place of REGISTRATION_PIPELINE, what the CRM has at the customer's
+   * website (its open deals, each with its partner), then how the accept gets there: a new deal, or a link to one.
+   */
+  REGISTRATION_CRM_TITLE: (crm: string) => `In ${crm}`,
+  /** No website, or a free mail one: nothing is looked up. */
+  REGISTRATION_CRM_NO_WEBSITE: (crm: string) => `This registration has no company website to look up in ${crm}.`,
+  REGISTRATION_CRM_NONE: (crm: string) => `${crm} has no company with this website.`,
+  REGISTRATION_CRM_NO_DEALS: (crm: string, company: string) => `${company} is in ${crm}, with no open deal.`,
+  /** A CRM deal's partner, as one of its lines says it; the earlier deals' rows say it the same way. */
+  REGISTRATION_CRM_NO_PARTNER: 'No partner yet',
+  REGISTRATION_CRM_THIS: 'Names this partner',
+  REGISTRATION_CRM_ON_LIST: 'Already on your list',
+  REGISTRATION_CRM_OTHER: (partner: string) => `Names ${partner} as partner, so it can’t be linked here.`,
+  REGISTRATION_ACCEPT_HOW: 'When you accept',
+  REGISTRATION_CRM_CREATE: (crm: string) => `Create the deal in ${crm}`,
+  REGISTRATION_CRM_CREATE_HINT: (crm: string) =>
+    `At the stage matched to Registered. The customer and the partner are added to ${crm} when they aren’t there yet.`,
+  REGISTRATION_CRM_LINK: (crm: string, deal: string) => `Link to ${deal} in ${crm}`,
   /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
   DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
   PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',

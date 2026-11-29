@@ -21,6 +21,7 @@ import { DealsFileGone, type RecreateDeals } from '@/deals/deals-file-gone';
 import type { ExtendRegistration } from '@/deals/deals-page';
 import { DealsImportDialog, type ImportDeals } from '@/deals/deals-import-dialog';
 import { registrationOfRow } from '@/deals/registration-of-deal';
+import { RemoveCrmDeal, type InCrm } from '@/deals/remove-crm-deal';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
 import { useViewer } from '@/storage-context';
@@ -43,7 +44,8 @@ export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRul
 export type AddDeal = (input: { values: Record<string, unknown> }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; entityId: string }>>;
 export type ChangeDeal = (input: { id: string; patch: DealPatch; expectedUpdatedAt?: string | null }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 export type { ExtendRegistration, ImportDeals, RecreateDeals };
-export type RemoveDeal = (input: { id: string }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
+/** `inCrm`: the answer to Remove's question, for a deal from the connected CRM only. */
+export type RemoveDeal = (input: { id: string; inCrm?: InCrm }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
 /** Sets a partner type's deal-flow agreement: all four stages, from a read at `expectedUpdatedAt` (null: none yet). */
 export type SetDealFlow = (input: { partnerId: string; leads: DealFlowLeads; expectedUpdatedAt: string | null }) =>
   Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook> }>>;
@@ -194,8 +196,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     const ready = list?.status === 'ready' ? list : null;
     const before = ready?.deals.find((d) => d.id === id);
     if (!before) return { ok: false, message: COPY.GONE };
-    // Without a connected CRM a deal from it is changed as a Desk deal (as the command does), so core's check says the same.
-    const checked = checkDealPatch(before, patch, !ready?.crm);
+    // Without a connected CRM (none, disconnected, or not matched yet) a deal from it is changed as a Desk deal (as the
+    // command does, `crmWrites`), so core's check says the same.
+    const checked = checkDealPatch(before, patch, !ready?.crm?.matched);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
     // On screen as core makes it, not the patch laid over the deal, so a stage move never shows the old lead as changed.
@@ -268,10 +271,11 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     if (saved?.protectedUntil) toast.success(COPY.REGISTRATION_EXTENDED(dayLabel(saved.protectedUntil)));
   };
 
-  const confirmRemove = async () => {
+  /** Removes the deal asked about; `inCrm` is the answer to the question for a deal from the connected CRM. */
+  const confirmRemove = async (inCrm?: InCrm) => {
     if (!removing || busy) return;
     setBusy(true);
-    const answer = await attempt(() => remove({ id: removing.id }));
+    const answer = await attempt(() => remove({ id: removing.id, ...(inCrm ? { inCrm } : {}) }));
     setBusy(false);
     setRemoving(null);
     if (answer.ok) {
@@ -307,6 +311,10 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   }
 
   const people = book.people.filter((p) => p.accountId === account.id);
+  // The CRM as Desk writes to it: connected and matched (as `crmWrites`). Remove on a deal from it then asks what
+  // happens there (`askedInCrm`: that deal's CRM id); otherwise Remove asks as it always did.
+  const connected = list.status === 'ready' && list.crm?.matched ? list.crm : null;
+  const askedInCrm = connected && removing ? removing.crmId : null;
   // [builder's call] A page that needs a new sign-in (`readOnly`) shows the rows as text with Add disabled, not
   // disabled controls. Costs if wrong: the rows render their controls disabled instead.
   return (
@@ -347,7 +355,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
           {list.crm && (
             <div className="mb-3">
               <CrmProblems crm={{ ...list.crm, problems: problemsOfDeals(list.crm.problems, list.deals) }} deals={list.deals} partners={[]} canPick={false}
-                pick={NO_PICK} onPicked={reload} />
+                pick={NO_PICK} onPicked={reload} registrations={list.registrations} today={today} />
             </div>
           )}
           {adding && !locked && (
@@ -373,8 +381,12 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
         <DealsImportDialog open={pasting} onOpenChange={setPasting} partnerId={partnerId} deals={list.deals} importDeals={importDeals}
           onRefused={reload} onImported={(added) => { toast(COPY.DEALS_IMPORTED(added)); reload(); }} />
       )}
-      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
+      <ConfirmDialog open={removing !== null && askedInCrm === null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
+      {connected && (
+        <RemoveCrmDeal deal={removing && askedInCrm !== null ? removing : null} crm={connected.name} made={askedInCrm !== null && connected.made.includes(askedInCrm)}
+          busy={busy} onAnswer={(inCrm) => void confirmRemove(inCrm)} onCancel={() => setRemoving(null)} />
+      )}
     </Section>
   );
 }

@@ -68,7 +68,9 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
       return out.ok ? { ...out, entityId: out.entityId! } : out;
     }),
     change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input, ...(crm.current ? {} : { crmOff: true as const }) })),
-    remove: vi.fn(async ({ id }: { id: string }) => write({ kind: 'delete', id })),
+    // A deal from the CRM leaves the file once the CRM took the answer (`inCrm`), or as a Desk deal without a CRM.
+    remove: vi.fn(async ({ id, inCrm }: { id: string; inCrm?: 'delete' | 'keep' }) =>
+      write({ kind: 'delete', id, ...(inCrm !== undefined || !crm.current?.matched ? { crmOff: true as const } : {}) })),
     setFlow: vi.fn(async (input: { partnerId: string; leads: DealFlowLeads; expectedUpdatedAt: string | null }) => write({ kind: 'setFlow', ...input })),
     importDeals: vi.fn(async ({ changes }: { partnerId: string; changes: DealChange[] }) => {
       for (const change of changes) write(change);
@@ -854,7 +856,7 @@ describe('DealsArea with a connected CRM', () => {
   const NOW = '2026-11-27T09:30:00.000Z';
   const CRM: DealsCrm = {
     name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
-    stageLabels: {}, timeZone: 'Europe/Berlin',
+    stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
   };
   const read = () => vi.fn(async () => ({ ok: true as const, changed: 0, more: false }));
 
@@ -952,5 +954,105 @@ describe('DealsArea with a connected CRM', () => {
     const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(region).findByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
     expect(within(region).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+  });
+
+  describe('Remove on a deal from Twenty asks every time whether to delete it there too (the owner, 2026-11-29)', () => {
+    const FROM_TWENTY = deal({ id: 'd_crm001', customer: 'Fabrikam', name: 'Fabrikam rollout', crmId: 'crm-1' });
+    const ask = async (s: Server, user: ReturnType<typeof userEvent.setup>) => {
+      renderPartner(ui(s, vi.fn(), read()), signed);
+      await user.click(within(await rowOf('Fabrikam')).getByRole('button', { name: COPY.REMOVE }));
+      return screen.findByRole('dialog', { name: COPY.REMOVE_CRM_TITLE('Fabrikam rollout') });
+    };
+
+    it('asks with both answers and no line about Desk for a deal Desk didn’t add; Also delete sends delete, and the deal goes', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = CRM;
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH('Twenty'));
+      expect(dialog).not.toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
+      expect(screen.queryByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE })).toBeNull();
+      expect(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') })).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('Twenty') }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'delete' });
+      expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('Keep sends keep', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = CRM;
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'keep' });
+      expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    });
+
+    it('Cancel sends nothing and keeps the deal', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = CRM;
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      await user.click(within(dialog).getByRole('button', { name: COPY.CANCEL }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(s.remove).not.toHaveBeenCalled();
+      expect(await rowOf('Fabrikam')).toBeInTheDocument();
+    });
+
+    it('says PartnerStandard Desk added the deal to Twenty, for a deal it added', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = { ...CRM, made: ['crm-1'] };
+      const dialog = await ask(s, userEvent.setup());
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
+    });
+
+    it('a refusal (Twenty refused the key) says why and keeps the deal', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = CRM;
+      s.remove.mockResolvedValueOnce({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty') } as never);
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('Twenty') }));
+      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(COPY.CRM_KEY_REFUSED('Twenty')));
+      expect(await rowOf('Fabrikam')).toBeInTheDocument();
+    });
+
+    it('a deal only here is asked about as before, and sends no answer about Twenty', async () => {
+      const s = server([deal()]);
+      s.crm.current = CRM;
+      const user = userEvent.setup();
+      renderPartner(ui(s, vi.fn(), read()), signed);
+      await user.click(within(await rowOf('Northwind')).getByRole('button', { name: COPY.REMOVE }));
+      const dialog = await screen.findByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE });
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_aaaaaa' });
+    });
+
+    it('not connected yet (not matched), a deal from Twenty is removed with today’s confirmation, and nothing about Twenty is sent', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = { ...CRM, matched: false, lastReadAt: null };
+      const user = userEvent.setup();
+      renderPartner(ui(s, vi.fn(), read()), signed);
+      await user.click(within(await rowOf('Fabrikam')).getByRole('button', { name: COPY.REMOVE }));
+      const dialog = await screen.findByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE });
+      expect(screen.queryByRole('dialog', { name: COPY.REMOVE_CRM_TITLE('Fabrikam rollout') })).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001' });
+      expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+    });
+  });
+});
+
+describe('DealsArea: a deal from a CRM while disconnected', () => {
+  it('is removed with today’s confirmation, and nothing about the CRM is sent', async () => {
+    const s = server([deal({ crmId: 'crm-1' })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    await user.click(within(await rowOf('Northwind')).getByRole('button', { name: COPY.REMOVE }));
+    const dialog = await screen.findByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE });
+    await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
+    expect(s.remove).toHaveBeenCalledWith({ id: 'd_aaaaaa' });
+    expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
   });
 });

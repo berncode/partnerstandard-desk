@@ -22,7 +22,8 @@ import type { DealsCrm } from '@/deals/crm-info';
 import { CrmProblems, type PickType } from '@/deals/crm-problems';
 import { DealsBoard } from '@/deals/deals-board';
 import { DEALS_HEADING_ID } from '@/deals/deals-heading';
-import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration } from '@/deals/registration-answer';
+import { EarlierDeals, type CreateEarlier, type LinkEarlier, type LoadEarlier } from '@/deals/earlier-deals';
+import { RegistrationAnswer, type AcceptRegistration, type DeclineRegistration, type LoadMatches } from '@/deals/registration-answer';
 import { registrationOfRow } from '@/deals/registration-of-deal';
 import { DeclinedRegistrations, WaitingRegistrations, type DealPerson } from '@/deals/registration-rows';
 import { SheetIssues } from '@/deals/sheet-issues';
@@ -46,8 +47,11 @@ export type ExtendRegistration = (input: { id: string; expectedUpdatedAt: string
 export type ReadDeals = (input: { withRules: true; withCrm?: true }) => Promise<RemoteOutcome<{
   deals: Deal[]; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[]; crm?: DealsCrm | null;
 }>>;
-/** What the page calls for the connected CRM: read it now, and pick a deal's partner type. */
-export interface CrmActions { read: ReadCrm; pick: PickType }
+/**
+ * What the page calls for the connected CRM: read it now, pick a deal's partner type, look up what it has at a
+ * registration's customer, and the earlier deals' lookups, links and creates.
+ */
+export interface CrmActions { read: ReadCrm; pick: PickType; matches: LoadMatches; earlier: LoadEarlier; link: LinkEarlier; create: CreateEarlier }
 /** What the page calls to answer. `extend` is the deal row's (Extend once). */
 export interface RegistrationAnswers { accept: AcceptRegistration; decline: DeclineRegistration; extend: ExtendRegistration; read: ReadDeals }
 
@@ -237,9 +241,19 @@ export function DealsPage({
   const crmBlock = crm && crmActions ? (
     <>
       <CrmFreshness key={shownRead} crm={crm} canRead={!viewer} read={crmActions.read} onRead={refreshCrm} />
-      <CrmProblems crm={crm} deals={deals} partners={partners} canPick={!viewer} pick={crmActions.pick} onPicked={refreshCrm} />
+      <CrmProblems crm={crm} deals={deals} partners={partners} registrations={registrations} today={today} canPick={!viewer} pick={crmActions.pick}
+        onPicked={refreshCrm} />
     </>
   ) : <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>;
+  // The CRM as Desk writes to it: connected and matched (as `crmWrites`). Then the answer shows what it has at the
+  // customer, and the open deals from before it was connected wait to be linked or created there. A viewer asks it nothing.
+  const writes = crm?.matched && crmActions ? { name: crm.name, actions: crmActions } : null;
+  // A link or a create: the page shows the file as it is now (the deal then shows its deal in the CRM).
+  const tookEarlier = (snapshot: Snapshot<DealBook>) => {
+    setDeals(snapshot.value.deals);
+    setRegistrations(snapshot.value.registrations);
+    setFlows(snapshot.value.dealFlows);
+  };
   if (deals.length === 0 && registrations.length === 0) {
     // [builder's call] The empty state still shows the CRM note, and no filter. Costs if wrong: one line removed.
     return (
@@ -258,6 +272,10 @@ export function DealsPage({
     <div className="grid gap-3">
       {notes}
       {crmBlock}
+      {writes && !viewer && (
+        <EarlierDeals crm={writes.name} deals={deals} partners={partners} load={writes.actions.earlier} link={writes.actions.link} create={writes.actions.create}
+          onChanged={tookEarlier} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {!board && (
           <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
@@ -329,7 +347,8 @@ export function DealsPage({
       {open && (
         <RegistrationAnswer key={open.id} registration={open} deals={deals} registrations={registrations} partners={partners} people={people}
           rules={rules} currency={currency} mail={mail} canAnswer={!viewer && open.state === 'waiting'} answers={answers}
-          onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} onCloseAutoFocus={focusAfterAnswer} />
+          onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} onCloseAutoFocus={focusAfterAnswer}
+          {...(writes ? { crm: { name: writes.name, matches: writes.actions.matches } } : {})} />
       )}
     </div>
   );

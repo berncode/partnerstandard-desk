@@ -1,6 +1,8 @@
 import { ownerToday, readDeals, readPartners } from '@partner-desk/commands';
 import { connection } from 'next/server';
-import { crmPickTypeAction, crmReadNow, dealRemove, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import {
+  crmCreateDealAction, crmCustomerMatchesAction, crmEarlierDealsAction, crmLinkDealAction, crmPickTypeAction, crmReadNow, dealRemove, dealsRead, dealsRecreate,
+} from '@/app/(signed-in)/actions/deals';
 import { registrationAccept, registrationDecline, registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { DealsFileGone } from '@/deals/deals-file-gone';
 import { DealsPage } from '@/deals/deals-page';
@@ -10,6 +12,10 @@ import { dealsCrm } from '@/server/deals-crm';
 import { actorFor, companyFor, mailConfigured, requireOwner } from '@/server/runtime';
 
 const PATH = '/deals';
+/** The connected CRM's actions on the Deals page: read it, pick a partner type, the answer's lookup, the earlier deals'. */
+const CRM_ACTIONS = {
+  read: crmReadNow, pick: crmPickTypeAction, matches: crmCustomerMatchesAction, earlier: crmEarlierDealsAction, link: crmLinkDealAction, create: crmCreateDealAction,
+};
 
 /**
  * The company's deals (with the Company facts currency and the rules registrations are answered by), its registrations and
@@ -38,7 +44,7 @@ export async function DealsLoader() {
   // The connected CRM: its line, its problems, and what its deals show as text. None without a connection.
   const crm = deals.ok ? await dealsCrm(deps, actor, companyId, deals.value.value) : null;
   return (
-    <DealsPage crm={crm} crmActions={{ read: crmReadNow, pick: crmPickTypeAction }} deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
+    <DealsPage crm={crm} crmActions={CRM_ACTIONS} deals={data.deals} currency={data.currency} partners={data.partners} remove={dealRemove}
       dealIssues={data.dealIssues} partnerIssues={data.partnerIssues} registrations={data.registrations} flows={data.flows} rules={data.rules} people={data.people}
       answers={{ accept: registrationAccept, decline: registrationDecline, extend: registrationExtend, read: dealsRead }} mail={mailConfigured()} today={today} readAt={readAt} />
   );

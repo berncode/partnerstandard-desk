@@ -99,6 +99,44 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PROBLEM_BROUGHT_BY('Rollout')).toBe('Who brought Rollout? Set it on the deal.');
   });
 
+  it('words the answer to a registration while Twenty is connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.REGISTRATION_CRM_TITLE(crm)).toBe('In Twenty');
+    expect(COPY.REGISTRATION_CRM_NO_WEBSITE(crm)).toBe('This registration has no company website to look up in Twenty.');
+    expect(COPY.REGISTRATION_CRM_NONE(crm)).toBe('Twenty has no company with this website.');
+    expect(COPY.REGISTRATION_CRM_NO_DEALS(crm, 'Northwind')).toBe('Northwind is in Twenty, with no open deal.');
+    expect(COPY.REGISTRATION_CRM_NO_PARTNER).toBe('No partner yet');
+    expect(COPY.REGISTRATION_CRM_THIS).toBe('Names this partner');
+    expect(COPY.REGISTRATION_CRM_ON_LIST).toBe('Already on your list');
+    expect(COPY.REGISTRATION_CRM_OTHER('Contoso Partners')).toBe('Names Contoso Partners as partner, so it can’t be linked here.');
+    expect(COPY.REGISTRATION_ACCEPT_HOW).toBe('When you accept');
+    expect(COPY.REGISTRATION_CRM_CREATE(crm)).toBe('Create the deal in Twenty');
+    expect(COPY.REGISTRATION_CRM_CREATE_HINT(crm))
+      .toBe('At the stage matched to Registered. The customer and the partner are added to Twenty when they aren’t there yet.');
+    expect(COPY.REGISTRATION_CRM_LINK(crm, 'Northwind rollout')).toBe('Link to Northwind rollout in Twenty');
+  });
+
+  it('asks on Remove whether a deal from Twenty goes there too (the owner, 2026-11-29)', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.REMOVE_CRM_TITLE('Northwind rollout')).toBe('Remove Northwind rollout from PartnerStandard Desk?');
+    expect(COPY.REMOVE_CRM_MADE(crm)).toBe('PartnerStandard Desk added this deal to Twenty.');
+    expect(COPY.REMOVE_CRM_TRASH(crm)).toBe('Deleting moves it to Twenty’s trash.');
+    expect(COPY.REMOVE_CRM_DELETE(crm)).toBe('Also delete it in Twenty');
+    expect(COPY.REMOVE_CRM_KEEP(crm)).toBe('Keep it in Twenty, without a partner');
+  });
+
+  it('words the deals that were here before Twenty was connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.EARLIER_TITLE(crm)).toBe('Deals not in Twenty yet');
+    expect(COPY.EARLIER_INTRO(crm)).toBe(
+      'These open deals were here before Twenty was connected. Link each to its deal in Twenty, or create it there. A deal you leave stays in PartnerStandard Desk only.',
+    );
+    expect(COPY.EARLIER_NO_MATCH(crm)).toBe('No open deal at this customer in Twenty.');
+    expect(COPY.EARLIER_LINK).toBe('Link');
+    expect(COPY.EARLIER_CREATE(crm)).toBe('Create in Twenty');
+    expect(COPY.EARLIER_MORE).toBe('Look up more deals');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import type { CrmProblem, DealBroughtBy } from '@partner-desk/core';
+import type { CrmProblem, DealBroughtBy, Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DealsCrm } from './crm-info';
 import type { DealPartner } from './deals-page';
+import { registration } from './registration-fixtures';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -24,11 +25,14 @@ const DEALS: Array<{ id: string; customer: string; name: string; broughtBy: Deal
 const problem = (kind: CrmProblem['kind'], detail = '', dealName = 'Rollout', crmDealId = 'crm-1'): CrmProblem => ({ crmDealId, dealName, kind, detail });
 const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}): Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'> => ({ name: 'Twenty', problems, stageLabels });
 
-function show(problems: CrmProblem[], over: { deals?: typeof DEALS; stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void } = {}) {
+function show(problems: CrmProblem[], over: {
+  deals?: typeof DEALS; stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void;
+  registrations?: Registration[]; today?: string;
+} = {}) {
   const pick = over.pick ?? vi.fn(async () => ({ ok: true as const }));
   const onPicked = over.onPicked ?? vi.fn();
   render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
-    pick={pick as never} onPicked={onPicked} />);
+    pick={pick as never} onPicked={onPicked} registrations={over.registrations ?? []} today={over.today ?? '2026-12-01'} />);
   return { pick, onPicked, user: userEvent.setup() };
 }
 
@@ -124,6 +128,30 @@ describe('CrmProblems', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.CRM_UNREACHABLE('Twenty')));
     expect((screen.getByRole('combobox', { name: /Rollout/ }) as HTMLSelectElement).value).toBe('p_lit003');
     expect(onPicked).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a registration that still protects a deal Twenty no longer names its partner on', () => {
+    const accepted = registration({ id: 'dr_prot01', state: 'accepted', answeredOn: '2026-11-27', protectedUntil: '2027-03-12', dealId: 'd_old001' });
+    const PROTECTED = problem('protected', 'dr_prot01', 'Northwind rollout', 'crm-5');
+
+    it('names the registration’s partner, the deal and the registration’s last day', () => {
+      show([PROTECTED], { registrations: [accepted] });
+      expect(screen.getByText(COPY.CRM_PROBLEM_PROTECTED('Twenty', 'Litware Group', 'Northwind rollout', '12 Mar 2027'))).toBeInTheDocument();
+    });
+
+    it('still shows it on the last day of the protection, in the owner’s today', () => {
+      show([PROTECTED], { registrations: [accepted], today: '2027-03-12' });
+      expect(screen.getByText(/their registration protects it until 12 Mar 2027/)).toBeInTheDocument();
+    });
+
+    it('hides it once the protection ended, or when the registration is gone', () => {
+      show([PROTECTED], { registrations: [accepted], today: '2027-03-13' });
+      expect(screen.queryByText(/protects it/)).toBeNull();
+      expect(screen.queryByRole('region')).toBeNull();
+      cleanup();
+      show([PROTECTED], { registrations: [] });
+      expect(screen.queryByText(/protects it/)).toBeNull();
+    });
   });
 
   it('shows the pick as text for someone who may not pick', () => {

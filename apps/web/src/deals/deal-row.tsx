@@ -218,8 +218,8 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
           {errors.customer && <p className="mt-0.5 text-xs text-danger">{errors.customer}</p>}
         </div>
         {crm && <CrmMark deal={deal} crm={crm} />}
-        {/* While a CRM is connected, a deal from it is removed there, or by clearing its partner there. */}
-        {(deal.crmId === null || crm === undefined) && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>}
+        {/* A deal from a connected CRM too: its list asks what happens to it there (the owner, 2026-11-29). */}
+        <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
       </div>
       {held && <p className="text-xs text-ink-3">{COPY.CRM_HELD(crm.name)}</p>}
       {registration && <RegistrationLine registration={registration} />}
