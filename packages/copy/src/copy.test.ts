@@ -118,6 +118,10 @@ describe('the app’s words', () => {
     expect(COPY.HUBSPOT_CHOICE_TAKEN('Northwind')).toBe('HubSpot has the choice Northwind already. Pick it for this partner.');
     expect(COPY.HUBSPOT_NO_PARTNERS).toBe('Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.');
     expect(COPY.HUBSPOT_CURRENCY_MISSING('CHF')).toBe('HubSpot doesn’t have the currency CHF. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.');
+    // No address is typed for HubSpot: its own words in place of Twenty's address texts (Ruling 25).
+    expect(COPY.HUBSPOT_OTHER_ACCOUNT('https://app.hubspot.com/contacts/1234567'))
+      .toBe('PartnerStandard Desk has deals from another HubSpot account: https://app.hubspot.com/contacts/1234567. Paste a Service Key of that account.');
+    expect(COPY.HUBSPOT_UNREACHABLE).toBe('PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.');
   });
 
   it('words the Deals page while a CRM is connected', () => {

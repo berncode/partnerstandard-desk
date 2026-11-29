@@ -675,6 +675,167 @@ describe('removeDeal with Twenty connected', () => {
   });
 });
 
+const HUB_KEY = 'pat-eu1-test-key-9876';
+/** The default pipeline's stages and the second's, each pipeline's first open stage matched to Registered. */
+const HUB_STAGES = [
+  ['appointmentscheduled', 'registered'], ['qualifiedtobuy', 'first_call'], ['presentationscheduled', 'demo'], ['decisionmakerboughtin', 'negotiation'],
+  ['contractsent', 'negotiation'], ['closedwon', 'won'], ['closedlost', 'lost'],
+].map(([id, desk]) => ({ crmValue: `default:${id}`, crmLabel: id!, desk: desk! }));
+const P2_STAGES = [['p2open', 'registered'], ['p2won', 'won'], ['p2lost', 'lost']].map(([id, desk]) => ({ crmValue: `p2:${id}`, crmLabel: id!, desk: desk! }));
+/** Both pipelines ticked, new deals into `forNew`. */
+const BOTH = (forNew: 'default' | 'p2') => [
+  { crmId: 'default', crmName: 'Sales Pipeline', forNew: forNew === 'default' }, { crmId: 'p2', crmName: 'Renewals', forNew: forNew === 'p2' },
+];
+
+/**
+ * The world with a fake HubSpot (`seed`) in place of Twenty: connected, Desk's own field made (every partner gets its
+ * choice at the match), both pipelines ticked with new deals into the default one (`pipelines`). Events cleared.
+ */
+async function hubWorld(options: { seed?: Parameters<typeof createFakeCrm>[0]; earlier?: (ids: Ids) => Record<string, unknown>[]; pipelines?: object[] } = {}) {
+  const w = await world({ connect: false, ...(options.earlier ? { earlier: options.earlier } : {}) });
+  const crm = createFakeCrm({ kind: 'hubspot', companies: [NORTHWIND], ...options.seed });
+  w.deps.crmFor = () => crm;
+  value(await crmConnect(w.deps, owner, { companyId, kind: 'hubspot', key: HUB_KEY }));
+  value(await crmSetUp(w.deps, owner, { companyId, lostStage: false, field: { make: 'Partner' } }));
+  value(await crmMatch(w.deps, owner, { companyId, stages: [...HUB_STAGES, ...P2_STAGES], partners: [], pipelines: options.pipelines ?? BOTH('default') }));
+  const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+  w.deps.events.events.length = 0;
+  return { ...w, crm, fileId };
+}
+
+describe('HubSpot: Create and Link', () => {
+  /** A company added in Desk after the match, with a reseller type and a seller: so it has no choice yet. */
+  async function gullOf(w: World) {
+    const add = async (entity: string, values: Record<string, unknown>) =>
+      value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity, values } as never })).entityId!;
+    const account = await add('account', { company: 'Gull Supplies', website: 'gull.example' });
+    const seller = await add('person', { accountId: account, name: 'Gus Hale', role: 'seller', email: 'gus@gull.example' });
+    const reseller = await add('partner', { accountId: account, partnerType: 'reseller' });
+    w.deps.events.events.length = 0;
+    return { account, seller, reseller };
+  }
+  const partnerRows = (book: DealBook) => book.crm.filter((r) => r.kind === 'partner').map((r) => [r.crmId, r.crmName, r.desk]);
+
+  it('creates an accepted deal in the pipeline for new deals, at its stage matched to Registered', async () => {
+    const w = await hubWorld({ earlier: (ids) => [{ partnerId: ids.litReseller, customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example', stage: 'demo' }] });
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'pipeline').map((r) => [r.crmId, r.desk])).toEqual([['default', 'new'], ['p2', 'partners']]);
+    const created = vi.spyOn(w.crm, 'createDeal');
+    const first = await lenasNorthwind(w);
+    value(await accept(w, first, { mode: 'create' }));
+    expect(created.mock.calls[0]![0]).toMatchObject({ stage: 'default:appointmentscheduled', partnerCompanyId: w.litware, amount: { value: 8000, currency: 'EUR' } });
+
+    // New deals into Renewals: its stage matched to Registered, though the default pipeline's comes first on the CRM tab.
+    value(await crmMatch(w.deps, owner, { companyId, stages: [...HUB_STAGES, ...P2_STAGES], partners: [], pipelines: BOTH('p2') }));
+    const second = await register(w, w.fabReseller, w.sara, { customer: 'Osprey Tools', customerWebsite: 'osprey.example' });
+    value(await accept(w, second, { mode: 'create' }));
+    expect(created.mock.calls[1]![0]).toMatchObject({ stage: 'p2:p2open', partnerCompanyId: w.fabrikam });
+
+    // Create never puts a deal into another pipeline: Renewals has no stage matched to Demo, so none is made (Review Focus 5).
+    const requests = w.crm.requests;
+    expect(await crmCreateDeal(w.deps, owner, { companyId, dealId: w.earlier[0]! }))
+      .toEqual({ ok: false, error: 'invalid', message: COPY.CRM_NO_STAGE_FOR('HubSpot', 'Demo') });
+    expect(w.crm.requests).toBe(requests);
+  });
+
+  it('gives a partner its choice before the first deal Desk creates for it', async () => {
+    const w = await hubWorld();
+    const gull = await gullOf(w);
+    expect(partnerRows(await bookOf(w)).map((r) => r[2])).not.toContain(gull.account);
+    const put = vi.spyOn(w.crm.choices!, 'put');
+    const created = vi.spyOn(w.crm, 'createDeal');
+    const id = await register(w, gull.reseller, gull.seller, { customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example', name: 'Kestrel pilot' });
+    const out = value(await accept(w, id, { mode: 'create' }));
+    expect(put).toHaveBeenCalledWith([{ value: gull.account, label: 'Gull Supplies', hidden: false }], expect.objectContaining({ until: Date.parse(TEST_NOW) + 40_000 }));
+    expect(put.mock.invocationCallOrder[0]!).toBeLessThan(created.mock.invocationCallOrder[0]!);
+    expect(created.mock.calls[0]![0]).toMatchObject({ partnerCompanyId: gull.account, stage: 'default:appointmentscheduled' });
+    expect(value(await w.crm.choices!.list())).toContainEqual({ value: gull.account, label: 'Gull Supplies', hidden: false });
+    // The choice's row, with the deal: the deal comes in under Gull at the read back.
+    const book = await bookOf(w);
+    expect(partnerRows(book)).toContainEqual([gull.account, 'Gull Supplies', gull.account]);
+    expect(book.deals.find((d) => d.id === out.dealId)).toMatchObject({ partnerId: gull.reseller, crmId: expect.any(String) });
+    expect(book.crm.filter((r) => r.kind === 'problem')).toEqual([]);
+    expect(events(w)).toEqual([['registrations.accept', [id, out.dealId]], ['crm.sync', [out.dealId]]]);
+  });
+
+  it('links a deal for a partner with no choice yet: its new choice first, then set on the deal', async () => {
+    const w = await hubWorld({ seed: { companies: [NORTHWIND], deals: [crmDeal('hub-free', { name: 'Northwind rollout', company: NORTHWIND, stage: 'default:qualifiedtobuy', updatedAt: at(1) })] } });
+    const gull = await gullOf(w);
+    const id = await register(w, gull.reseller, gull.seller, { customer: 'Northwind', customerWebsite: 'northwind.example' });
+    value(await accept(w, id, { mode: 'link', crmDealId: 'hub-free' }));
+    expect(value(await w.crm.deal('hub-free'))!.partnerCompanyIds).toEqual([gull.account]);
+    expect(partnerRows(await bookOf(w))).toContainEqual([gull.account, 'Gull Supplies', gull.account]);
+  });
+
+  it('a choice update HubSpot refuses is a refused key, and nothing is written there or in Desk', async () => {
+    const w = await hubWorld();
+    const gull = await gullOf(w);
+    const id = await register(w, gull.reseller, gull.seller, { customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example' });
+    const before = await bookOf(w);
+    const writes = [vi.spyOn(w.crm, 'createCompany'), vi.spyOn(w.crm, 'createDeal'), vi.spyOn(w.crm, 'findCompanies')];
+    w.crm.failChoicesNext('forbidden');
+    expect(await accept(w, id, { mode: 'create' })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') });
+    expect(connection(w).status).toBe('needs_key');
+    for (const spy of writes) expect(spy).not.toHaveBeenCalled();
+    expect(await bookOf(w)).toEqual(before);
+  });
+
+  it('a partner whose name HubSpot has as a choice already gets no deal there: says so, nothing else written (Ruling 8)', async () => {
+    const w = await hubWorld();
+    const gull = await gullOf(w);
+    // A choice with Gull's name the field has already (an old hidden one, say).
+    await w.crm.partner({ id: 'x-gull', name: 'Gull Supplies' });
+    const id = await register(w, gull.reseller, gull.seller, { customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example' });
+    const before = await bookOf(w);
+    const writes = [vi.spyOn(w.crm, 'createCompany'), vi.spyOn(w.crm, 'createDeal')];
+    expect(await accept(w, id, { mode: 'create' })).toEqual({ ok: false, error: 'invalid', message: COPY.HUBSPOT_CHOICE_TAKEN('Gull Supplies') });
+    for (const spy of writes) expect(spy).not.toHaveBeenCalled();
+    expect(await bookOf(w)).toEqual(before);
+    expect(connection(w).status).toBe('active');
+  });
+
+  it('a deal in a currency the HubSpot account doesn’t have is refused with the steps to add it (Ruling 11)', async () => {
+    const w = await hubWorld({ seed: { companies: [NORTHWIND], currencies: ['USD'] } });
+    const id = await lenasNorthwind(w);
+    const before = await bookOf(w);
+    expect(await accept(w, id, { mode: 'create' })).toEqual({ ok: false, error: 'invalid', message: COPY.HUBSPOT_CURRENCY_MISSING('EUR') });
+    expect(await bookOf(w)).toEqual(before);
+    expect(connection(w).status).toBe('active');
+  });
+
+  it('keeps a deal Desk wrote seconds before the full pass on the list, though HubSpot’s search doesn’t show it yet', async () => {
+    const w = await hubWorld();
+    const id = await lenasNorthwind(w);
+    const out = value(await accept(w, id, { mode: 'create' }));
+    const crmId = (await bookOf(w)).deals.find((d) => d.id === out.dealId)!.crmId!;
+    // HubSpot's search shows a change 4 to 6 seconds late: neither its changes nor its list of partner deals have it yet.
+    const late: typeof w.crm = {
+      ...w.crm,
+      changedSince: async (...args) => {
+        const page = await w.crm.changedSince(...args);
+        return page.ok ? { ok: true, value: { ...page.value, deals: page.value.deals.filter((d) => d.id !== crmId) } } : page;
+      },
+      partnerDealIds: async (...args) => {
+        const ids = await w.crm.partnerDealIds(...args);
+        return ids.ok ? { ok: true, value: ids.value.filter((x) => x !== crmId) } : ids;
+      },
+    };
+    w.deps.crmFor = () => late;
+    const asked = vi.spyOn(late, 'deal');
+    const later = (seconds: number) => ({ ...w.deps, clock: () => new Date(Date.parse(TEST_NOW) + seconds * 1000).toISOString() });
+    value(await crmSync(later(10), owner, { companyId, full: true }));
+    let book = await bookOf(w);
+    expect(book.deals.find((d) => d.id === out.dealId)).toMatchObject({ crmId });
+    expect(book.crm.filter((r) => r.kind === 'kept')).toEqual([]);
+    expect(asked).not.toHaveBeenCalledWith(crmId, expect.anything());
+
+    // A minute on, HubSpot's list shows every change it has: a deal still not on it leaves the list, as any other.
+    value(await crmSync(later(61), owner, { companyId, full: true }));
+    book = await bookOf(w);
+    expect(book.deals.find((d) => d.id === out.dealId)).toBeUndefined();
+    expect(book.crm.filter((r) => r.kind === 'kept').map((r) => r.crmId)).toEqual([crmId]);
+  });
+});
+
 describe('a company server’s members', () => {
   const WORKSPACE = 'ws_aaaaaaaaaa';
   const admin: Actor = { kind: 'owner', userId: WORKSPACE, displayName: 'Anna', member: { personId: 'u_anna', role: 'admin' } };

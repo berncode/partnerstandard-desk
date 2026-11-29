@@ -19,13 +19,13 @@ import { bookOf, writePlan, type Written } from './crm-book';
 import { choiceCandidates, choiceMatch, deskChoicesOf, partnerStepOf, syncChoices, type PartnerStep } from './crm-choices';
 import type { CrmConnection } from './crm-connections';
 import {
-  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, noCrm, NOT_CONNECTED, pastOf, type Connected,
+  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, keyRefused, noCrm, NOT_CONNECTED, pastOf, type Connected,
 } from './crm-shared';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
 import { fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
-import { refused } from './shared';
+import { logQuietly, refused } from './shared';
 
 /**
  * Deals read in one call (the rate-limit ruling): with their stage history, one page stays under the 100 requests a
@@ -63,7 +63,8 @@ const matchInput = z.object({
   pipelines: z.array(z.object({ crmId: crmIdInput, crmName: crmNameInput, forNew: z.boolean() }).strict()).max(100).optional(),
 }).strict();
 const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.string().min(1).max(64) }).strict();
-const syncInput = z.object({ companyId, full: z.boolean().optional() }).strict();
+/** `choices`: update a choice CRM's choices with this read, whether the full pass is due or not (Ruling 4). */
+const syncInput = z.object({ companyId, full: z.boolean().optional(), choices: z.boolean().optional() }).strict();
 const searchInput = z.object({ companyId, query: z.string().trim().min(2).max(100) }).strict();
 
 /** The CRM's link for a deal, with this in place of its id: the screens put the id there (Ruling H). */
@@ -201,21 +202,58 @@ export const crmStamp = (at: IsoDateTime, crm: string): ChangeStamp => ({ now: a
 type ReadOutcome = { changed: number; more: boolean; snapshot: Snapshot<DealBook> | null };
 
 /**
- * One read: one page of the deals changed since the connection's cursor, the full pass when it is due (`full`, or the
- * last one 24 hours ago or never), planned with the files as they are now and written in one go when it changes
- * anything. The cursor moves to where Twenty says the next page starts, else past the last deal read, else stays; the
- * read is dated when it began (the job's start), so a 15-minute schedule doesn't slip. A refused key marks the
- * connection and writes nothing; a CRM that doesn't answer changes nothing, and the next read tries again.
+ * How long a CRM's list of partner deals (`partnerDealIds`) may leave out a deal changed just now: HubSpot's search
+ * shows a change 4 to 6 seconds late (Task 3's live check), so a deal Desk created or linked seconds before a full pass
+ * may be missing from it; its changes come after SETTLE_MS, 60 seconds (Ruling 2). Twenty's list is a plain query.
+ */
+const LIST_LAG_MS: Record<CrmKind, number> = { twenty: 0, hubspot: 60_000 };
+
+/**
+ * The CRM deals of the Deals file a full pass counts as listed though the CRM's list may not show them yet: those whose
+ * row Desk wrote within the CRM's list lag before the read (`LIST_LAG_MS`). [builder's call] Any write of the row counts,
+ * a person's or a read's. Costs if wrong: a deal removed for good in the CRM within a minute after Desk wrote it stays
+ * a day longer, to the next full pass.
+ */
+function settling(book: DealBook, at: IsoDateTime, kind: CrmKind): string[] {
+  const lag = LIST_LAG_MS[kind];
+  if (lag === 0) return [];
+  const now = Date.parse(at);
+  return book.deals.flatMap((deal) => {
+    const written = deal.updatedAt === null ? Number.NaN : Date.parse(deal.updatedAt);
+    return deal.crmId !== null && now - written < lag ? [deal.crmId] : [];
+  });
+}
+
+/**
+ * One read: for a CRM whose partners are choices, first Desk's choices there (`syncChoices`) when asked (`choices`,
+ * Read now: Ruling 4) or with the full pass, not when the caller put them already ('done': a match); then
+ * one page of the deals changed since the connection's cursor, the full pass when it is due (`full`, or the last one
+ * 24 hours ago or never), planned with the files as they are now and written in one go when it changes anything. The
+ * cursor moves to where the CRM says the next page starts, else past the last deal read, else stays; the read is dated
+ * when it began (the job's start), so a 15-minute schedule doesn't slip. A refused key marks the connection and writes
+ * nothing, a choice update's too (Ruling 5); a choice update that fails otherwise leaves the read to go on, and the
+ * next update tries again; a CRM that doesn't answer the read changes nothing, and the next read tries again.
  */
 async function readCrm(
   deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, connected: Connected,
-  options: { full?: boolean; budget?: CrmBudget | undefined },
+  options: { full?: boolean; budget?: CrmBudget | undefined; choices?: 'now' | 'done' },
 ): Promise<CommandResult<ReadOutcome>> {
   const { connection, crm, name } = connected;
   const at = deps.clock();
   const deadline = options.budget ?? deadlineIn(deps, CRM_READ_BUDGET_MS);
   const late = () => pastOf(deadline);
   if (late()) return ok({ changed: 0, more: true, snapshot: null });
+  const fullDue = options.full === true || connection.lastFullAt === null || Date.parse(at) - Date.parse(connection.lastFullAt) >= CRM_FULL_EVERY_MS;
+
+  if (crm.choices !== undefined && options.choices !== 'done' && (options.choices === 'now' || fullDue)) {
+    const synced = await syncChoices(deps, actor, company, entry, connected, deadline);
+    if (!synced.ok && synced.keyRefused) return keyRefused(name);
+    // [builder's call] Another failure is logged, ids and its code only, so one that fails every day is seen. Costs if wrong: none known.
+    if (!synced.ok) logQuietly(deps, 'crm_choices_failed', { connectionId: connection.id, error: synced.error });
+    // [builder's call] An update that took the whole budget leaves the page for the next read, as a read past its budget
+    // does; the full pass stays due, so the job's next read updates them again. Costs if wrong: none known.
+    if (late()) return ok({ changed: 0, more: true, snapshot: null });
+  }
 
   // Until the first walk is done, only the deals that name a partner (final review, B-I2): a CRM's old deals without one
   // never stand between a new partner deal and the list. After it, every change from the cursor.
@@ -226,7 +264,6 @@ async function readCrm(
   if (!page.ok) return crmFailed(deps, connection, page, name);
   const { deals, next } = page.value;
 
-  const fullDue = options.full === true || connection.lastFullAt === null || Date.parse(at) - Date.parse(connection.lastFullAt) >= CRM_FULL_EVERY_MS;
   let listed: string[] | undefined;
   // [builder's call] The full pass waits when the budget is spent (`more`), or when the CRM couldn't give the list (the
   // full pass stays due, so the next read tries again); the page read is written all the same. A refused key fails the
@@ -252,7 +289,7 @@ async function readCrm(
     if (!context.ok) return context;
     const plan = (book: DealBook) => planCrmRead({
       book, deals, partners: context.partners, currency: context.currency, today: at.slice(0, 10), newId,
-      ...(listed !== undefined ? { allPartnerDealIds: listed, goneDealIds: gone ?? [] } : {}),
+      ...(listed !== undefined ? { allPartnerDealIds: [...listed, ...settling(book, at, crm.kind)], goneDealIds: gone ?? [] } : {}),
     });
     const out = await writePlan(deps, actor, company, entry, plan, crmStamp(at, name));
     if (!out.ok) return out;
@@ -270,11 +307,12 @@ async function readCrm(
 }
 
 /**
- * On the full pass, the CRM deals of the Deals file it doesn't list (`listed`: those it does, and the page just read),
- * each with a Desk row, or a kept, made or problem row, that the CRM says it no longer has (in the trash, or deleted for
- * good): asked one by one with `deal`, at most CRM_GONE_CHECKS, the next share each day (the day's turn starts
- * CRM_GONE_CHECKS further on), within the read's deadline. Best effort: a file that can't be read, a failure or the
- * deadline ends the asking, and a deal not asked about counts as there.
+ * On the full pass, the CRM deals of the Deals file it doesn't list (`listed`: those it does, and the page just read;
+ * and those Desk wrote too recently for the CRM's list, `settling`), each with a Desk row, or a kept, made or problem
+ * row, that the CRM says it no longer has (in the trash, or deleted for good): asked one by one with `deal`, at most
+ * CRM_GONE_CHECKS, the next share each day (the day's turn starts CRM_GONE_CHECKS further on), within the read's
+ * deadline. Best effort: a file that can't be read, a failure or the deadline ends the asking, and a deal not asked
+ * about counts as there.
  */
 async function goneOf(
   deps: Deps, company: string, entry: { fileId: string } | null, connected: Connected, listed: Set<string>, at: IsoDateTime, deadline: CrmDeadline,
@@ -283,10 +321,11 @@ async function goneOf(
   const read = await bookOf(deps, company, entry.fileId);
   if (!read.ok) return [];
   const book = read.snapshot.value;
+  const recent = new Set(settling(book, at, connected.crm.kind));
   const ids = [...new Set([
     ...book.deals.flatMap((deal) => (deal.crmId === null ? [] : [deal.crmId])),
     ...book.crm.filter((row) => row.kind === 'kept' || row.kind === 'made' || row.kind === 'problem').map((row) => row.crmId),
-  ])].filter((id) => !listed.has(id));
+  ])].filter((id) => !listed.has(id) && !recent.has(id));
   if (ids.length === 0) return [];
   const day = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS);
   const start = (day * CRM_GONE_CHECKS) % ids.length;
@@ -374,6 +413,7 @@ type Reached = { ok: true; crm: CrmAdapter; baseUrl: string };
  * Another CRM, or another address of it, while the Deals file holds deals from the connection's (ruling F1): refused at
  * `field`, since the new CRM's first full pass would take those deals off the list, won and lost ones too, and its gone
  * checks would remove them for good with their Desk-only fields and their registrations' links. Null: nothing holds it.
+ * Deals from HubSpot name its account by where it opens: no address is typed for it (Ruling 25).
  */
 async function heldBy(
   deps: Deps, company: string, entry: { fileId: string } | null, existing: CrmConnection, field: 'baseUrl' | 'key',
@@ -381,7 +421,10 @@ async function heldBy(
   const book = await bookOf(deps, company, entry?.fileId ?? null);
   if (!book.ok) return book;
   if (!book.snapshot.value.deals.some((deal) => deal.crmId !== null)) return null;
-  return refused(field, COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl));
+  const message = existing.kind === 'hubspot'
+    ? COPY.HUBSPOT_OTHER_ACCOUNT(existing.baseUrl)
+    : COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl);
+  return refused(field, message);
 }
 
 /** Twenty at the address typed, its key checked; another address held by deals is refused before Twenty is asked. */
@@ -734,7 +777,9 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   // Desk's own choices first, so the first read finds their rows. Nothing for Twenty. A failure (a refused key marks the
   // connection) leaves the match saved: the read runs all the same, and the next update puts them.
   await syncChoices(deps, actor, company, entry, connected, deadline);
-  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null, walkedAt: null } }, { budget: deadline });
+  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null, walkedAt: null } }, {
+    budget: deadline, choices: 'done',
+  });
   // [builder's call] The match stays saved when the read after it fails: the next tick reads. The counts are then what
   // the file holds. Costs if wrong: none known.
   const snapshot = read.ok && read.value.snapshot ? read.value.snapshot : written.snapshot;
@@ -795,20 +840,25 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
 
 /**
  * Reads the CRM once (`readCrm`): the scheduled job every 15 minutes with its budget, "Read now", and a read after a
- * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock. Refused before the stages are matched and while the key is refused. Answers how many deals changed, and
- * whether more is waiting. Records `crm.sync` with the ids of the deals it changed, and nothing when it changed none.
+ * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock.
+ * `choices`: a choice CRM's choices are updated with this read (Read now and the saves on Settings, Ruling 4); without
+ * it, with the daily full pass only. Refused before the stages are matched and while the key is refused. Answers how
+ * many deals changed, and whether more is waiting. Records `crm.sync` with the ids of the deals it changed, and
+ * nothing when it changed none.
  */
 export const crmSync = ownCompanyOnly(async function crmSync(
   deps: Deps, actor: Actor, input: unknown, budget?: CrmBudget,
 ): Promise<CommandResult<{ changed: number; more: boolean }>> {
   const parsed = syncInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, full } = parsed.data;
+  const { companyId: company, full, choices } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'crm.sync');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   if (connected.connection.matchedAt === null) return { ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING };
-  const read = await readCrm(deps, actor, company, target.entry, connected, { ...(full !== undefined ? { full } : {}), budget });
+  const read = await readCrm(deps, actor, company, target.entry, connected, {
+    ...(full !== undefined ? { full } : {}), ...(choices === true ? { choices: 'now' as const } : {}), budget,
+  });
   return read.ok ? ok({ changed: read.value.changed, more: read.value.more }) : read;
 });

@@ -5,9 +5,10 @@
 // cleared), and an undo the CRM refuses is the next read's. Desk never deletes a CRM company. Only a person writes to
 // the CRM: every command here is owner-only. Events and logs carry ids only, never a name or a value.
 import {
-  applyDealChange, DEAL_WEBSITE_MAX, domainOf, isFreeMailDomain, newId, openStage, partnerMatchOf, planCrmRead, proposePartner,
-  stageMatchOf, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmFailure, type CrmResult, type Deal,
-  type DealBook, type DealBookChange, type DealStage, type PartnerAccount, type PartnerBook, type RegistrationChange,
+  applyDealChange, DEAL_WEBSITE_MAX, domainOf, isFreeMailDomain, newId, openStage, partnerMatchOf, pipelineMatchOf, pipelineOf,
+  planCrmRead, proposePartner, stageMatchOf, type CrmChoice as FieldChoice, type CrmCompany, type CrmDeadline, type CrmDeal,
+  type CrmDealAt, type CrmFailure, type CrmResult, type Deal, type DealBook, type DealBookChange, type DealStage, type PartnerAccount,
+  type PartnerBook, type RegistrationChange,
 } from '@partner-desk/core';
 import { COPY, DEAL_STAGE_LABELS } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
@@ -16,7 +17,8 @@ import type { CommandName } from './access';
 import type { Actor } from './actor';
 import { crmStamp, currencyOf, readContext } from './crm';
 import { bookOf, writePlan, type Written } from './crm-book';
-import { connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, deadlineIn, pastOf, type Connected } from './crm-shared';
+import { putDeskChoices, type ChoicesFailure } from './crm-choices';
+import { connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, deadlineIn, keyRefused, pastOf, type Connected } from './crm-shared';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
@@ -69,20 +71,24 @@ type CustomerDeal = CustomerMatches['deals'][number];
 interface Writer extends Connected {
   deadline: CrmDeadline;
   failed: (failure: CrmFailure) => Promise<Failure>;
+  /** For a CRM whose partners are choices: puts these into the field Desk uses (`putDeskChoices`: a 401 or 403 is a refused key). */
+  putChoices: (choices: FieldChoice[]) => Promise<{ ok: true; choices: FieldChoice[] } | ChoicesFailure>;
 }
 
 /**
  * The company's CRM for a command here: the actor's own connection, matched, reached with its key. Refused before the
  * match (COPY.CRM_STAGES_MISSING, as a read is) and while the key is refused, before anything is asked of the CRM. One
  * deadline of CRM_COMMAND_BUDGET_MS from now for every call the command makes, its read after the write included. A
- * failure answers as part 1's do (`crmFailed`): a refused key marks the connection, a 403 says the key was refused.
+ * failure answers as part 1's do (`crmFailed`): a refused key marks the connection, a 403 says the key was refused (a
+ * choice update's 403 marks it too: Ruling 5).
  */
 async function writerOf(deps: Deps, actor: Actor, company: string): Promise<Writer | Failure> {
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   if (connected.connection.matchedAt === null) return { ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING };
   const failed = (failure: CrmFailure) => crmFailed(deps, connected.connection, failure, connected.name);
-  return { ...connected, deadline: deadlineIn(deps, CRM_COMMAND_BUDGET_MS), failed };
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
+  return { ...connected, deadline, failed, putChoices: (choices) => putDeskChoices(deps, connected, choices, deadline) };
 }
 
 /** A website as Desk looks it up and writes it to the CRM: its domain; '' for none, or a free mail one (it names no company). */
@@ -189,14 +195,42 @@ type PartnerRow = { crmId: string; crmName: string; desk: string };
  * The partner's company in the CRM: the one the CRM tab matches to its account, else one found or made now with the
  * account's name and website, and the partner row that matches it from then on. [builder's call] A company the CRM tab
  * matches to another account is never taken: each CRM company is matched to one account (as the match screen keeps it).
- * Costs if wrong: such a partner's company is made anew, or refused when its website is taken.
+ * Costs if wrong: such a partner's company is made anew, or refused when its website is taken. For a CRM whose
+ * partners are choices, its choice instead (`partnerChoiceOf`).
  */
 async function partnerCompanyOf(w: Writer, book: DealBook, account: PartnerAccount): Promise<{ ok: true; companyId: string; row: PartnerRow | null } | Failure> {
   const matched = companyMatchedTo(book, account.id);
   if (matched !== null) return { ok: true, companyId: matched, row: null };
+  if (w.crm.traits.partners === 'choices') return partnerChoiceOf(w, account);
   const out = await companyFor(w, { name: account.company, website: account.website }, new Set(partnerMatchOf(book).keys()));
   if (!out.ok) return out;
   return { ok: true, companyId: out.company.id, row: { crmId: out.company.id, crmName: out.company.name, desk: account.id } };
+}
+
+/**
+ * For a CRM whose partners are choices, a partner the CRM tab gives no choice yet: its new choice is put first (its
+ * value the account id, its label the company's name), and the row that matches it from then on goes with the deal.
+ * A put the CRM refuses answers as the CRM's failure (a 401 or 403, a refused key: Ruling 5), before anything else is
+ * written. A label the field has already is left out by the CRM (Ruling 8): COPY.HUBSPOT_CHOICE_TAKEN, and nothing
+ * else is written. The row takes the label as the CRM wrote it, as `syncChoices` does.
+ */
+async function partnerChoiceOf(w: Writer, account: PartnerAccount): Promise<{ ok: true; companyId: string; row: PartnerRow } | Failure> {
+  const put = await w.putChoices([{ value: account.id, label: account.company, hidden: false }]);
+  if (!put.ok) return put.keyRefused ? keyRefused(w.name) : put;
+  const written = put.choices.find((choice) => choice.value === account.id);
+  if (written === undefined) return { ok: false, error: 'invalid', message: COPY.HUBSPOT_CHOICE_TAKEN(account.company) };
+  return { ok: true, companyId: account.id, row: { crmId: account.id, crmName: written.label, desk: account.id } };
+}
+
+/**
+ * The CRM stage a deal Desk creates there starts at: the first stage row matched to `stage`, in the CRM tab's order; for
+ * a CRM with pipelines (the CRM tab has `pipeline` rows), the first of the pipeline for new deals, so a new deal never
+ * goes to another pipeline (Review Focus 5). Undefined: none is.
+ */
+function stageForNew(book: DealBook, stage: DealStage): string | undefined {
+  const { ticked, forNew } = pipelineMatchOf(book);
+  const rows = book.crm.filter((row) => row.kind === 'stage' && row.desk === stage);
+  return (ticked.size === 0 ? rows : rows.filter((row) => forNew !== null && pipelineOf(row.crmId) === forNew))[0]?.crmId;
 }
 
 /** What Desk asks of the CRM for a deal: a new one there, or a link to one there. */
@@ -218,14 +252,15 @@ type Pushed = {
 
 /**
  * The shared create or link (Accept, and an earlier deal). Every check that can refuse comes before the CRM's first
- * write. Create: the stage (the first CRM stage, in the CRM tab's order, matched to `stage`), then the partner's company,
- * the customer's, and the deal: its name, the customer, the partner, the stage and its value in the company's currency;
- * nothing else (no owner, no close date, no note). Link: the CRM deal must be there and open, and name no partner (this
- * one is set) or this one (nothing is written); another partner's is refused with that partner's name.
+ * write. Create: the stage (`stageForNew`), then the partner's company (or choice), the customer's, and the deal: its
+ * name, the customer, the partner, the stage and its value in the company's currency; nothing else (no owner, no close
+ * date, no note). A currency the CRM lacks says so, with the steps to add it (HubSpot, Ruling 11). Link: the CRM deal
+ * must be there and open, and name no partner (this one is set) or this one (nothing is written); another partner's is
+ * refused with that partner's name.
  */
 async function pushDeal(w: Writer, book: DealBook, account: PartnerAccount, push: Push): Promise<Pushed | Failure> {
   if (push.mode === 'create') {
-    const stage = book.crm.find((row) => row.kind === 'stage' && row.desk === push.stage)?.crmId;
+    const stage = stageForNew(book, push.stage);
     if (stage === undefined) return { ok: false, error: 'invalid', message: COPY.CRM_NO_STAGE_FOR(w.name, DEAL_STAGE_LABELS[push.stage]) };
     const partner = await partnerCompanyOf(w, book, account);
     if (!partner.ok) return partner;
@@ -235,6 +270,9 @@ async function pushDeal(w: Writer, book: DealBook, account: PartnerAccount, push
       name: push.name, companyId: customer.company.id, partnerCompanyId: partner.companyId, stage,
       amount: push.value === null ? null : { value: push.value, currency: push.currency },
     }, w.deadline);
+    if (!created.ok && created.error === 'invalid' && created.currency !== undefined) {
+      return { ok: false, error: 'invalid', message: COPY.HUBSPOT_CURRENCY_MISSING(created.currency) };
+    }
     if (!created.ok) return w.failed(created);
     const crmDealId = created.value.id;
     return { ok: true, crmDealId, made: created.value.name, partnerRow: partner.row, undo: () => w.crm.trashDeal(crmDealId, w.deadline) };
@@ -322,11 +360,12 @@ type AcceptChange = Extract<RegistrationChange, { kind: 'accept' }>;
 
 /**
  * Accept while the CRM is connected (`acceptRegistration` with `crm`): the CRM first, then the Deals file. Create: a new
- * deal there for the registration (its name, else the customer's; its value), at the stage matched to Registered. Link:
- * this partner set on a deal there that names none; nothing written there for one that names this partner. Then one
- * write: the accept, onto the deal of the list that shows that CRM deal when there is one (a read may have brought it
- * meanwhile), else as a new deal that carries its CRM id; a made row for a deal Desk created; the partner's match when
- * Desk found or made its company. Then that deal read again. A registration gone, answered or changed meanwhile, or a
+ * deal there for the registration (its name, else the customer's; its value), at the stage matched to Registered (of the
+ * pipeline for new deals, where the CRM has pipelines). Link: this partner set on a deal there that names none; nothing
+ * written there for one that names this partner. Then one write: the accept, onto the deal of the list that shows that
+ * CRM deal when there is one (a read may have brought it meanwhile), else as a new deal that carries its CRM id; a made
+ * row for a deal Desk created; the partner's match when Desk found or made its company (or put its choice). Then that
+ * deal read again. A registration gone, answered or changed meanwhile, or a
  * deal of the list it can't go onto, is refused before the CRM is asked. Event: `registrations.accept` with the
  * registration's id and the deal's, as without a CRM.
  */
@@ -491,8 +530,8 @@ export const crmLinkDeal = ownCompanyOnly(async function crmLinkDeal(
 
 /**
  * Creates an open Desk deal from before the connection in the CRM (`pushDeal`'s create): its name (else the
- * customer's), its customer and partner, its value, at the first CRM stage matched to its stage
- * (COPY.CRM_NO_STAGE_FOR when none is). Event: `crm.createDeal` with the Desk deal's id.
+ * customer's), its customer and partner, its value, at the first CRM stage matched to its stage, of the pipeline for new
+ * deals where the CRM has pipelines (COPY.CRM_NO_STAGE_FOR when none is). Event: `crm.createDeal` with the Desk deal's id.
  */
 export const crmCreateDeal = ownCompanyOnly(async function crmCreateDeal(
   deps: Deps, actor: Actor, input: unknown,

@@ -11,7 +11,7 @@ import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import type { Actor } from './actor';
 import { bookOf, writePlan } from './crm-book';
-import { crmFailed, fromCrm, type Connected } from './crm-shared';
+import { crmFailed, fromCrm, keyRefused, type Connected } from './crm-shared';
 import { partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { record, type Failure } from './result';
@@ -59,18 +59,39 @@ export async function deskChoicesOf(
   return { ok: true, choices: planned.plan(desks).choices };
 }
 
+/** A failure of the choices; `keyRefused` when the CRM refused the key (401 or 403), which marked the connection (Ruling 5). */
+export type ChoicesFailure = Failure & { keyRefused?: true };
+
+/**
+ * Puts `choices` into the field Desk uses (the contract's `put`), and answers every choice as the CRM wrote it. A put
+ * the CRM answers 401 or 403 (`auth`, `forbidden`) marks the connection `needs_key` and answers the refused key
+ * (Ruling 5), by a person or the job; another failure, in Desk's words.
+ */
+export async function putDeskChoices(
+  deps: Deps, connected: Connected, choices: CrmChoice[], deadline: CrmDeadline,
+): Promise<{ ok: true; choices: CrmChoice[] } | ChoicesFailure> {
+  const { connection, crm, name } = connected;
+  if (crm.choices === undefined) return fromCrm({ ok: false, error: 'unavailable', message: '' }, name);
+  const put = await crm.choices.put(choices, deadline);
+  if (put.ok) return { ok: true, choices: put.value };
+  if (put.error === 'auth' || put.error === 'forbidden') {
+    await deps.crmConnections.markNeedsKey(connection.id);
+    return { ...keyRefused(name), keyRefused: true };
+  }
+  return fromCrm(put, name);
+}
+
 /**
  * Puts Desk's choices into the field Desk uses, then writes the CRM tab's rows of those the CRM has (Ruling 8: a choice
  * whose label the field has already is left out, and gets no row): the new rows, and Desk's own rows under the
  * company's new name, as the CRM wrote it. For a CRM whose partners are choices only; for any other, nothing
- * (`snapshot` null). A put the CRM answers 401 or 403 (`auth`, `forbidden`) marks the connection `needs_key` and
- * answers the refused key (Ruling 5); another failure answers it, and nothing is written. Records `crm.sync` with the
- * connection's id when it writes rows.
+ * (`snapshot` null). A refused key (`putDeskChoices`) answers it with `keyRefused`; another failure answers it, and
+ * nothing is written. Records `crm.sync` with the connection's id when it writes rows.
  */
 export async function syncChoices(
   deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, connected: Connected, deadline: CrmDeadline,
-): Promise<{ ok: true; snapshot: Snapshot<DealBook> | null } | Failure> {
-  const { connection, crm, name } = connected;
+): Promise<{ ok: true; snapshot: Snapshot<DealBook> | null } | ChoicesFailure> {
+  const { connection, crm } = connected;
   if (crm.traits.partners !== 'choices' || crm.choices === undefined) return { ok: true, snapshot: null };
   const planned = await choicePlanOf(deps, actor, company);
   if (!planned.ok) return planned;
@@ -80,17 +101,11 @@ export async function syncChoices(
   const wanted = plan(read.snapshot.value).choices;
   // No choice of Desk's: nothing to put, and no row to write either (a row comes with its choice).
   if (wanted.length === 0) return { ok: true, snapshot: read.snapshot };
-  const put = await crm.choices.put(wanted, deadline);
-  if (!put.ok) {
-    if (put.error === 'auth' || put.error === 'forbidden') {
-      await deps.crmConnections.markNeedsKey(connection.id);
-      return fromCrm({ ok: false, error: 'auth', message: '' }, name);
-    }
-    return fromCrm(put, name);
-  }
+  const put = await putDeskChoices(deps, connected, wanted, deadline);
+  if (!put.ok) return put;
 
   // The rows of the choices as the CRM wrote them, planned again with the file as it is when written.
-  const written = new Map(put.value.map((choice) => [choice.value, choice.label]));
+  const written = new Map(put.choices.map((choice) => [choice.value, choice.label]));
   const rows = (book: DealBook): DealBookChange[] => plan(book).changes.flatMap((change): DealBookChange[] => {
     if (change.kind !== 'crmPut') return [change];
     const label = written.get(change.row.crmId);

@@ -33,8 +33,14 @@ export const pastOf = (deadline: CrmDeadline): boolean => (deadline.now ?? Date.
 export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'> & { partnerField?: string | null }, key: string): CrmAdapter | null {
   return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl, partnerField: connection.partnerField ?? null }, key) : null;
 }
+/** The CRM didn't answer: Twenty at its address; HubSpot, which has no address to type, by its own words (Ruling 25). */
+const unreachable = (crm: string): string => (crm === CRM_NAMES.hubspot ? COPY.HUBSPOT_UNREACHABLE : COPY.CRM_UNREACHABLE(crm));
+
 /** No CRM adapter to call (`crmOf` null). */
-export const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
+export const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: unreachable(crm) });
+
+/** The CRM refused the key: a new one must be pasted on Settings. */
+export const keyRefused = (crm: string): Failure => ({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) });
 
 /**
  * A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found.
@@ -44,15 +50,15 @@ export function fromCrm(failure: CrmFailure, crm: string): Failure {
   switch (failure.error) {
     case 'forbidden':
       if (failure.right !== undefined) return { ok: false, error: 'invalid', message: COPY.HUBSPOT_RIGHT_MISSING(failure.right) };
-      return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
+      return keyRefused(crm);
     case 'auth':
-      return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
+      return keyRefused(crm);
     case 'address':
       return { ok: false, error: 'invalid', message: COPY.CRM_ADDRESS };
     case 'old_version':
       return { ok: false, error: 'invalid', message: failure.message };
     default:
-      return { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) };
+      return { ok: false, error: 'unavailable', message: unreachable(crm) };
   }
 }
 
@@ -64,12 +70,12 @@ export async function connectedOf(deps: Deps, actor: Actor, company: string): Pr
   // Disconnected (`off`) is no connection: nothing is read or written, and there is no key.
   if (!connection || connection.userId !== actor.userId || connection.status === 'off') return NOT_CONNECTED;
   const name = CRM_NAMES[connection.kind];
-  if (connection.status === 'needs_key') return fromCrm({ ok: false, error: 'auth', message: '' }, name);
+  if (connection.status === 'needs_key') return keyRefused(name);
   const key = await deps.crmConnections.key(connection.id);
   // A key that can't be decrypted any more (the server's secret changed) is no key: a new one must be pasted.
   if (key === null) {
     await deps.crmConnections.markNeedsKey(connection.id);
-    return fromCrm({ ok: false, error: 'auth', message: '' }, name);
+    return keyRefused(name);
   }
   const crm = crmOf(deps, connection, key);
   return crm === null ? noCrm(name) : { ok: true, connection, crm, name };

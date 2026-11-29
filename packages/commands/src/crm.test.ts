@@ -764,8 +764,10 @@ function slowCrm(crm: CrmAdapter, clock: { at: number }, ms: number): CrmAdapter
     clock.at += ms;
     return call();
   };
+  const { choices } = crm;
   return {
     kind: crm.kind, traits: crm.traits, dealUrl: (id) => crm.dealUrl(id),
+    ...(choices === undefined ? {} : { choices: { list: (d) => slow(d, () => choices.list()), put: (wanted, d) => slow(d, () => choices.put(wanted)) } }),
     check: (d) => slow(d, () => crm.check()),
     inspect: (d) => slow(d, () => crm.inspect()),
     setUp: (wanted, d) => slow(d, () => crm.setUp(wanted)),
@@ -1076,7 +1078,8 @@ describe('HubSpot: connect', () => {
     w.crm.failNext('forbidden');
     expect(await connectHub(w)).toEqual({ ok: false, error: 'invalid', message: refusedKey, fieldErrors: { key: refusedKey } });
     w.crm.failNext('unavailable');
-    const unreachable = COPY.CRM_UNREACHABLE('HubSpot');
+    // HubSpot has no address to name (Ruling 25).
+    const unreachable = COPY.HUBSPOT_UNREACHABLE;
     expect(await connectHub(w)).toEqual({ ok: false, error: 'unavailable', message: unreachable, fieldErrors: { key: unreachable } });
     // The inspect after the check, too.
     w.deps.crmFor = () => ({ ...w.crm, inspect: async () => ({ ok: false as const, error: 'unavailable' as const, message: 'down' }) });
@@ -1108,7 +1111,7 @@ describe('HubSpot: connect', () => {
     expect(before).toMatchObject({ baseUrl: HUB_HOME, partnerField: 'partnerstandard_desk_partner', matchedAt: TEST_NOW });
     const other = { ...w.crm, check: async () => ({ ok: true as const, value: { version: '2026-09', home: OTHER_HOME } }) };
     w.deps.crmFor = vi.fn(() => other);
-    const refusal = COPY.CRM_OTHER_ADDRESS('HubSpot', HUB_HOME);
+    const refusal = COPY.HUBSPOT_OTHER_ACCOUNT(HUB_HOME);
     expect(await connectHub(w, { key: 'pat-eu1-other-5678' })).toEqual({ ok: false, error: 'invalid', message: refusal, fieldErrors: { key: refusal } });
     expect(w.deps.crmConnections.rows).toEqual([before]);
     expect(w.deps.events.events).toEqual([]);
@@ -1147,7 +1150,7 @@ describe('HubSpot: connect', () => {
     const h = await hubConnected({}, async (x) => {
       await x.crm.putDeal(hubDeal('hub-1', { company: KESTREL, partnerCompanyIds: [x.northwind] }));
     });
-    const toTwenty = COPY.CRM_OTHER_ADDRESS('HubSpot', HUB_HOME);
+    const toTwenty = COPY.HUBSPOT_OTHER_ACCOUNT(HUB_HOME);
     expect(await connect(h)).toEqual({ ok: false, error: 'invalid', message: toTwenty, fieldErrors: { baseUrl: toTwenty } });
   });
 });
@@ -1405,5 +1408,156 @@ describe('HubSpot: candidates and the match', () => {
     expect(out.firstRead).toEqual({ deals: 0, problems: 1 });
     // A choice update HubSpot refuses is a refused key (Ruling 5).
     expect(connection(w)).toMatchObject({ status: 'needs_key', matchedAt: TEST_NOW, lastReadAt: TEST_NOW });
+  });
+});
+
+describe('HubSpot: reads', () => {
+  const NEXT_DAY = '2026-10-29T10:00:00.000Z';
+  /** A company added in Desk with a partner type: its account id. */
+  const addPartner = async (w: World, company: string, website: string) => {
+    const accountId = value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'account', values: { company, website } } })).entityId!;
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } } }));
+    return accountId;
+  };
+  const choicesOf = async (w: World) => value(await w.crm.choices!.list());
+
+  it('puts a partner added in Desk into HubSpot at Read now, and at the daily pass', async () => {
+    const w = await hubConnected();
+    const put = vi.spyOn(w.crm.choices!, 'put');
+    const gull = await addPartner(w, 'Gull Supplies', 'gull.example');
+    // The job's read before the full pass is due puts nothing.
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect(put).not.toHaveBeenCalled();
+    expect((await choicesOf(w)).map((c) => c.value)).toEqual([w.northwind, w.fabrikam]);
+
+    // Read now, and every save on Settings, put it at once (Ruling 4), with the read's deadline; then its row.
+    value(await crmSync(w.deps, owner, { companyId, choices: true }));
+    expect(put).toHaveBeenCalledWith(expect.arrayContaining([{ value: gull, label: 'Gull Supplies', hidden: false }]), expect.objectContaining({ until: Date.parse(TEST_NOW) + 25_000 }));
+    expect(await choicesOf(w)).toContainEqual({ value: gull, label: 'Gull Supplies', hidden: false });
+    expect(rowsOf(await bookOf(w), 'partner')).toContainEqual([gull, 'Gull Supplies', gull]);
+    expect(w.deps.events.events.filter((e) => e.command.startsWith('crm.')).map((e) => [e.command, e.entityIds])).toEqual([['crm.sync', [connection(w).id]]]);
+
+    // The daily pass puts the next one, without being asked.
+    const heron = await addPartner(w, 'Heron Labs', 'heron.example');
+    value(await crmSync({ ...w.deps, clock: () => NEXT_DAY }, owner, { companyId }));
+    expect(await choicesOf(w)).toContainEqual({ value: heron, label: 'Heron Labs', hidden: false });
+    expect(connection(w).lastFullAt).toBe(NEXT_DAY);
+  });
+
+  it('never changes the account’s own choices on a sync', async () => {
+    const w = await hubWorld({ accountField: THEIR_FIELD });
+    value(await connectHub(w));
+    value(await setUpHub(w, { use: 'partner' }));
+    value(await matchHub(w, {
+      partners: [{ crmCompanyId: 'x1', crmName: 'Northwind', accountId: w.northwind }, { crmCompanyId: w.fabrikam, crmName: 'Fabrikam', accountId: w.fabrikam }],
+    }));
+    // Both companies renamed in Desk, and Northwind's only partner type ended.
+    for (const [id, company] of [[w.northwind, 'Northwind Group'], [w.fabrikam, 'Fabrikam Group']] as const) {
+      value(await changePartner(w.deps, owner, { companyId, change: { kind: 'update', entity: 'account', id, patch: { company } } }));
+    }
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'markSigned', partnerId: w.nwReseller, signedDate: '2026-10-01' } }));
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'markExited', partnerId: w.nwReseller, exitedDate: '2026-10-20', reason: 'Moved on' } }));
+    value(await crmSync(w.deps, owner, { companyId, choices: true }));
+    // x1 and x2 as the account has them: label, hidden flag and place. Only Desk's own choice for Fabrikam follows Desk.
+    expect(await choicesOf(w)).toEqual([...THEIR_FIELD.choices!, { value: w.fabrikam, label: 'Fabrikam Group', hidden: false }]);
+    expect(rowsOf(await bookOf(w), 'partner')).toEqual([['x1', 'Northwind', w.northwind], [w.fabrikam, 'Fabrikam Group', w.fabrikam]]);
+  });
+
+  it('takes a refused choice update as a refused key', async () => {
+    const w = await hubConnected({}, async (x) => {
+      await x.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: [x.northwind], updatedAt: at(1) }));
+    });
+    const before = { ...connection(w) };
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    // The right to change deal properties taken from the key after connecting (Review Focus 4).
+    w.crm.failChoicesNext('forbidden');
+    const refusedKey = { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') };
+    expect(await crmSync(w.deps, owner, { companyId, choices: true })).toEqual(refusedKey);
+    expect(connection(w)).toMatchObject({ status: 'needs_key', cursor: before.cursor, lastReadAt: before.lastReadAt });
+    // Settings and the Deals page say the key was refused; the page was not read, and nothing else is until a new key.
+    expect(value(await crmStatus(w.deps, owner, { companyId })).connection).toMatchObject({ status: 'needs_key' });
+    expect(pages).not.toHaveBeenCalled();
+    const requests = w.crm.requests;
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual(refusedKey);
+    expect(w.crm.requests).toBe(requests);
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['hub-1']);
+    expect(w.deps.events.events).toEqual([]);
+
+    // A new key; the job's daily pass meets a 401 on its choice update the same way.
+    value(await connectHub(w, { key: 'pat-eu1-renewed-wxyz' }));
+    expect(connection(w).status).toBe('active');
+    w.crm.failChoicesNext('auth');
+    expect(await crmSync({ ...w.deps, clock: () => NEXT_DAY }, owner, { companyId })).toEqual(refusedKey);
+    expect(connection(w)).toMatchObject({ status: 'needs_key', lastFullAt: before.lastFullAt });
+    expect(pages).not.toHaveBeenCalled();
+  });
+
+  it('a choice update HubSpot doesn’t answer leaves the read to go on, and the next update tries again', async () => {
+    const w = await hubConnected();
+    const gull = await addPartner(w, 'Gull Supplies', 'gull.example');
+    await w.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: [w.northwind], updatedAt: at(1) }));
+    w.crm.failChoicesNext('unavailable');
+    const log = vi.spyOn(w.deps, 'log');
+    expect(await crmSync(w.deps, owner, { companyId, choices: true })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect(connection(w).status).toBe('active');
+    // Ids and the code only.
+    expect(log).toHaveBeenCalledWith('crm_choices_failed', { connectionId: connection(w).id, error: 'unavailable' });
+    expect((await choicesOf(w)).map((c) => c.value)).not.toContain(gull);
+    value(await crmSync(w.deps, owner, { companyId, choices: true }));
+    expect((await choicesOf(w)).map((c) => c.value)).toContain(gull);
+  });
+
+  it('reads a partner deal of an unticked pipeline as a stage with no match', async () => {
+    const w = await hubConnected();
+    // A pipeline the match doesn't tick (Review Focus 5).
+    await w.crm.putDeal(hubDeal('hub-p3', { name: 'Gull renewal', company: KESTREL, partnerCompanyIds: [w.northwind], stage: 'p3:x', updatedAt: at(5) }));
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).deals.map((d) => [d.crmId, d.partnerId, d.stage])).toEqual([['hub-p3', w.nwReseller, 'registered']]);
+    const { problems } = value(await crmStatus(w.deps, owner, { companyId }));
+    expect(problems).toEqual([{ crmDealId: 'hub-p3', dealName: 'Gull renewal', kind: 'stage', detail: 'p3:x' }]);
+    expect(COPY.CRM_PROBLEM_STAGE(problems[0]!.dealName, problems[0]!.detail)).toBe('Gull renewal is at the stage p3:x, which has no match. It keeps its last stage here.');
+  });
+
+  it('takes a deal off the list when HubSpot no longer lists it, and removes it when deal(id) says it is gone', async () => {
+    const w = await hubConnected({}, async (x) => {
+      await x.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: [x.northwind], updatedAt: at(1) }));
+      await x.crm.putDeal(hubDeal('hub-2', { name: 'Osprey pilot', company: OSPREY, partnerCompanyIds: [x.northwind], updatedAt: at(2) }));
+    });
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['hub-1', 'hub-2']);
+    // hub-1 to HubSpot's recycling bin; hub-2's partner cleared in a change the reads didn't see.
+    await w.crm.remove('hub-1', 'trash');
+    await w.crm.putDeal(hubDeal('hub-2', { name: 'Osprey pilot', company: OSPREY, updatedAt: at(2) }));
+    // HubSpot's changes never show its bin (trashInChanges false): until the full pass, both stay.
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['hub-1', 'hub-2']);
+
+    const asked = vi.spyOn(w.crm, 'deal');
+    expect(await crmSync({ ...w.deps, clock: () => NEXT_DAY }, owner, { companyId })).toEqual({ ok: true, value: { changed: 2, more: false } });
+    expect(asked.mock.calls.map((call) => call[0])).toEqual(['hub-1', 'hub-2']);
+    const book = await bookOf(w);
+    expect(book.deals).toEqual([]);
+    // hub-2 is still there: its Desk-only fields are kept for its return. hub-1 is gone: nothing of it is kept.
+    expect(book.crm.filter((r) => r.kind === 'kept').map((r) => r.crmId)).toEqual(['hub-2']);
+  });
+});
+
+describe('HubSpot: a slow choice update', () => {
+  it('shares the read’s deadline: one that takes it all leaves the page for the next read', async () => {
+    const w = await hubWorld();
+    const clock = { at: Date.parse(TEST_NOW) };
+    w.deps.clock = () => new Date(clock.at).toISOString();
+    const slow = slowCrm(w.crm, clock, 1_000);
+    w.deps.crmFor = () => slow;
+    value(await connectHub(w));
+    value(await setUpHub(w, { make: 'Partner' }));
+    value(await matchHub(w));
+    const pages = vi.spyOn(slow, 'changedSince');
+    const gull = value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'account', values: { company: 'Gull Supplies', website: '' } } })).entityId!;
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'add', entity: 'partner', values: { accountId: gull, partnerType: 'reseller' } } }));
+    const cursor = connection(w).cursor;
+    expect(await crmSync(w.deps, owner, { companyId, choices: true }, { until: clock.at + 1_000, now: () => clock.at })).toEqual({ ok: true, value: { changed: 0, more: true } });
+    expect(value(await w.crm.choices!.list()).map((c) => c.value)).toContain(gull);
+    expect(pages).not.toHaveBeenCalled();
+    expect(connection(w).cursor).toEqual(cursor);
   });
 });

@@ -117,7 +117,8 @@ describe('syncChoices', () => {
       value(await crmSetUp(w.deps, owner, { companyId, lostStage: false, field: { make: 'Partner' } }));
       w.deps.events.events.length = 0;
       w.crm.failChoicesNext(error);
-      expect(await sync(w)).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') });
+      // Marked as the refused key, so a read can tell it from another failure (Ruling 5).
+      expect(await sync(w)).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot'), keyRefused: true });
       expect(w.deps.crmConnections.rows[0]!.status).toBe('needs_key');
       expect(await w.deps.directory.dealBook(companyId)).toBeNull();
       expect(w.deps.events.events).toEqual([]);
@@ -128,7 +129,7 @@ describe('syncChoices', () => {
     const w = await world();
     value(await crmSetUp(w.deps, owner, { companyId, lostStage: false, field: { make: 'Partner' } }));
     w.crm.failChoicesNext('unavailable');
-    expect(await sync(w)).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('HubSpot') });
+    expect(await sync(w)).toEqual({ ok: false, error: 'unavailable', message: COPY.HUBSPOT_UNREACHABLE });
     expect(w.deps.crmConnections.rows[0]!.status).toBe('active');
     expect(await w.deps.directory.dealBook(companyId)).toBeNull();
   });
