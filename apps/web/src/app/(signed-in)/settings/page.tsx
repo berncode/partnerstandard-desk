@@ -1,7 +1,7 @@
 import { addressHash, listInvites, listMembers, listTrash, timeZoneSetting } from '@partner-desk/commands';
 import { NOTIFICATION_TYPES } from '@partner-desk/core';
 import { COPY, copyFor } from '@partner-desk/copy';
-import { Suspense, type ReactNode } from 'react';
+import { Suspense } from 'react';
 import { actorFor, companyFor, emailPrefs, mailConfigured, requireOwner, updateStatus } from '@/server/runtime';
 import { agentsPanelData } from './agents-data';
 import { AgentsPanel, AgentsUnavailable } from './agents-panel';
@@ -11,6 +11,7 @@ import { CrmPanel } from './crm-panel';
 import { DeleteAccount } from './delete-account';
 import { EmailPreferences } from './email-prefs';
 import { MembersPanel } from './members-panel';
+import { Panel } from './panel';
 import { TrashPanel } from './trash-panel';
 import { VersionPanel } from './version-panel';
 import { TimeZoneForm } from './time-zone-form';
@@ -33,15 +34,6 @@ export default function SettingsPage() {
         <WithStorage><Sections /></WithStorage>
       </Suspense>
     </div>
-  );
-}
-
-function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-line bg-surface p-4">
-      <h2 id={`${id}-heading`} className="text-[15px] font-semibold">{title}</h2>
-      <div className="mt-3">{children}</div>
-    </section>
   );
 }
 
