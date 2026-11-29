@@ -4,8 +4,9 @@ import type { Deps } from './deps';
 import * as commands from './index';
 import {
   changePartner, createCase, createMarket, createProgram, importPartners, listCases, listMapIds, listMaps, listMarkets, listPrograms,
-  listReviews, readCompanyFacts, readPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
-  acceptProposal, rejectProposal,
+  listReviews, readCompanyFacts, readPartners, readQuietPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
+  acceptProposal, rejectProposal, readDeals, addDeal, changeDeal, removeDeal, importDeals, recreateDealBook, setDealFlow,
+  readOverview,
 } from './index';
 import { isOwnCompanyOnly, ownCompanyOnly } from './own-company';
 import { FORBIDDEN, ok } from './result';
@@ -19,7 +20,7 @@ const agent: Actor = { kind: 'agent', userId: 'u1', displayName: 'Ruth', agentNa
 
 /** The store and table parts of `Deps`: everything a command could read or write, apart from the companies. */
 const WATCHED = [
-  'partnerBooks', 'markets', 'programs', 'companyFacts', 'cases', 'maps', 'directory', 'shareLinks', 'reviewLinks', 'mapLinks',
+  'partnerBooks', 'markets', 'programs', 'companyFacts', 'cases', 'maps', 'dealBooks', 'directory', 'shareLinks', 'reviewLinks', 'mapLinks',
   'mapSessions', 'mapEvents', 'rateLimits', 'events', 'webhooks',
 ] as const;
 
@@ -64,10 +65,19 @@ const COMPANY_COMMANDS: Array<[string, Command, Record<string, unknown>]> = [
   ['startMap', startMap, { partnerId: 'p_1' }],
   ['listReviews', listReviews, {}],
   ['readThisWeek', readThisWeek, {}],
+  ['readQuietPartners', readQuietPartners, {}],
   ['createProposal', createProposal, { proposal: { kind: 'stage', partnerId: 'p_1', expectedUpdatedAt: null, to: 'discovery_call', reason: 'Fits' } }],
   ['withdrawProposal', withdrawProposal, { proposalId: 'prp_aaaaaaaaaa' }],
   ['acceptProposal', acceptProposal, { proposalId: 'prp_aaaaaaaaaa' }],
   ['rejectProposal', rejectProposal, { proposalId: 'prp_aaaaaaaaaa', note: 'No' }],
+  ['readDeals', readDeals, {}],
+  ['addDeal', addDeal, { values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }],
+  ['changeDeal', changeDeal, { id: 'd_1', patch: { nextStep: 'Call' } }],
+  ['removeDeal', removeDeal, { id: 'd_1' }],
+  ['recreateDealBook', recreateDealBook, {}],
+  ['importDeals', importDeals, { partnerId: 'p_1', changes: [{ kind: 'add', values: { partnerId: 'p_1', customer: 'Kestrel Bakery' } }] }],
+  ['setDealFlow', setDealFlow, { partnerId: 'p_1', leads: { registered: null, first_call: null, demo: null, negotiation: null }, expectedUpdatedAt: null }],
+  ['readOverview', readOverview, {}],
 ];
 
 describe('commands refuse a company id that is not the actor\'s own', () => {
@@ -128,6 +138,13 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
     // The webhook commands take none: a webhook is its person's, found by the actor's user id. So is listing proposals.
     // `runTool` takes an agent's context, whose company is its person's own (`agentContext`), and runs wrapped commands.
     // `exportFile` takes a database file id and checks the file's company against the actor's own (`companyOf`).
+    // `readMyRegistrations` is a person at a partner's own: the company comes from the actor, and it takes no company id.
+    // So are the one view's reads (part 2): `readPartnerView`, `readSharedDeals`, `listSharedCases`, `listSentSummaries`,
+    // its plan (`readPlanInView`, `changePlanInView`) and a held review's deal lines (`readReviewDealsInView`, the joint
+    // pipeline), which take a MAP id and check it against the person's company.
+    // `withdrawRegistration` is the person's too, and takes no company id. `submitRegistration` and `changeNextStepInView` (the joint pipeline) are the person's too, and take a fourth
+    // argument, the address their limits count, so neither check below looks at them; neither takes a company id, and
+    // `partner-next-step.test.ts` shows the deal id it takes reaches only the person's own company's deals.
     // The member and invite commands (plan 15) reach only the actor's own workspace, through `deps.team`.
     const NO_COMPANY_ID = [
       'cancelInvite', 'createInvite', 'listInvites', 'listMembers', 'removeMember', 'setMemberRole',
@@ -135,11 +152,11 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
       'listTrash', 'restoreFromTrash',
       'archiveMarket', 'changeMap', 'changeMarket', 'closeReview', 'copyCase', 'copyMarket', 'createWebhook', 'deleteCase', 'deleteMap',
       'deleteProgram', 'deleteWebhook', 'endMapSession', 'exportFile', 'fillMap', 'importExclusions', 'listProposals', 'listWebhookDeliveries', 'listWebhooks', 'mapNotifySettings',
-      'mapSharing', 'openReview',
-      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readProgram', 'readReview', 'recalculateCase',
+      'listSentSummaries', 'listSharedCases', 'mapSharing', 'openReview', 'readPartnerView', 'readSharedDeals', 'readPlanInView', 'changePlanInView',
+      'readCase', 'readCaseSources', 'readMap', 'readMapForJob', 'readMarket', 'readMyRegistrations', 'readProgram', 'readReview', 'readReviewDealsInView', 'recalculateCase',
       'refreshProgramOutputs', 'renameCompany', 'resendWebhookDelivery', 'resolveMapSession', 'revokeMapLinks', 'revokeSummary', 'runTool', 'saveCase',
       'saveMapNotifySettings', 'saveProgram', 'saveTimeZone', 'shareCase', 'shareMap', 'shiftMapDates', 'testWebhook', 'timeZoneSetting',
-      'turnOffWebhook', 'turnOnWebhook', 'unshareCase',
+      'turnOffWebhook', 'turnOnWebhook', 'unshareCase', 'withdrawRegistration',
     ];
     const unwrapped = Object.entries(commands)
       .filter(([, v]) => typeof v === 'function' && v.constructor.name === 'AsyncFunction' && v.length === 3 && !isOwnCompanyOnly(v))
@@ -151,6 +168,7 @@ describe('commands refuse a company id that is not the actor\'s own', () => {
 
   it('no exported command reaches a store with another company\'s id', async () => {
     // A MAP link's session takes a cookie token and a MAP id, no actor and no company: not a command in this sense.
+    // (`endStaleAccess`, the sweep after a Partners write, takes four arguments and no actor: it is not looked at here.)
     const sessions = new Set(['resolveMapSession', 'endMapSession']);
     const swept: string[] = [];
     for (const [name, value] of Object.entries(commands)) {

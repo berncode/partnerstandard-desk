@@ -8,7 +8,7 @@ import { COMMAND_NAMES, UNRECORDED_COMMANDS } from '@partner-desk/commands';
 import { describe, expect, it } from 'vitest';
 import { createDb } from './client';
 import {
-  apiKeys, businessCases, events, mapLinks, maps, mapSessions, programs, proposals, rateLimits, reviewLinks, shareLinks, webhookDeliveries, webhookMarks, webhooks,
+  apiKeys, businessCases, crmConnections, events, mapLinks, maps, mapSessions, programs, proposals, rateLimits, reviewLinks, shareLinks, webhookDeliveries, webhookMarks, webhooks,
   workFiles, workspace, workspaceInvites, workspaceMembers,
 } from './schema';
 
@@ -26,7 +26,82 @@ function folderBefore(tag: string): string {
   return dir;
 }
 
+/** The migrations folder as it was right after migration `tag`: what a later migration adds can't change its test. */
+function folderThrough(tag: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pd-migrations-'));
+  cpSync(MIGRATIONS, dir, { recursive: true });
+  const path = join(dir, 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: Array<{ tag: string }> };
+  const at = journal.entries.findIndex((e) => e.tag === tag);
+  expect(at).toBeGreaterThan(-1);
+  writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at + 1) }));
+  return dir;
+}
+
 describe('migrations', () => {
+  it('0021 only creates the CRM connections table, empty, with its indexes, right after 0020, and keeps every row', async () => {
+    const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
+    await migrate(db, { migrationsFolder: folderBefore('0021_crm_connections') });
+    const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags[tags.indexOf('0021_crm_connections') - 1]).toBe('0020_partner_links');
+    await db.run(sql`INSERT INTO companies (id, owner_user_id, name, created_at) VALUES ('co_1', 'u1', 'Halden', 'x')`);
+    await db.run(sql`INSERT INTO webhooks (id, user_id, url, events, secret_enc, status, created_at)
+      VALUES ('wh_1', 'u1', 'https://hooks.example.com/in', '[]', 'enc', 'active', 'x')`);
+    const before = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+
+    await migrate(db, { migrationsFolder: folderThrough('0021_crm_connections') });
+
+    const after = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+    expect(after.filter((name) => !before.includes(name))).toEqual(['crm_connections']);
+    expect(await db.all(sql`SELECT id, owner_user_id FROM companies`)).toEqual([{ id: 'co_1', owner_user_id: 'u1' }]);
+    expect(await db.select({ id: webhooks.id }).from(webhooks)).toEqual([{ id: 'wh_1' }]);
+    expect(await db.select().from(crmConnections)).toEqual([]);
+    const indexes = (await db.all<{ name: string }>(
+      sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'crm_connections' AND name NOT LIKE 'sqlite_%'`,
+    )).map((i) => i.name).sort();
+    expect(indexes).toEqual(['crm_connections_company_id_unique', 'crm_connections_user_id_idx']);
+    // Ids, the address, the key encrypted and its last four characters, a status, the cursor and times only.
+    const columns = (await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('crm_connections')`)).map((c) => c.name);
+    expect(columns).toEqual([
+      'id', 'user_id', 'company_id', 'kind', 'base_url', 'key_enc', 'key_last4', 'status', 'created_at', 'matched_at', 'cursor_at', 'cursor_id',
+      'last_read_at', 'last_full_at', 'last_tried_at', 'walked_at',
+    ]);
+    // One connection per company: the database refuses a second.
+    const row = {
+      userId: 'u1', companyId: 'co_1', kind: 'twenty' as const, baseUrl: 'https://crm.example.com', keyEnc: 'enc', keyLast4: 'abcd', status: 'active' as const, createdAt: 'x',
+    };
+    await db.insert(crmConnections).values({ ...row, id: 'crm_1' });
+    await expect(db.insert(crmConnections).values({ ...row, id: 'crm_2' })).rejects.toThrow();
+  });
+
+  it('0020 only creates the personal link tables with their indexes, right after 0019, and keeps every row', async () => {
+    const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
+    await migrate(db, { migrationsFolder: folderBefore('0020_partner_links') });
+    const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags[tags.indexOf('0020_partner_links') - 1]).toBe('0019_deal_books');
+    await db.run(sql`INSERT INTO companies (id, owner_user_id, name, created_at) VALUES ('co_1', 'u1', 'Halden', 'x')`);
+    await db.insert(mapLinks).values({
+      id: 'ml_1', mapId: 'map_1', ownerUserId: 'u1', personId: 'p_1', side: 'partner', emailHash: 'h', tokenHash: 't', createdAt: 'x', lastUsedAt: null, revokedAt: null,
+    });
+    const before = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+
+    await migrate(db, { migrationsFolder: folderThrough('0020_partner_links') });
+
+    const after = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
+    expect(after.filter((name) => !before.includes(name)).sort()).toEqual(['partner_links', 'partner_sessions']);
+    expect(await db.all(sql`SELECT id, owner_user_id FROM companies`)).toEqual([{ id: 'co_1', owner_user_id: 'u1' }]);
+    expect(await db.select({ id: mapLinks.id }).from(mapLinks)).toEqual([{ id: 'ml_1' }]);
+    const indexes = (await db.all<{ name: string }>(
+      sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('partner_links', 'partner_sessions') AND name NOT LIKE 'sqlite_%'`,
+    )).map((i) => i.name).sort();
+    expect(indexes).toEqual([
+      'partner_links_email_hash_idx', 'partner_links_live_person_unique', 'partner_links_owner_account_idx', 'partner_links_token_hash_unique',
+      'partner_sessions_link_id_idx', 'partner_sessions_token_hash_unique',
+    ]);
+  });
+
   it('0017 adds the maker’s person to proposals, empty for those made before, right after 0016, and keeps every proposal', async () => {
     const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
     await migrate(db, { migrationsFolder: folderBefore('0017_proposal_maker_person') });

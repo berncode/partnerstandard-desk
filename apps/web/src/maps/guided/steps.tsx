@@ -6,7 +6,7 @@
 import type { Activity, ActivitySide, MapApplyOutcome, MapChange, MapPlan, PlanInfo, Role, Side } from '@partner-desk/core';
 import { ACTIVITY_SIDES, DEFAULT_HORIZON_DAYS, HORIZON_LENGTHS, normalizeName, ROLES } from '@partner-desk/core';
 import {
-  EXAMPLE_EXIT_TRIGGERS,
+  exitTriggerExamples,
   exampleObjectives,
   PARTNER_TYPE_LABELS,
   partnerTypePhrase,
@@ -268,8 +268,8 @@ function DraftActivity({ activity, draft, names, apply }: StepProps & { activity
 // ── 5. Milestones and exit triggers ────────────────────────────────────────
 
 export function MilestonesStep({ draft, info, apply }: StepProps) {
-  const suggestions = suggestedMilestones(info.startDate).filter((s) => !draft.milestones.some((m) => m.name === s.name));
-  const triggers = EXAMPLE_EXIT_TRIGGERS.filter((t) => !draft.exitTriggers.some((x) => x.condition === t));
+  const suggestions = suggestedMilestones(info.startDate, info.partnerType).filter((s) => !draft.milestones.some((m) => m.name === s.name));
+  const triggers = exitTriggerExamples(info.partnerType).filter((t) => !draft.exitTriggers.some((x) => x.condition === t));
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div className="min-w-0 rounded-xl border border-line bg-surface p-4">

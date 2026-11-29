@@ -1,16 +1,18 @@
 import {
-  INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
+  decodeAccess, encodeAccess, INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
 } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import {
-  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryMapStore, createMemoryMarketStore, createMemoryPartnerBookStore,
-  createMemoryProgramStore,
+  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
+  createMemoryPartnerBookStore, createMemoryProgramStore,
 } from '@partner-desk/storage';
 import type { CompanyNameLookup, CompanyNames } from './companies';
+import type { CrmConnection, CrmConnectionStore } from './crm-connections';
 import type { Deps } from './deps';
 import {
   DuplicateEntry, type CaseEntry, type Directory, type MapEntry, type MapEvent, type MapEventLog, type MapLink, type MapLinks,
-  type MapNotifyState, type MapSession, type MapSessions, type ProgramEntry, type RateLimiter, type ReviewLink, type ReviewLinks,
+  type MapNotifyState, type MapSession, type MapSessions, type PartnerLink, type PartnerLinks, type PartnerSession, type PartnerSessions, type ProgramEntry, type RateLimiter, type ReviewLink, type ReviewLinks,
   type ShareLink, type ShareLinks,
 } from './directory';
 import { cleanAgentName } from './agents/context';
@@ -18,6 +20,7 @@ import type { CommandEvent, EventSink } from './events';
 import { appMaker, makerKey, sameMaker, sameTarget, type ProposalEntry, type ProposalIndex } from './proposal-index';
 import type { MemberRefusal, Workspace, WorkspaceInvite, WorkspaceMember } from './workspace';
 import type { ResendOutcome, TargetCheck, WebhookDelivery, WebhookInfo, WebhookStore, WebhookSubscription } from './webhooks';
+import { undoTokenKey } from './undo-tokens';
 
 export const TEST_NOW = '2026-10-28T10:00:00.000Z';
 
@@ -27,6 +30,7 @@ export interface MemoryDirectory extends Directory {
 
 export function createMemoryDirectory(): MemoryDirectory {
   const books = new Map<string, { fileId: string; ownerUserId: string }>();
+  const dealBooks = new Map<string, { fileId: string; ownerUserId: string }>();
   const facts = new Map<string, { fileId: string; ownerUserId: string }>();
   // A Map keeps insertion order: the programs list oldest first, as Turso does.
   const programs = new Map<string, ProgramEntry>();
@@ -46,6 +50,18 @@ export function createMemoryDirectory(): MemoryDirectory {
     books,
     async partnerBook(companyId) {
       return books.get(companyId) ?? null;
+    },
+    async dealBook(companyId) {
+      return dealBooks.get(companyId) ?? null;
+    },
+    async addDealBook({ companyId, ownerUserId, fileId }) {
+      if (dealBooks.has(companyId) || [...dealBooks.values()].some((b) => b.fileId === fileId)) throw new DuplicateEntry();
+      dealBooks.set(companyId, { fileId, ownerUserId });
+    },
+    async removeDealBook({ companyId, fileId }) {
+      if (dealBooks.get(companyId)?.fileId !== fileId) return false;
+      dealBooks.delete(companyId);
+      return true;
     },
     async market(marketId) {
       const m = markets.get(marketId);
@@ -162,6 +178,12 @@ export function createMemoryDirectory(): MemoryDirectory {
     async setMapLastChange(mapId, at) {
       const entry = maps.get(mapId);
       if (entry) entry.lastChangeAt = at;
+    },
+    async setMapLastChangeIf(mapId, expected, at) {
+      const entry = maps.get(mapId);
+      if (!entry || (entry.lastChangeAt ?? entry.createdAt) !== expected) return false;
+      entry.lastChangeAt = at;
+      return true;
     },
     async mapNotifyState(mapId) {
       const entry = maps.get(mapId);
@@ -287,6 +309,15 @@ export function createMemoryMapAccess(): { links: MemoryMapLinks; sessions: Memo
       async revokeMaps(mapIds, at) {
         for (const l of links) if (mapIds.includes(l.mapId) && l.revokedAt === null) l.revokedAt = at;
       },
+      async revokeByEmail(mapIds, emailHash, at) {
+        let count = 0;
+        for (const l of links) {
+          if (!mapIds.includes(l.mapId) || l.emailHash !== emailHash || l.side !== 'partner' || l.revokedAt !== null) continue;
+          l.revokedAt = at;
+          count += 1;
+        }
+        return count;
+      },
       async deleteForOwner(userId) {
         const gone = new Set(links.filter((l) => l.ownerUserId === userId).map((l) => l.id));
         for (let i = sessions.length - 1; i >= 0; i--) if (gone.has(sessions[i]!.linkId)) sessions.splice(i, 1);
@@ -337,6 +368,127 @@ export function createMemoryMapAccess(): { links: MemoryMapLinks; sessions: Memo
         for (const [key, window] of windows) {
           if (window.start >= beforeMs) continue;
           windows.delete(key);
+          count += 1;
+        }
+        return count;
+      },
+    },
+  };
+}
+
+export interface MemoryPartnerLinks extends PartnerLinks {
+  /** Every link, turned off or not, with its token hash, as the table holds them. */
+  readonly rows: Array<PartnerLink & { tokenHash: string }>;
+}
+
+export interface MemoryPartnerSessions extends PartnerSessions {
+  readonly rows: Array<PartnerSession & { tokenHash: string }>;
+}
+
+/** Personal links and their sessions in memory, split as the tables are. The access is kept as the table keeps it: coded text. */
+export function createMemoryPartnerAccess(): { links: MemoryPartnerLinks; sessions: MemoryPartnerSessions } {
+  type Row = Omit<PartnerLink, 'access'> & { access: string; tokenHash: string };
+  const rows: Row[] = [];
+  const sessions: Array<PartnerSession & { tokenHash: string }> = [];
+  const plain = (r: Row): PartnerLink => ({
+    id: r.id, ownerUserId: r.ownerUserId, companyId: r.companyId, accountId: r.accountId, personId: r.personId, emailHash: r.emailHash,
+    access: decodeAccess(r.access), createdAt: r.createdAt, issuedAt: r.issuedAt, lastUsedAt: r.lastUsedAt, turnedOffAt: r.turnedOffAt,
+  });
+  const live = (r: Row): boolean => r.turnedOffAt === null;
+  const byAge = (a: Row, b: Row) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  const liveWhere = (keep: (r: Row) => boolean): PartnerLink[] => rows.filter((r) => live(r) && keep(r)).sort(byAge).map(plain);
+  const links: MemoryPartnerLinks = {
+    get rows() {
+      return rows.map((r) => ({ ...plain(r), tokenHash: r.tokenHash }));
+    },
+    async create(link) {
+      const taken = rows.some((r) => r.id === link.id || r.tokenHash === link.tokenHash
+        || (live(r) && r.ownerUserId === link.ownerUserId && r.personId === link.personId));
+      if (taken) throw new DuplicateEntry();
+      rows.push({ ...link, access: encodeAccess(link.access), lastUsedAt: null, turnedOffAt: null });
+    },
+    async get(id) {
+      const row = rows.find((r) => r.id === id);
+      return row ? plain(row) : null;
+    },
+    async findByTokenHash(tokenHash) {
+      const row = rows.find((r) => r.tokenHash === tokenHash);
+      return row ? plain(row) : null;
+    },
+    async liveFor(ownerUserId, personId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId && r.personId === personId)[0] ?? null;
+    },
+    async liveForAccount(ownerUserId, accountId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId && r.accountId === accountId);
+    },
+    async liveForOwner(ownerUserId) {
+      return liveWhere((r) => r.ownerUserId === ownerUserId);
+    },
+    async liveByEmailHash(emailHash) {
+      return liveWhere((r) => r.emailHash === emailHash);
+    },
+    async setAccess(id, access) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !live(row)) return false;
+      row.access = encodeAccess(access);
+      return true;
+    },
+    async reissue(id, tokenHash, at) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !live(row)) return false;
+      // As the unique index on the token hash refuses it.
+      if (rows.some((r) => r.id !== id && r.tokenHash === tokenHash)) throw new Error('partner_links_update_failed');
+      row.tokenHash = tokenHash;
+      row.issuedAt = at;
+      return true;
+    },
+    async touch(id, at) {
+      const row = rows.find((r) => r.id === id);
+      if (row) row.lastUsedAt = at;
+    },
+    async turnOff(ownerUserId, personId, at) {
+      const row = rows.find((r) => live(r) && r.ownerUserId === ownerUserId && r.personId === personId);
+      if (!row) return false;
+      row.turnedOffAt = at;
+      return true;
+    },
+    async turnOffLink(id, at) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !live(row)) return false;
+      row.turnedOffAt = at;
+      return true;
+    },
+    async deleteForOwner(ownerUserId) {
+      const gone = new Set(rows.filter((r) => r.ownerUserId === ownerUserId).map((r) => r.id));
+      for (let i = sessions.length - 1; i >= 0; i--) if (gone.has(sessions[i]!.linkId)) sessions.splice(i, 1);
+      for (let i = rows.length - 1; i >= 0; i--) if (gone.has(rows[i]!.id)) rows.splice(i, 1);
+    },
+  };
+  return {
+    links,
+    sessions: {
+      rows: sessions,
+      async create(session) {
+        if (sessions.some((x) => x.id === session.id || x.tokenHash === session.tokenHash)) throw new Error('partner_sessions_create_failed');
+        sessions.push({ ...session });
+      },
+      async findByTokenHash(tokenHash) {
+        const found = sessions.find((x) => x.tokenHash === tokenHash);
+        return found ? { id: found.id, linkId: found.linkId, expiresAt: found.expiresAt } : null;
+      },
+      async extend(id, expiresAt) {
+        const found = sessions.find((x) => x.id === id);
+        if (found) found.expiresAt = expiresAt;
+      },
+      async delete(id) {
+        const at = sessions.findIndex((x) => x.id === id);
+        if (at !== -1) sessions.splice(at, 1);
+      },
+      async deleteExpired(now) {
+        let count = 0;
+        for (let i = sessions.length - 1; i >= 0; i--) {
+          if (sessions[i]!.expiresAt >= now) continue;
+          sessions.splice(i, 1);
           count += 1;
         }
         return count;
@@ -575,6 +727,88 @@ export function createMemoryWebhooks(now: () => string = () => TEST_NOW): Memory
   return store;
 }
 
+export interface MemoryCrmConnections extends CrmConnectionStore {
+  /** Every connection with its key in plain beside it (the table keeps it encrypted), oldest first. */
+  readonly rows: Array<CrmConnection & { key: string }>;
+}
+
+/** The CRM connections in memory, as platform's `TursoCrmConnections` keeps them: one per company. `now`: its clock. */
+export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST_NOW)): MemoryCrmConnections {
+  const rows: MemoryCrmConnections['rows'] = [];
+  const find = (id: string) => rows.find((r) => r.id === id);
+  /** A time as the table keeps it: as an instant, so the text orders as the times do. */
+  const instant = (at: string) => (Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : at);
+  const plain = (r: CrmConnection): CrmConnection => ({
+    id: r.id, userId: r.userId, companyId: r.companyId, kind: r.kind, baseUrl: r.baseUrl, keyLast4: r.keyLast4, status: r.status,
+    createdAt: r.createdAt, matchedAt: r.matchedAt, cursor: r.cursor && { ...r.cursor }, lastReadAt: r.lastReadAt, lastFullAt: r.lastFullAt,
+    lastTriedAt: r.lastTriedAt, walkedAt: r.walkedAt,
+  });
+  /** Nulls first, then the oldest: as SQLite orders a text column of times. */
+  const oldest = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1);
+  // As the table orders them: never tried first, then tried longest ago; then never read, then read longest ago.
+  const byWait = (a: CrmConnection, b: CrmConnection) => oldest(a.lastTriedAt, b.lastTriedAt) || oldest(a.lastReadAt, b.lastReadAt)
+    || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  return {
+    rows,
+    async forCompany(companyId) {
+      const row = rows.find((r) => r.companyId === companyId);
+      return row ? plain(row) : null;
+    },
+    async key(id) {
+      return find(id)?.key || null;
+    },
+    async save({ userId, companyId, kind, baseUrl, key }) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.companyId === companyId) rows.splice(i, 1);
+      const row = {
+        id: `crm_${randomSuffix(16)}`, userId, companyId, kind, baseUrl, keyLast4: key.slice(-4), status: 'active' as const, createdAt: now().toISOString(),
+        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, key,
+      };
+      rows.push(row);
+      return plain(row);
+    },
+    async replaceKey(id, key) {
+      const row = find(id);
+      if (!row) return null;
+      const wasOff = row.status === 'off';
+      Object.assign(row, { key, keyLast4: key.slice(-4), status: 'active' as const });
+      if (wasOff) Object.assign(row, { cursor: null, walkedAt: null, lastFullAt: null });
+      return plain(row);
+    },
+    async markMatched(id, at) {
+      const row = find(id);
+      if (row) Object.assign(row, { matchedAt: instant(at), cursor: null, walkedAt: null });
+    },
+    async markRead(id, { cursor, at, full, walked }) {
+      const row = find(id);
+      if (!row) return;
+      row.cursor = cursor && { ...cursor };
+      row.lastReadAt = instant(at);
+      if (full) row.lastFullAt = row.lastReadAt;
+      if (walked) row.walkedAt = row.lastReadAt;
+    },
+    async markTried(id, at) {
+      const row = find(id);
+      if (row) row.lastTriedAt = instant(at);
+    },
+    async markNeedsKey(id) {
+      const row = find(id);
+      if (row && row.status !== 'off') row.status = 'needs_key';
+    },
+    async disconnect(id) {
+      const row = find(id);
+      if (row) Object.assign(row, { status: 'off' as const, key: '', keyLast4: '' });
+    },
+    async due(at, everyMs) {
+      const before = Date.parse(at) - everyMs;
+      return rows.filter((r) => r.status === 'active' && r.matchedAt !== null && (r.lastReadAt === null || Date.parse(r.lastReadAt) <= before))
+        .sort(byWait).map(plain);
+    },
+    async deleteForUser(userId) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.userId === userId) rows.splice(i, 1);
+    },
+  };
+}
+
 type ProposalRow = Omit<ProposalEntry, 'agentName' | 'makerOn'>;
 
 export interface MemoryProposals extends ProposalIndex {
@@ -696,10 +930,12 @@ export function createMemoryProposals(): MemoryProposals {
  */
 export function makeTestDeps({ companies = {} }: { companies?: Record<string, string> } = {}): Deps & {
   directory: MemoryDirectory; events: MemoryEventSink; companies: MemoryCompanyNames; shareLinks: MemoryShareLinks; reviewLinks: MemoryReviewLinks;
-  mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
+  mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; partnerLinks: MemoryPartnerLinks; partnerSessions: MemoryPartnerSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
+  crmConnections: MemoryCrmConnections;
 } {
   let n = 0;
   const access = createMemoryMapAccess();
+  const partnerAccess = createMemoryPartnerAccess();
   return {
     partnerBooks: createMemoryPartnerBookStore(),
     markets: createMemoryMarketStore(),
@@ -707,18 +943,25 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     companyFacts: createMemoryCompanyFactsStore(),
     cases: createMemoryCaseStore(),
     maps: createMemoryMapStore(),
+    dealBooks: createMemoryDealBookStore(),
     directory: createMemoryDirectory(),
     shareLinks: createMemoryShareLinks(),
     reviewLinks: createMemoryReviewLinks(),
     mapLinks: access.links,
     mapSessions: access.sessions,
+    partnerLinks: partnerAccess.links,
+    partnerSessions: partnerAccess.sessions,
     mapEvents: createMemoryMapEventLog(),
     rateLimits: access.limiter,
     companies: createMemoryCompanyNames(companies),
     events: createMemoryEventSink(),
     webhooks: createMemoryWebhooks(),
     proposals: createMemoryProposals(),
+    crmConnections: createMemoryCrmConnections(),
+    // A fake CRM, set here on purpose: without `crmFor` the commands answer that the CRM can't be reached (A4).
+    crmFor: () => createFakeCrm(),
     clock: () => TEST_NOW,
+    undoKey: undoTokenKey('test-secret-of-at-least-32-characters'),
     log: () => {},
     ids: { event: () => `ev_${++n}` },
   };

@@ -28,6 +28,14 @@ export const partnerBooks = sqliteTable('partner_books', {
   createdAt: text('created_at').notNull(),
 });
 
+/** The Deals workbook of a company: one file per company, found by company id. Ids only. */
+export const dealBooks = sqliteTable('deal_books', {
+  companyId: text('company_id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull(),
+  fileId: text('file_id').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const markets = sqliteTable('markets', {
   id: text('id').primaryKey(),
   companyId: text('company_id').notNull(),
@@ -169,6 +177,43 @@ export const mapSessions = sqliteTable('map_sessions', {
   tokenHash: text('token_hash').notNull().unique(),
   expiresAt: text('expires_at').notNull(),
 }, (t) => [index('map_sessions_link_id_idx').on(t.linkId), index('map_sessions_map_id_idx').on(t.mapId)]);
+
+/**
+ * A person's personal link at a partner company (partner access): ids, the address's hash and the access codes, never a
+ * name, an address or anything of a deal. The token is never here, only its SHA-256 hash. One live link per person; a
+ * link turned off stays as a row and giving access again makes a new one.
+ */
+export const partnerLinks = sqliteTable('partner_links', {
+  id: text('id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull(),
+  companyId: text('company_id').notNull(),
+  /** Row id of the partner company in the Partners file. */
+  accountId: text('account_id').notNull(),
+  /** Row id of the person in the Partners file's People tab. */
+  personId: text('person_id').notNull(),
+  /** SHA-256 of the trimmed, lower-case address. */
+  emailHash: text('email_hash').notNull(),
+  /** Access codes joined by commas, in PARTNER_ACCESS order. */
+  access: text('access').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+  /** When the current token was made. */
+  issuedAt: text('issued_at').notNull(),
+  lastUsedAt: text('last_used_at'),
+  turnedOffAt: text('turned_off_at'),
+}, (t) => [
+  uniqueIndex('partner_links_live_person_unique').on(t.ownerUserId, t.personId).where(sql`${t.turnedOffAt} IS NULL`),
+  index('partner_links_owner_account_idx').on(t.ownerUserId, t.accountId),
+  index('partner_links_email_hash_idx').on(t.emailHash),
+]);
+
+/** A person's browser session at a partner company: the cookie's token is never here, only its SHA-256 hash. */
+export const partnerSessions = sqliteTable('partner_sessions', {
+  id: text('id').primaryKey(),
+  linkId: text('link_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: text('expires_at').notNull(),
+}, (t) => [index('partner_sessions_link_id_idx').on(t.linkId)]);
 
 /**
  * A change made by a person with a link (or an email button), for the owner's partner alerts (the MAP app's
@@ -314,6 +359,34 @@ export const webhookMarks = sqliteTable('webhook_marks', {
   key: text('key').notNull(),
   at: text('at').notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.key] })]);
+
+/**
+ * A company's connection to its CRM (Connect a CRM, part 1), one per company: the CRM's kind and address, the key
+ * encrypted with the key that encrypts the Google tokens and its last four characters (to tell keys apart), a status,
+ * where the next read starts (a deal's time and id) and when it was matched, read, tried and first walked through.
+ * Never a deal's name, value or stage, nor a company's name. Kind and status are TypeScript lists on text columns.
+ */
+export const crmConnections = sqliteTable('crm_connections', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  companyId: text('company_id').notNull().unique(),
+  kind: text('kind', { enum: ['twenty'] }).notNull(),
+  baseUrl: text('base_url').notNull(),
+  keyEnc: text('key_enc').notNull(),
+  keyLast4: text('key_last4').notNull(),
+  status: text('status', { enum: ['active', 'needs_key', 'off'] }).notNull(),
+  createdAt: text('created_at').notNull(),
+  matchedAt: text('matched_at'),
+  /** The read cursor: both set, or both null (read from the start). */
+  cursorAt: text('cursor_at'),
+  cursorId: text('cursor_id'),
+  lastReadAt: text('last_read_at'),
+  lastFullAt: text('last_full_at'),
+  /** When the scheduled job last began a read: `due` takes the one tried longest ago first. */
+  lastTriedAt: text('last_tried_at'),
+  /** When the first walk through the partner deals ended; null until then, and after a new match. */
+  walkedAt: text('walked_at'),
+}, (t) => [index('crm_connections_user_id_idx').on(t.userId)]);
 
 /**
  * The proposal index (agent proposals spec 7.2): one row per agent proposal, never per item, with ids, codes and times

@@ -1,11 +1,10 @@
-import { countProposals } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AppFrame } from '@/frame/app-frame';
-import { ProposalsWaiting } from '@/frame/nav-items';
+import { WaitingCount } from '@/frame/waiting-count';
 import { AccountMenu } from '@/ui/account-menu';
-import { actorFor, companyFor, currentOwner, depsFor } from '@/server/runtime';
+import { companyFor, currentOwner } from '@/server/runtime';
 import { Skeleton } from '@/ui/loading';
 
 /**
@@ -38,17 +37,4 @@ async function Account() {
   const session = await currentOwner();
   if (!session) return null;
   return <AccountMenu name={session.owner.displayName} email={session.email} />;
-}
-
-/**
- * How many agents' proposals wait for the person, beside This week: from our index alone (no Google read), counted at
- * the time of the read. An index that can't be read shows no count.
- */
-async function WaitingCount() {
-  const session = await currentOwner();
-  if (!session) return null;
-  const deps = depsFor(session);
-  const counted = await countProposals(deps, actorFor(session)).catch(() => null);
-  if (!counted?.ok) return null;
-  return <ProposalsWaiting count={counted.value.total} readAt={deps.clock()} />;
 }

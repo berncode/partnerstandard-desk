@@ -1,9 +1,11 @@
 // Spec 5.3: the partner record owns the name, stage, signing and closing, so there is no `signAgreement` and
 // `updateInfo` has no stage or closing rules. `applyMapChange` joins the record in, applies the MAP app's change, and keeps what the MAP file stores.
 import type { z } from 'zod';
-import { type Stage } from '@partner-desk/method';
+import { categoryOf, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import type { IsoDate, IsoDateTime } from '../partners/types';
+import { scoreKeysOf } from '../reviews/scorecard';
+import type { ScoreKey } from '../reviews/types';
 import { toFieldErrors } from '../shared/schemas';
 import { horizonDayDate, toIsoDate } from './dates';
 import { newMapEntityId } from './ids';
@@ -23,6 +25,7 @@ export const MAP_COLLECTION = {
   review: 'reviews',
   reviewNumber: 'reviewNumbers',
   reviewItem: 'reviewItems',
+  reviewDeal: 'reviewDeals',
 } as const satisfies Record<EntityKind, keyof MapRows>;
 
 export interface EntityRef {
@@ -92,6 +95,12 @@ export interface MapChangeStamp {
    * (`mapValidationFor` in access.ts), never by client input.
    */
   validate?: 'row' | 'patch';
+  /**
+   * An Undo of a save to an activity (issue 16, decision 4): an update puts back the stamp the row had before that save,
+   * in place of `now` and the actor. The completed date still follows the patch. Set by the server (`changeMap`) only
+   * once it checked that nothing was saved in the MAP since; never by client input.
+   */
+  restoreRow?: { updatedAt: IsoDateTime | null; updatedBy: string | null };
 }
 
 type Failure = { ok: false; error: 'not_found' | 'invalid' | 'conflict'; message: string; fieldErrors?: Record<string, string> };
@@ -124,6 +133,8 @@ const DEFAULTS: { [K in EntityKind]: Omit<EntityByKind[K], 'id'> } = {
     reviewId: '', kind: 'notDone', refId: null, title: '', side: null, ownerId: null, dueDate: null, milestoneId: null,
     answer: null, note: '', moved: false,
   },
+  // Only closing a review adds a line (the change schema names none), always with every field.
+  reviewDeal: { reviewId: '', dealId: '', customer: '', name: '', stage: 'registered', since: null, nextStep: '', ourOwner: '', partnerOwner: '' },
 };
 
 const SERVER_MANAGED = ['id', 'updatedAt', 'updatedBy'];
@@ -143,8 +154,10 @@ function stampReview(row: Record<string, unknown>, stamp: MapChangeStamp): Recor
   return { ...row, updatedAt: stamp.now, updatedBy: stamp.actorName };
 }
 
-function stampActivity(row: Record<string, unknown>, stamp: MapChangeStamp): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...row, updatedAt: stamp.now, updatedBy: stamp.actorName };
+/** Stamps an activity now, by the actor; with `restore` (an Undo's update, `MapChangeStamp.restoreRow`), with that stamp. */
+function stampActivity(row: Record<string, unknown>, stamp: MapChangeStamp, restore?: MapChangeStamp['restoreRow']): Record<string, unknown> {
+  const { updatedAt, updatedBy } = restore ?? { updatedAt: stamp.now, updatedBy: stamp.actorName };
+  const next: Record<string, unknown> = { ...row, updatedAt, updatedBy };
   if (next.status !== 'done') next.completedDate = null;
   else if (!next.completedDate) next.completedDate = toIsoDate(stamp.now);
   return next;
@@ -175,6 +188,22 @@ function commitmentOnHeldReview(plan: Plan, entity: EntityKind, row: Entity): bo
   if (entity !== 'reviewItem' || row.kind !== 'commitment') return false;
   return plan.reviews.some((r) => r.id === row.reviewId && r.state === 'held');
 }
+
+/**
+ * A review number that isn't on the partner type's scorecard (operating models, decision 8): another category's, or the
+ * category number for Other. Checked on an add and on an update that names `key`; a row of another key typed by hand
+ * still takes its other changes. [builder's call] Checked after the row's schema, so a name no scorecard has keeps the
+ * schema's own message; an update naming `key` is refused even when it names the row's own key. Costs if wrong: such an
+ * update must leave `key` out.
+ */
+function numberNotForType(plan: Plan, entity: EntityKind, row: Entity): boolean {
+  if (entity !== 'reviewNumber') return false;
+  return !scoreKeysOf(categoryOf(plan.info.partnerType)).includes(row.key as ScoreKey);
+}
+
+const NUMBER_NOT_FOR_TYPE: Failure = {
+  ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { key: COPY.REVIEW_NUMBER_NOT_FOR_TYPE },
+};
 
 function parse(entity: EntityKind, row: Record<string, unknown>): { ok: true; value: Entity } | { ok: false; outcome: Failure } {
   const result = MAP_ENTITY_SCHEMAS[entity].safeParse(row);
@@ -261,6 +290,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
       if (commitmentOnHeldReview(plan, change.entity, parsed.value)) {
         return { ok: false, error: 'conflict', message: COPY.REVIEW_ERR_HELD_NO_COMMITMENT };
       }
+      if (numberNotForType(plan, change.entity, parsed.value)) return NUMBER_NOT_FOR_TYPE;
       return {
         ok: true,
         plan: withList(plan, change.entity, [...list(plan, change.entity), parsed.value]),
@@ -282,7 +312,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
         return { ok: false, error: 'conflict', message: COPY.CONFLICT };
       }
       let row: Record<string, unknown> = { ...current, ...stripManaged(change.patch), id: current.id };
-      if (change.entity === 'activity') row = stampActivity(row, stamp);
+      if (change.entity === 'activity') row = stampActivity(row, stamp, stamp.restoreRow);
       if (change.entity === 'review') row = stampReview(row, stamp);
       const parsed = stamp.validate === 'patch'
         ? parsePatched(change.entity, row, Object.keys(stripManaged(change.patch)))
@@ -290,6 +320,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
       if (!parsed.ok) return parsed.outcome;
       const clash = duplicateName(plan, change.entity, parsed.value);
       if (clash) return clash;
+      if ('key' in change.patch && numberNotForType(plan, change.entity, parsed.value)) return NUMBER_NOT_FOR_TYPE;
 
       const nextItems = items.slice();
       nextItems[index] = parsed.value;
@@ -332,11 +363,17 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
         };
       }
       if (change.entity === 'review') {
-        // A review owns its numbers and items, so they go with it.
+        // A review owns its numbers, items and deal lines, so they go with it. [builder's call] The lines too (decision
+        // 1): only `openReview` deletes a review, a prep it wrote twice, which has none. Costs if wrong: nothing kept
+        // today; a later delete of a held review would take its copy.
         const gone = (row: { reviewId: string }) => row.reviewId === change.id;
         for (const row of next.reviewNumbers.filter(gone)) touched.push({ entity: 'reviewNumber', id: row.id });
         for (const row of next.reviewItems.filter(gone)) touched.push({ entity: 'reviewItem', id: row.id });
-        next = { ...next, reviewNumbers: next.reviewNumbers.filter((row) => !gone(row)), reviewItems: next.reviewItems.filter((row) => !gone(row)) };
+        for (const row of next.reviewDeals.filter(gone)) touched.push({ entity: 'reviewDeal', id: row.id });
+        next = {
+          ...next, reviewNumbers: next.reviewNumbers.filter((row) => !gone(row)), reviewItems: next.reviewItems.filter((row) => !gone(row)),
+          reviewDeals: next.reviewDeals.filter((row) => !gone(row)),
+        };
       }
       return { ok: true, plan: next, entityId: null, touched, removed: { entity: change.entity, id: change.id } };
     }

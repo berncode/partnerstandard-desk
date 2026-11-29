@@ -8,6 +8,7 @@ export * from './prompt-templates';
 export * from './agent-prompts';
 export * from './links';
 export * from './example-market';
+export * from './operating-models';
 export * from './maps/starters';
 export * from './maps/examples';
 export * from './maps/guided-steps';

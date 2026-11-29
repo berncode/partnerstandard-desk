@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { brightpage, northwind } from './examples';
 import { OUTPUT_NOTE, publicBlocks, publicPlain } from './public-page';
-import { newCompanyFacts } from './new-program';
+import { WHO_INVOICES, payWord } from './catalog';
+import { newCompanyFacts, newProgram } from './new-program';
 import { programSheet, rateLine } from './sheet';
 import type { CompanyFacts, Program } from './types';
 
@@ -170,6 +171,16 @@ describe('public page', () => {
     expect(t).toContain('We reward you with early access and a listing.');
     expect(t).not.toContain('Higher');
   });
+  it('a technology program on Revenue share says revenue share, a referral program still says commission', () => {
+    const tech = clone(consulting);
+    tech.type = 'technology';
+    expect(plain(nw, tech)).toContain('- Higher revenue share: ');
+    expect(plain(nw, tech)).not.toContain('Higher commission');
+    expect(payWord(tech)).toBe('revenue share');
+    expect(plain(nw, consulting)).toContain('Higher commission');
+    expect(payWord(consulting)).toBe('commission');
+    expect(payWord({ ...tech, money: { ...tech.money, model: 'fee' } })).toBe('fee');
+  });
   it('a flat fee reads per new customer', () => {
     const p = clone(reseller);
     p.money.model = 'fee';
@@ -282,6 +293,41 @@ describe('programSheet', () => {
     expect(s.why).toEqual(['Not set yet.']);
     expect(s.levels.rows[0]!.cells[0]).toEqual(['Not set yet.']);
     expect(s.rollout).toBeNull();
+  });
+  describe('a technology program that pays nothing', () => {
+    const tech = () => newProgram('technology', nw, { id: 'pg_tech', companyName: nw.name });
+    it('says the integration is the value when no rewards are typed, and leaves out the deal-registration lines', () => {
+      const p = tech();
+      p.money.model = 'none';
+      p.money.rewards = '';
+      const c = { ...nw, rules: { ...nw.rules, ownerNote: 'Our note.', handover: 'Our handover.' } };
+      const s = programSheet(c, p, nw.name);
+      expect(s.money[0]).toBe('No payment, the integration is the value.');
+      expect(s.rules).toEqual([WHO_INVOICES.product, 'Our note.', 'Our handover.']);
+    });
+    it('keeps the owner\'s rewards when typed', () => {
+      const p = tech();
+      p.money.model = 'none';
+      p.money.rewards = 'A listing';
+      expect(programSheet(nw, p, nw.name).money[0]).toBe('No cash. Rewards: A listing');
+    });
+    it('keeps every line on Revenue share and on a flat fee', () => {
+      for (const model of ['commission', 'fee'] as const) {
+        const p = tech();
+        p.money.model = model;
+        const s = programSheet(nw, p, nw.name);
+        expect(s.rules.join('\n')).toContain('A registered deal is protected for');
+        expect(s.rules.join('\n')).toContain('two partners register the same customer');
+      }
+    });
+    it('a reward program keeps today\'s sheet', () => {
+      const p = clone(referral);
+      p.money.model = 'none';
+      p.money.rewards = '';
+      const s = programSheet(bp, p, bp.name);
+      expect(s.money[0]).toBe('No cash. Rewards: Not set yet.');
+      expect(s.rules.join('\n')).toContain('A registered deal is protected for');
+    });
   });
   it('no direct figure drops the comparison; no customer value drops the ratios', () => {
     const s = programSheet(bp, referral, bp.name);

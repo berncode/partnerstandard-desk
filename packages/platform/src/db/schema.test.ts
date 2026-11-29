@@ -24,6 +24,7 @@ describe('schema', () => {
     expect(actual).toEqual({
       companies: ['created_at', 'id', 'name', 'owner_user_id', 'timezone'],
       partner_books: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
+      deal_books: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
       markets: ['archived_at', 'company_id', 'created_at', 'display_name', 'file_id', 'id', 'owner_user_id'],
       programs: ['company_id', 'created_at', 'display_name', 'file_id', 'id', 'owner_user_id', 'partner_type'],
       company_facts: ['company_id', 'created_at', 'file_id', 'owner_user_id'],
@@ -38,6 +39,12 @@ describe('schema', () => {
       ],
       map_links: ['created_at', 'email_hash', 'id', 'last_used_at', 'map_id', 'owner_user_id', 'person_id', 'revoked_at', 'side', 'token_hash'],
       map_sessions: ['expires_at', 'id', 'link_id', 'map_id', 'token_hash'],
+      // A person's personal link at a partner company: ids, hashes and access codes, never a name, an address or a deal.
+      partner_links: [
+        'access', 'account_id', 'company_id', 'created_at', 'email_hash', 'id', 'issued_at', 'last_used_at', 'owner_user_id', 'person_id',
+        'token_hash', 'turned_off_at',
+      ],
+      partner_sessions: ['expires_at', 'id', 'link_id', 'token_hash'],
       // Ids and codes of a link holder's change, never what they wrote.
       map_events: ['action', 'actor_ref', 'at', 'entity_id', 'entity_type', 'id', 'map_id'],
       // The recipient's address is the one piece of personal data: kept 90 days for de-duplication (spec 7).
@@ -62,6 +69,13 @@ describe('schema', () => {
       webhooks: ['created_at', 'events', 'first_failure_at', 'id', 'secret_enc', 'status', 'turned_on_at', 'url', 'user_id'],
       webhook_deliveries: ['attempts', 'data', 'done_at', 'given_up_at', 'id', 'last_status', 'next_try_at', 'occurred_at', 'type', 'webhook_id'],
       webhook_marks: ['at', 'key', 'user_id'],
+      // A company's CRM connection: the address, the key encrypted and its last four characters, a status, the read cursor
+      // (a time and a deal id) and times (matched, read, full pass, tried, first walk done). Never a deal's name, value or
+      // stage, nor a company's name.
+      crm_connections: [
+        'base_url', 'company_id', 'created_at', 'cursor_at', 'cursor_id', 'id', 'key_enc', 'key_last4', 'kind', 'last_full_at', 'last_read_at', 'last_tried_at',
+        'matched_at', 'status', 'user_id', 'walked_at',
+      ],
       // A company server's workspace (plan 15): its key, its members' ids and roles, and the invited addresses until the
       // first sign-in. Hosted never writes these.
       workspace: ['created_at', 'id', 'slot'],

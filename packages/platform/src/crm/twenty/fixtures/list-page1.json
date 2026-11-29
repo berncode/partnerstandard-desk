@@ -1,0 +1,76 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunities": [
+        {
+          "id": "869a09dd-8c8e-4e8a-a513-ec28e1dc5189",
+          "createdAt": "2026-11-29T01:25:43.776Z",
+          "updatedAt": "2026-11-29T01:25:43.776Z",
+          "deletedAt": null,
+          "name": "Desk check deal three (test)",
+          "amount": {
+            "amountMicros": null,
+            "currencyCode": null
+          },
+          "closeDate": null,
+          "createdBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "position": -2,
+          "companyId": null,
+          "pointOfContactId": null,
+          "ownerId": null,
+          "partnerId": null,
+          "stage": "NEW"
+        },
+        {
+          "id": "28001305-7631-467f-85df-7512372a7ec2",
+          "createdAt": "2026-11-29T01:25:43.693Z",
+          "updatedAt": "2026-11-29T01:25:55.369Z",
+          "deletedAt": null,
+          "name": "Desk check deal two (test)",
+          "amount": {
+            "amountMicros": 5000000000,
+            "currencyCode": "USD"
+          },
+          "closeDate": null,
+          "createdBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "position": -1,
+          "companyId": "c0e9ea25-dde8-4c5a-ae0d-87776e17ca63",
+          "pointOfContactId": null,
+          "ownerId": null,
+          "partnerId": "85ab040d-adb8-4487-852a-d6f42f508fa5",
+          "stage": "SCREENING"
+        }
+      ]
+    },
+    "totalCount": 3,
+    "pageInfo": {
+      "startCursor": "eyJ1cGRhdGVkQXQiOiIyMDI2LTExLTI5IDAxOjI1OjQzLjc3NjAxNCswMCIsImlkIjoiODY5YTA5ZGQtOGM4ZS00ZThhLWE1MTMtZWMyOGUxZGM1MTg5In0",
+      "endCursor": "eyJ1cGRhdGVkQXQiOiIyMDI2LTExLTI5IDAxOjI1OjU1LjM2OTg1NSswMCIsImlkIjoiMjgwMDEzMDUtNzYzMS00NjdmLTg1ZGYtNzUxMjM3MmE3ZWMyIn0",
+      "hasNextPage": true,
+      "hasPreviousPage": false
+    }
+  }
+}

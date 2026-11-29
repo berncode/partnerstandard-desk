@@ -1,4 +1,6 @@
+import { COPY } from '@partner-desk/copy';
 import { expect, test, type Page } from '@playwright/test';
+import { openPartnerTab } from './partner-tabs';
 import { actionAnswer } from './saves';
 
 async function signIn(page: Page, name = 'Anna') {
@@ -317,7 +319,42 @@ test('adding a closed reseller says how it was closed, with no date, and offers 
 test('the Source list offers Existing partner', async ({ page }) => {
   await signInWithSample(page);
   await page.getByRole('link', { name: 'Tailspin Solutions' }).click();
+  await openPartnerTab(page, 'recruitment');
   await expect(page.getByRole('combobox', { name: 'Source' }).locator('option')).toHaveText([
     'Research', 'AI search', 'Competitor of', 'Existing partner',
   ]);
+});
+
+test('the filter "No activity for 90 days" lists the quiet reseller only, in the list and on the board, on a phone with no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signInWithSample(page, 'Quiet Filter');
+  // The sample book's signed partners were signed in the app today (their signing events are new); this one was signed 120 days ago with nothing since.
+  const seeded = await page.request.post('/api/test-seed', { data: { fixture: 'quiet' } });
+  expect(seeded.ok()).toBe(true);
+  await page.goto('/partners?view=active');
+  await page.waitForLoadState('networkidle');
+  await expect(rows(page)).toHaveCount(3);
+
+  const filter = page.getByRole('button', { name: COPY.FILTER_NO_ACTIVITY });
+  await expect(filter).toHaveAttribute('aria-pressed', 'false');
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/view=active&activity=none$/);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText('Quietwater Trading');
+  await expect(rows(page).first()).toContainText('Onboarding');
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  await page.getByRole('button', { name: 'Board' }).click();
+  await expect(page).toHaveURL(/activity=none/);
+  await expect(page).toHaveURL(/layout=board/);
+  await expect(page.getByTestId('partner-card')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Onboarding' }).getByRole('link', { name: 'Quietwater Trading' })).toBeVisible();
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  // Switching it off lists every active partner again, and the address forgets it.
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).not.toHaveURL(/activity=/);
+  await expect(page.getByTestId('partner-card')).toHaveCount(3);
 });

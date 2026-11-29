@@ -2,7 +2,7 @@
 
 // New for PartnerStandard Desk (spec 4.4): above a program's steps, its partners per level ("Registered: 6 · Preferred: 2"),
 // each linking to the partner's tab, and the markets that feed it.
-import { levelNames, type Level } from '@partner-desk/core';
+import { KIND, levelNames, type Level } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
 import { partnerHref } from '@/partner/partner-model';
@@ -52,10 +52,10 @@ export function ProgramMembersView({ members }: { members: MembersRead }) {
       {levels.filter((level) => at(level).length > 0).map((level) => (
         <div key={level} className="min-w-0">
           <span className="text-ink-3">{names[level]}: </span>
-          <LinkList label={names[level]} items={at(level).map((p) => ({ key: p.partnerId, href: partnerHref(p.accountId, p.partnerType), text: p.company }))} />
+          <LinkList label={names[level]} items={at(level).map((p) => ({ key: p.partnerId, href: partnerHref(p.accountId, p.partnerType, 'program'), text: p.company }))} />
         </div>
       ))}
-      {markets.length === 0 ? <p className="text-ink-3">{COPY.PROG_NO_MARKETS}</p> : (
+      {KIND[program.type] === 'product' ? null : markets.length === 0 ? <p className="text-ink-3">{COPY.PROG_NO_MARKETS}</p> : (
         <div className="min-w-0">
           <span className="text-ink-3">{COPY.PROG_FED_BY}: </span>
           <LinkList label={COPY.PROG_FED_BY} items={markets.map((m) => ({ key: m.marketId, href: `/markets/${encodeURIComponent(m.marketId)}`, text: m.displayName }))} />

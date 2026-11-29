@@ -60,7 +60,7 @@ const EXPIRED: Failure = { ok: false, error: 'invalid', message: COPY.PROPOSAL_E
 const REPLACED: Failure = { ok: false, error: 'conflict', message: COPY.PROPOSAL_REPLACED_ALREADY };
 /** For the agent: "Ruth already answered this proposal." */
 const answeredAlready = (actor: Actor): Failure =>
-  ({ ok: false, error: 'conflict', message: COPY.PROPOSAL_ANSWERED_ALREADY(actor.kind === 'link' ? '' : actor.displayName) });
+  ({ ok: false, error: 'conflict', message: COPY.PROPOSAL_ANSWERED_ALREADY(actor.kind === 'link' || actor.kind === 'partnerPerson' ? '' : actor.displayName) });
 /** For the person, who reads it on their own screen: "You already answered this proposal." */
 const YOU_ANSWERED: Failure = { ok: false, error: 'conflict', message: COPY.PROPOSAL_YOU_ANSWERED };
 

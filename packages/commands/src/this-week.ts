@@ -1,15 +1,16 @@
 // This week (spec 4): the read model's inputs, gathered. It only reads: no event, no resumed emails, no renamed row, no
 // summary write. A visit to the home page changes nothing.
 import {
-  changeLogCall, joinPlan, newMapPlan, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek,
-  type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek, type WeekMap,
+  changeLogCall, proposalViews, proposedValue, PROPOSAL_INDEX_KEEP_DAYS, stepNudge, thisWeek, waitingForAnswer,
+  type IsoDate, type IsoDateTime, type PartnerBook, type ProposalView, type ThisWeek,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
 import { can } from './access';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
-import { lastProgress, ownerToday, recordIn, startedOn } from './map-shared';
+import { ownerToday } from './map-shared';
+import { gatherWeekMaps, readDealsOnce, signedInDesk, type DealsRead } from './quiet';
 import { logQuietly } from './shared';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, type CommandResult } from './result';
 import { ownCompanyOnly } from './own-company';
@@ -26,8 +27,24 @@ export interface WeekProposal extends ProposalView {
   oneClick: boolean;
 }
 
-/** This week, and the proposals that wait for the person. */
-export type ThisWeekWithProposals = ThisWeek & { proposals: WeekProposal[] };
+/**
+ * One deal registration that waits for the company's answer: the partner it is for, the customer, when an answer is due
+ * and whether that time has passed. A link on the screen goes to the Deals page by `registrationId`.
+ */
+export interface WeekRegistration {
+  registrationId: string;
+  partnerId: string;
+  accountId: string;
+  partnerName: string;
+  partnerType: PartnerType;
+  customer: string;
+  answerBy: IsoDateTime;
+  /** Now is past `answerBy`. */
+  late: boolean;
+}
+
+/** This week, the proposals that wait for the person and the registrations that wait for the company's answer. */
+export type ThisWeekWithProposals = ThisWeek & { proposals: WeekProposal[]; registrations: WeekRegistration[] };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -85,11 +102,37 @@ async function waitingProposals(
 }
 
 /**
+ * The registrations that wait, earliest answer-by first, from the one read of the company's Deals file (`readDealsOnce`)
+ * and the Partners book read already. No Deals file, one that isn't the actor's or can't be read: none, and the week reads
+ * on [builder's call: a failure is logged, not shown; costs if wrong, a week that quietly omits the list while the Deals
+ * file is down]. A registration whose partner type is gone from Partners is left out.
+ */
+function waitingOnYou(read: DealsRead, book: PartnerBook, now: IsoDateTime): WeekRegistration[] {
+  if (!read.deals) return [];
+  const rows: WeekRegistration[] = [];
+  // The same rows the count beside This week counts (`countWaitingRegistrations`).
+  for (const row of waitingForAnswer(read.deals, book)) {
+    const partner = book.partners.find((p) => p.id === row.partnerId);
+    const account = partner && book.accounts.find((a) => a.id === partner.accountId);
+    if (!partner || !account) continue;
+    rows.push({
+      registrationId: row.id, partnerId: partner.id, accountId: account.id, partnerName: account.company,
+      partnerType: partner.partnerType, customer: row.customer, answerBy: row.answerBy,
+      late: Date.parse(now) > Date.parse(row.answerBy),
+    });
+  }
+  return rows;
+}
+
+/**
  * What needs the partner manager this week: reviews coming up, partnerships that need them, activities due and partners
  * waiting in Recruitment. One Partners read, one read of each running partnership's MAP (through the read cache) and the
  * step moves from the event log. A MAP whose partner type is gone from Partners is left out; one that can't be read is
  * listed under "needs you" with no reasons. Records no event: it is read on every home visit [builder's call].
- * The waiting proposals come from our index and the same Partners read, newest first; no market is read.
+ * The waiting proposals come from our index and the same Partners read, newest first; no market is read. The waiting
+ * registrations come from one read of the Deals file, and only when the company has one (decision 21). That same read
+ * feeds the quiet list, the signed partners with nothing for 90 days; it also reads the `markSigned` events, for the day
+ * each partner was signed in Desk.
  */
 export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   deps: Deps, actor: Actor, raw: unknown,
@@ -100,37 +143,24 @@ export const readThisWeek = ownCompanyOnly(async function readThisWeek(
   const company = parsed.data.companyId;
   const bookEntry = await deps.directory.partnerBook(company);
   // A new company has no Partners file until Partners makes it: its week is empty, and this read makes nothing.
-  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], proposals: [] });
+  if (!bookEntry) return ok({ reviews: [], needYou: [], due: [], waiting: [], quiet: [], proposals: [], registrations: [] });
   if (!isOwner(actor, bookEntry)) return NOT_FOUND_FILE;
   const bookRead = await deps.partnerBooks.read({ fileId: bookEntry.fileId });
   if (!bookRead.ok) return fromStore(bookRead);
   const book = bookRead.snapshot.value;
   const today = await ownerToday(deps, actor.userId);
   const stepMovedAt = await deps.events.latestByEntity(bookEntry.fileId, 'setStep');
+  const signedAt = await signedInDesk(deps, bookEntry.fileId);
 
-  const maps: WeekMap[] = [];
-  for (const listed of (await deps.directory.maps(company)).filter((m) => isOwner(actor, m))) {
-    const found = recordIn(book, listed);
-    // Nothing in a MAP of a partner type that is gone, one not signed or one that has ended is This week's business.
-    if (!found || found.record.signedDate === null || found.record.stage === 'exit') continue;
-    const base = {
-      mapId: listed.mapId, partnerId: listed.partnerId, displayName: listed.displayName, lastProgressAt: lastProgress(listed),
-    };
-    const entry = await deps.directory.map(listed.mapId);
-    const read = entry ? await deps.maps.read({ fileId: entry.fileId }) : null;
-    if (!entry || !read || !read.ok) {
-      if (read && !read.ok) logQuietly(deps, 'week_read_failed', { mapId: listed.mapId, error: read.error });
-      // The record's facts alone: enough to tell it is a running partnership.
-      const plan = joinPlan(newMapPlan({ partnerId: listed.partnerId, partnerType: listed.partnerType, contacts: [] }), found.record, startedOn(listed));
-      maps.push({ ...base, plan, digestHealth: null, unreadable: true });
-      continue;
-    }
-    const notify = await deps.directory.mapNotifyState(listed.mapId);
-    maps.push({
-      ...base, plan: joinPlan(read.snapshot.value, found.record, startedOn(entry)), digestHealth: notify?.digestHealth ?? null, unreadable: false,
-    });
-  }
+  const maps = await gatherWeekMaps(deps, actor, company, book);
   const now = deps.clock();
   const proposals = await waitingProposals(deps, actor, bookEntry.fileId, book, now, today);
-  return ok({ ...thisWeek({ book, maps, stepMovedAt, today, now }), proposals });
+  const dealsRead = await readDealsOnce(deps, actor, company);
+  const registrations = waitingOnYou(dealsRead, book, now);
+  return ok({
+    ...thisWeek({
+      book, maps, stepMovedAt, deals: dealsRead.deals, dealsUnread: dealsRead.dealsUnread, signedInDesk: signedAt, today, now,
+    }),
+    proposals, registrations,
+  });
 });

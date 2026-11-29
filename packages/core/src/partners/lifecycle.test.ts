@@ -84,14 +84,22 @@ describe('checkStage', () => {
     expect(checkStage(signed({ stage: 'growth' }), 'onboarding')).toEqual({ ok: true });
     expect(checkStage(signed({ stage: 'expansion' }), 'exit')).toEqual({ ok: true });
   });
+  it('allows Exit from any stage, and a way back out of Exit', () => {
+    expect(checkStage(signed({ stage: 'onboarding' }), 'exit')).toEqual({ ok: true });
+    expect(checkStage(signed({ stage: 'growth' }), 'exit')).toEqual({ ok: true });
+    expect(checkStage(signed({ stage: 'exit' }), 'onboarding')).toEqual({ ok: true });
+    expect(checkStage(signed({ stage: 'exit' }), 'growth')).toEqual({ ok: true });
+  });
   it('refuses a stage move back to recruitment', () => {
     expect(checkStage(signed(), 'recruitment')).toEqual(fail(COPY.NO_BACK_TO_RECRUITMENT));
+    expect(checkStage(signed({ stage: 'exit' }), 'recruitment')).toEqual(fail(COPY.NO_BACK_TO_RECRUITMENT));
   });
-  it('refuses skipping a stage', () => {
+  it('refuses skipping a stage other than into Exit', () => {
     expect(checkStage(signed({ stage: 'onboarding' }), 'expansion')).toEqual(fail(COPY.ONE_STAGE));
   });
   it('refuses a stage move before signing', () => {
     expect(checkStage(partner(), 'onboarding')).toEqual(fail(COPY.SIGN_BEFORE_STAGE));
+    expect(checkStage(partner(), 'exit')).toEqual(fail(COPY.SIGN_BEFORE_STAGE));
   });
   it('refuses a stage move after the exit is done', () => {
     expect(checkStage(signed({ stage: 'exit', exitedDate: '2026-06-01', exitReason: 'x' }), 'expansion')).toEqual(fail(COPY.ALREADY_EXITED));

@@ -1,0 +1,38 @@
+{
+  "status": 201,
+  "body": {
+    "data": {
+      "createOpportunity": {
+        "id": "53f7eccc-e18a-4fc9-94d0-363507784d0c",
+        "createdAt": "2026-11-29T13:12:04.494Z",
+        "updatedAt": "2026-11-29T13:12:04.494Z",
+        "deletedAt": null,
+        "name": "Desk check deal bare 084207 (test)",
+        "amount": {
+          "amountMicros": null,
+          "currencyCode": null
+        },
+        "closeDate": null,
+        "createdBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "updatedBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "position": -1,
+        "companyId": null,
+        "pointOfContactId": null,
+        "ownerId": null,
+        "searchVector": "'084207':5 'bare':4 'check':2 'deal':3 'desk':1 'test':6",
+        "stage": "NEW",
+        "partnerId": "e248f86c-6654-4071-bc5f-ce27a77ff9be"
+      }
+    }
+  }
+}

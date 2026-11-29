@@ -4,10 +4,10 @@ import {
   type IsoDateTime, type MapActor, type MapApplyOutcome, type MapChange,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
-import { baseFor, editorReducer, expectedFor, initEditor, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
+import { baseFor, beforeFor, editorReducer, expectedFor, initEditor, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
 import { inverseOf } from './inverse';
 import type { Notify } from './notify';
-import type { MapSnapshot, PlanRemote, RemoteErrorCode } from './remote';
+import type { MapSnapshot, PlanRemote, RemoteErrorCode, SaveExtra, UndoInput } from './remote';
 
 export interface DispatchOptions {
   /** Shown in the undo toast, e.g. "Marked done". Without a label no undo is offered. */
@@ -53,6 +53,10 @@ interface UndoOwner {
   seq: number;
   /** For an activity or review row update the server confirmed: the updatedAt that write produced. */
   producedAt?: IsoDateTime | null;
+  /** The save's answer's token, once it came: what its Undo sends so the server puts the MAP's date back. */
+  undoToken?: string;
+  /** Whether the save answered yet: an Undo pressed before waits for the answer's token (`QueueItem.waitsFor`). */
+  answered?: boolean;
 }
 
 /**
@@ -115,14 +119,24 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     if (sending !== null || !head) return;
     sending = head.seq;
     const { remote, notify } = deps;
-    const retry = () => engine.dispatch(head.change);
-    const outcome = Promise.resolve().then(() => remote(prepareForSend(state, head)));
+    // A retried Undo keeps its token (final review, 2026-11-29): safe, since the directory's compare and set and the token's
+    // 15 minutes still decide whether it puts anything back.
+    const retry = () => submit(head.change, {}, head.undo ? { undo: head.undo } : undefined);
+    const outcome = Promise.resolve().then(() => {
+      const sent = prepareForSend(state, head);
+      // An Undo's token, and an activity's updated-by as the server had it (`beforeFor`), for the save's own Undo.
+      const before = beforeFor(state, sent);
+      const extra: SaveExtra = { ...(head.undo ? { undo: head.undo } : {}), ...(before ? { before } : {}) };
+      return Object.keys(extra).length > 0 ? remote(sent, extra) : remote(sent);
+    });
     outcome.then(
       (result) => {
         sending = null;
         if (result.ok) {
-          reduce({ type: 'succeeded', seq: head.seq, snapshot: result.snapshot, entityId: result.entityId });
+          reduce({ type: 'succeeded', seq: head.seq, snapshot: result.snapshot, entityId: result.entityId, undoToken: result.undoToken });
           if (undoOwner?.seq === head.seq) {
+            undoOwner.answered = true;
+            if (result.undoToken) undoOwner.undoToken = result.undoToken;
             const change = remapChange(head.change, state.idMap);
             if (isStampedUpdate(change)) {
               const rows = change.entity === 'review' ? result.snapshot.value.reviews : result.snapshot.value.activities;
@@ -168,8 +182,10 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     pump();
   };
 
-  /** Queues a change. `base` overrides the conflict base read from the confirmed plan. */
-  const submit = (input: MapChange, opts: DispatchOptions, override?: { base: IsoDateTime | null }): MapApplyOutcome => {
+  /** Queues a change. `base` overrides the conflict base read from the confirmed plan; `undo` and `waitsFor` are an Undo's. */
+  const submit = (
+    input: MapChange, opts: DispatchOptions, override?: { base?: IsoDateTime | null; undo?: UndoInput; waitsFor?: number },
+  ): MapApplyOutcome => {
     if (state.needsGoogle) return { ok: false, error: 'invalid', message: options.readOnlyMessage ?? COPY.SAVE_READ_ONLY };
     const { actor, actorName } = deps;
     const { record, startedOn } = state.confirmed;
@@ -182,9 +198,12 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     if (!outcome.ok) return outcome;
 
     seqCounter += 1;
-    const base = override ? override.base : baseFor(state, change);
+    const base = override?.base !== undefined ? override.base : baseFor(state, change);
     const expected = expectedFor(state, change);
-    const item: QueueItem = { seq: seqCounter, change, localId, at, ...(base !== undefined ? { base } : {}), ...(expected ? { expected } : {}) };
+    const item: QueueItem = {
+      seq: seqCounter, change, localId, at, ...(base !== undefined ? { base } : {}), ...(expected ? { expected } : {}),
+      ...(override?.undo ? { undo: override.undo } : {}), ...(override?.waitsFor !== undefined ? { waitsFor: override.waitsFor } : {}),
+    };
 
     if (change.kind === 'delete' && opts.deferDelete !== false) {
       reduce({ type: 'defer', item });
@@ -200,9 +219,7 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
       // Only an undo that would apply is offered.
       const undoable = inverse !== null && canChangeMap(actor, inverse, outcome.plan).allowed
         && applyMapChange(outcome.plan, inverse, { now: at, actorName, validate }, record).ok;
-      if (inverse && undoable) {
-        offerUndo(item.seq, opts.label, () => undo(item.seq, inverse));
-      }
+      if (inverse && undoable) offerUndo(item.seq, opts.label, () => undo(item.seq, inverse));
     }
     return outcome;
   };
@@ -211,6 +228,8 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
    * Undoes change `seq` while its toast still owns the undo slot. A change that failed, conflicted or was
    * dropped has given the slot up, so its Undo does nothing. Once the server confirmed an activity update,
    * the inverse is based on the version that write produced, so an edit made by someone else since conflicts.
+   * Pressed before the save answered, the inverse waits behind it for the answer's token (issue 16, final review), and
+   * `rebaseAfterSuccess` moves its base onto the stamp the save produced.
    */
   const undo = (seq: number, inverse: MapChange) => {
     const owner = undoOwner;
@@ -220,7 +239,12 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     }
     if (owner.seq !== seq) return;
     undoOwner = null;
-    submit(inverse, { deferDelete: false }, owner.producedAt !== undefined ? { base: owner.producedAt } : undefined);
+    // An Undo whose save answered no token, or failed, sends no `undo`: the server then saves it as any change.
+    const undoInput: UndoInput | undefined = owner.undoToken ? { token: owner.undoToken } : undefined;
+    submit(inverse, { deferDelete: false }, {
+      ...(owner.producedAt !== undefined ? { base: owner.producedAt } : {}), ...(undoInput ? { undo: undoInput } : {}),
+      ...(owner.answered ? {} : { waitsFor: seq }),
+    });
   };
 
   const engine: EditorEngine = {

@@ -1,5 +1,7 @@
+import { COPY } from '@partner-desk/copy';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { edition } from './edition';
+import { openPartnerTab } from './partner-tabs';
 
 // A company server's team (plan 15, task 7): the first admin invites a partner manager and a viewer by email; each signs
 // in from the invite; they share one company's partners, each within their role; a removed member is signed out.
@@ -121,9 +123,12 @@ test('the admin invites a partner manager and a viewer; they share the partners 
     await expect(viewer).toHaveURL(new RegExp(`${list}$`));
   }
   await pm.goto(partnerPage);
+  await openPartnerTab(pm, 'cases');
   await expect(main(pm).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' })).toBeVisible();
   await viewer.goto(partnerPage);
+  await openPartnerTab(viewer, 'plan');
   await expect(main(viewer).getByRole('region', { name: 'Mutual Action Plan' }).getByRole('link', { name: 'Open the MAP' })).toBeVisible();
+  await openPartnerTab(viewer, 'cases');
   await expect(main(viewer).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' })).toHaveCount(0);
 
   const mapButtons = ['Share', 'Notifications', 'Delete MAP'];
@@ -137,6 +142,7 @@ test('the admin invites a partner manager and a viewer; they share the partners 
   // A viewer is not an editor (owner, 2026-11-14): every page that saves as you type shows a viewer its fields closed,
   // with the viewer line and no Add or Remove; the partner manager types there as before.
   await pm.goto(partnerPage);
+  await openPartnerTab(pm, 'cases');
   await main(pm).getByRole('region', { name: 'Business case' }).getByRole('button', { name: 'New case' }).click();
   await expect(pm).toHaveURL(/\/business-cases\/case_[0-9a-z]{12}\/offer$/);
   const casePage = new URL(pm.url()).pathname.replace(/\/offer$/, '');
@@ -191,6 +197,24 @@ test('the admin invites a partner manager and a viewer; they share the partners 
   // The guided steps of a new MAP send a viewer to the MAP itself.
   await viewer.goto(`${mapPage}/start`);
   await expect(viewer).toHaveURL(new RegExp(`${mapPage}$`));
+
+  // A viewer reads the Overview (plan strategy overview, Task 7): the switch's Strategy opens it with all its blocks
+  // (To check too: the company has a market and a program now), and nothing on it changes anything. Its one field is
+  // the period, which changes only what is shown; each of its buttons opens the list behind a number.
+  await viewer.waitForLoadState('networkidle');
+  await viewer.getByRole('complementary').getByRole('group', { name: COPY.NAV_PART_LABEL }).getByRole('button', { name: COPY.NAV_STRATEGY }).click();
+  await expect(viewer).toHaveURL(/\/overview$/);
+  await viewer.waitForLoadState('networkidle');
+  await expect(main(viewer).getByRole('heading', { level: 2 })).toHaveText([
+    COPY.OVERVIEW_TO_CHECK, COPY.OVERVIEW_STAGES, COPY.OVERVIEW_MARKETS, COPY.OVERVIEW_PROGRAMS, COPY.OVERVIEW_RESULTS, COPY.OVERVIEW_DEALS,
+  ]);
+  // Visible only: Next.js keeps the MAP page just left in the page, hidden, with its filters.
+  const fields = main(viewer).locator('input:enabled:not([readonly]), select:enabled, textarea:enabled:not([readonly]), [contenteditable="true"]').filter({ visible: true });
+  await expect(fields).toHaveCount(1);
+  await expect(fields).toHaveAccessibleName(COPY.OVERVIEW_PERIOD);
+  await expect(inPlace(viewer).filter({ visible: true })).toHaveCount(0);
+  const changing = await main(viewer).getByRole('button').evaluateAll((buttons) => buttons.filter((b) => !b.hasAttribute('aria-expanded')).map((b) => b.outerHTML.slice(0, 160)));
+  expect(changing).toEqual([]);
 
   await pm.goto('/settings');
   await expect(pm.getByRole('button', { name: 'Add webhook' })).toBeVisible();

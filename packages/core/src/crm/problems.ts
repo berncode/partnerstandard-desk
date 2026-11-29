@@ -1,0 +1,33 @@
+// The problems a read of the CRM found, one row of the CRM tab each: what a person must see and settle. A row's `desk`
+// holds the code: the kind, then a colon and the detail (`stage:DISQUALIFIED`), or the kind alone (`two_partners`).
+import type { DealBook } from '../deals/types';
+
+/**
+ * stage: the deal's stage has no match (detail: the stage's value). currency: its value is in another currency (the
+ * code). partner: its partner company has no match, or no partner type that runs (the CRM company id). type: its
+ * account has several partner types and none is picked (the account id). two_partners: it names two partners. same:
+ * it may be a deal Desk had before (that deal's id). protected: the CRM no longer names the partner whose registration
+ * still protects the deal (the registration's id; read-plan.ts).
+ */
+export const CRM_PROBLEM_KINDS = ['stage', 'currency', 'partner', 'type', 'two_partners', 'same', 'protected'] as const;
+export type CrmProblemKind = (typeof CRM_PROBLEM_KINDS)[number];
+
+export type CrmProblem = { crmDealId: string; dealName: string; kind: CrmProblemKind; detail: string };
+
+/** The code a problem row holds in `desk`. */
+export function crmProblemCode(kind: CrmProblemKind, detail = ''): string {
+  return kind === 'two_partners' ? kind : `${kind}:${detail}`;
+}
+
+/** The problems on the CRM tab, in its order. A code of a kind Desk doesn't know is skipped. */
+export function crmProblems(book: DealBook): CrmProblem[] {
+  const problems: CrmProblem[] = [];
+  for (const row of book.crm) {
+    if (row.kind !== 'problem') continue;
+    const colon = row.desk.indexOf(':');
+    const kind = colon === -1 ? row.desk : row.desk.slice(0, colon);
+    if (!(CRM_PROBLEM_KINDS as readonly string[]).includes(kind)) continue;
+    problems.push({ crmDealId: row.crmId, dealName: row.crmName, kind: kind as CrmProblemKind, detail: colon === -1 ? '' : row.desk.slice(colon + 1) });
+  }
+  return problems;
+}

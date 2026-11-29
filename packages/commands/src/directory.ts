@@ -1,4 +1,4 @@
-import type { IsoDate, IsoDateTime, ProgramType, Side } from '@partner-desk/core';
+import type { IsoDate, IsoDateTime, PartnerAccess, ProgramType, Side } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 
 /** Thrown by an add when the key is taken: the company already has a book, or the market id exists. */
@@ -109,6 +109,14 @@ export type JobMap = MapEntry & { mapId: string; notify: MapNotifyState };
 /** Which file belongs to whom. `testing.ts` has a memory version; `@partner-desk/platform` has the Turso one. */
 export interface Directory {
   partnerBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null>;
+  dealBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null>;
+  /** Throws `DuplicateEntry` when the company already has a Deals file (or the file id is known). */
+  addDealBook(entry: { companyId: string; ownerUserId: string; fileId: string }): Promise<void>;
+  /**
+   * Takes the company's Deals file out of the directory, for a file that is gone: the company is back before its first
+   * deal. It only removes a row that still names `fileId`, and answers whether it removed one.
+   */
+  removeDealBook(entry: { companyId: string; fileId: string }): Promise<boolean>;
   market(marketId: string): Promise<{ fileId: string; ownerUserId: string; companyId: string; displayName: string } | null>;
   markets(companyId: string): Promise<MarketListing[]>;
   /** Throws `DuplicateEntry` when the market id or the file id is already known. */
@@ -162,6 +170,12 @@ export interface Directory {
   setMapDatesMoved(mapId: string, state: { movedFor?: IsoDate | null; failedFor: IsoDate | null }): Promise<void>;
   /** Records a change to the MAP made through PartnerStandard Desk at `at`. An unknown id changes nothing. */
   setMapLastChange(mapId: string, at: IsoDateTime): Promise<void>;
+  /**
+   * Writes `at` as the MAP's last change only while its last progress (`lastChangeAt ?? createdAt`) is still `expected`,
+   * in one write: an Undo's put back (issue 16), never over a save that landed meanwhile. True when it wrote; an unknown
+   * id writes nothing.
+   */
+  setMapLastChangeIf(mapId: string, expected: IsoDateTime, at: IsoDateTime): Promise<boolean>;
   /** The MAP's email state (task 8). Null for an unknown id. */
   mapNotifyState(mapId: string): Promise<MapNotifyState | null>;
   /** Changes the MAP's email state; what is left out stays. An unknown id changes nothing. */
@@ -287,6 +301,8 @@ export interface MapLinks {
   revokePerson(mapId: string, personId: string, at: IsoDateTime): Promise<number>;
   /** Turns off every link of these MAPs. Links already off keep their time. */
   revokeMaps(mapIds: string[], at: IsoDateTime): Promise<void>;
+  /** Turns off the working partner-side links of these MAPs that went to this address hash; says how many. */
+  revokeByEmail(mapIds: string[], emailHash: string, at: IsoDateTime): Promise<number>;
   /** Account deletion: removes every link of the user's MAPs, turned off or not, and their sessions first. */
   deleteForOwner(userId: string): Promise<void>;
 }
@@ -308,6 +324,74 @@ export interface MapSessions {
   /** Ends every session of these MAPs. */
   deleteForMaps(mapIds: string[]): Promise<void>;
   /** Removes sessions that expired before `now` (the hourly clean-up); says how many. */
+  deleteExpired(now: IsoDateTime): Promise<number>;
+}
+
+/**
+ * A person's personal link at a partner company (partner access): ids, the address as a hash and the access codes, never a
+ * name, an address or anything of a deal. The token's hash never leaves the store.
+ */
+export interface PartnerLink {
+  id: string;
+  ownerUserId: string;
+  companyId: string;
+  /** The partner company's row id in Partners. */
+  accountId: string;
+  /** The person's row id in People. */
+  personId: string;
+  /** SHA-256 of the trimmed, lower-case address. */
+  emailHash: string;
+  access: PartnerAccess[];
+  createdAt: IsoDateTime;
+  /** When the current token was made. */
+  issuedAt: IsoDateTime;
+  lastUsedAt: IsoDateTime | null;
+  turnedOffAt: IsoDateTime | null;
+}
+
+export interface PartnerLinks {
+  /** Throws DuplicateEntry when the person has a live link (not turned off), or the token hash is taken. */
+  create(link: Omit<PartnerLink, 'lastUsedAt' | 'turnedOffAt'> & { tokenHash: string }): Promise<void>;
+  get(id: string): Promise<PartnerLink | null>;
+  findByTokenHash(tokenHash: string): Promise<PartnerLink | null>;
+  /** The person's live link, or null. */
+  liveFor(ownerUserId: string, personId: string): Promise<PartnerLink | null>;
+  /** Live links of one partner company, oldest first. */
+  liveForAccount(ownerUserId: string, accountId: string): Promise<PartnerLink[]>;
+  /** Every live link of this owner, oldest first (the sweep after a Partners write). */
+  liveForOwner(ownerUserId: string): Promise<PartnerLink[]>;
+  /** Every live link with this address hash, at any owner, oldest first (asking for a new link). */
+  liveByEmailHash(emailHash: string): Promise<PartnerLink[]>;
+  /** Changes nothing on a turned-off row; true when a row was changed. */
+  setAccess(id: string, access: readonly PartnerAccess[]): Promise<boolean>;
+  /**
+   * A new token: the one before stops working; issuedAt is `at`. Changes nothing on a turned-off row (true when a row was
+   * changed). Throws when another link holds the token hash.
+   */
+  reissue(id: string, tokenHash: string, at: IsoDateTime): Promise<boolean>;
+  touch(id: string, at: IsoDateTime): Promise<void>;
+  /** Turns the person's live link off; true when there was one. */
+  turnOff(ownerUserId: string, personId: string, at: IsoDateTime): Promise<boolean>;
+  /** Turns off exactly this link, only while it is live (never a newer link of the same person); true when it did. */
+  turnOffLink(id: string, at: IsoDateTime): Promise<boolean>;
+  /** Account deletion: every link of the owner, live or not, and their sessions first. */
+  deleteForOwner(ownerUserId: string): Promise<void>;
+}
+
+/** A person's browser session at a partner company. The cookie's token is never here, only its hash. */
+export interface PartnerSession {
+  id: string;
+  linkId: string;
+  expiresAt: IsoDateTime;
+}
+
+export interface PartnerSessions {
+  create(session: PartnerSession & { tokenHash: string }): Promise<void>;
+  findByTokenHash(tokenHash: string): Promise<PartnerSession | null>;
+  extend(id: string, expiresAt: IsoDateTime): Promise<void>;
+  /** Ends one session. An unknown id changes nothing. */
+  delete(id: string): Promise<void>;
+  /** Removes sessions that expired before `now`; says how many. */
   deleteExpired(now: IsoDateTime): Promise<number>;
 }
 

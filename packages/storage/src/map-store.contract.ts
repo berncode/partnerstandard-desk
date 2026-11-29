@@ -4,6 +4,7 @@ import { describe, expect, it, type TestContext } from 'vitest';
 import {
   closeReviewChanges, joinPlan, MAP_COLLECTION, withoutReviews, type ChangeStamp, type EntityKind, type MapChange, type MapPlan, type MapRecord,
 } from '@partner-desk/core';
+import { SHEET_COPY } from '@partner-desk/copy';
 import { buildSamplePlan, buildSampleRecord } from '@partner-desk/method';
 import { expectOk, NOW, snapshotOf, STALE, without } from './contract-helpers';
 import type { ContractHarness, FileRef, MapFileChange, MapStore } from './types';
@@ -15,8 +16,8 @@ const TODAY = NOW.slice(0, 10);
 const ENTITIES = Object.keys(MAP_COLLECTION) as EntityKind[];
 type Item = { id: string } & Record<string, unknown>;
 const itemsOf = (plan: MapPlan, entity: EntityKind) => plan[MAP_COLLECTION[entity]] as unknown as Item[];
-/** The kinds the generic add, update and delete case covers. A review's numbers and items need their review: see below. */
-type ListKind = Exclude<EntityKind, 'reviewNumber' | 'reviewItem'>;
+/** The kinds the generic add, update and delete case covers. A review's numbers, items and deal lines need their review: see below. */
+type ListKind = Exclude<EntityKind, 'reviewNumber' | 'reviewItem' | 'reviewDeal'>;
 const an = (entity: string) => `${/^[aeiou]/.test(entity) ? 'an' : 'a'} ${entity}`;
 
 /** Values for an add and a patch for an update, per entity. */
@@ -29,6 +30,8 @@ const CASES: Record<ListKind, { add: Record<string, unknown>; patch: Record<stri
   review: { add: { horizon: 1, nextHorizonDays: 60, decisions: 'Run the webinar again', includeScorecard: true }, patch: { relationshipNote: 'Warm' } },
 };
 const LIST_KINDS = Object.keys(CASES) as ListKind[];
+/** The Review deals tab's header row, as a new file has it. */
+const REVIEW_DEALS_HEADER = ['ID', 'Review ID', 'Deal ID', 'Customer', 'Deal', 'Stage', 'Since', 'Next step', 'Our owner', 'Partner’s owner'];
 
 /** Every MapStore implementation must pass this suite. */
 export function runMapStoreContract(name: string, make: () => ContractHarness<MapStore>): void {
@@ -72,6 +75,16 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
       expect(snapshot.issues).toEqual([]);
     });
 
+    it('a new MAP file’s tabs end with Review items, Review deals and _meta', async () => {
+      const { raw, ref } = await made();
+      // The file's tabs, in order, where the adapter keeps a workbook.
+      if (raw) {
+        const { workbook } = await raw.dump(ref.fileId) as { workbook: Record<string, unknown[][]> };
+        expect(Object.keys(workbook).slice(-3)).toEqual(['Review items', 'Review deals', '_meta']);
+        expect(workbook['Review deals']).toEqual([REVIEW_DEALS_HEADER]);
+      }
+    });
+
     it('keeps two files apart', async () => {
       const { store, owner } = make();
       const a = await store.create(owner, COMPANY_ID, sample(), PARTNER_NAME);
@@ -112,6 +125,20 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
       expect(done).toEqual({ ...open, status: 'done', completedDate: TODAY, updatedAt: NOW, updatedBy: 'Ruth' });
       await apply(store, ref, { kind: 'update', entity: 'activity', id: open.id, patch: { status: 'in_progress' }, expectedUpdatedAt: NOW });
       expect(snapshotOf(await store.read(ref)).value.activities.find((a) => a.id === open.id)).toMatchObject({ status: 'in_progress', completedDate: null });
+    });
+
+    it('writes the stamp an update’s restoreRow gives (an Undo), not the stamp’s time and actor', async () => {
+      const { store, ref, plan } = await made();
+      const open = plan.activities.find((a) => a.status === 'not_started')!;
+      await apply(store, ref, { kind: 'update', entity: 'activity', id: open.id, patch: { status: 'done' }, expectedUpdatedAt: open.updatedAt });
+      const restoreRow = { updatedAt: '2026-08-01T09:00:00.000Z', updatedBy: 'Ruth' };
+      const undone = expectOk(await store.apply(ref, {
+        ...change({ kind: 'update', entity: 'activity', id: open.id, patch: { status: 'not_started', completedDate: null }, expectedUpdatedAt: NOW }),
+        restoreRow,
+      }, { now: '2026-10-28T11:00:00.000Z', actor: 'Anna Keller' }));
+      const back = snapshotOf(await store.read(ref)).value.activities.find((a) => a.id === open.id);
+      expect(back).toEqual({ ...open, status: 'not_started', completedDate: null, ...restoreRow });
+      expect(undone.snapshot.value.activities.find((a) => a.id === open.id)).toEqual(back);
     });
 
     it('refuses a stale change to an activity as a conflict, and writes nothing', async () => {
@@ -224,6 +251,16 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
     /** Values for a review's numbers and items, by the review they belong to. */
     const number = (reviewId: string, values: Record<string, unknown>) => change({ kind: 'add', entity: 'reviewNumber', values: { reviewId, ...values } });
     const item = (reviewId: string, values: Record<string, unknown>) => change({ kind: 'add', entity: 'reviewItem', values: { reviewId, ...values } });
+    /**
+     * A deal line a review keeps when it closes (the closing write adds them; no typed change can). An open deal at Demo
+     * unless `values` says otherwise.
+     */
+    const line = (reviewId: string, values: Record<string, unknown> = {}) => change({
+      kind: 'add', entity: 'reviewDeal', values: {
+        reviewId, dealId: 'd_contract1', customer: 'Northwind', name: 'Rollout', stage: 'demo', since: '2026-10-20', nextStep: 'Demo on Friday',
+        ourOwner: 'Ruth', partnerOwner: 'Priya Shah', ...values,
+      },
+    });
 
     /** The made file with a review in prep, two numbers and two items (a commitment and a hypothesis answer). */
     async function withReview<S extends Awaited<ReturnType<typeof made>>>(seed?: S) {
@@ -327,6 +364,37 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
       }
     });
 
+    it('a review’s deal lines round-trip, and deleting the review removes them in the file', async () => {
+      const { store, ref, raw, plan, review } = await withReview();
+      const added = expectOk(await store.applyMany(ref, [
+        line(review),
+        line(review, { dealId: 'd_contract2', customer: 'Contoso', name: '', stage: 'won', since: '2026-10-25', nextStep: '', ourOwner: '', partnerOwner: '' }),
+      ], stamp));
+      const [open, won] = added.entityIds as [string, string];
+      const read = snapshotOf(await store.read(ref));
+      expect(added.snapshot).toEqual(read);
+      expect(read.issues).toEqual([]);
+      expect(read.value.reviewDeals).toEqual([
+        {
+          id: open, reviewId: review, dealId: 'd_contract1', customer: 'Northwind', name: 'Rollout', stage: 'demo', since: '2026-10-20',
+          nextStep: 'Demo on Friday', ourOwner: 'Ruth', partnerOwner: 'Priya Shah',
+        },
+        { id: won, reviewId: review, dealId: 'd_contract2', customer: 'Contoso', name: '', stage: 'won', since: '2026-10-25', nextStep: '', ourOwner: '', partnerOwner: '' },
+      ]);
+      expect(withoutReviews(read.value)).toEqual(plan);
+      if (raw) expect(await raw.rowIds(ref.fileId, 'reviewDeal')).toEqual([open, won]);
+
+      // Another review's line stays when this review goes.
+      const other = (await apply(store, ref, { kind: 'add', entity: 'review', values: { horizon: 2, nextHorizonDays: 90 } })).entityId!;
+      const kept = expectOk(await store.applyMany(ref, [line(other, { dealId: 'd_contract3', customer: 'Litware' })], stamp)).entityIds[0]!;
+      await apply(store, ref, { kind: 'delete', entity: 'review', id: review });
+      const after = snapshotOf(await store.read(ref));
+      expect(after.issues).toEqual([]);
+      expect(after.value.reviewDeals.map((l) => [l.id, l.reviewId, l.customer])).toEqual([[kept, other, 'Litware']]);
+      expect(withoutReviews(after.value)).toEqual(plan);
+      if (raw) expect(await raw.rowIds(ref.fileId, 'reviewDeal')).toEqual([kept]);
+    });
+
     it('an add with a server-chosen id keeps it, so a later change in the same batch can name the new row', async () => {
       const { store, ref, raw, plan } = await made();
       const reviewId = 'rv_chosen001';
@@ -401,6 +469,33 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
           await apply(store, ref, { kind: 'update', entity: 'reviewNumber', id: numbers[0]!, patch: { actual: 12000 } });
           expect(await raw.fieldOf(ref.fileId, 'reviewNumber', numbers[0]!, 'actual')).toBe(12000);
           expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
+        });
+
+        // An earlier version of Desk reads a file with one of the six new numbers this way; this version a name it doesn't
+        // know, such as a number a later version adds (design "operating models", the live check by reading the code).
+        it('a number row named as this version doesn’t know is left out with its issue and never written over, as an earlier version treats a new number', async (ctx) => {
+          const seed = await edited(ctx);
+          const { store, ref, raw, review, numbers, items } = await withReview(seed);
+          await raw.typeCell(ref.fileId, 'reviewNumber', numbers[0]!, 'key', 'Marketplace rating');
+          const typed = await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!);
+          const read = snapshotOf(await store.read(ref));
+          expect(read.value.reviewNumbers.map((n) => n.id)).toEqual([numbers[1]]);
+          expect(read.issues).toEqual([{ tab: 'Review numbers', row: 2, message: expect.stringMatching(/^Number must be one of /) }]);
+          expect(read.issues[0]!.message).toContain('Integration uptime (%)');
+          expect(read.issues[0]!.message).not.toContain('Marketplace rating');
+          expect(await store.apply(ref, change({ kind: 'update', entity: 'reviewNumber', id: numbers[0]!, patch: { note: 'x' } }), stamp))
+            .toMatchObject({ ok: false, error: 'not_found' });
+
+          await apply(store, ref, { kind: 'update', entity: 'reviewNumber', id: numbers[1]!, patch: { note: 'From the invoice list' } });
+          await apply(store, ref, { kind: 'update', entity: 'review', id: review, patch: { decisions: 'Webinar in March' } });
+          await apply(store, ref, { kind: 'update', entity: 'reviewItem', id: items[1]!, patch: { answer: 'holds' } });
+          const added = expectOk(await store.applyMany(ref, [number(review, { key: 'sellersAtPartner', actual: 12 })], stamp)).entityIds[0]!;
+          expect(added).not.toBe(numbers[0]);
+          expect(await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!)).toEqual(typed);
+          // Deleting its review deletes the rows the plan has, never this one.
+          await apply(store, ref, { kind: 'delete', entity: 'review', id: review });
+          expect(await raw.rowIds(ref.fileId, 'reviewNumber')).toEqual([numbers[0]]);
+          expect(await raw.rowOf(ref.fileId, 'reviewNumber', numbers[0]!)).toEqual(typed);
         });
 
         it('items whose review row is gone are left out of the plan and never deleted by a save', async (ctx) => {
@@ -488,6 +583,118 @@ export function runMapStoreContract(name: string, make: () => ContractHarness<Ma
           await apply(store, ref, { kind: 'delete', entity: 'review', id: review });
           expect(await raw.rowIds(ref.fileId, 'reviewItem')).toEqual([items[0]]);
           expect(await raw.rowOf(ref.fileId, 'reviewItem', items[0]!)).toEqual(typed);
+        });
+      });
+
+      describe('the Review deals tab (added without a new format version)', () => {
+        const schemaVersionOf = async (raw: NonNullable<ContractHarness<MapStore>['raw']>, ref: FileRef) =>
+          (await raw.tabRows(ref.fileId, '_meta'))?.find((row) => row[0] === 'schemaVersion');
+        /** An activity's change, as any save of the plan makes one. */
+        const activityChange = (plan: MapPlan, note: string) =>
+          change({ kind: 'update', entity: 'activity', id: plan.activities[0]!.id, patch: { note } });
+
+        it('reads a plan file made before the tab with no lines; its next save adds the tab at version 3, keeping a tab of the person’s own', async (ctx) => {
+          const { store, ref, raw, plan } = await edited(ctx);
+          // The file as the version in production left it: no Review deals tab. And a tab of the person's own.
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          expect(tab).toBe('Review deals');
+          await raw.addTab(ref.fileId, 'My notes', [['Note', 'When'], ['Ask Northwind about the second site', '2026-11-10']]);
+          const notes = await raw.tabRows(ref.fileId, 'My notes');
+          const unread = await raw.dump(ref.fileId);
+          const read = snapshotOf(await store.read(ref));
+          expect(read).toEqual({ value: plan, issues: [] });
+          // Reading writes nothing.
+          expect(await raw.tabRows(ref.fileId, tab)).toBeNull();
+          expect(await raw.dump(ref.fileId)).toEqual(unread);
+
+          await store.apply(ref, activityChange(plan, 'Kickoff went well'), stamp).then(expectOk);
+          expect(await raw.tabRows(ref.fileId, tab)).toEqual([REVIEW_DEALS_HEADER]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
+          expect(await raw.tabRows(ref.fileId, 'My notes')).toEqual(notes);
+          const after = snapshotOf(await store.read(ref));
+          expect(after.issues).toEqual([]);
+          expect(after.value.activities[0]).toMatchObject({ note: 'Kickoff went well' });
+          expect(after.value.reviewDeals).toEqual([]);
+        });
+
+        it('reads an empty tab as none; its next save writes the header', async (ctx) => {
+          const { store, ref, raw, plan } = await edited(ctx);
+          // A save that made the tab and stopped before its header.
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          await raw.addTab(ref.fileId, tab, []);
+          expect(snapshotOf(await store.read(ref))).toEqual({ value: plan, issues: [] });
+          await store.apply(ref, activityChange(plan, 'Kickoff went well'), stamp).then(expectOk);
+          expect(await raw.tabRows(ref.fileId, tab)).toEqual([REVIEW_DEALS_HEADER]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
+          expect(snapshotOf(await store.read(ref)).issues).toEqual([]);
+        });
+
+        it('a review closed in a file without the tab: one save writes the header and its lines below it', async (ctx) => {
+          const seed = await edited(ctx);
+          const { store, ref, raw, plan, review } = await withReview(seed);
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          const done = expectOk(await store.applyMany(ref, [
+            activityChange(plan, 'Talked it through at the review'),
+            line(review),
+            line(review, { dealId: 'd_contract2', customer: 'Contoso', stage: 'lost', since: '2026-10-25', nextStep: '' }),
+          ], stamp));
+          const [, open, lost] = done.entityIds as [null, string, string];
+          const rows = await raw.tabRows(ref.fileId, tab);
+          expect(rows?.[0]).toEqual(REVIEW_DEALS_HEADER);
+          expect(await raw.rowIds(ref.fileId, 'reviewDeal')).toEqual([open, lost]);
+          expect(await schemaVersionOf(raw, ref)).toEqual(['schemaVersion', 3]);
+          const after = snapshotOf(await store.read(ref));
+          expect(done.snapshot).toEqual(after);
+          expect(after.issues).toEqual([]);
+          expect(after.value.reviewDeals.map((l) => [l.id, l.customer, l.stage])).toEqual([[open, 'Northwind', 'demo'], [lost, 'Contoso', 'lost']]);
+        });
+
+        it('leaves out a line whose Stage it can’t read, lists it, and never writes over it', async (ctx) => {
+          const seed = await edited(ctx);
+          const { store, ref, raw, review } = await withReview(seed);
+          const [maybe, kept] = expectOk(await store.applyMany(ref, [line(review), line(review, { dealId: 'd_contract2', customer: 'Contoso' })], stamp))
+            .entityIds as [string, string];
+          await raw.typeCell(ref.fileId, 'reviewDeal', maybe, 'stage', 'Maybe');
+          const typed = await raw.rowOf(ref.fileId, 'reviewDeal', maybe);
+          const read = snapshotOf(await store.read(ref));
+          expect(read.value.reviewDeals.map((l) => l.id)).toEqual([kept]);
+          expect(read.issues).toEqual([{ tab: 'Review deals', row: 2, message: 'Stage must be one of Registered, First call, Demo, Negotiation, Won, Lost' }]);
+
+          // Saves of other rows, a line added, and the review deleted: the line typed by hand stays as it is.
+          await apply(store, ref, { kind: 'update', entity: 'review', id: review, patch: { decisions: 'Webinar in March' } });
+          const third = expectOk(await store.applyMany(ref, [line(review, { dealId: 'd_contract3', customer: 'Litware' })], stamp)).entityIds[0]!;
+          expect(await raw.rowOf(ref.fileId, 'reviewDeal', maybe)).toEqual(typed);
+          expect(await raw.rowIds(ref.fileId, 'reviewDeal')).toEqual([maybe, kept, third]);
+          await apply(store, ref, { kind: 'delete', entity: 'review', id: review });
+          expect(await raw.rowIds(ref.fileId, 'reviewDeal')).toEqual([maybe]);
+          expect(await raw.rowOf(ref.fileId, 'reviewDeal', maybe)).toEqual(typed);
+        });
+
+        it('reports a renamed Since header as a structure error naming the column; an apply writes nothing', async (ctx) => {
+          const { store, ref, raw, plan } = await edited(ctx);
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          await raw.addTab(ref.fileId, tab, [REVIEW_DEALS_HEADER.map((header) => (header === 'Since' ? 'Since when' : header))]);
+          const message = SHEET_COPY.ISSUES.MISSING_COLUMN(tab, 'Since');
+          expect(message).toBe('The "Review deals" tab is missing the "Since" column');
+          expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          const before = await raw.dump(ref.fileId);
+          expect(await store.apply(ref, activityChange(plan, 'x'), stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          expect(await raw.dump(ref.fileId)).toEqual(before);
+        });
+
+        it('a tab of the person’s own named Review deals, with no ID column: asks them to rename it; an apply writes nothing', async (ctx) => {
+          const { store, ref, raw, plan } = await edited(ctx);
+          // A plan file from before the tab, where the person made a tab of that name.
+          const { tab } = await raw.removeTab(ref.fileId, 'reviewDeal');
+          await raw.addTab(ref.fileId, tab, [['Idea', 'Who'], ['Ask Northwind about the second site', 'Ben Kim']]);
+          const theirs = await raw.tabRows(ref.fileId, tab);
+          const message = SHEET_COPY.ISSUES.TAB_NAME_TAKEN(tab, tab);
+          expect(message).toBe('Rename your tab "Review deals". PartnerStandard Desk needs that name for its "Review deals" tab.');
+          expect(await store.read(ref)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          const before = await raw.dump(ref.fileId);
+          expect(await store.apply(ref, activityChange(plan, 'x'), stamp)).toMatchObject({ ok: false, error: 'structure', tab, message });
+          expect(await raw.dump(ref.fileId)).toEqual(before);
+          expect(await raw.tabRows(ref.fileId, tab)).toEqual(theirs);
         });
       });
 

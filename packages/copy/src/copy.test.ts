@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, SOURCE_LABELS } from './index';
+import { COPY, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -28,6 +28,131 @@ describe('the app’s words', () => {
     expect(COPY.MAP_DIGEST_DUE('Kickoff', '21 Oct')).toBe('Kickoff (due 21 Oct)');
     expect(COPY.MAP_DIGEST_OVERDUE('Kickoff', 3)).toBe('Kickoff (3 days overdue)');
     expect(COPY.MAP_ALERT_SOMEONE).toBe('Someone with a link');
+  });
+
+  it('says remove for a deal, as the deals section does, and that a value is a number however it is written', () => {
+    expect(COPY.DEAL_PARTNER_FIXED).toBe('A deal can’t move to another partner. Add it to the right partner, then remove this one.');
+    expect(COPY.DEAL_IMPORT_BAD_VALUE('12k')).toBe('We couldn’t read “12k” as a number. Use a number, like 12000.');
+  });
+
+  it('says why a CRM can’t be connected: its version, the key, the address', () => {
+    expect(COPY.CRM_OLD_VERSION(CRM_NAMES.twenty, '2.49.9')).toBe('This Twenty is version 2.49.9. PartnerStandard Desk needs 2.50 or newer.');
+    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.twenty)).toBe('Twenty didn’t accept the key. Paste a new one on Settings, under CRM.');
+    expect(COPY.CRM_UNREACHABLE(CRM_NAMES.twenty)).toBe('PartnerStandard Desk couldn’t reach Twenty at this address.');
+    expect(COPY.CRM_ADDRESS).toBe('PartnerStandard Desk can only connect to a public https address.');
+  });
+
+  it('says who wrote a read from the CRM, where new deals start while connected, and that every stage needs a match', () => {
+    expect(COPY.CRM_STAMP(CRM_NAMES.twenty)).toBe('From Twenty');
+    expect(COPY.CRM_ADD_THERE(CRM_NAMES.twenty)).toBe('New deals start in Twenty: add the deal there and pick the partner.');
+    expect(COPY.CRM_STAGES_MISSING).toBe('Every stage needs a match.');
+  });
+
+  it('words the Settings CRM panel', () => {
+    expect(COPY.CRM_FIND).toBe('Find in Twenty');
+    expect(COPY.CRM_FIND_NONE).toBe('Twenty has no company by that name.');
+    expect(COPY.CRM_FIRST_READ(1, 1)).toBe('1 deal came in from Twenty. 1 needs you.');
+    expect(COPY.CRM_FIRST_READ(12, 3)).toBe('12 deals came in from Twenty. 3 need you.');
+    expect(COPY.CRM_FIRST_READ(2, 0)).toBe('2 deals came in from Twenty.');
+    expect(COPY.CRM_FIRST_READ(0, 0)).toBe('No deals came in from Twenty yet.');
+    expect(COPY.CRM_FIRST_READ(0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
+    expect(COPY.CRM_TOO_SLOW(CRM_NAMES.twenty)).toBe('Twenty answered too slowly. Try again in a minute.');
+    expect(COPY.CRM_CONNECTED(CRM_NAMES.twenty)).toBe('Connected to Twenty. PartnerStandard Desk reads it every 15 minutes.');
+    expect(COPY.CRM_KEY_SHOWN('wxyz')).toBe('Key ending in wxyz');
+    expect(COPY.CRM_PICK_ONE).toBe('Pick one');
+  });
+
+  it('says the matches stay at the same address only, and why another address is refused (ruling F1)', () => {
+    expect(COPY.CRM_OFF(CRM_NAMES.twenty)).toBe(
+      'Twenty is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.',
+    );
+    expect(COPY.CRM_OTHER_ADDRESS(CRM_NAMES.twenty, 'https://crm.example.com'))
+      .toBe('PartnerStandard Desk has deals from the Twenty at https://crm.example.com. Connect that address again.');
+  });
+
+  it('words the Deals page while a CRM is connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');
+    expect(COPY.CRM_LAST_READ(crm, '27 Nov, 10:00')).toBe('Stages and values come from Twenty, last read 27 Nov, 10:00.');
+    expect(COPY.CRM_NOT_READ(crm)).toBe('Stages and values come from Twenty. Not read yet.');
+    expect(COPY.CRM_OPEN(crm)).toBe('Open in Twenty');
+    expect(COPY.CRM_NOT_IN(crm)).toBe('Not in Twenty yet');
+    expect(COPY.CRM_PROBLEMS_TITLE(crm)).toBe('Some deals from Twenty need you');
+    expect(COPY.CRM_PROBLEM_STAGE('Rollout', 'Negotiation')).toBe('Rollout is at the stage Negotiation, which has no match. It keeps its last stage here.');
+    expect(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD')).toBe('Rollout: value in USD in Twenty. It shows no value here and counts in no sum.');
+    expect(COPY.CRM_PROBLEM_PARTNER('Rollout')).toBe('Rollout names a partner in Twenty that isn’t matched here, or whose partnership has ended.');
+    expect(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware')).toBe('Rollout: Litware is more than one partner type here. Which one is it?');
+    expect(COPY.CRM_PROBLEM_TWO('Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
+    expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
+    expect(COPY.CRM_PROBLEM_PROTECTED(crm, 'Northwind', 'Rollout', '12 Mar 2027'))
+      .toBe('Twenty no longer names Northwind on Rollout; their registration protects it until 12 Mar 2027.');
+    expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
+    expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
+  });
+
+  it('says why Desk can’t write a deal to the CRM', () => {
+    expect(COPY.CRM_IN_TRASH(CRM_NAMES.twenty, 'northwind.example'))
+      .toBe('Twenty has a company with the website northwind.example in its trash. Restore it there or delete it for good, then try again.');
+    expect(COPY.CRM_NO_STAGE_FOR(CRM_NAMES.twenty, 'Demo')).toBe('No stage in Twenty is matched to Demo. Change the match on Settings.');
+    expect(COPY.CRM_LINK_OTHER(CRM_NAMES.twenty, 'Contoso Partners')).toBe('This deal names Contoso Partners as partner in Twenty.');
+  });
+
+  it('says why a registration can’t be accepted onto a deal on the list', () => {
+    expect(COPY.REGISTRATION_ONTO_OTHER_TYPE).toBe('This deal is on your list under another partner type.');
+    expect(COPY.REGISTRATION_ONTO_CLOSED).toBe('This deal is won or lost already.');
+  });
+
+  it('says where a deal from the CRM is removed, and asks who brought a deal', () => {
+    expect(COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty)).toBe('Remove it in Twenty, or clear its partner there.');
+    expect(COPY.CRM_PROBLEM_BROUGHT_BY('Rollout')).toBe('Who brought Rollout? Set it on the deal.');
+  });
+
+  it('words the answer to a registration while Twenty is connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.REGISTRATION_CRM_TITLE(crm)).toBe('In Twenty');
+    expect(COPY.REGISTRATION_CRM_NO_WEBSITE(crm)).toBe('This registration has no company website to look up in Twenty.');
+    expect(COPY.REGISTRATION_CRM_NONE(crm)).toBe('Twenty has no company with this website.');
+    expect(COPY.REGISTRATION_CRM_NO_DEALS(crm, 'Northwind')).toBe('Northwind is in Twenty, with no open deal.');
+    expect(COPY.REGISTRATION_CRM_NO_PARTNER).toBe('No partner yet');
+    expect(COPY.REGISTRATION_CRM_THIS).toBe('Names this partner');
+    expect(COPY.REGISTRATION_CRM_ON_LIST).toBe('Already on your list');
+    expect(COPY.REGISTRATION_CRM_OTHER('Contoso Partners')).toBe('Names Contoso Partners as partner, so it can’t be linked here.');
+    expect(COPY.REGISTRATION_ACCEPT_HOW).toBe('When you accept');
+    expect(COPY.REGISTRATION_CRM_CREATE(crm)).toBe('Create the deal in Twenty');
+    expect(COPY.REGISTRATION_CRM_CREATE_HINT(crm))
+      .toBe('At the stage matched to Registered. The customer and the partner are added to Twenty when they aren’t there yet.');
+    expect(COPY.REGISTRATION_CRM_LINK(crm, 'Northwind rollout')).toBe('Link to Northwind rollout in Twenty');
+  });
+
+  it('asks on Remove whether a deal from Twenty goes there too (the owner, 2026-11-29)', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.REMOVE_CRM_TITLE('Northwind rollout')).toBe('Remove Northwind rollout from PartnerStandard Desk?');
+    expect(COPY.REMOVE_CRM_MADE(crm)).toBe('PartnerStandard Desk added this deal to Twenty.');
+    expect(COPY.REMOVE_CRM_TRASH(crm)).toBe('Deleting moves it to Twenty’s trash.');
+    expect(COPY.REMOVE_CRM_DELETE(crm)).toBe('Also delete it in Twenty');
+    expect(COPY.REMOVE_CRM_KEEP(crm)).toBe('Keep it in Twenty, without a partner');
+  });
+
+  it('words the deals that were here before Twenty was connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.EARLIER_TITLE(crm)).toBe('Deals not in Twenty yet');
+    expect(COPY.EARLIER_INTRO(crm)).toBe(
+      'These open deals were here before Twenty was connected. Link each to its deal in Twenty, or create it there. A deal you leave stays in PartnerStandard Desk only.',
+    );
+    expect(COPY.EARLIER_NO_MATCH(crm)).toBe('No open deal at this customer in Twenty.');
+    expect(COPY.EARLIER_LINK).toBe('Link');
+    expect(COPY.EARLIER_CREATE(crm)).toBe('Create in Twenty');
+    expect(COPY.EARLIER_LOOK_UP(crm)).toBe('Look up in Twenty');
+    expect(COPY.EARLIER_MORE).toBe('Look up more deals');
+  });
+
+  it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
+    expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
+    expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');
+  });
+
+  it('says a lost deal stays on the list, not that it counts: a lost deal feeds no number', () => {
+    expect(COPY.DEAL_REMOVE_TEXT).toBe('A lost deal is better set to Lost, so it stays on the list.');
   });
 
   it('names the source for a company you worked with before', () => {
@@ -65,5 +190,74 @@ describe('the app’s words', () => {
 
   it('says the partner hypotheses grow before, during and after the calls (owner, 2026-11-01)', () => {
     expect(COPY.HYPOTHESES_TEXT).toBe('Who to look for, and why the partnership works for both sides. It grows before, during and after your calls, and is the profile for finding more companies like them.');
+  });
+});
+
+describe('Turn off says what ends and what stays', () => {
+  it('ends the person’s page and their plan links; links for a business case or a review summary stay open', () => {
+    expect(COPY.ACCESS_TURN_OFF_TEXT('Lena Ortiz')).toBe(
+      'Lena Ortiz can no longer open their page or their links to Mutual Action Plans, on any device. '
+        + 'Links you sent for a business case or a review summary stay open. Stop those where you shared them.',
+    );
+  });
+});
+
+describe('what unticking ends, under the ticks', () => {
+  it('says which part leaves the page, and that a link sent for a case or a summary stays open', () => {
+    expect(COPY.ACCESS_LINKS_STAY).toBe(
+      'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
+    );
+  });
+});
+
+describe('the person’s page counts days and hours', () => {
+  it.each([
+    [0, 'A deal you register is protected for 0 days from the day you register it.'],
+    [1, 'A deal you register is protected for 1 day from the day you register it.'],
+    [90, 'A deal you register is protected for 90 days from the day you register it.'],
+  ])('protect %i', (days, text) => expect(COPY.REGISTER_RULE_PROTECT(days)).toBe(text));
+  it.each([
+    [1, 'While you work on it, it can be extended once, by 1 day.'],
+    [30, 'While you work on it, it can be extended once, by 30 days.'],
+  ])('extend %i', (days, text) => expect(COPY.REGISTER_RULE_EXTEND(days)).toBe(text));
+  it.each([
+    [0, 'You get an answer within 0 hours.'],
+    [1, 'You get an answer within 1 hour.'],
+    [48, 'You get an answer within 48 hours.'],
+  ])('answer %i', (hours, text) => expect(COPY.REGISTER_RULE_ANSWER(hours)).toBe(text));
+  it.each([
+    [0, 'Registered. You get an answer within 0 hours.'],
+    [1, 'Registered. You get an answer within 1 hour.'],
+    [48, 'Registered. You get an answer within 48 hours.'],
+  ])('done %i', (hours, text) => expect(COPY.REGISTER_DONE(hours)).toBe(text));
+});
+
+describe('the deals paste help', () => {
+  it('says only Customer is needed, and that a won or lost deal needs a date in Closed on', () => {
+    expect(COPY.DEALS_IMPORT_HELP.endsWith('Only Customer is needed. A won or lost deal also needs a date in Closed on.')).toBe(true);
+    expect(COPY.DEALS_IMPORT_HELP).toContain(`A won or lost deal also needs a date in ${COPY.DEAL_FIELD_CLOSED_ON}.`);
+  });
+});
+
+describe('who can see the shared deals', () => {
+  it('reads right for one, two and three names, and says where to change it', () => {
+    expect(COPY.DEALS_SEEN_BY(['Ben Kim'])).toBe('Ben Kim can see this list on their own page.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim'])).toBe('Lena Ortiz and Ben Kim can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_BY(['Lena Ortiz', 'Ben Kim', 'Omar Haddad'])).toBe('Lena Ortiz, Ben Kim and Omar Haddad can see this list on their own pages.');
+    expect(COPY.DEALS_SEEN_WHERE).toBe(`You change this under ${COPY.PEOPLE_TITLE}, with ${COPY.CHANGE_PEOPLE_BUTTON} and ${COPY.ACCESS_BUTTON}.`);
+    expect(COPY.DEALS_SEEN_BY([])).toBe('');
+  });
+});
+
+describe('a channel review’s seller line (final review C8)', () => {
+  it('is the name, then the rest from " · " on, with what the seller did in a fixed order, or that nothing happened', () => {
+    expect(COPY.REVIEW_SELLER_LINE('Lena Ortiz', true, { registered: 2, open: ['Demo'], won: [], lost: [] }))
+      .toEqual({ name: 'Lena Ortiz', rest: ' · Active seller · registered 2 deals, owns 1 open deal (Demo)' });
+    expect(COPY.REVIEW_SELLER_LINE('Ben Kim', false, { registered: 0, open: [], won: [], lost: [] }))
+      .toEqual({ name: 'Ben Kim', rest: ' · no deal in this period' });
+    const sam = COPY.REVIEW_SELLER_LINE('Sam Lee', false, {
+      registered: 1, open: ['First call', 'Negotiation'], won: ['10 Oct 2026', '1 Sep 2026'], lost: ['15 Sep 2026'],
+    });
+    expect(sam.rest).toBe(' · registered 1 deal, owns 2 open deals (First call, Negotiation), owns 2 deals won, the last on 10 Oct 2026, owns 1 deal lost on 15 Sep 2026');
   });
 });

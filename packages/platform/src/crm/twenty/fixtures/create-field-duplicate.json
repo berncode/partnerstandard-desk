@@ -1,0 +1,159 @@
+{
+  "status": 400,
+  "body": {
+    "statusCode": 400,
+    "error": "METADATA_VALIDATION_ERROR",
+    "message": "Multiple validation errors occurred while creating fields",
+    "errors": {
+      "fieldMetadata": [
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "NOT_AVAILABLE",
+              "value": "partner",
+              "message": "Name \"partner\" is not available as it is already used by another field",
+              "userFriendlyMessage": "Name \"partner\" is not available as it is already used by another field"
+            },
+            {
+              "code": "NOT_AVAILABLE",
+              "value": "partnerId",
+              "message": "Name \"partnerId\" is not available as it is already used by another join column name",
+              "userFriendlyMessage": "Name \"partnerId\" is not available as it is already used by join column name"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "9f20b4db-64ec-4221-8fc6-693272eed0f7",
+            "name": "partner",
+            "objectMetadataUniversalIdentifier": "20202020-9549-49dd-b2b2-883999db8938"
+          },
+          "metadataName": "fieldMetadata",
+          "type": "create"
+        },
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "NOT_AVAILABLE",
+              "value": "partnerOpportunities",
+              "message": "Name \"partnerOpportunities\" is not available as it is already used by another field",
+              "userFriendlyMessage": "Name \"partnerOpportunities\" is not available as it is already used by another field"
+            },
+            {
+              "code": "FIELD_METADATA_NOT_FOUND",
+              "message": "Relation field target metadata not found in both existing and about to be created field metadatas",
+              "userFriendlyMessage": "Relation field target metadata not found"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "1ffbe439-7b4d-4fcd-80ac-d57284c13fa8",
+            "name": "partnerOpportunities",
+            "objectMetadataUniversalIdentifier": "20202020-b374-4779-a561-80086cb2e17f"
+          },
+          "metadataName": "fieldMetadata",
+          "type": "create"
+        }
+      ],
+      "viewField": [
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "INVALID_VIEW_DATA",
+              "message": "Field metadata not found",
+              "userFriendlyMessage": "Field metadata not found"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "176feeb3-e47a-51fb-b28c-2f9bdc4740f3",
+            "viewUniversalIdentifier": "d024c8c9-3021-53d0-b612-9da81b02736f",
+            "fieldMetadataUniversalIdentifier": "9f20b4db-64ec-4221-8fc6-693272eed0f7"
+          },
+          "metadataName": "viewField",
+          "type": "create"
+        },
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "INVALID_VIEW_DATA",
+              "message": "Field metadata not found",
+              "userFriendlyMessage": "Field metadata not found"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "f3905a51-d29f-56db-9384-606df3b22a0c",
+            "viewUniversalIdentifier": "fce925c5-5d4e-51df-a589-69f6bb7ecc90",
+            "fieldMetadataUniversalIdentifier": "9f20b4db-64ec-4221-8fc6-693272eed0f7"
+          },
+          "metadataName": "viewField",
+          "type": "create"
+        },
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "INVALID_VIEW_DATA",
+              "message": "Field metadata not found",
+              "userFriendlyMessage": "Field metadata not found"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "4ad24903-7a3e-5274-ad83-560427c949e7",
+            "viewUniversalIdentifier": "cb8dc074-a42f-520b-85e5-ab85a1b40b20",
+            "fieldMetadataUniversalIdentifier": "1ffbe439-7b4d-4fcd-80ac-d57284c13fa8"
+          },
+          "metadataName": "viewField",
+          "type": "create"
+        },
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "INVALID_VIEW_DATA",
+              "message": "Field metadata not found",
+              "userFriendlyMessage": "Field metadata not found"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "8009343f-2a93-5742-98b1-3e9445b3bffe",
+            "viewUniversalIdentifier": "eb92fc36-9465-5a96-84c0-d9406526ae6d",
+            "fieldMetadataUniversalIdentifier": "1ffbe439-7b4d-4fcd-80ac-d57284c13fa8"
+          },
+          "metadataName": "viewField",
+          "type": "create"
+        }
+      ],
+      "index": [
+        {
+          "status": "fail",
+          "errors": [
+            {
+              "code": "INDEX_ALREADY_EXISTS",
+              "message": "Index with same name already exists",
+              "userFriendlyMessage": "Index with same name already exists"
+            },
+            {
+              "code": "INDEX_FIELD_NOT_FOUND",
+              "message": "Could not find index field related field metadata",
+              "userFriendlyMessage": "Field referenced in index does not exist"
+            }
+          ],
+          "flatEntityMinimalInformation": {
+            "universalIdentifier": "cab98095-5809-443b-a2f7-773035c58029",
+            "name": "IDX_3fe1b83e636c95027dfce5ae8e5"
+          },
+          "metadataName": "index",
+          "type": "create"
+        }
+      ]
+    },
+    "summary": {
+      "totalErrors": 7,
+      "fieldMetadata": 2,
+      "viewField": 4,
+      "index": 1
+    },
+    "userFriendlyMessage": "Many validation errors"
+  }
+}

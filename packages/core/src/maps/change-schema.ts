@@ -2,7 +2,7 @@
 // stage (it runs in the partner record's), and the stored MAP as the draft.
 import { z } from 'zod';
 import { COPY } from '@partner-desk/copy';
-import { reviewItemObject, reviewItemSchema, reviewNumberObject, reviewNumberSchema, reviewSchema } from '../reviews/schemas';
+import { reviewDealSchema, reviewItemObject, reviewItemSchema, reviewNumberObject, reviewNumberSchema, reviewSchema } from '../reviews/schemas';
 import { isoDateSchema } from '../shared/schemas';
 import type { MapChange } from './changes';
 import {
@@ -10,6 +10,10 @@ import {
 } from './schemas';
 import { HORIZON_LENGTHS, type EntityKind } from './types';
 
+/**
+ * The rows a typed change may name. A review's deal lines (`reviewDeal`) are left out on purpose (decision 1): no
+ * screen, plan link or agent writes one; only closing the review adds them, through the store, in its one write.
+ */
 export const ENTITY_KINDS = [
   'objective', 'activity', 'person', 'milestone', 'exitTrigger', 'review', 'reviewNumber', 'reviewItem',
 ] as const satisfies readonly EntityKind[];
@@ -137,6 +141,8 @@ export const mapDraftSchema = z
     reviews: z.array(reviewSchema).max(0).default([]),
     reviewNumbers: z.array(reviewNumberSchema).max(0).default([]),
     reviewItems: z.array(reviewItemSchema).max(0).default([]),
+    // Nor a deal line; a draft saved by an earlier build has none at all.
+    reviewDeals: z.array(reviewDealSchema).max(0).default([]),
   })
   .superRefine((plan, ctx) => {
     const seen = new Set<string>();

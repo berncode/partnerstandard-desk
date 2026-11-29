@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { WeekProposal } from '@partner-desk/commands';
+import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { ThisWeek } from '@partner-desk/core';
 import { makeActivity } from '@partner-desk/core/test-builders';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +21,7 @@ const { PreviewProvider } = await import('@/ui/preview');
 const { StorageProvider } = await import('@/storage-context');
 
 const TODAY = '2026-10-31';
-const empty: ThisWeek = { reviews: [], needYou: [], due: [], waiting: [] };
+const empty: ThisWeek = { reviews: [], needYou: [], due: [], waiting: [], quiet: [] };
 const waiting = (n: number): ThisWeek['waiting'] =>
   Array.from({ length: n }, (_, i) => ({
     partnerId: `p_${i}`, accountId: `acc_${i}`, name: `Company ${i}`, partnerType: 'reseller', reason: 'stalled', days: 20,
@@ -38,10 +38,19 @@ beforeEach(() => {
 });
 
 describe('ThisWeekView', () => {
-  it('the four headings in order', () => {
+  it('the four headings in order, and the quiet partners after "Partnerships that need you" when there is one', () => {
     render(<ThisWeekView week={empty} today={TODAY} />);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Business reviews coming up', 'Partnerships that need you', 'Activities due', 'Recruitment waiting',
+    ]);
+    cleanup();
+    const quiet: ThisWeek['quiet'] = [{
+      partnerId: 'p_q1', accountId: 'acc_q1', name: 'Northwind', partnerType: 'reseller', mapId: 'map_q1', signedDate: '2026-06-01',
+      mapChangedOn: null, lastDealOn: null, lastReviewOn: null, stage: 'growth', nextReviewDate: null,
+    }];
+    render(<ThisWeekView week={{ ...empty, quiet }} today={TODAY} />);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Business reviews coming up', 'Partnerships that need you', 'No activity for 90 days', 'Activities due', 'Recruitment waiting',
     ]);
   });
 
@@ -60,7 +69,14 @@ describe('ThisWeekView', () => {
     expect(within(region).getAllByRole('listitem')).toHaveLength(10);
     await user.click(within(region).getByRole('button', { name: 'Show all' }));
     expect(within(region).getAllByRole('listitem')).toHaveLength(11);
-    expect(within(region).getByRole('link', { name: /Company 10/ })).toHaveAttribute('href', '/partners/acc_10');
+    expect(within(region).getByRole('link', { name: /Company 10/ })).toHaveAttribute('href', '/partners/acc_10?type=reseller&tab=recruitment');
+  });
+
+  it('a waiting line opens its own partner type, on Plan when the MAP is not agreed and on Recruitment when it stalled', () => {
+    const [line] = waiting(1);
+    render(<ThisWeekView week={{ ...empty, waiting: [{ ...line!, reason: 'mapNotAgreed' }, { ...line!, partnerId: 'p_s', accountId: 'acc_s', name: 'Stalled Co', partnerType: 'technology', reason: 'stalled' }] }} today={TODAY} />);
+    expect(screen.getByRole('link', { name: /Company 0/ })).toHaveAttribute('href', '/partners/acc_0?type=reseller&tab=plan');
+    expect(screen.getByRole('link', { name: /Stalled Co/ })).toHaveAttribute('href', '/partners/acc_s?type=technology&tab=recruitment');
   });
 
   it('a section with 10 lines or fewer has no Show all', () => {
@@ -78,6 +94,7 @@ describe('ThisWeekView', () => {
     expect(actions.mapChange).toHaveBeenCalledWith({
       mapId: 'map_1',
       change: { kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'done' }, expectedUpdatedAt: '2026-10-20T09:00:00.000Z' },
+      before: { updatedBy: null },
     });
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Send the price list' })).not.toBeInTheDocument());
     expect(screen.getByText('Nothing is due this week.')).toBeInTheDocument();
@@ -85,10 +102,11 @@ describe('ThisWeekView', () => {
   });
 
   it('Undo puts the status back and the line returns', async () => {
-    actions.mapChange.mockResolvedValue({ ok: true, snapshot: { value: { activities: [{ id: 'a_one001', updatedAt: '2026-10-31T10:00:00.000Z' }] } }, entityId: null });
+    actions.mapChange.mockResolvedValue({ ok: true, snapshot: { value: { activities: [{ id: 'a_one001', updatedAt: '2026-10-31T10:00:00.000Z' }] } }, entityId: null, undoToken: 'T' });
     const user = userEvent.setup();
-    render(<ThisWeekView week={dueWith()} today={TODAY} />);
+    render(<ThisWeekView week={dueWith(makeActivity({ id: 'a_one001', title: 'Send the price list', side: 'us', dueDate: '2026-10-28', updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Lena Ortiz' }))} today={TODAY} />);
     await user.click(screen.getByRole('button', { name: /^Mark done/ }));
+    expect(actions.mapChange.mock.calls[0]![0]).toMatchObject({ before: { updatedBy: 'Lena Ortiz' } });
     await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
     toasts.undo.mock.calls[0]![1]();
     await waitFor(() => expect(actions.mapChange).toHaveBeenCalledTimes(2));
@@ -98,8 +116,20 @@ describe('ThisWeekView', () => {
         kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'not_started', completedDate: null },
         expectedUpdatedAt: '2026-10-31T10:00:00.000Z',
       },
+      undo: { token: 'T' },
     });
     expect(await screen.findByRole('link', { name: 'Send the price list' })).toBeInTheDocument();
+  });
+
+  it('Undo with no token sends no undo', async () => {
+    actions.mapChange.mockResolvedValue({ ok: true, snapshot: {}, entityId: null, undoToken: null });
+    const user = userEvent.setup();
+    render(<ThisWeekView week={dueWith()} today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /^Mark done/ }));
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
+    toasts.undo.mock.calls[0]![1]();
+    await waitFor(() => expect(actions.mapChange).toHaveBeenCalledTimes(2));
+    expect(actions.mapChange.mock.calls[1]![0]).not.toHaveProperty('undo');
   });
 
   it('a conflict keeps the line and says it was updated elsewhere', async () => {
@@ -149,6 +179,60 @@ describe('ThisWeekView', () => {
     expect(line).toHaveTextContent('No progress for 20 days');
     expect(line).toHaveTextContent('Exit trigger on watch: No first deal by day 90');
     expect(line).toHaveTextContent('Health went from On track to At risk since last Monday');
+  });
+
+  describe('the Registrations block', () => {
+    const NOW = '2026-11-28T09:30:00.000Z';
+    const waitingRow = (over: Partial<WeekRegistration> = {}): WeekRegistration => ({
+      registrationId: 'dr_a00001', partnerId: 'p_lit001', accountId: 'a_lit001', partnerName: 'Litware Group', partnerType: 'reseller',
+      customer: 'Northwind', answerBy: '2026-11-29T09:30:00.000Z', late: false, ...over,
+    });
+    const late = waitingRow({ registrationId: 'dr_a00002', partnerName: 'Fabrikam', customer: 'Contoso', answerBy: '2026-11-28T09:00:00.000Z', late: true });
+    const show = (registrations?: WeekRegistration[], proposals: WeekProposal[] = []) => render(
+      <ThisWeekView week={{ ...empty, proposals, ...(registrations ? { registrations } : {}) }} today={TODAY} timeZone="Europe/Berlin" now={NOW} />,
+    );
+
+    it('lists each waiting registration above the other lists: partner, customer, answer time in the owner’s zone, a link to the Deals page', () => {
+      show([waitingRow(), late]);
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+      expect(headings[0]).toBe('Registrations waiting for your answer');
+      expect(headings).toHaveLength(5);
+      const region = screen.getByRole('region', { name: 'Registrations waiting for your answer' });
+      const lines = within(region).getAllByRole('listitem');
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toHaveTextContent('Litware Group · Northwind');
+      expect(lines[0]).toHaveTextContent('Answer by 29 Nov, 10:30');
+      expect(within(lines[0]!).getByRole('link')).toHaveAttribute('href', '/deals?registration=dr_a00001');
+      expect(lines[1]).toHaveTextContent('Fabrikam · Contoso');
+      expect(lines[1]).toHaveTextContent('Answer was due 28 Nov, 10:00');
+      expect(within(lines[1]!).getByRole('link')).toHaveAttribute('href', '/deals?registration=dr_a00002');
+    });
+
+    it('comes before Proposals when both wait', () => {
+      const proposal = { head: { id: 'prp_x', kind: 'hypothesisStatus', status: 'waiting', createdAt: '2026-11-27T10:00:00.000Z', answeredAt: null, expiresAt: '2026-12-20T10:00:00.000Z', agentName: 'Claude', makerOn: true },
+        target: { accountId: null, partnerId: null, marketId: 'm_abcdefghij', hypothesisId: 'h_1' }, about: 'Mid-size IT resellers', reason: 'r',
+        rows: [{ itemId: 'r_h', what: 'Hypothesis status', now: '', proposed: 'Holds', evidence: '', status: 'waiting' }],
+        state: 'waiting', cannot: null, answeredLine: null, targetUpdatedAt: null, partnerType: null, oneClick: true } as WeekProposal;
+      show([waitingRow()], [proposal]);
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent).slice(0, 2)).toEqual(['Registrations waiting for your answer', 'Proposals']);
+    });
+
+    it('shows no list when none waits, or when the week has no registrations at all (the landing sample)', () => {
+      show([]);
+      expect(screen.queryByRole('heading', { name: 'Registrations waiting for your answer' })).toBeNull();
+      cleanup();
+      show(undefined);
+      expect(screen.queryByRole('heading', { name: 'Registrations waiting for your answer' })).toBeNull();
+    });
+
+    it('shows ten lines and Show all', async () => {
+      const user = userEvent.setup();
+      show(Array.from({ length: 11 }, (_, i) => waitingRow({ registrationId: `dr_b0000${i}` })));
+      const region = screen.getByRole('region', { name: 'Registrations waiting for your answer' });
+      expect(within(region).getAllByRole('listitem')).toHaveLength(10);
+      await user.click(within(region).getByRole('button', { name: 'Show all' }));
+      expect(within(region).getAllByRole('listitem')).toHaveLength(11);
+    });
   });
 
   describe('the Proposals block', () => {

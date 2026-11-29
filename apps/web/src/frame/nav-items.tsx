@@ -1,62 +1,19 @@
 'use client';
 
 import { COPY } from '@partner-desk/copy';
-import { BookOpen, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Layers, ListChecks, Phone, Settings, Store, Users, type LucideIcon } from 'lucide-react';
 import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
 import { answeredCount, subscribeAnswered, syncRead } from '@/proposals/waiting-store';
 import { cn } from '@/ui/cn';
 import { AppLink, usePreviewPathname } from '@/ui/preview';
+import { isCurrent, NAV_PARTS, partOfPath, SHARED_GROUPS, type NavItem } from './nav-parts';
+import { rememberPart, shownPart, subscribePart } from './part-store';
+import { PartSwitch } from './part-switch';
 
-export interface NavItem {
-  href: string;
-  label: string;
-  Icon: LucideIcon;
-}
-interface NavGroup { label?: string; items: NavItem[] }
-
-/**
- * The sidebar (owner, 2026-11-01): This week, the home page after sign-in, alone at the top; Partners, Markets and
- * Programs together; the three documents kept per partner; guides; and what you set up once at the bottom.
- */
-export const NAV_GROUPS: NavGroup[] = [
-  { items: [{ href: '/this-week', label: COPY.NAV_THIS_WEEK, Icon: CalendarDays }] },
-  {
-    label: COPY.NAV_ECOSYSTEM,
-    items: [
-      { href: '/partners', label: COPY.NAV_PARTNERS, Icon: Users },
-      { href: '/markets', label: COPY.NAV_MARKETS, Icon: Store },
-      { href: '/programs', label: COPY.NAV_PROGRAMS, Icon: Layers },
-    ],
-  },
-  {
-    label: COPY.NAV_OPERATIONS,
-    items: [
-      { href: '/business-cases', label: COPY.NAV_BUSINESS_CASES, Icon: BriefcaseBusiness },
-      { href: '/plans', label: COPY.NAV_PLANS, Icon: ListChecks },
-      { href: '/reviews', label: COPY.NAV_REVIEWS, Icon: CalendarCheck },
-    ],
-  },
-  {
-    label: COPY.NAV_GUIDES,
-    items: [
-      { href: '/guide', label: COPY.NAV_GUIDE, Icon: BookOpen },
-      { href: '/call-guide', label: COPY.NAV_CALL_GUIDE, Icon: Phone },
-    ],
-  },
-  {
-    items: [
-      { href: '/company-facts', label: COPY.NAV_COMPANY_FACTS, Icon: Building2 },
-      { href: '/settings', label: COPY.NAV_SETTINGS, Icon: Settings },
-    ],
-  },
-];
+export { isCurrent, NAV_PART_ORDER, NAV_PARTS, partOfPath, SHARED_GROUPS, type NavGroup, type NavItem, type NavPart } from './nav-parts';
 
 const WEEK_HREF = '/this-week';
-
-/** A link is current on its own page and below it (/markets/abc is under /markets). */
-export const isCurrent = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 
 /**
  * One link of the sidebar, marked as the page you are on. Labels hide in a shrunk sidebar; the name stays. `badge`:
@@ -89,7 +46,7 @@ export function NavLink({ item: { href, label, Icon }, onNavigate, badge }: { it
 }
 
 /**
- * How many proposals wait for the person (the layout reads it from our index): a number beside This week, nothing at
+ * How many answers wait for the person, proposals and registrations together (the layout reads them): a number beside This week, nothing at
  * 0. Answers given on this visit come off at once; a new count from the server starts again (`readAt`, the time of
  * the read), while the same read mounted again (the phone menu's panel) keeps them off.
  */
@@ -102,7 +59,7 @@ export function ProposalsWaiting({ count, readAt }: { count: number; readAt?: st
   return (
     <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-white tabular-nums">
       <span aria-hidden>{shown}</span>
-      <span className="sr-only">{COPY.NAV_PROPOSALS_WAITING(shown)}</span>
+      <span className="sr-only">{COPY.NAV_ANSWERS_WAITING(shown)}</span>
     </span>
   );
 }
@@ -122,16 +79,32 @@ function PendingDot({ alone }: { alone: boolean }) {
 }
 
 /**
- * The sidebar's links. Inside a parent with `group` and `data-collapsed=true` the labels hide and the icons stay;
- * the label stays as the link's name and tooltip. `proposalsWaiting`: the count beside This week (`ProposalsWaiting`,
- * read by the layout inside Suspense).
+ * The sidebar's links: the switch between the app's two parts, the part's own pages, then the guides, Company facts
+ * and Settings in both (owner, 2026-11-26). The part follows the page; a page in both keeps the part shown last
+ * (part-store.ts). Inside a parent with `group` and `data-collapsed=true` the labels hide and the icons stay; the label
+ * stays as the link's name and tooltip. `proposalsWaiting`: the count (`ProposalsWaiting`, read by the layout inside
+ * Suspense), beside This week while Operations shows, else on the switch's Operations, so it is never hidden.
  */
 export function NavLinks({ onNavigate, proposalsWaiting }: { onNavigate?: () => void; proposalsWaiting?: ReactNode }) {
+  const appPathname = usePathname();
+  const preview = usePreviewPathname();
+  const pathname = preview ?? appPathname;
+  // The server knows no part shown before: the page's own, else Operations, as a fresh load in the browser starts.
+  const shown = useSyncExternalStore(subscribePart, () => shownPart(pathname), () => partOfPath(pathname) ?? 'operations');
+  // A preview is a picture of its own page: what this tab showed last never changes it.
+  const part = preview === null ? shown : (partOfPath(preview) ?? 'operations');
+  useEffect(() => {
+    if (preview !== null) return;
+    const own = partOfPath(pathname);
+    if (own) rememberPart(own);
+  }, [pathname, preview]);
+  const groups = [{ items: NAV_PARTS[part].items }, ...SHARED_GROUPS];
   return (
     <nav aria-label={COPY.NAV_LABEL} className="flex flex-1 flex-col gap-3">
-      {NAV_GROUPS.map((group, index) => (
+      <PartSwitch part={part} onNavigate={onNavigate} proposalsWaiting={part === 'strategy' ? proposalsWaiting : undefined} />
+      {groups.map((group, index) => (
         // The last group (Settings) sits at the bottom of the sidebar.
-        <div key={group.label ?? index} className={cn('flex flex-col gap-0.5', index === NAV_GROUPS.length - 1 && 'mt-auto')}>
+        <div key={group.label ?? index} className={cn('flex flex-col gap-0.5', index === groups.length - 1 && 'mt-auto')}>
           {group.label && (
             <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold tracking-wider text-ink-3 uppercase group-data-[collapsed=true]:hidden">{group.label}</p>
           )}

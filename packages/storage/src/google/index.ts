@@ -10,6 +10,7 @@ export { createGoogleMarketStore, marketFileName } from './market-store';
 export { createGoogleCompanyFactsStore, createGoogleProgramStore, programFileName } from './program-store';
 export { caseFileName, createGoogleCaseStore } from './case-store';
 export { createGoogleMapStore, mapFileName } from './map-store';
+export { createGoogleDealBookStore } from './deal-book-store';
 export type { GoogleStoreOptions } from './workbook-store';
 export { driveFolder, MemoryFolderStore } from './folders';
 export type { FolderStore } from './folders';

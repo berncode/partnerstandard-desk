@@ -1,4 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { COPY } from '@partner-desk/copy';
+import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 import { appUrl, byEdition } from './edition';
 
@@ -53,11 +55,11 @@ const area = (page: Page) => main(page).getByRole('region', { name: 'Business ca
 const cards = (page: Page) => main(page).getByRole('article');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('the sidebar has Business cases first under Operations, and the empty page says what a case is for', async ({ page }) => {
+test('the sidebar has Business cases after Partners in Operations, and the empty page says what a case is for', async ({ page }) => {
   await signInWithSample(page, 'Case Starter', {});
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
   await sidebar.getByRole('link', { name: 'Business cases', exact: true }).click();
   await expect(page).toHaveURL(/\/business-cases$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Business cases' })).toBeVisible();
@@ -70,6 +72,7 @@ test('the sidebar has Business cases first under Operations, and the empty page 
 test('a partner type’s tab has its Business case area: New case opens the case on its offer tab, and the row shows its numbers', async ({ page }) => {
   const { acmeAccountId } = await signInWithSample(page, 'Case Maker');
   await page.goto(`/partners/${acmeAccountId}?type=reseller`);
+  await openPartnerTab(page, 'cases');
   await expect(area(page)).toContainText('No case yet for this partner type.');
 
   await area(page).getByRole('button', { name: 'New case' }).click();
@@ -79,7 +82,9 @@ test('a partner type’s tab has its Business case area: New case opens the case
 
   // Back on the partner: the row names the case, when it was made, the stage then, and the two numbers.
   await main(page).getByRole('link', { name: 'Back to Acme' }).click();
-  await expect(page).toHaveURL(new RegExp(`/partners/${acmeAccountId}\\?type=reseller$`));
+  // The back link lands on the Business cases tab.
+  await expect(page).toHaveURL(new RegExp(`/partners/${acmeAccountId}\\?type=reseller&tab=cases$`));
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES.cases })).toHaveAttribute('aria-selected', 'true');
   const row = area(page).getByRole('listitem');
   await expect(row).toHaveCount(1);
   await expect(row.getByRole('link', { name: CASE_TITLE })).toHaveAttribute('href', /\/business-cases\/case_[0-9a-z]{12}\/offer$/);
@@ -88,6 +93,10 @@ test('a partner type’s tab has its Business case area: New case opens the case
 
   // The other partner type has its own area, with none yet.
   await page.getByRole('tab', { name: 'Technology Partner' }).click();
+  // The other type opens on its own first tab (Growth: Deals); wait for it before opening Business cases.
+  await expect(page.getByRole('tabpanel', { name: 'Technology Partner' })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES.deals })).toHaveAttribute('aria-selected', 'true');
+  await openPartnerTab(page, 'cases');
   await expect(area(page)).toContainText('No case yet for this partner type.');
 });
 
@@ -100,7 +109,7 @@ test('the Business cases page lists the cards, filters by partner type, and copi
 
   const reseller = main(page).getByRole('article', { name: 'Acme as reseller' });
   await expect(reseller.getByRole('link', { name: CASE_TITLE })).toHaveAttribute('href', /\/business-cases\/case_[0-9a-z]{12}\/offer$/);
-  await expect(reseller.getByRole('link', { name: 'Go to Acme' })).toHaveAttribute('href', `/partners/${acmeAccountId}?type=reseller`);
+  await expect(reseller.getByRole('link', { name: 'Go to Acme' })).toHaveAttribute('href', `/partners/${acmeAccountId}?type=reseller&tab=cases`);
   await expect(reseller).toContainText(/Made \d{1,2} [A-Z][a-z]{2} \d{4}/);
   await expect(main(page).getByRole('article', { name: 'Acme as technology partner' })).toBeVisible();
 
@@ -159,11 +168,13 @@ test('a closed or an exited partner type keeps its cases and still offers New ca
   const { accountIds, partnerIds } = await signInWithSample(page, 'Case Keeper', {});
   await seedCase(page, partnerIds[SAMPLE.lucerne]!);
   await page.goto(`/partners/${accountIds[SAMPLE.lucerne]}`);
+  await openPartnerTab(page, 'cases');
   await expect(area(page).getByRole('listitem')).toHaveCount(1);
   await expect(area(page).getByRole('listitem')).toContainText(', in Exit');
   await expect(area(page).getByRole('button', { name: 'New case' })).toBeEnabled();
 
   await page.goto(`/partners/${accountIds[SAMPLE.proseware]}`);
+  await openPartnerTab(page, 'cases');
   await area(page).getByRole('button', { name: 'New case' }).click();
   await expect(page).toHaveURL(/\/business-cases\/case_[0-9a-z]{12}\/offer$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Proseware Ltd as reseller' })).toBeVisible();
@@ -176,6 +187,7 @@ test('removing a partner type with cases says how many and that closing keeps ev
     caseIds.push(await seedCase(page, partnerId));
   }
   await page.goto(`/partners/${acmeAccountId}?type=reseller`);
+  await openPartnerTab(page, 'cases');
   await expect(area(page).getByRole('listitem')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Remove Reseller' }).click();
@@ -253,6 +265,7 @@ test('at 375 px the Business cases page, New case and the partner’s area fit w
   await expect(main(page).getByLabel('Partner')).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await page.goto(`/partners/${acmeAccountId}?type=reseller`);
+  await openPartnerTab(page, 'cases');
   await expect(area(page).getByRole('listitem')).toHaveCount(1);
   await expect(area(page)).toContainText('Over five years');
   expect(await noSidewaysScroll(page)).toBe(true);
@@ -488,7 +501,7 @@ test('the case saves as you type, also when you go Back at once, and its title c
   // A change, then at once Back to the partner: it is saved all the same.
   await box(page, 'Year 2').fill('9');
   await main(page).getByRole('link', { name: 'Back to Acme' }).click();
-  await expect(page).toHaveURL(new RegExp(`/partners/${acmeAccountId}\\?type=reseller$`));
+  await expect(page).toHaveURL(new RegExp(`/partners/${acmeAccountId}\\?type=reseller&tab=cases$`));
   await expect(area(page).getByRole('link', { name: 'Expansion 2027' })).toBeVisible();
   await expect(async () => {
     await page.goto(partnerCasePath(caseId));

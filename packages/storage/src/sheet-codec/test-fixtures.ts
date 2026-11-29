@@ -2,7 +2,7 @@
 import type { PartnerBook } from '@partner-desk/core';
 import { anAccount, aPartner, call, marketLink, person, proposalItem, qualification, sampleBook } from '@partner-desk/core/test-builders';
 import type { Workbook } from './grid';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT } from './layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from './layouts';
 import { MAP_LAYOUT } from './map-layout';
 
 export const PARTNERS_META = { appUrl: 'https://desk.test/partners' };
@@ -78,6 +78,13 @@ export function bookWithProposals(): PartnerBook {
   };
 }
 
+/** `wb` without the tab `tab`, as a file made before that tab (an added tab, `addedTabs`) has it. */
+export function withoutTab(wb: Workbook, tab: string): Workbook {
+  const out = structuredClone(wb);
+  delete out[tab];
+  return out;
+}
+
 const setVersion = (wb: Workbook, version: number) => {
   const row = wb['_meta']!.find((r) => r[0] === 'schemaVersion')!;
   row[1] = version;
@@ -120,6 +127,32 @@ export function asMarketVersion1(wb: Workbook): Workbook {
 }
 
 /**
+ * `wb` without the Deals tab columns under `headers`, without the Deal flow tab when `version` is below 3 and without the CRM
+ * tab (a version 4 tab), at format version `version`.
+ */
+function withoutDealColumns(wb: Workbook, headers: string[], version: number): Workbook {
+  const out = structuredClone(wb);
+  const tab = DEALS_LAYOUT.tabs.deal;
+  const header = out[tab]![0]!;
+  const dropped = new Set(headers.map((h) => header.indexOf(h)));
+  out[tab] = out[tab]!.map((row) => row.filter((_, i) => !dropped.has(i)));
+  if (version < 3) delete out[DEALS_LAYOUT.tabs.dealFlow];
+  delete out[DEALS_LAYOUT.tabs.crmRow];
+  setVersion(out, version);
+  return out;
+}
+
+/**
+ * `wb` (a Deals file as this app writes it) as a format version 1 file held it: the Deals tab without the Stage, In this
+ * stage since and Who leads columns, and no Deal flow tab. Its Registrations tab stays: that tab came without a new
+ * version.
+ */
+export const asDealsVersion1 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Stage', 'In this stage since', 'Who leads', 'CRM ID'], 1);
+
+/** `wb` as a format version 2 file held it: the Deals tab without the Who leads column, and no Deal flow tab. */
+export const asDealsVersion2 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['Who leads', 'CRM ID'], 2);
+
+/**
  * `wb` (a MAP file as this app writes it) as format version 2, the staging build of plan 9, wrote it: the Reviews tab
  * without "Sent to", and the Review items tab with "About ID", "Owner ID" and "Milestone ID", the owner and milestone
  * written as the ids of their rows on the People and Milestones tabs.
@@ -147,3 +180,6 @@ export function asMapVersion2(wb: Workbook): Workbook {
   setVersion(out, 2);
   return out;
 }
+
+/** `wb` as a format version 3 file held it: the Deals tab without the CRM ID column, and no CRM tab. The Deal flow tab stays. */
+export const asDealsVersion3 = (wb: Workbook): Workbook => withoutDealColumns(wb, ['CRM ID'], 3);

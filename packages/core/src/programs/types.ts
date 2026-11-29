@@ -4,10 +4,11 @@ export type ProgramType =
   | 'referral' | 'co-seller' | 'broker'
   | 'reseller' | 'var' | 'distributor' | 'vad'
   | 'managed' | 'fulfillment' | 'solution' | 'system-integrator'
-  | 'affiliate' | 'content' | 'ambassador';
+  | 'affiliate' | 'content' | 'ambassador'
+  | 'technology' | 'integration';
 /** Partner types Program Designer does not cover, and why (`OUT`). */
-export type OutKey = 'oem' | 'technology' | 'data' | 'integration' | 'other';
-export type Kind = 'referral' | 'resale' | 'services' | 'affiliate' | 'reward';
+export type OutKey = 'oem' | 'data' | 'other';
+export type Kind = 'referral' | 'resale' | 'services' | 'affiliate' | 'reward' | 'product';
 export type Model = 'commission' | 'margin' | 'fee' | 'none';
 export type Pattern = 'oneoff' | 'lifetime';
 export type Base = 'year' | 'contract';

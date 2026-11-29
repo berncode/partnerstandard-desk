@@ -1,18 +1,20 @@
 // The summary for the partner (reviews spec 5.6): a held review's summary link, made and turned off by its owner, and
 // what the link shows to anyone who has it. The link works as the business case's share link (cases.test.ts).
 import { describe, expect, it, vi } from 'vitest';
-import type { MapChange, MapPlan } from '@partner-desk/core';
+import { PARTNER_ACCESS, type MapChange, type MapPlan } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { MapStore, PartnerBookStore } from '@partner-desk/storage';
 import { StoreFailure } from '@partner-desk/storage';
 import type { Actor } from './actor';
 import type { ShareDeps } from './cases';
+import { addDeal } from './deals';
+import { emailHash } from './map-links';
 import { changeMap, deleteMap, startMap } from './maps';
 import { changeMarket, createMarket } from './markets';
 import { changePartner, readPartners, removePartnerType } from './partners';
 import { createCase } from './cases';
 import { createProgram, readCompanyFacts } from './programs';
-import { openSharedSummary, revokeSummary, shareSummary, type SummaryMail, type SummarySend } from './review-links';
+import { openSharedSummary, readSentSummary, revokeSummary, shareSummary, type SummaryMail, type SummarySend } from './review-links';
 import { closeReview, openReview } from './reviews';
 import { hashToken, newToken } from './share-tokens';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -400,7 +402,8 @@ describe('openSharedSummary', () => {
       blockers: [{ title: 'No demo account', side: 'us', note: 'We owe them a sandbox' }],
       // The next horizon started on the day it was held, 90 days.
       nextReview: '2027-01-25',
-      scorecard: null, categoryNumber: 'activeSellers', currency: null,
+      // Rewritten on purpose (operating models): the category in place of its one number.
+      scorecard: null, category: 'channel', currency: null,
     });
   });
 
@@ -447,7 +450,22 @@ describe('openSharedSummary', () => {
       { key: 'dealsWon', actual: 3, target: 4 },
       { key: 'recommend', actual: 9, target: 8 },
     ]));
-    expect(on.view.categoryNumber).toBe('activeSellers');
+    // Rewritten on purpose (operating models): the category in place of its one number.
+    expect(on.view.category).toBe('channel');
+  });
+
+  it('a summary with the scorecard lists the type’s numbers in screen order', async () => {
+    const deps = await setup();
+    const m = await withReview(deps, { held: false });
+    await change(deps, m.mapId, { kind: 'add', entity: 'reviewNumber', values: { reviewId: m.reviewId, key: 'sellersAtPartner', actual: 8, target: 10 } });
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId: m.reviewId, heldOn: TODAY }));
+    const on = await openSharedSummary(shareDeps(deps).share, value(await send(deps, m, [m.lena], true)).token);
+    if (on.kind !== 'ok') throw new Error(on.kind);
+    // Channel's numbers first, then the deals and money, then Would recommend us; no other category's number.
+    expect(on.view.scorecard!.map((n) => n.key)).toEqual([
+      'categoryNumber', 'sellersAtPartner', 'dealsWon', 'weBill', 'partnerEarns', 'openDeals', 'openValue', 'recommend',
+    ]);
+    expect(on.view.scorecard![1]).toEqual({ key: 'sellersAtPartner', actual: 8, target: 10 });
   });
 
   it('names the business case’s currency with the scorecard, as the review page picks the case; none without a case or the scorecard', async () => {
@@ -548,5 +566,39 @@ describe('openSharedSummary', () => {
     expect(await stored(deps, m.mapId)).toEqual(before.plan);
     expect(deps.reviewLinks.rows).toEqual(before.links);
     expect(deps.events.events).toHaveLength(before.events);
+  });
+});
+
+describe('the summary and a review’s deal lines (the joint pipeline, part 2, point 9)', () => {
+  it('the summary link shows no deal line, also when the review kept some', async () => {
+    const deps = await setup();
+    const m = await withReview(deps, { held: false });
+    const dealId = value(await addDeal(deps, owner, {
+      companyId, values: { partnerId: m.partnerId, customer: 'Northwind', name: 'Rollout', status: 'open', nextStep: 'Demo on Friday', ourOwner: 'Ruth' },
+    })).entityId!;
+    value(await closeReview(deps, owner, { mapId: m.mapId, reviewId: m.reviewId, heldOn: TODAY }));
+    // The review kept the deal's line.
+    expect((await stored(deps, m.mapId)).reviewDeals.map((d) => [d.dealId, d.customer])).toEqual([[dealId, 'Northwind']]);
+    const { token } = value(await send(deps, m, [m.lena]));
+    const { share } = shareDeps(deps);
+    const opened = await openSharedSummary(share, token);
+    expect(opened.kind).toBe('ok');
+    // A person at the partner with every tick, See all shared deals among them, through their own page's summary.
+    const personId = (await partnerChange(deps, {
+      kind: 'add', entity: 'person', values: { accountId: m.accountId, name: 'Ben Kim', role: 'contact', email: 'ben.kim@example.com' },
+    })).entityId!;
+    await deps.partnerLinks.create({
+      id: 'pl_ben0000000000001', ownerUserId: 'u1', companyId, accountId: m.accountId, personId, emailHash: emailHash('ben.kim@example.com'),
+      access: [...PARTNER_ACCESS], createdAt: TEST_NOW, issuedAt: TEST_NOW, tokenHash: hashToken(newToken()),
+    });
+    const ben: Actor = {
+      kind: 'partnerPerson', userId: 'u1', linkId: 'pl_ben0000000000001', companyId, accountId: m.accountId, personId, access: [...PARTNER_ACCESS], name: '',
+    };
+    const inView = await readSentSummary(deps, ben, { mapId: m.mapId, reviewId: m.reviewId }, share);
+    expect(inView.ok).toBe(true);
+    for (const shown of [opened, inView]) {
+      const json = JSON.stringify(shown);
+      for (const text of ['Northwind', 'Rollout', 'Demo on Friday', dealId]) expect(json, text).not.toContain(text);
+    }
   });
 });

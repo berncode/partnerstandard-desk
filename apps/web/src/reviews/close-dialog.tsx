@@ -15,6 +15,14 @@ import { useReview } from './review-context';
 import { closeProblems, reviewPath, type ReviewActions } from './review-model';
 
 /**
+ * The closed toast's look when it offers the move to Growth. The toast keeps an action button at its full width, and
+ * this one's words are long, so the message beside it was squeezed to one letter per line. The button goes below the
+ * message when both don't fit on one line, and its words wrap in the toast's width. The `!` beats the toast's own
+ * styles. [builder's call] Costs if wrong: a taller toast for this one message.
+ */
+const LONG_ACTION = { toast: 'flex-wrap', content: 'basis-48!', actionButton: 'h-auto! max-w-full py-1 whitespace-normal' };
+
+/**
  * Closing's errors split by where they show: on a line of the page (a commitment of this review, or the next horizon's
  * length), else in the dialog. The held-on date's and the review's own stay in the dialog, and so does one that names
  * nothing on the page (a store's field, such as a milestone's name), so it is never lost.
@@ -40,7 +48,7 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
   partnerHref: string | null;
   onErrors: (errors: Record<string, string>) => void;
 }) {
-  const { mapId, plan, review, read, today } = useReview();
+  const { mapId, plan, review, read, today, dealSaving } = useReview();
   const router = useRouter();
   const [heldOn, setHeldOn] = useState<IsoDate>(today);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +64,8 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
   }, []);
 
   useEffect(() => {
-    if (pending.current === null || saveState === 'saving') return;
+    // A deal line's save still running waits too: a deal won seconds before Close would be kept as open [builder's call].
+    if (pending.current === null || saveState === 'saving' || dealSaving) return;
     const date = pending.current;
     pending.current = null;
     // A change the person saw on screen didn't save: closing now would hold the review without it.
@@ -81,12 +90,15 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
       onOpenChange(false);
       const suggest = out.suggestion === 'growth' && partnerHref;
       toast.success(COPY.REVIEW_CLOSED(nextHorizon), suggest
-        ? { action: { label: COPY.REVIEW_SUGGEST_GROWTH(read.partnerName), onClick: () => router.push(partnerHref) } }
+        ? { action: { label: COPY.REVIEW_SUGGEST_GROWTH(read.partnerName), onClick: () => router.push(partnerHref) }, classNames: LONG_ACTION }
         : undefined);
+      // A Deals file that couldn't be read at that moment: the review closed and kept no deal lines [builder's call: a
+      // second toast, so the closed message stays as it is. Costs if wrong: one toast].
+      if (out.dealLines === 'unread') toast.info(COPY.REVIEW_CLOSED_NO_DEALS);
       router.push(reviewPath(mapId, reviewId));
       router.refresh();
     })();
-  }, [busy, saveState, failures, actions, mapId, reviewId, plan, review.id, onErrors, onOpenChange, partnerHref, nextHorizon, read.partnerName, router]);
+  }, [busy, saveState, dealSaving, failures, actions, mapId, reviewId, plan, review.id, onErrors, onOpenChange, partnerHref, nextHorizon, read.partnerName, router]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -111,7 +123,7 @@ export function CloseDialog({ open, onOpenChange, reviewId, actions, saveState, 
       {open && (
         <DialogContent title={COPY.REVIEW_CLOSE} description={COPY.REVIEW_CLOSE_TEXT}>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-2">
-            {COPY.REVIEW_CLOSE_STEPS(nextHorizon, review.nextHorizonDays).map((step) => <li key={step}>{step}</li>)}
+            {COPY.REVIEW_CLOSE_STEPS(nextHorizon, review.nextHorizonDays, read.deals.kind !== 'unavailable').map((step) => <li key={step}>{step}</li>)}
           </ol>
           <p className="mt-2 text-sm text-ink-2">{COPY.REVIEW_CLOSE_STAGE}</p>
           <form className="mt-4 space-y-4" noValidate onSubmit={submit}>

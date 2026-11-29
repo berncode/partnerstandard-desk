@@ -21,8 +21,10 @@ import {
   COPY,
 } from '@partner-desk/copy';
 import type { ProgramOption } from '@/programs/title';
+import type { Layout } from '@/ui/board';
 
-export type Layout = 'list' | 'board';
+// [builder's call] The type lives with the shared switch; it stays exported here so Partners' users keep their import.
+export type { Layout };
 
 /** What the address says: the view, the filters and the layout. */
 export interface PartnerQuery {
@@ -38,6 +40,11 @@ export interface PartnerQuery {
    * without a MAP, or null for all.
    */
   health: HealthChoice | null;
+  /**
+   * The paper partnership watch's filter: `none` for the signed partners with no activity for 90 days (the server's list,
+   * `partnerQuiet`), or null for all. Offered in the Active view only.
+   */
+  activity: 'none' | null;
   /** The list's order: most recently changed first, or what needs attention in the MAP first. */
   sort: SortOrder;
   layout: Layout;
@@ -96,7 +103,8 @@ export function parseQuery(params: Params, partners: readonly Partner[]): Partne
   const layout: Layout = params.get('layout') === 'board' && hasBoard(view) ? 'board' : 'list';
   const health = HEALTH_CHOICES.find((h) => h === params.get('health')) ?? null;
   const sort: SortOrder = params.get('sort') === 'health' ? 'health' : 'recent';
-  return { view, type, market: params.get('market') || null, program: params.get('program') || null, stage, health, sort, layout };
+  const activity = view === 'active' && params.get('activity') === 'none' ? 'none' : null;
+  return { view, type, market: params.get('market') || null, program: params.get('program') || null, stage, health, activity, sort, layout };
 }
 
 /** The address for a query: only what is set, so a plain visit has a plain address. */
@@ -107,21 +115,31 @@ export function queryString(q: PartnerQuery): string {
   if (q.program) params.set('program', q.program);
   if (q.stage) params.set('stage', q.stage);
   if (q.health) params.set('health', q.health);
+  if (q.activity) params.set('activity', q.activity);
   if (q.sort === 'health') params.set('sort', 'health');
   if (q.layout === 'board') params.set('layout', 'board');
   return `?${params.toString()}`;
 }
 
-/** Another view keeps the type, the market and the layout, and drops the stage (each view has its own). */
+/**
+ * The Partners page showing exactly the partners of a view, a stage or step of it, a market or a program, and nothing
+ * else filtered: where a number on the Overview opens the partners behind it (plan decision 14).
+ */
+export function partnersAddress(filters: Pick<PartnerQuery, 'view'> & Partial<Pick<PartnerQuery, 'stage' | 'market' | 'program' | 'activity'>>): string {
+  const plain: PartnerQuery = { view: filters.view, type: null, market: null, program: null, stage: null, health: null, activity: null, sort: 'recent', layout: 'list' };
+  return `/partners${queryString({ ...plain, ...filters })}`;
+}
+
+/** Another view keeps the type, the market and the layout, and drops the stage (each view has its own) and the activity filter (Active only). */
 export const switchView = (q: PartnerQuery, view: View): PartnerQuery => ({
-  ...q, view, stage: null, layout: hasBoard(view) ? q.layout : 'list',
+  ...q, view, stage: null, activity: null, layout: hasBoard(view) ? q.layout : 'list',
 });
 
 export const hasFilters = (q: PartnerQuery): boolean =>
-  q.type !== null || q.market !== null || q.program !== null || q.stage !== null || q.health !== null;
+  q.type !== null || q.market !== null || q.program !== null || q.stage !== null || q.health !== null || q.activity !== null;
 
 /** The query with every filter cleared; the view, the order and the layout stay. */
-export const withoutFilters = (q: PartnerQuery): PartnerQuery => ({ ...q, type: null, market: null, program: null, stage: null, health: null });
+export const withoutFilters = (q: PartnerQuery): PartnerQuery => ({ ...q, type: null, market: null, program: null, stage: null, health: null, activity: null });
 
 /**
  * What the MAP health column says of a partner type (spec 5.7, ruling R6): "Not signed" once it was closed before

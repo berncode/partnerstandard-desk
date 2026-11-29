@@ -1,6 +1,6 @@
 import type {
-  BusinessCase, ChangeStamp, CompanyFacts, MapChange, MapPlan, MapRecord, Market, MarketChange, PartnerBook, PartnerChange, Program,
-  SheetContent,
+  BusinessCase, ChangeStamp, CompanyFacts, DealBook, DealBookChange, MapChange, MapChangeStamp, MapPlan, MapRecord, Market, MarketChange, PartnerBook,
+  PartnerChange, Program, SheetContent,
 } from '@partner-desk/core';
 import type { ExclusiveScope } from './serialize';
 
@@ -90,6 +90,12 @@ export interface MarketStore extends FileStore<Market, MarketChange> {
   create(owner: OwnerContext, market: Market): Promise<CreatedFile>;
 }
 
+/** One Deals file per company: the deals of all its partners. */
+export interface DealBookStore extends FileStore<DealBook, DealBookChange> {
+  /** Makes the company's Deals file, with no deals, in the person's PartnerStandard Desk folder. */
+  create(owner: OwnerContext, companyId: string): Promise<CreatedFile>;
+}
+
 /**
  * A program is saved whole (Program Designer's way: its lists are short and edited together). `base` is the program
  * as the screen read it. The save is refused with a conflict when the file's Updated is not `expectedUpdatedAt` (null
@@ -138,8 +144,12 @@ export interface CaseStore extends FileStore<BusinessCase, CaseChange> {
  * updated row to check (`MapChangeStamp.validate`), chosen by the server for a person with a link, never by client input.
  * `newId`, for an add only, is the id the new row gets: chosen by the server (`newMapEntityId`), never by client input,
  * so a later change in the same batch can name the row (a review's prep: the review and its items in one write).
+ * `restoreRow`, for an Undo's update of an activity only, is the stamp the row gets back (`MapChangeStamp.restoreRow`):
+ * set by the server (`changeMap`) once it checked the Undo, never by client input.
  */
-export type MapFileChange = MapChange & { record: MapRecord; validate?: 'row' | 'patch'; newId?: string };
+export type MapFileChange = MapChange & {
+  record: MapRecord; validate?: 'row' | 'patch'; newId?: string; restoreRow?: MapChangeStamp['restoreRow'];
+};
 
 /**
  * One file per MAP. Changes are applied row by row, as for the Partners file: an activity's `expectedUpdatedAt` is
@@ -186,6 +196,11 @@ export interface RawAccess {
   typeCell(fileId: string, entity: EntityName, id: string, field: string, typed: string | number): Promise<void>;
   /** Deletes one row by hand, as a person deletes a sheet row: the rows below move up. */
   deleteRow(fileId: string, entity: EntityName, id: string): Promise<void>;
+  /**
+   * Deletes one column of an entity's tab by hand, header and cells, as a person deletes a sheet column: the columns
+   * right of it move left.
+   */
+  removeColumn(fileId: string, entity: EntityName, header: string): Promise<void>;
   /** Types a value into one part of a structured field by hand (for example 'desk' and 'capability'). */
   editSubField(fileId: string, entity: EntityName, id: string, field: string, sub: string, value: unknown): Promise<void>;
   /**

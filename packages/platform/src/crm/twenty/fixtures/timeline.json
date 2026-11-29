@@ -1,0 +1,183 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "timelineActivities": [
+        {
+          "id": "b92dfd3d-5a03-49de-bc3c-2543704213f9",
+          "createdAt": "2026-11-29T01:25:55.442Z",
+          "updatedAt": "2026-11-29T01:25:55.442Z",
+          "deletedAt": null,
+          "createdBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "happensAt": "2026-11-29T01:25:55.435Z",
+          "linkedRecordCachedName": "",
+          "linkedRecordId": null,
+          "properties": {
+            "diff": {
+              "stage": {
+                "after": "MEETING",
+                "before": "NEW"
+              }
+            }
+          },
+          "linkedObjectMetadataId": null,
+          "targetCompanyId": null,
+          "targetDashboardId": null,
+          "targetMessageCampaignId": null,
+          "targetMessageListId": null,
+          "targetNoteId": null,
+          "targetOpportunityId": "74f50301-acfe-4e5f-a842-cc352bb7bbb7",
+          "targetPersonId": null,
+          "targetTaskId": null,
+          "workspaceMemberId": null,
+          "targetWorkflowId": null,
+          "targetWorkflowVersionId": null,
+          "targetWorkflowRunId": null,
+          "timelineActivityTypeId": "5fb757d0-0e87-48fe-8d4a-f452d4fbed24",
+          "timelineActivityTypeSnapshot": {
+            "id": "5fb757d0-0e87-48fe-8d4a-f452d4fbed24",
+            "icon": "IconEditCircle",
+            "name": "recordUpdated",
+            "label": "updated",
+            "action": "updated",
+            "universalIdentifier": "20202020-0d1a-4f0e-8a55-1c0a2f0a2c02",
+            "objectUniversalIdentifier": null,
+            "frontComponentUniversalIdentifier": null
+          },
+          "position": 0
+        },
+        {
+          "id": "bf330143-beaf-4f31-95f8-e1363949e5fb",
+          "createdAt": "2026-11-29T01:25:55.308Z",
+          "updatedAt": "2026-11-29T01:25:55.308Z",
+          "deletedAt": null,
+          "createdBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "happensAt": "2026-11-29T01:25:55.300Z",
+          "linkedRecordCachedName": "",
+          "linkedRecordId": null,
+          "properties": {
+            "diff": {
+              "company": {
+                "after": {
+                  "id": "c0e9ea25-dde8-4c5a-ae0d-87776e17ca63"
+                },
+                "before": {
+                  "id": null
+                }
+              },
+              "partner": {
+                "after": {
+                  "id": "85ab040d-adb8-4487-852a-d6f42f508fa5"
+                },
+                "before": {
+                  "id": null
+                }
+              }
+            }
+          },
+          "linkedObjectMetadataId": null,
+          "targetCompanyId": null,
+          "targetDashboardId": null,
+          "targetMessageCampaignId": null,
+          "targetMessageListId": null,
+          "targetNoteId": null,
+          "targetOpportunityId": "74f50301-acfe-4e5f-a842-cc352bb7bbb7",
+          "targetPersonId": null,
+          "targetTaskId": null,
+          "workspaceMemberId": null,
+          "targetWorkflowId": null,
+          "targetWorkflowVersionId": null,
+          "targetWorkflowRunId": null,
+          "timelineActivityTypeId": "5fb757d0-0e87-48fe-8d4a-f452d4fbed24",
+          "timelineActivityTypeSnapshot": {
+            "id": "5fb757d0-0e87-48fe-8d4a-f452d4fbed24",
+            "icon": "IconEditCircle",
+            "name": "recordUpdated",
+            "label": "updated",
+            "action": "updated",
+            "universalIdentifier": "20202020-0d1a-4f0e-8a55-1c0a2f0a2c02",
+            "objectUniversalIdentifier": null,
+            "frontComponentUniversalIdentifier": null
+          },
+          "position": 0
+        },
+        {
+          "id": "5093107d-c9b0-4e58-af56-ed1b21fdbe3c",
+          "createdAt": "2026-11-29T01:25:43.652Z",
+          "updatedAt": "2026-11-29T01:25:43.652Z",
+          "deletedAt": null,
+          "createdBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "MANUAL",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "happensAt": "2026-11-29T01:25:43.619Z",
+          "linkedRecordCachedName": "",
+          "linkedRecordId": null,
+          "properties": {},
+          "linkedObjectMetadataId": null,
+          "targetCompanyId": null,
+          "targetDashboardId": null,
+          "targetMessageCampaignId": null,
+          "targetMessageListId": null,
+          "targetNoteId": null,
+          "targetOpportunityId": "74f50301-acfe-4e5f-a842-cc352bb7bbb7",
+          "targetPersonId": null,
+          "targetTaskId": null,
+          "workspaceMemberId": null,
+          "targetWorkflowId": null,
+          "targetWorkflowVersionId": null,
+          "targetWorkflowRunId": null,
+          "timelineActivityTypeId": "dd06d801-3254-42df-a1f5-47ed58bb7e61",
+          "timelineActivityTypeSnapshot": {
+            "id": "dd06d801-3254-42df-a1f5-47ed58bb7e61",
+            "icon": "IconCirclePlus",
+            "name": "recordCreated",
+            "label": "was created by",
+            "action": "created",
+            "universalIdentifier": "20202020-0d1a-4f0e-8a55-1c0a2f0a2c01",
+            "objectUniversalIdentifier": null,
+            "frontComponentUniversalIdentifier": null
+          },
+          "position": 0
+        }
+      ]
+    },
+    "totalCount": 3,
+    "pageInfo": {
+      "startCursor": "eyJoYXBwZW5zQXQiOiIyMDI2LTExLTI5IDAxOjI1OjU1LjQzNSswMCIsImlkIjoiYjkyZGZkM2QtNWEwMy00OWRlLWJjM2MtMjU0MzcwNDIxM2Y5In0",
+      "endCursor": "eyJoYXBwZW5zQXQiOiIyMDI2LTExLTI5IDAxOjI1OjQzLjYxOSswMCIsImlkIjoiNTA5MzEwN2QtYzliMC00ZTU4LWFmNTYtZWQxYjIxZmRiZTNjIn0",
+      "hasNextPage": false,
+      "hasPreviousPage": false
+    }
+  }
+}

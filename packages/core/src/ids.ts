@@ -1,8 +1,12 @@
+import type { DealEntity } from './deals/types';
 import type { MarketEntity } from './markets/types';
 import type { PartnerEntity } from './partners/types';
 
+/** A registration's id kind: a row of the Deals file's Registrations tab (DealEntity). */
+export type RegistrationIdKind = 'registration';
+
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
-const PREFIX: Record<PartnerEntity | MarketEntity, string> = {
+const PREFIX: Record<PartnerEntity | MarketEntity | DealEntity | RegistrationIdKind, string> = {
   account: 'a',
   partner: 'p',
   person: 'e',
@@ -14,6 +18,12 @@ const PREFIX: Record<PartnerEntity | MarketEntity, string> = {
   hypothesis: 'h',
   exclusion: 'x',
   change: 'g',
+  deal: 'd',
+  registration: 'dr',
+  /** A partner type's deal-flow agreement: a row of the Deals file's Deal flow tab. */
+  dealFlow: 'df',
+  /** A row of the Deals file's CRM tab. */
+  crmRow: 'cr',
 };
 
 export function randomSuffix(length = 6): string {
@@ -21,7 +31,7 @@ export function randomSuffix(length = 6): string {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
-export function newId(kind: PartnerEntity | MarketEntity): string {
+export function newId(kind: PartnerEntity | MarketEntity | DealEntity | RegistrationIdKind): string {
   return `${PREFIX[kind]}_${randomSuffix()}`;
 }
 

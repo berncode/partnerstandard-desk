@@ -1,8 +1,8 @@
 # PartnerStandard Desk
 
-One workspace where a partner manager runs each partner from the first idea to exit: the markets you look for partners in, recruitment with the 4C questions, programs, business cases that show both sides, the Mutual Action Plan you share with the partner, and the weekly view and reviews once the partnership runs. Every step works on screen or through your own AI agent (MCP, a REST API and webhooks).
+One workspace where a partner manager runs each partner from the first idea to exit: the markets you look for partners in, recruitment with the 4C questions, programs, business cases that show both sides, the Mutual Action Plan you share with the partner, the deals you work on together, and the weekly view and reviews once the partnership runs. Every step works on screen or through your own AI agent (MCP, a REST API and webhooks).
 
-It follows the PartnerStandard method (https://pro.partnerstandard.com). It is a method, not a CRM: deals, payouts and partner content stay in your CRM.
+It follows the PartnerStandard method (https://pro.partnerstandard.com). It is a method, not a CRM: it works without one, connects to the one you have, and never copies it.
 
 > [!NOTE]
 > **The Community Edition is the version you run yourself.** You install, update, back up and secure it, and there is no support for it. To try PartnerStandard Desk first, sign in at https://desk.partnerstandard.com. To learn more, write to hello@partnerstandard.com.
@@ -46,7 +46,7 @@ Copyright (C) 2026 Bernhard Friedrichs (PartnerStandard).
 PartnerStandard Desk is free software under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [`LICENSE`](LICENSE).
 
 - Anyone may use, change and self-host it. Anyone who offers a changed version to others over a network must publish their changes under the same license.
-- The method content in PartnerStandard Desk (the stages, partner types, 4C and CASO texts, the call guide, tips, the MAP's starters, examples, guided steps and sample plan, the example market, the program catalog (benefits, Preferred requirements, the partner types' descriptions, who invoices, payment models), the prompts and the links to the guides) is in `packages/method`, under Creative Commons Attribution 4.0 (CC BY 4.0, [`packages/method/LICENSE`](packages/method/LICENSE)): anyone may use it, also commercially, and must credit PartnerStandard as [`packages/method/README.md`](packages/method/README.md) says. The app's own words (screens, emails, the How it works guide, mostly in `packages/copy`) are code, under AGPL 3.0 only.
+- The method content in PartnerStandard Desk (the stages, partner types, 4C and CASO texts, the call guide, tips, the MAP's starters, examples, guided steps and sample plan, the operating models per partner category (what each is for, who does what, its starters, first milestones and exit triggers, its scorecard numbers, its review questions and its usual deal flow), the example market, the program catalog (benefits, Preferred requirements, the partner types' descriptions, who invoices, payment models), the prompts and the links to the guides) is in `packages/method`, under Creative Commons Attribution 4.0 (CC BY 4.0, [`packages/method/LICENSE`](packages/method/LICENSE)): anyone may use it, also commercially, and must credit PartnerStandard as [`packages/method/README.md`](packages/method/README.md) says. The app's own words (screens, emails, the How it works guide, mostly in `packages/copy`) are code, under AGPL 3.0 only.
 - Contributions need a signed contributor agreement, so PartnerStandard can also offer the project under other terms: [`CLA.md`](CLA.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) says how.
 
 ## No warranty

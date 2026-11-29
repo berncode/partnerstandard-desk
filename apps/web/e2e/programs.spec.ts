@@ -11,11 +11,15 @@ const card = (page: Page, name: string) => main(page).getByRole('region', { name
 const status = (page: Page) => main(page).getByRole('status');
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('the sidebar has Programs under Ecosystem and Company facts at the bottom; the Programs page lists the programs', async ({ page }) => {
+test('the sidebar has Programs in Strategy and Company facts at the bottom; the Programs page lists the programs', async ({ page }) => {
   await signIn(page, 'Program Lister', '/partners');
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await page.waitForLoadState('networkidle');
+  await sidebar.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'Operating models', 'How it works', 'Call guide', 'Company facts', 'Settings']);
 
   await sidebar.getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page).toHaveURL(/\/programs$/);
@@ -143,7 +147,7 @@ test('Company facts has Our figures, marked internal, and saves our gross margin
   await expect(again.getByRole('combobox', { name: 'Every year, line 1 source' })).toHaveValue('finance');
 });
 
-test('at 375 px Company facts fits without sideways scroll, saves, and the phone menu lists Programs', async ({ page }) => {
+test('at 375 px Company facts fits without sideways scroll, saves, and the phone menu reaches Programs in Strategy', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, 'Phone Facts');
   await expect(main(page).getByRole('heading', { level: 1, name: 'Company facts' })).toBeVisible();
@@ -159,6 +163,11 @@ test('at 375 px Company facts fits without sideways scroll, saves, and the phone
 
   await page.getByRole('button', { name: 'Open menu' }).click();
   const panel = page.getByRole('dialog', { name: 'Main menu' });
+  // Company facts is in both parts, so a fresh visit shows Operations: Strategy opens the Overview, with Programs.
+  await expect(panel.getByRole('link', { name: 'Company facts', exact: true })).toBeVisible();
+  await panel.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await page.getByRole('button', { name: 'Open menu' }).click();
   for (const name of ['Company facts', 'Programs']) {
     await expect(panel.getByRole('link', { name, exact: true })).toBeVisible();
   }
@@ -185,14 +194,12 @@ async function addFirst(page: Page, type = 'Reseller'): Promise<string> {
   return programIdOf(page);
 }
 
-test('Add a program grays out the types without a program, with their reasons; Start fresh opens step 1', async ({ page }) => {
+test('Add a program grays out the types without a program, with their reasons, and offers Technology and Integration; Start fresh opens step 1', async ({ page }) => {
   await signIn(page, 'Program Starter', '/programs/new');
   await expect(main(page).getByText('Pick the partner type. You can run several programs for the same type')).toBeVisible();
   const reasons: Record<string, string> = {
     OEM: 'Not covered: OEM deals are negotiated one by one, not run as a standard program.',
-    Technology: 'Not covered: usually negotiated one by one. May come later for app marketplaces.',
     Data: 'Not covered: usually negotiated one by one.',
-    Integration: 'Not covered: usually negotiated one by one. May come later for app marketplaces.',
     Other: 'Not covered: a partnership that fits none of the types has no standard program.',
   };
   for (const [type, reason] of Object.entries(reasons)) {
@@ -200,11 +207,46 @@ test('Add a program grays out the types without a program, with their reasons; S
     await expect(button).toBeDisabled();
     await expect(button).toContainText(reason);
   }
+  const offered: Record<string, string> = {
+    Technology: 'Builds a product that connects with yours, so shared customers use both together.',
+    Integration: 'Connects your product to the other tools your customers use.',
+  };
+  for (const [type, description] of Object.entries(offered)) {
+    const button = main(page).getByRole('button', { name: new RegExp(`^${type}`) });
+    await expect(button).toBeEnabled();
+    await expect(button).toContainText(description);
+  }
   await addFirst(page);
   await expect(main(page).getByText('Reseller program · step 1 of 5')).toBeVisible();
   // Programs is the place you are in.
   await expect(page.getByRole('complementary').getByRole('link', { name: 'Programs', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(tabs(page).getByRole('link', { name: 'Why join' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('a Technology Partner program starts with its own answers: readiness line, sandbox, no payment, two bars, no market line', async ({ page }) => {
+  await signIn(page, 'Technology Starter', '/programs/new');
+  await addFirst(page, 'Technology');
+  await expect(main(page).getByText('Technology Partner program · step 1 of 5')).toBeVisible();
+  await expect(main(page).getByText('Before you recruit technology partners, your product needs public API documentation, a developer sandbox, published limits, technical support and a policy for API changes.')).toBeVisible();
+
+  await tabs(page).getByRole('link', { name: 'Registered' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Registered' })).toBeVisible();
+  await expect(main(page).getByRole('checkbox', { name: 'Developer sandbox for building and testing' })).toBeChecked();
+
+  await tabs(page).getByRole('link', { name: 'Money' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Money' })).toBeVisible();
+  await expect(main(page).getByRole('combobox', { name: 'Paid as' }).getByRole('option', { selected: true })).toHaveText('No payment, the integration is the value');
+
+  await tabs(page).getByRole('link', { name: 'Program Sheet' }).click();
+  const sheet = main(page).getByRole('article');
+  await expect(sheet).toContainText('Shared customers using the integration: at least 10');
+  await expect(sheet).toContainText('Integration uptime: at least 99 %');
+
+  // The card on Programs has no markets line: no market feeds a technology program.
+  await page.goto('/programs');
+  const card = main(page).getByRole('article', { name: /^Technology Partner/ });
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText('No market feeds this program yet.');
 });
 
 test('each step saves as you type, with Back and Next, and the answers are there after a reload', async ({ page }) => {

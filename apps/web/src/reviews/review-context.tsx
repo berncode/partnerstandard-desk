@@ -18,6 +18,8 @@ export interface ReviewContextValue {
   /** Held: only notes, reasons and numbers can still change (spec 5.3). */
   held: boolean;
   today: IsoDate;
+  /** The partner's page, where People is changed; null when its partner type is gone. */
+  partnerHref: string | null;
   names: SideNames;
   /** Closing's field errors, by item id, `heldOn` or `nextHorizonDays`. */
   errors: Record<string, string>;
@@ -32,6 +34,10 @@ export interface ReviewContextValue {
   /** Saves an item's fields, and clears closing's error on it. */
   setItem: (id: string, patch: Partial<ReviewItem>) => MapApplyOutcome;
   addItem: (kind: ReviewItemKind, values: Partial<ReviewItem>) => MapApplyOutcome;
+  /** A deal line's save is running (the section Deals): closing waits for it, as it waits for the MAP's saves. */
+  dealSaving: boolean;
+  /** The section Deals tells the page a save of a deal line started (1) or answered (-1). */
+  trackDealSave: (delta: 1 | -1) => void;
 }
 
 export const ReviewContext = createContext<ReviewContextValue | null>(null);

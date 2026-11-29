@@ -29,7 +29,7 @@ describe('a program’s partners and markets', () => {
     expect(region()).toHaveTextContent('Member: 2 · Gold: 1');
     const member = within(region()).getByRole('list', { name: 'Member' });
     expect(within(member).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
-      ['Tailspin Solutions', '/partners/a_tail?type=reseller'], ['Litware Group', '/partners/a_lit?type=reseller'],
+      ['Tailspin Solutions', '/partners/a_tail?type=reseller&tab=program'], ['Litware Group', '/partners/a_lit?type=reseller&tab=program'],
     ]);
     expect(within(region()).getByRole('list', { name: 'Gold' })).toHaveTextContent('Wingtip Digital');
     expect(within(region()).getByRole('link', { name: 'Austria · Reseller' })).toHaveAttribute('href', '/markets/m_austria');
@@ -40,6 +40,16 @@ describe('a program’s partners and markets', () => {
     showProgram(<ProgramMembersView members={{ ok: true, value: { partners: [], markets: [] } }} />);
     expect(region()).toHaveTextContent('Registered: 0 · Preferred: 0');
     expect(region()).toHaveTextContent(COPY.PROG_NO_MARKETS);
+  });
+
+  it('leaves the markets line out for a technology or integration program, which no market feeds', () => {
+    for (const type of ['technology', 'integration'] as const) {
+      const { unmount } = showProgram(<ProgramMembersView members={{ ok: true, value: { partners: [], markets: [] } }} />,
+        { program: { ...RESELLER, type } });
+      expect(region()).not.toHaveTextContent(COPY.PROG_NO_MARKETS);
+      expect(region()).not.toHaveTextContent(COPY.PROG_FED_BY);
+      unmount();
+    }
   });
 
   it('has no Preferred count with Preferred off, unless a partner still sits there', () => {

@@ -9,9 +9,10 @@ import { COMPANY_TAB } from './program-records';
 
 /**
  * `program` and `companyFacts` are Program Designer's layout (program-layout.ts): Setting / Value tabs and list tabs.
- * `businessCase` is one business case in the same layout (case-layout.ts). `map` is one MAP (map-layout.ts).
+ * `businessCase` is one business case in the same layout (case-layout.ts). `map` is one MAP (map-layout.ts). `deals` is
+ * one company's deals with its partners (layouts.ts).
  */
-export const WORKBOOK_KINDS = ['partners', 'market', 'program', 'companyFacts', 'businessCase', 'map'] as const;
+export const WORKBOOK_KINDS = ['partners', 'market', 'program', 'companyFacts', 'businessCase', 'map', 'deals'] as const;
 export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
 
 /**
@@ -21,12 +22,23 @@ export type WorkbookKind = (typeof WORKBOOK_KINDS)[number];
  * version 2 the "Feeds program" row, Partners version 5 the Proposals tab (spec 7.1): older files are upgraded on read and
  * written on their next save. Company facts
  * version 2 added our figures and the Our cost lines tab, MAP version 2 the three review tabs and MAP version 3 a review
- * item's Owner and Milestone by name and the review's "Sent to" (owner, 2026-11-01), upgraded the same way.
+ * item's Owner and Milestone by name and the review's "Sent to" (owner, 2026-11-01), upgraded the same way. Deals
+ * version 2 added a deal's Stage and In this stage since columns (the joint pipeline, part 1), upgraded the same way: a
+ * version 1 file reads with every deal at no stage. Deals version 3 added a deal's Who leads column (operating models,
+ * the deal-flow agreement), upgraded the same way: a version 2 file reads with every deal as agreed, and a version 1
+ * file takes both steps in its next save. Deals version 4 added a deal's CRM ID column
+ * (the CRM connection), upgraded the same way: a version 3 file reads with every deal as not from a CRM. Its CRM tab
+ * came as an added tab, like Deal flow. Old files need no rollback (owner, 2026-11-28: no active users, old files are
+ * test files), so an older build refusing a saved version 3 file is no constraint. The Deals file's Registrations and
+ * Deal flow tabs came without a version of their own: they are DEALS_LAYOUT's `addedTabs`, which a file without them
+ * gets on its next save (decode.ts), at any version, after any migration's cells. So did the MAP's Review deals tab (the
+ * joint pipeline, part 2): one of MAP_LAYOUT's `addedTabs`, which a MAP file of any version gets on its next save; the
+ * MAP stays at version 3.
  */
-export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3 };
+export const CURRENT_SCHEMA_VERSIONS: Record<WorkbookKind, number> = { partners: 5, market: 2, program: 1, companyFacts: 2, businessCase: 1, map: 3, deals: 4 };
 
 /** The oldest version of each kind this app reads. An older file is "old": not read, not upgraded. */
-export const OLDEST_READABLE_VERSIONS: Record<WorkbookKind, number> = { partners: 2, market: 1, program: 1, companyFacts: 1, businessCase: 1, map: 1 };
+export const OLDEST_READABLE_VERSIONS: Record<WorkbookKind, number> = { partners: 2, market: 1, program: 1, companyFacts: 1, businessCase: 1, map: 1, deals: 1 };
 
 /**
  * One cell an upgrade fills in. `row` is 1-based, `col` 0-based. `anchorCol` is the column whose cell shows the row is
@@ -87,6 +99,32 @@ const addProgramColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.partn
 /** Partners 3 → 4: the MAP health and Next milestone columns (spec 5.7). */
 const addMapColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.partners, [H.mapHealth, H.mapNextMilestone]);
 
+/**
+ * Deals 1 → 2: a deal's Stage and In this stage since columns; every deal reads them as empty, at no stage.
+ * [builder's call] On Google an upgraded file's Stage column gets no dropdown: the store adds dropdowns to new columns
+ * only when a save grows the tab past its columns, and a Deals tab is made with 26. A new file has one. Nothing is built
+ * for it: the file is the app's, and a person types in it only by hand. Costs if wrong: someone typing a stage in an
+ * old file picks it from no list.
+ */
+const addStageColumns = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.stage, H.stageSince]);
+
+/**
+ * Deals 2 → 3: a deal's Who leads column, after every column in use; every deal reads it as empty, as agreed. A Who
+ * leads header typed by hand is kept where it is. [builder's call] As for Stage, an upgraded file's column gets no
+ * dropdown on Google; nothing is built for it. Costs if wrong: someone typing a lead in an upgraded file picks it from
+ * no list. The Deal flow tab is not part of this step: it is an added tab (DEALS_LAYOUT.addedTabs), so a file of any
+ * version without it gets its header row on its next save.
+ */
+const addLeadColumn = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.dealLead]);
+
+/**
+ * Deals 3 → 4: a deal's CRM ID column, after every column in use; every deal reads it as empty (no CRM). A CRM ID header
+ * typed by hand is kept where it is. [builder's call] As for Who leads, nothing is built for a column's place. The CRM
+ * tab is not part of this step: it is an added tab (DEALS_LAYOUT.addedTabs), so a file of any version without it gets
+ * its header row on its next save.
+ */
+const addCrmIdColumn = (wb: Workbook) => addColumns(wb, SHEET_COPY.TABS.deals, [H.crmId]);
+
 /** Market 1 → 2: the "Feeds program" row, below the last row in use on the Market tab, its value empty. */
 function addFeedsProgramRow(wb: Workbook): UpgradeCell[] {
   const tab = SHEET_COPY.TABS.market;
@@ -124,9 +162,10 @@ function addOurFigures(wb: Workbook): UpgradeCell[] {
 
 /**
  * An added tab's header row, in a tab that is missing or empty (made by an earlier save that failed before its header
- * was written). A tab with anything in it is left alone: the decoder then names a missing column.
+ * was written). A tab with anything in it is left alone: the decoder then names a missing column. Used by a migration
+ * (Partners 4 → 5), and by the decoder for a layout's `addedTabs`, which need no new version.
  */
-function addTab(wb: Workbook, tab: string, headers: readonly string[]): UpgradeCell[] {
+export function addTab(wb: Workbook, tab: string, headers: readonly string[]): UpgradeCell[] {
   if (lastContentRow(wb[tab]) > 0) return [];
   return headers.map((value, col): UpgradeCell => ({ tab, row: 1, col, value, anchorCol: null }));
 }
@@ -172,11 +211,11 @@ function reviewNames(wb: Workbook): UpgradeCell[] {
 // MIGRATIONS[kind][n] upgrades a workbook of that kind from schema version OLDEST + n to OLDEST + n + 1.
 const MIGRATIONS: Record<WorkbookKind, Array<(wb: Workbook) => UpgradeCell[]>> = {
   partners: [addProgramColumns, addMapColumns, addProposalsTab], market: [addFeedsProgramRow], program: [], companyFacts: [addOurFigures], businessCase: [],
-  map: [addReviewTabs, reviewNames],
+  map: [addReviewTabs, reviewNames], deals: [addStageColumns, addLeadColumn, addCrmIdColumn],
 };
 
 /** `wb` with `cells` set, without changing `wb`. */
-function withCells(wb: Workbook, cells: UpgradeCell[]): Workbook {
+export function withCells(wb: Workbook, cells: UpgradeCell[]): Workbook {
   const out: Workbook = { ...wb };
   const copied = new Set<string>();
   for (const cell of cells) {

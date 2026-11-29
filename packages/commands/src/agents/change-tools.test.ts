@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { DECISION_CHANGES, DECISION_COMMANDS, OWNER_ONLY_COMMANDS, type CommandName } from '../access';
 import type { Actor, AgentActor, AgentLevel } from '../actor';
 import { createCase, readCase } from '../cases';
+import { addDeal, readDeals, setDealFlow } from '../deals';
 import { changeMap, readMap, startMap } from '../maps';
 import { changeMarket, createMarket, readMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
 import { createProgram, readCompanyFacts } from '../programs';
-import { makeTestDeps } from '../testing';
+import { readReview } from '../reviews';
+import { makeTestDeps, TEST_NOW } from '../testing';
 import { agentContext, type AgentContext } from './context';
 import { AGENT_TOOLS, findTool, runTool } from './tools';
 
@@ -88,8 +90,9 @@ async function withEverything(deps: TestDeps, actor: Actor, companyId: string, c
   const { programId } = value(await createProgram(deps, actor, { companyId, partnerType: 'reseller', from: 'fresh' }));
   await partnerChange(deps, actor, companyId, { kind: 'update', entity: 'partner', id: partnerId, patch: { programId } });
   const { caseId } = value(await createCase(deps, actor, { companyId, partnerId }));
+  const dealId = value(await addDeal(deps, actor, { companyId, values: { partnerId, customer: 'Kestrel Bakery', name: 'Rollout' } })).entityId;
   deps.events.events.length = 0;
-  return { accountId, partnerId, contactId, mapId, personId, milestoneId, activityId, marketId, hypothesisId, caseId };
+  return { accountId, partnerId, contactId, mapId, personId, milestoneId, activityId, marketId, hypothesisId, caseId, dealId };
 }
 
 type Fixture = Awaited<ReturnType<typeof withEverything>>;
@@ -157,6 +160,20 @@ const CHANGES: Record<string, { input: (deps: TestDeps, f: Fixture) => Promise<R
     },
     commands: ['companyFacts.read', 'companyFacts.save'],
   },
+  update_deal: {
+    input: async (deps, f) => {
+      const deal = value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.deals.find((d) => d.id === f.dealId)!;
+      return { dealId: f.dealId, expectedUpdatedAt: deal.updatedAt, value: 9000, nextStep: 'Send the quote' };
+    },
+    commands: ['deals.change'],
+  },
+  set_deal_flow: {
+    input: async (deps, f) => {
+      const flow = value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.dealFlows.find((x) => x.partnerId === f.partnerId);
+      return { partnerId: f.partnerId, demo: 'together', expectedUpdatedAt: flow?.updatedAt ?? null };
+    },
+    commands: ['deals.setFlow'],
+  },
   add_webhook: { input: async () => ({ url: 'https://hooks.example.com/in', events: ['partner.signed'] }), commands: ['webhooks.create'] },
   delete_webhook: {
     input: async (deps) => {
@@ -166,6 +183,280 @@ const CHANGES: Record<string, { input: (deps: TestDeps, f: Fixture) => Promise<R
     commands: ['webhooks.delete'],
   },
 };
+
+describe('update_deal', () => {
+  const dealsOf = async (deps: TestDeps) => value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.deals;
+
+  it('is PATCH /deals/{dealId} at level change', () => {
+    const t = findTool('update_deal')!;
+    expect(t.level).toBe('change');
+    expect(t.rest).toEqual({ method: 'PATCH', path: '/deals/{dealId}' });
+  });
+
+  it('changes only the fields sent, answers the deal, and stamps the agent', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = (await dealsOf(deps))[0]!;
+    const answer = value(await runTool(ctx, 'update_deal', {
+      dealId: f.dealId, expectedUpdatedAt: before.updatedAt, name: 'Pilot', value: 5000, status: 'won', closedOn: '2026-10-01',
+    })) as { deal: { id: string; name: string; value: number; status: string; updatedBy: string; customer: string } };
+    expect(answer.deal).toMatchObject({ id: f.dealId, name: 'Pilot', value: 5000, status: 'won', customer: 'Kestrel Bakery', updatedBy: 'Desk Agent for Anna' });
+    expect((await dealsOf(deps))[0]).toMatchObject({ name: 'Pilot', value: 5000, ourOwner: before.ourOwner, nextStep: before.nextStep });
+    expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+  });
+
+  it('sets closedOn to the clock\'s day for won without one, keeps a given day, and clears it for open', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const closedOn = async (input: Record<string, unknown>) =>
+      (value(await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input })) as { deal: { closedOn: string | null } }).deal.closedOn;
+    expect(await closedOn({ status: 'won' })).toBe(TEST_NOW.slice(0, 10));
+    expect(await closedOn({ status: 'won', closedOn: '2026-10-01' })).toBe('2026-10-01');
+    expect(await closedOn({ status: 'open' })).toBeNull();
+  });
+
+  it('moves a stage at level change and answers the deal with its stage and day', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    deps.events.events.length = 0;
+    type Answer = { deal: { stage: string | null; stageSince: string | null; status: string; closedOn: string | null; updatedBy: string } };
+    const update = async (input: Record<string, unknown>) => value(await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input })) as Answer;
+    const moved = await update({ stage: 'demo' });
+    expect(moved.deal).toMatchObject({ stage: 'demo', stageSince: TEST_NOW.slice(0, 10), updatedBy: 'Desk Agent for Anna' });
+    expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+    // Won: the answer shows no stage, while the store keeps the one it had.
+    const won = await update({ status: 'won' });
+    expect(won.deal).toMatchObject({ stage: null, stageSince: null, status: 'won' });
+    expect((await dealsOf(deps))[0]).toMatchObject({ stage: 'demo', status: 'won' });
+    // A stage on the won deal opens it again at that stage.
+    const reopened = await update({ stage: 'negotiation' });
+    expect(reopened.deal).toMatchObject({ status: 'open', stage: 'negotiation', closedOn: null });
+  });
+
+  it('refuses a stage it doesn\'t know, none, and a since, and writes nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    for (const input of [{ stage: 'won' }, { stage: null }, { stageSince: '2026-01-01' }]) {
+      const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input });
+      expect({ input, error: result.ok ? 'ok' : result.error }).toEqual({ input, error: 'invalid' });
+    }
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('is refused at level read for a stage and writes nothing', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    expect(await runTool(ctx, 'update_deal', { dealId: f.dealId, stage: 'demo' })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('is refused at level read and writes nothing', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, nextStep: 'Call' });
+    expect(result).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('refuses a key it does not take, a patch with nothing in it, and a partner or a company', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    for (const input of [
+      { dealId: f.dealId, nextStep: 'x', color: 'red' },
+      { dealId: f.dealId },
+      { dealId: f.dealId, partnerId: 'pa_other' },
+      { dealId: f.dealId, nextStep: 'x', companyId: BEN_CO },
+      { nextStep: 'x' },
+    ]) {
+      const result = await runTool(ctx, 'update_deal', input);
+      expect({ input, error: result.ok ? 'ok' : result.error }).toEqual({ input, error: 'invalid' });
+    }
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('answers a conflict for an old expectedUpdatedAt, and not found for a deal that is not there', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const stale = await runTool(ctx, 'update_deal', { dealId: f.dealId, expectedUpdatedAt: '2020-01-01T00:00:00.000Z', nextStep: 'x' });
+    expect(stale).toMatchObject({ ok: false, error: 'conflict', message: COPY.AGENT_CONFLICT });
+    const missing = await runTool(ctx, 'update_deal', { dealId: 'd_nothing', nextStep: 'x' });
+    expect(missing).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('passes a core refusal on as invalid, with the field named', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    // Blank after trimming: the tool's schema lets it pass, core refuses it.
+    const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, customer: '   ' });
+    expect(result).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await dealsOf(deps))[0]!.customer).toBe('Kestrel Bakery');
+  });
+
+  it('refuses brought by not set yet: it is where a deal starts, never a choice', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = (await dealsOf(deps))[0]!.broughtBy;
+    expect(await runTool(ctx, 'update_deal', { dealId: f.dealId, broughtBy: 'unset' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect((await dealsOf(deps))[0]!.broughtBy).toBe(before);
+  });
+
+  it('is never reached for Ben\'s deals', async () => {
+    const { deps, ctx } = await setup('change');
+    await withEverything(deps, anna, ANNA_CO);
+    const theirs = await withEverything(deps, ben, BEN_CO, 'Theirs');
+    const result = await runTool(ctx, 'update_deal', { dealId: theirs.dealId, nextStep: 'x' });
+    expect(result).toEqual(await runTool(ctx, 'update_deal', { dealId: 'd_nothing', nextStep: 'x' }));
+    expect(result).toMatchObject({ ok: false, error: 'not_found' });
+  });
+});
+
+describe('update_deal: a lead', () => {
+  const dealsOf = async (deps: TestDeps) => value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.deals;
+  type Answer = { deal: { lead: string | null; shownLead: { lead: string; changed: boolean } | null; stage: string | null } };
+
+  it('sets and clears a lead, answers it as shownLead shows it, and records deals.change', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    value(await setDealFlow(deps, anna, {
+      companyId: ANNA_CO, partnerId: f.partnerId, expectedUpdatedAt: null, leads: { registered: 'partner', first_call: null, demo: null, negotiation: null },
+    }));
+    deps.events.events.length = 0;
+    const update = async (input: Record<string, unknown>) => value(await runTool(ctx, 'update_deal', { dealId: f.dealId, ...input })) as Answer;
+    expect((await update({ lead: 'us' })).deal).toMatchObject({ lead: 'us', shownLead: { lead: 'us', changed: true } });
+    expect((await dealsOf(deps))[0]).toMatchObject({ lead: 'us', updatedBy: 'Desk Agent for Anna' });
+    expect(deps.events.events.map((e) => e.command)).toEqual(['deals.change']);
+    // Null goes back to the agreement.
+    expect((await update({ lead: null })).deal).toMatchObject({ lead: null, shownLead: { lead: 'partner', changed: false } });
+    // Won: no lead and no shownLead in the answer.
+    await update({ lead: 'together' });
+    expect((await update({ status: 'won' })).deal).toMatchObject({ lead: null, shownLead: null, stage: null });
+    // A lead the file holds on a won deal, typed by hand, never reaches the agent.
+    const [entry] = [...(deps.dealBooks as unknown as { files: Map<string, { deals: Array<{ id: string; lead: string | null }> }> }).files.values()];
+    entry!.deals.find((d) => d.id === f.dealId)!.lead = 'partner';
+    expect((await update({ nextStep: 'Call' })).deal).toMatchObject({ lead: null, shownLead: null });
+  });
+
+  it('refuses a lead it does not know, and writes nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const before = await dealsOf(deps);
+    for (const lead of ['them', '', 'US']) {
+      const result = await runTool(ctx, 'update_deal', { dealId: f.dealId, lead });
+      expect({ lead, error: result.ok ? 'ok' : result.error }).toEqual({ lead, error: 'invalid' });
+    }
+    expect(await dealsOf(deps)).toEqual(before);
+  });
+
+  it('is refused at level read', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    expect(await runTool(ctx, 'update_deal', { dealId: f.dealId, lead: 'us' })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect((await dealsOf(deps))[0]!.lead).toBeNull();
+  });
+});
+
+describe('set_deal_flow', () => {
+  const flowOf = async (deps: TestDeps, partnerId: string) =>
+    value(await readDeals(deps, anna, { companyId: ANNA_CO })).value.dealFlows.find((x) => x.partnerId === partnerId)!;
+  const agree = async (deps: TestDeps, partnerId: string, leads: Record<string, string | null>, expectedUpdatedAt: string | null = null) =>
+    value(await setDealFlow(deps, anna, { companyId: ANNA_CO, partnerId, expectedUpdatedAt, leads }));
+  const none = { registered: null, first_call: null, demo: null, negotiation: null };
+
+  it('is PATCH /deal-flows/{partnerId} at level change', () => {
+    const t = findTool('set_deal_flow')!;
+    expect(t.level).toBe('change');
+    expect(t.rest).toEqual({ method: 'PATCH', path: '/deal-flows/{partnerId}' });
+  });
+
+  it('keeps stages left out and sends the agreement\'s updatedAt', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    await agree(deps, f.partnerId, { ...none, demo: 'together' });
+    const flow = await flowOf(deps, f.partnerId);
+    deps.events.events.length = 0;
+    const answer = value(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, negotiation: 'partner', expectedUpdatedAt: flow.updatedAt }));
+    expect(answer).toMatchObject({ partnerId: f.partnerId, leads: { registered: null, first_call: null, demo: 'together', negotiation: 'partner' } });
+    expect(await flowOf(deps, f.partnerId)).toMatchObject({ registered: null, first_call: null, demo: 'together', negotiation: 'partner', updatedBy: 'Desk Agent for Anna' });
+    expect(deps.events.events).toMatchObject([{ command: 'deals.setFlow', actorKind: 'agent', actorUserId: 'u_anna', entityIds: [f.partnerId] }]);
+    // Null clears one stage and keeps the rest.
+    const next = await flowOf(deps, f.partnerId);
+    expect(value(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, demo: null, expectedUpdatedAt: next.updatedAt })))
+      .toMatchObject({ leads: { demo: null, negotiation: 'partner' } });
+  });
+
+  it('before the company’s first deal, answers file_not_found with what to do, makes no file and records nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const accountId = (await partnerChange(deps, anna, ANNA_CO, { kind: 'add', entity: 'account', values: { company: 'Acme' } })).entityId!;
+    const partnerId = (await partnerChange(deps, anna, ANNA_CO, { kind: 'add', entity: 'partner', values: { accountId, partnerType: 'reseller' } })).entityId!;
+    deps.events.events.length = 0;
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId, demo: 'us', expectedUpdatedAt: null }))
+      .toEqual({ ok: false, error: 'file_not_found', message: COPY.AGENT_DEAL_FLOW_FIRST_DEAL });
+    expect(await deps.directory.dealBook(ANNA_CO)).toBeNull();
+    expect(deps.events.events).toEqual([]);
+    // The tool's description says so before the agent tries.
+    expect(findTool('set_deal_flow')!.description).toContain('Before the company\'s first deal the answer is file_not_found: a person adds the first deal first.');
+  });
+
+  it('with no agreement yet, takes null and makes the first one', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    expect(value(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, registered: 'us', expectedUpdatedAt: null })))
+      .toMatchObject({ leads: { ...none, registered: 'us' } });
+  });
+
+  it('a stale updatedAt is a conflict and writes nothing', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    await agree(deps, f.partnerId, { ...none, demo: 'together' });
+    const before = await flowOf(deps, f.partnerId);
+    deps.events.events.length = 0;
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, demo: 'us', expectedUpdatedAt: '2020-01-01T00:00:00.000Z' }))
+      .toMatchObject({ ok: false, error: 'conflict', message: COPY.AGENT_CONFLICT });
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, demo: 'us', expectedUpdatedAt: null }))
+      .toMatchObject({ ok: false, error: 'conflict' });
+    expect(await flowOf(deps, f.partnerId)).toEqual(before);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('is refused at level read', async () => {
+    const { deps, ctx } = await setup('read');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    await agree(deps, f.partnerId, { ...none, demo: 'together' });
+    const before = await flowOf(deps, f.partnerId);
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId: f.partnerId, demo: 'us', expectedUpdatedAt: before.updatedAt }))
+      .toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await flowOf(deps, f.partnerId)).toEqual(before);
+  });
+
+  it('refuses no stage, a lead it does not know, and a key it does not take', async () => {
+    const { deps, ctx } = await setup('change');
+    const f = await withEverything(deps, anna, ANNA_CO);
+    for (const input of [
+      { partnerId: f.partnerId, expectedUpdatedAt: null },
+      { partnerId: f.partnerId, demo: 'them', expectedUpdatedAt: null },
+      { partnerId: f.partnerId, closing: 'us', expectedUpdatedAt: null },
+      { partnerId: f.partnerId, demo: 'us' },
+      { partnerId: f.partnerId, demo: 'us', expectedUpdatedAt: null, companyId: BEN_CO },
+    ]) {
+      const result = await runTool(ctx, 'set_deal_flow', input);
+      expect({ input, error: result.ok ? 'ok' : result.error }).toEqual({ input, error: 'invalid' });
+    }
+    expect((await readDeals(deps, anna, { companyId: ANNA_CO }))).toMatchObject({ ok: true, value: { value: { dealFlows: [] } } });
+  });
+
+  it('a partner type that is not there is refused, and Ben\'s is too', async () => {
+    const { deps, ctx } = await setup('change');
+    await withEverything(deps, anna, ANNA_CO);
+    const theirs = await withEverything(deps, ben, BEN_CO, 'Theirs');
+    const mine = await runTool(ctx, 'set_deal_flow', { partnerId: 'pa_nothing', demo: 'us', expectedUpdatedAt: null });
+    expect(mine).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await runTool(ctx, 'set_deal_flow', { partnerId: theirs.partnerId, demo: 'us', expectedUpdatedAt: null })).toEqual(mine);
+  });
+});
 
 describe('the change tools', () => {
   it('are the ones of spec 5.2 and the webhook ones of spec 7.1, at level change, never GET', () => {
@@ -588,6 +879,16 @@ describe('prepare_review', () => {
     expect(deps.events.events.filter((e) => e.command === 'reviews.open')).toHaveLength(1);
   });
 
+  it('answers the section Deals as its shown lines only, as get_review does', async () => {
+    const { deps, ctx } = await setup();
+    const f = await withEverything(deps, anna, ANNA_CO);
+    value(await addDeal(deps, anna, { companyId: ANNA_CO, values: { partnerId: f.partnerId, customer: 'Northwind', value: 424242 } }));
+    const answer = value(await runTool(ctx, 'prepare_review', { mapId: f.mapId, blockers: [{ title: 'No demo account' }] })) as { deals: Record<string, unknown> };
+    expect(Object.keys(answer.deals)).toEqual(['kind', 'lines']);
+    expect(JSON.stringify(answer.deals)).toContain('Northwind');
+    expect(JSON.stringify(answer.deals)).not.toMatch(/424242|stageSince|updatedBy|partnerOwnerId/);
+  });
+
   it('fills a reason for work not done, the numbers, and a blocker', async () => {
     const { deps, ctx } = await setup();
     const f = await withEverything(deps, anna, ANNA_CO);
@@ -635,6 +936,58 @@ describe('prepare_review', () => {
     const plan = await planOf(deps, f.mapId);
     expect(plan.reviewNumbers.map((n) => [n.key, n.actual])).toEqual([['dealsWon', 3]]);
     expect(plan.reviewItems.filter((i) => i.kind === 'blocker')).toEqual([]);
+  });
+
+  it('a number of another category is refused before anything is saved, the prep not even started', async () => {
+    const { deps, ctx } = await setup();
+    const f = await withEverything(deps, anna, ANNA_CO);
+    deps.events.events.length = 0;
+    const result = await runTool(ctx, 'prepare_review', {
+      mapId: f.mapId, numbers: [{ key: 'integrationUptime', actual: 99 }, { key: 'dealsWon', actual: 3 }], commitments: [{ title: 'Never written', side: 'us' }],
+    });
+    expect(result).toEqual({ ok: false, error: 'invalid', message: COPY.REVIEW_NUMBER_NOT_FOR_TYPE });
+    expect((await planOf(deps, f.mapId)).reviews).toEqual([]);
+    expect((await planOf(deps, f.mapId)).reviewNumbers).toEqual([]);
+    expect(deps.events.events).toEqual([]);
+  });
+
+  it('refuses another category\'s number for a hand-typed row of it too, and leaves the row as it is', async () => {
+    const { deps, ctx } = await setup();
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const opened = value(await runTool(ctx, 'prepare_review', { mapId: f.mapId, numbers: [{ key: 'dealsWon', actual: 1 }] })) as { review: { id: string } };
+    // A row of the product category reaches a channel review's file by hand.
+    const entry = (await deps.directory.map(f.mapId))!;
+    const mapFiles = (deps.maps as unknown as { files: Map<string, MapPlan> }).files;
+    const file = mapFiles.get(entry.fileId)!;
+    const typed = { ...file.reviewNumbers[0]!, id: 'rn_typed0', key: 'integrationUptime' as const, actual: 90 };
+    mapFiles.set(entry.fileId, { ...file, reviewNumbers: [...file.reviewNumbers, typed] });
+    const before = await planOf(deps, f.mapId);
+    deps.events.events.length = 0;
+    const result = await runTool(ctx, 'prepare_review', { mapId: f.mapId, numbers: [{ key: 'dealsWon', actual: 2 }, { key: 'integrationUptime', actual: 10 }] });
+    expect(result).toEqual({ ok: false, error: 'invalid', message: COPY.REVIEW_NUMBER_NOT_FOR_TYPE });
+    expect(await planOf(deps, f.mapId)).toEqual(before);
+    expect(deps.events.events).toEqual([]);
+    expect(opened.review.id).toBe(before.reviews[0]!.id);
+  });
+
+  it('saves a Channel number the model adds, with the target the review checks it against', async () => {
+    const { deps, ctx } = await setup();
+    const f = await withEverything(deps, anna, ANNA_CO);
+    const read = value(await readReview(deps, anna, { mapId: f.mapId }));
+    // The category numbers have no target before a review has held one; Would recommend us always has one.
+    const target = read.targets.recommend ?? null;
+    expect(target).not.toBeNull();
+    const answer = value(await runTool(ctx, 'prepare_review', {
+      mapId: f.mapId, numbers: [{ key: 'categoryNumber', actual: 4 }, { key: 'sellersAtPartner', actual: 9, note: 'Two teams' }, { key: 'recommend', actual: 8 }],
+    })) as ReviewAnswer & { questions: unknown };
+    const rows = (await planOf(deps, f.mapId)).reviewNumbers;
+    expect(rows.map((n) => [n.key, n.actual])).toEqual([['categoryNumber', 4], ['sellersAtPartner', 9], ['recommend', 8]]);
+    // Each saved with the target the review checks it against: none yet for the two Channel numbers.
+    expect(rows.map((n) => n.target)).toEqual([read.targets.categoryNumber ?? null, read.targets.sellersAtPartner ?? null, target]);
+    expect([rows[0]!.target, rows[1]!.target]).toEqual([null, null]);
+    expect(rows[2]!.target).toEqual(target);
+    expect(rows[1]).toMatchObject({ note: 'Two teams' });
+    expect(answer.questions).toMatchObject({ results: expect.any(String) });
   });
 
   it('before signing there is no review to prepare', async () => {

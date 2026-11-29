@@ -1,14 +1,16 @@
 // The review's present view (reviews spec 5.2): the review read-only and large, to share a screen in the meeting or print
 // to PDF on A4 or Letter, in the MAP's present layout (maps/present/present-view.tsx).
 import type { ReviewRead } from '@partner-desk/commands';
-import { currentHorizon, milestoneStatus, type IsoDate, type ReviewItemKind, type ScoreKey } from '@partner-desk/core';
+import { currentHorizon, milestoneStatus, scoreKeysOf, type IsoDate, type ReviewItemKind, type ScoreKey } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS, STAGE_LABELS } from '@partner-desk/method';
 import { COPY, MAP_EXIT_STATUS_LABELS } from '@partner-desk/copy';
 import { HealthBadge, MilestoneStatusTag, SideDot, StatusTag } from '@/maps/badges';
 import { formatMapDate, objectivesTitle, ourSideName, sideName, type SideNames } from '@/maps/format';
 import { sortActivities, sortMilestones } from '@/maps/view-model';
 import { CommitmentsTable } from './commitments-table';
-import { CASE_KEYS, formatScore, numberLabel, scoreKeysFor } from './review-model';
+import { DealLinesList } from './deal-lines-list';
+import { CASE_KEYS, formatScore, numberLabel, scoreLines, type ShareRow } from './review-model';
+import { ReviewQuestion } from './review-question';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
 
 export function ReviewPresent({ read, today, ourName, ownerName }: { read: ReviewRead; today: IsoDate; ourName: string; ownerName: string }) {
@@ -42,6 +44,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
         <>
           <section className="mt-10">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_RESULTS}</h2>
+            <ReviewQuestion category={read.category} area="results" large />
             {review.horizon === 1 && <p className="mt-2 text-base text-ink-2">{COPY.REVIEW_FIRST_ACTIVATION}</p>}
             <h3 className="mt-6 text-lg font-semibold">{COPY.REVIEW_WORK}</h3>
             {read.work.length === 0 ? <p className="mt-2 text-base text-ink-3">{COPY.REVIEW_NO_WORK}</p> : (
@@ -104,10 +107,14 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
             </div>
             <h3 className="mt-6 mb-2 text-lg font-semibold">{COPY.REVIEW_SCORECARD}</h3>
             <ScorecardTable readOnly noCase={CASE_KEYS.every((key) => targetOf(key) === null)} currency={read.caseCurrency}
-              rows={scoreKeysFor(read.categoryNumber).map((key): ScoreRow => ({
-                key, label: numberLabel(key, read.categoryNumber), actual: number(key)?.actual ?? null, target: targetOf(key),
-                source: number(key)?.source ?? null, note: number(key)?.note ?? '', suggestion: null,
-              }))}
+              rows={scoreLines(read.category, (key) => ({ actual: number(key)?.actual ?? null, target: targetOf(key) })).map((line): ScoreRow | ShareRow => {
+                if (line.kind === 'share') return line;
+                const key = line.key;
+                return {
+                  key, label: numberLabel(key, read.category), actual: number(key)?.actual ?? null, target: targetOf(key),
+                  source: number(key)?.source ?? null, note: number(key)?.note ?? '', suggestion: null,
+                };
+              })}
               map={{ done: read.work.filter((a) => a.status === 'done').length, total: read.work.length, health: read.health.health }} />
           </section>
 
@@ -125,13 +132,26 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
             </ul>
           </section>
 
+          {/* [builder's call] The present view shows the section read only, with no control, in the same place as the page. Costs if wrong: one block. */}
+          {read.deals.kind !== 'none' && (
+            <section className="mt-12">
+              <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_DEALS}</h2>
+              <div className="mt-3">
+                {(read.deals.kind === 'live' || read.deals.kind === 'kept') && <DealLinesList lines={read.deals.lines} large />}
+                {read.deals.kind === 'noLines' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_NOT_KEPT}</p>}
+                {read.deals.kind === 'unavailable' && <p className="text-base text-ink-3">{COPY.REVIEW_DEALS_UNAVAILABLE}</p>}
+              </div>
+            </section>
+          )}
+
           <section className="mt-12">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_NEXT}</h2>
+            <ReviewQuestion category={read.category} area="next" large />
             <h3 className="mt-4 text-lg font-semibold">{COPY.REVIEW_TARGETS_NEXT}</h3>
             <ul className="mt-2 grid gap-x-8 gap-y-1 text-base sm:grid-cols-2 print:grid-cols-2">
-              {scoreKeysFor(read.categoryNumber).map((key) => (
+              {scoreKeysOf(read.category).map((key) => (
                 <li key={key} className="flex justify-between gap-4">
-                  <span>{numberLabel(key, read.categoryNumber)}</span>
+                  <span>{numberLabel(key, read.category)}</span>
                   <span className="tabular-nums">{number(key)?.nextTarget == null ? '' : formatScore(key, number(key)!.nextTarget!, read.caseCurrency)}</span>
                 </li>
               ))}
@@ -148,6 +168,7 @@ export function ReviewPresent({ read, today, ourName, ownerName }: { read: Revie
 
           <section className="mt-12 break-inside-avoid">
             <h2 className="text-2xl font-semibold tracking-tight">{COPY.REVIEW_AREA_BLOCKERS}</h2>
+            <ReviewQuestion category={read.category} area="blockers" large />
             {items('blocker').length === 0 ? <p className="mt-2 text-base text-ink-3">{COPY.REVIEW_NO_BLOCKERS}</p> : (
               <ul className="mt-3 space-y-2 text-base">
                 {items('blocker').map((b) => (

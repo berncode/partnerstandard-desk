@@ -8,7 +8,7 @@ describe('newMapPlan', () => {
     );
     expect(plan).toEqual({
       info: { partnerId: 'p_abc123', partnerType: 'reseller', horizonDays: 90, laterHorizons: [], nextReviewDate: null },
-      objectives: [], activities: [], people: [], milestones: [], exitTriggers: [], reviews: [], reviewNumbers: [], reviewItems: [],
+      objectives: [], activities: [], people: [], milestones: [], exitTriggers: [], reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [],
     });
   });
 });

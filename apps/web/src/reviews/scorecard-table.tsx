@@ -9,8 +9,7 @@ import { cn } from '@/ui/cn';
 import { HealthBadge } from '@/maps/badges';
 import { InlineText } from '@/maps/components/inline-text';
 import { fieldControl, PillSelect } from '@/maps/pieces';
-import { CURRENCY_SIGN } from '@/cases/format';
-import { fieldAmount, formatScore, isMoney, parseAmount, scorePercent } from './review-model';
+import { fieldAmount, fieldUnit, formatScore, formatShare, isMoney, parseAmount, scorePercent, type FieldUnit, type ShareRow } from './review-model';
 
 export interface ScoreRow {
   key: ScoreKey;
@@ -22,12 +21,15 @@ export interface ScoreRow {
   note: string;
   /** What the actual could be, from the MAP, the account or the case: offered with one click while the actual is empty. */
   suggestion: number | null;
+  /** One line under the actual, such as what the deals list holds. */
+  hint?: string | null;
 }
 
 export type ScorePatch = Partial<Pick<ScoreRow, 'actual' | 'target' | 'source' | 'note'>>;
 
 export function ScorecardTable({ rows, noCase, map, currency = null, readOnly = false, onChange }: {
-  rows: ScoreRow[];
+  /** A share row (operating models) is worked out by the page and shown read only. */
+  rows: Array<ScoreRow | ShareRow>;
   /** The business case's currency, for the money: none without a case. */
   currency?: Currency | null;
   /** No target comes from a business case: the person types them (spec 5.4, Review Focus 5). */
@@ -56,9 +58,9 @@ export function ScorecardTable({ rows, noCase, map, currency = null, readOnly = 
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {rows.map((row) => (
-              <ScoreLine key={row.key} row={row} currency={currency} editable={editable} onChange={(patch) => onChange!(row.key, patch)} />
-            ))}
+            {rows.map((row) => ('kind' in row
+              ? <ShareLine key={row.key} row={row} />
+              : <ScoreLine key={row.key} row={row} currency={currency} editable={editable} onChange={(patch) => onChange!(row.key, patch)} />))}
             {map && (
               <tr className="align-top">
                 <th scope="row" className="py-2 pr-3 font-medium">{COPY.REVIEW_MAP_DONE}</th>
@@ -77,6 +79,25 @@ export function ScorecardTable({ rows, noCase, map, currency = null, readOnly = 
   );
 }
 
+/**
+ * A share of two numbers (operating models, decision 7): the model's definition under its name, its two percents, no
+ * field. [builder's call] Its "of target" cell is empty (a share's target is its own, not a number to reach for). Costs if
+ * wrong: a cell.
+ */
+function ShareLine({ row }: { row: ShareRow }) {
+  return (
+    <tr className="align-top">
+      <th scope="row" className="py-2 pr-3 font-normal">
+        <span className="block font-medium break-words">{row.label}</span>
+        <span className="mt-0.5 block text-xs text-ink-3 break-words">{row.hint}</span>
+      </th>
+      <td className="py-2 pr-3 tabular-nums">{formatShare(row.actual)}</td>
+      <td className="py-2 pr-3 tabular-nums">{formatShare(row.target)}</td>
+      <td className="py-2" />
+    </tr>
+  );
+}
+
 function ScoreLine({ row, currency, editable, onChange }: {
   row: ScoreRow; currency: Currency | null; editable: boolean; onChange: (patch: ScorePatch) => MapApplyOutcome;
 }) {
@@ -85,7 +106,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
   const money = isMoney(row.key);
   // Money is whole: the prefill offered is saved as shown.
   const suggestion = row.suggestion === null ? null : money ? Math.round(row.suggestion) : row.suggestion;
-  const field = money ? { sign: currency ? CURRENCY_SIGN[currency] : null } : undefined;
+  const unit = fieldUnit(row.key, currency);
   return (
     <tr className="align-top">
       <th scope="row" className="py-2 pr-3 font-normal">
@@ -109,7 +130,8 @@ function ScoreLine({ row, currency, editable, onChange }: {
       <td className="py-2 pr-3">
         {editable ? (
           <>
-            <NumberField value={row.actual} label={COPY.REVIEW_ACTUAL_OF(row.label)} money={field} onCommit={(actual) => onChange({ actual })} />
+            <NumberField value={row.actual} label={COPY.REVIEW_ACTUAL_OF(row.label)} unit={unit} onCommit={(actual) => onChange({ actual })} />
+            {row.hint && <p className="mt-1 text-xs text-ink-3">{row.hint}</p>}
             {row.actual === null && suggestion !== null && (
               <button type="button" onClick={() => onChange({ actual: suggestion })}
                 className="mt-1 rounded-md px-1 text-xs font-medium text-brand-strong underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
@@ -123,7 +145,7 @@ function ScoreLine({ row, currency, editable, onChange }: {
       </td>
       <td className="py-2 pr-3">
         {editable
-          ? <NumberField value={row.target} label={COPY.REVIEW_TARGET_OF(row.label)} money={field} onCommit={(target) => onChange({ target })} />
+          ? <NumberField value={row.target} label={COPY.REVIEW_TARGET_OF(row.label)} unit={unit} onCommit={(target) => onChange({ target })} />
           : <span className="tabular-nums">{row.target === null ? '' : show(row.target)}</span>}
       </td>
       <td className="py-2 tabular-nums text-ink-2">{percent === null ? '' : `${percent}%`}</td>
@@ -132,11 +154,12 @@ function ScoreLine({ row, currency, editable, onChange }: {
 }
 
 /**
- * A number typed by hand: saved on Enter or when the field is left; text such as "12k" is refused with why. Money
- * (`money`) shows whole, with the currency's sign before it when there is one.
+ * A number typed by hand: saved on Enter or when the field is left; text such as "12k" is refused with why. Its `unit`
+ * (`fieldUnit`): money shows whole, with the currency's sign before it when there is one; a percent number shows "%"
+ * after it and keeps its decimals, as typed.
  */
-export function NumberField({ value, label, money, onCommit, className }: {
-  value: number | null; label: string; money?: { sign: string | null } | undefined; onCommit: (value: number | null) => MapApplyOutcome;
+export function NumberField({ value, label, unit, onCommit, className }: {
+  value: number | null; label: string; unit?: FieldUnit | undefined; onCommit: (value: number | null) => MapApplyOutcome;
   className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -154,11 +177,11 @@ export function NumberField({ value, label, money, onCommit, className }: {
     const out = onCommit(parsed);
     if (!out.ok) setError(Object.values(out.fieldErrors ?? {})[0] ?? out.message);
   };
-  const shown = value !== null && money ? Math.round(value) : value;
+  const shown = value !== null && unit?.kind === 'money' ? Math.round(value) : value;
   return (
     <div className={cn('w-28', className)}>
       <div className="flex items-center gap-1">
-        {money?.sign && <span aria-hidden className="shrink-0 text-xs text-ink-3">{money.sign}</span>}
+        {unit?.kind === 'money' && unit.sign && <span aria-hidden className="shrink-0 text-xs text-ink-3">{unit.sign}</span>}
         <input type="text" inputMode="decimal" aria-label={label} aria-invalid={error ? true : undefined}
           value={draft ?? fieldAmount(shown)}
           onChange={(e) => { setDraft(e.target.value); setError(null); }}
@@ -174,6 +197,7 @@ export function NumberField({ value, label, money, onCommit, className }: {
             }
           }}
           className={cn(fieldControl, 'h-8 min-w-0 text-right tabular-nums')} />
+        {unit?.kind === 'percent' && <span aria-hidden className="shrink-0 text-xs text-ink-3">%</span>}
       </div>
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>

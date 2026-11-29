@@ -170,11 +170,11 @@ describe('createCase', () => {
   it('starts with no program when the type has none, and says so', async () => {
     const deps = await setup();
     const reseller = await addPartnerType(deps);
-    const technology = await addPartnerType(deps, 'technology', 'Bolt');
+    const data = await addPartnerType(deps, 'data', 'Bolt');
     const a = (await read(deps, value(await createCase(deps, owner, { companyId, partnerId: reseller })).caseId)).value;
     expect(a).toMatchObject({ programId: null, notes: ['no-program'] });
-    const b = (await read(deps, value(await createCase(deps, owner, { companyId, partnerId: technology })).caseId)).value;
-    expect(b).toMatchObject({ programId: null, notes: ['no-program-type'], partner: 'Bolt', partnerType: 'technology' });
+    const b = (await read(deps, value(await createCase(deps, owner, { companyId, partnerId: data })).caseId)).value;
+    expect(b).toMatchObject({ programId: null, notes: ['no-program-type'], partner: 'Bolt', partnerType: 'data' });
   });
 
   it('refuses a program of another type, of another company, or one that is not there', async () => {

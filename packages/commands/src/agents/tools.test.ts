@@ -58,13 +58,27 @@ describe('the agent tool registry', () => {
     }
   });
 
-  it('the read tools are the fourteen of spec 5.1, list_webhooks (spec 7.1) and list_proposals (proposals spec 6.2), all GET', () => {
+  it('the read tools are the fourteen of spec 5.1, list_webhooks (spec 7.1) and list_proposals (proposals spec 6.2), and get_deal_flow and get_operating_model (operating models), all GET', () => {
     const read = AGENT_TOOLS.filter((t) => t.level === 'read');
     expect(read.map((t) => t.name).sort()).toEqual([
-      'get_case', 'get_company_facts', 'get_map', 'get_market', 'get_partner', 'get_program', 'get_review', 'list_cases', 'list_maps',
-      'list_markets', 'list_partners', 'list_programs', 'list_proposals', 'list_reviews', 'list_webhooks', 'this_week',
+      'get_case', 'get_company_facts', 'get_deal_flow', 'get_map', 'get_market', 'get_operating_model', 'get_overview', 'get_partner', 'get_program', 'get_review',
+      'list_cases', 'list_deals', 'list_maps', 'list_markets', 'list_partners', 'list_programs', 'list_proposals', 'list_registrations', 'list_reviews', 'list_webhooks', 'this_week',
     ]);
     for (const t of read) expect(t.rest.method).toBe('GET');
+  });
+
+  it('registrations have one tool, a read: none gives access, accepts, declines or extends one', () => {
+    expect(AGENT_TOOLS.filter((t) => /registration|access|accept|decline|extend/.test(t.name)).map((t) => `${t.name} ${t.level} ${t.rest.method}`))
+      .toEqual(['list_registrations read GET']);
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_registrations')!.rest.path).toBe('/registrations');
+    expect(toolsFor('read').map((t) => t.name)).toContain('list_registrations');
+  });
+
+  it('deals have four tools: list_deals, get_deal_flow, update_deal and set_deal_flow, none to add, import, remove or start a new file for one', () => {
+    expect(AGENT_TOOLS.filter((t) => /deal/.test(t.name)).map((t) => `${t.name} ${t.level}`).sort()).toEqual(['get_deal_flow read', 'list_deals read', 'set_deal_flow change', 'update_deal change']);
+    const dir = fileURLToPath(new URL('.', import.meta.url));
+    const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+    for (const file of sources) expect({ file, adds: /\b(addDeal|importDeals|removeDeal|recreateDealBook)\b/.test(readFileSync(join(dir, file), 'utf8')) }).toEqual({ file, adds: false });
   });
 
   it('toolsFor: read and calc always, change at change or propose, propose at propose only', () => {
@@ -156,7 +170,7 @@ describe('runTool', () => {
 
   it('a tool with no input takes a missing input as empty', async () => {
     const ctx = await agentContext(makeTestDeps(), { ...who, level: 'read' });
-    expect(await runTool(ctx, 'this_week', undefined)).toEqual(ok({ reviews: [], needYou: [], due: [], waiting: [], proposalsWaiting: 0 }));
+    expect(await runTool(ctx, 'this_week', undefined)).toEqual(ok({ reviews: [], needYou: [], due: [], waiting: [], quiet: [], registrations: [], proposalsWaiting: 0 }));
   });
 });
 

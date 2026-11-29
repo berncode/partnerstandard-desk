@@ -3,7 +3,7 @@
 // The words come from COPY.
 
 import { useId, useRef } from 'react';
-import { BENEFITS, levelNames, type BenefitGroup, type Level, type OwnBenefit, type Program } from '@partner-desk/core';
+import { benefitsFor, levelNames, type BenefitGroup, type Level, type OwnBenefit, type Program } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { useViewer } from '@/storage-context';
 import { cn } from '@/ui/cn';
@@ -85,7 +85,7 @@ export function BenefitList({ program: p, tier, onChange }: { program: Program; 
 
   return (
     <div className="grid gap-3.5">
-      {BENEFITS.map(({ g, items }) => {
+      {benefitsFor(p.type).map(({ g, items }) => {
         const heading = `${base}-${g.replace(/\W+/g, '-')}`;
         return (
           <div key={g} role="group" aria-labelledby={heading}>

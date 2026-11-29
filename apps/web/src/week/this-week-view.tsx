@@ -1,34 +1,38 @@
 'use client';
 
-// New for PartnerStandard Desk (reviews spec 4.1), laid out as shadcn's dashboard blocks in Recruitment's look: four cards, top
-// to bottom. This page only reads; the one write is "Mark done" on a Due line, which goes through the MAP's own change
-// (`mapChange`, so `changeMap`), with the MAP's Undo toast and its "Updated elsewhere" message.
-import type { WeekProposal } from '@partner-desk/commands';
+// New for PartnerStandard Desk (reviews spec 4.1), laid out as shadcn's dashboard blocks in Recruitment's look: cards, top
+// to bottom. This page only reads; its writes are "Mark done" on a Due line and the three buttons on a quiet partner, which go
+// through the MAP's own change (`mapChange`, so `changeMap`) or `partnerChange`, with an Undo toast and the "Updated elsewhere" message.
+import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { Activity, IsoDate, ThisWeek } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { mapChange } from '@/app/(signed-in)/actions/maps';
+import { partnerChange } from '@/app/(signed-in)/actions/partners';
 import { proposalAccept, proposalReject } from '@/app/(signed-in)/actions/proposals';
 import { ReconnectBanner } from '@/editor/reconnect-banner';
 import { useViewer } from '@/storage-context';
 import { formatMapDate } from '@/maps/format';
 import { sonnerNotify } from '@/maps/notify';
 import { mapPath } from '@/maps/plan-card';
-import type { RemoteResult } from '@/maps/remote';
+import type { RemoteResult, SaveBefore, UndoInput } from '@/maps/remote';
+import { partnerHref } from '@/partner/partner-model';
 import { isMarketKind, refusalText } from '@/proposals/proposal-model';
 import { noteAnswered } from '@/proposals/waiting-store';
 import { reviewPath } from '@/reviews/review-model';
 import { Button } from '@/ui/button';
 import { AppLink, usePreviewPathname } from '@/ui/preview';
+import { QuietLines, type QuietChangePartner } from './quiet-lines';
 import { ProposalLines, type WeekAnswer } from './proposal-lines';
 import { describeNeed } from './reasons';
+import { RegistrationLines } from './registration-lines';
 import { Section } from './section';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
 import type { StorageKind } from '@/storage-kind';
 
-type ChangeMap = (input: { mapId: string; change: unknown }) => Promise<RemoteResult>;
+type ChangeMap = (input: { mapId: string; change: unknown; undo?: UndoInput; before?: SaveBefore }) => Promise<RemoteResult>;
 type Answered = { ok: true } | { ok: false; error: string; message: string };
 /** How This week answers a proposal: the server actions in the app, stand-ins in a preview. */
 export interface ProposalAnswers {
@@ -125,7 +129,7 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
     <ul className="divide-y divide-line">
       {lines.slice(0, limit).map((line) => (
         <li key={line.partnerId}>
-          <AppLink href={`/partners/${line.accountId}`} className={LINE}>
+          <AppLink href={partnerHref(line.accountId, line.partnerType, line.reason === 'mapNotAgreed' ? 'plan' : 'recruitment')} className={LINE}>
             <span className="min-w-0 font-medium break-words">{line.name}</span>
             <span className="text-sm text-ink-3">
               {PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}
@@ -138,13 +142,15 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
 }
 
 /**
- * This week's sections: the waiting proposals first, when any wait, then the four. `change` is the MAP's change action;
+ * This week's sections: the registrations that wait, then the waiting proposals, each only when any wait, then the reviews, needs, due and waiting, and the quiet partners when there are any. `change` is the MAP's change action;
  * tests and previews give their own, and `answers` the same for proposals. `timeZone` and `now` (the time of the read) date the proposals; `storage` is for Reconnect Google.
  */
-export function ThisWeekView({ week, today, change = mapChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {
-  week: ThisWeek & { proposals?: WeekProposal[] };
+export function ThisWeekView({ week, today, change = mapChange, partner = partnerChange, answers = SERVER_ANSWERS, timeZone = DEFAULT_TIME_ZONE, now, storage = 'google' }: {
+  week: ThisWeek & { proposals?: WeekProposal[]; registrations?: WeekRegistration[] };
   today: IsoDate;
   change?: ChangeMap;
+  /** The partner's change action, for the exit button; tests and previews give their own. */
+  partner?: QuietChangePartner;
   answers?: ProposalAnswers;
   timeZone?: string;
   now?: string;
@@ -155,6 +161,7 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
   const preview = usePreviewPathname() !== null;
   const refresh = () => { if (!preview) router.refresh(); };
   const proposals = week.proposals ?? [];
+  const registrations = week.registrations ?? [];
   const [readAt] = useState(() => now ?? new Date().toISOString());
   // Proposals answered here: one line at once, until the next read leaves them out.
   const [answered, setAnswered] = useState<Readonly<Record<string, WeekAnswer>>>({});
@@ -214,6 +221,16 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
     return next;
   });
 
+  // Quiet partners saved here: gone from the list at once, back if the save fails or is undone.
+  const [quietGone, setQuietGone] = useState<ReadonlySet<string>>(new Set());
+  const setQuietGoneOf = (id: string, isGone: boolean) => setQuietGone((prev) => {
+    const next = new Set(prev);
+    if (isGone) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+  const quiet = week.quiet.filter((q) => !quietGone.has(q.partnerId));
+
   const due = week.due
     .map((g) => ({ ...g, activities: g.activities.filter((a) => !gone.has(a.activity.id)) }))
     .filter((g) => g.activities.length > 0);
@@ -232,9 +249,11 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
     setGoneOf(activity.id, true);
     let result: RemoteResult;
     try {
+      // The row's "updated by" as this page shows it, beside the stamp it expects: its token signs both for its Undo (issue 16).
       result = await change({
         mapId,
         change: { kind: 'update', entity: 'activity', id: activity.id, patch: { status: 'done' }, expectedUpdatedAt: activity.updatedAt },
+        before: { updatedBy: activity.updatedBy },
       });
     } catch {
       setGoneOf(activity.id, false);
@@ -254,6 +273,8 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
           kind: 'update', entity: 'activity', id: activity.id, patch: { status: activity.status, completedDate: activity.completedDate },
           expectedUpdatedAt: producedAt,
         },
+        // Its save's token puts the MAP's "last saved" date back, and the row's stamp from before Mark done (issue 16).
+        ...(result.undoToken ? { undo: { token: result.undoToken } } : {}),
       }).catch(() => null);
       if (back?.ok) {
         setGoneOf(activity.id, false);
@@ -266,6 +287,11 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
   return (
     <div className="grid gap-4">
       {reconnect && <ReconnectBanner next={PATH} storage={storage} />}
+      {registrations.length > 0 && (
+        <Section title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
+          {(limit) => <RegistrationLines lines={registrations} limit={limit} timeZone={timeZone} />}
+        </Section>
+      )}
       {proposals.length > 0 && (
         <Section title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
           {(limit) => (
@@ -280,6 +306,14 @@ export function ThisWeekView({ week, today, change = mapChange, answers = SERVER
       <Section title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
         {(limit) => <NeedLines lines={week.needYou} titles={titles} limit={limit} />}
       </Section>
+      {quiet.length > 0 && (
+        <Section title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
+          {(limit) => (
+            <QuietLines lines={quiet} today={today} limit={limit} readOnly={reconnect || viewer} change={change} partner={partner}
+              onGone={setQuietGoneOf} onReconnect={() => setReconnect(true)} refresh={refresh} />
+          )}
+        </Section>
+      )}
       <Section title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
         {(limit) => <DueLines groups={due} today={today} limit={limit} onDone={viewer ? null : markDone} />}
       </Section>

@@ -118,7 +118,7 @@ function AddPartner({ onClose }: { onClose: () => void }) {
 /** *Open it* for a company found by the duplicate check; while its add is still being saved, "Saving…" in its place. */
 function OpenIt({ id, type }: { id: string | null; type: string }) {
   if (id === null) return <span className="inline-flex h-8 items-center text-xs text-ink-3">{COPY.SAVING}</span>;
-  return <Link href={partnerHref(id, type)} className={buttonVariants({ size: 'sm' })}>{COPY.OPEN_IT}</Link>;
+  return <Link href={partnerHref(id, type, 'recruitment')} className={buttonVariants({ size: 'sm' })}>{COPY.OPEN_IT}</Link>;
 }
 
 /**

@@ -11,6 +11,7 @@ import { buildSamplePlan } from '@partner-desk/method';
 import { sampleCase } from './case-store.contract';
 import { sampleFacts } from './company-facts-store.contract';
 import { createDatabaseCaseStore } from './database/case-store';
+import { createDatabaseDealBookStore } from './database/deal-book-store';
 import { exportWorkFile } from './database/export';
 import { createDatabaseMapStore } from './database/map-store';
 import { createDatabaseMarketStore } from './database/market-store';
@@ -19,6 +20,8 @@ import { createDatabasePartnerBookStore } from './database/partner-book-store';
 import { createDatabaseCompanyFactsStore, createDatabaseProgramStore } from './database/program-store';
 import { sampleProgram } from './program-store.contract';
 import type { Cell } from './sheet-codec/grid';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT, type WorkbookLayout } from './sheet-codec/layouts';
+import { MAP_LAYOUT } from './sheet-codec/map-layout';
 import { CURRENT_SCHEMA_VERSIONS, OLDEST_READABLE_VERSIONS, WORKBOOK_KINDS, type WorkbookKind } from './sheet-codec/version';
 
 const PAGE = fileURLToPath(new URL('../../../docs/file-format.md', import.meta.url));
@@ -27,6 +30,7 @@ const END = '<!-- end of generated -->';
 
 const TITLES: Record<WorkbookKind, string> = {
   partners: 'Partners', market: 'A market', program: 'A program', companyFacts: 'Company facts', businessCase: 'A business case', map: 'A MAP',
+  deals: 'Deals',
 };
 /** Tabs the app writes for people to read and never reads back. */
 const VIEWS = new Set(['Start here', 'Program Sheet', 'Public page']);
@@ -38,6 +42,11 @@ const FIXED_FIELD_TABS = new Set(['Market', 'Plan']);
 const KEYED: Record<string, string> = { Benefits: 'Key', Requirements: 'Requirement' };
 /** Tables of exactly one row, written in place (case-layout.ts). */
 const ONE_ROW = new Set(['Partner type']);
+/** The kinds with a row layout (layouts.ts, map-layout.ts). */
+const LAYOUTS: Partial<Record<WorkbookKind, WorkbookLayout<string>>> = { partners: PARTNERS_LAYOUT, market: MARKET_LAYOUT, map: MAP_LAYOUT, deals: DEALS_LAYOUT };
+/** Tabs added without a new format version (every layout's `addedTabs`): a file made before them reads as having no rows there. */
+const ADDED_TABS: Partial<Record<WorkbookKind, Set<string>>> = Object.fromEntries(Object.entries(LAYOUTS).map(([kind, layout]) =>
+  [kind, new Set((layout.addedTabs ?? []).map((entity) => layout.tabs[entity]!))]));
 
 /** Each kind as the app makes it, from the contract tests' samples. */
 async function workbooks(): Promise<Array<[WorkbookKind, Array<{ title: string; rows: Cell[][] }>]>> {
@@ -54,6 +63,7 @@ async function workbooks(): Promise<Array<[WorkbookKind, Array<{ title: string; 
     ['companyFacts', (await createDatabaseCompanyFactsStore(options).create(owner, company, sampleFacts())).fileId],
     ['businessCase', (await createDatabaseCaseStore(options).create(owner, company, sampleCase())).fileId],
     ['map', (await createDatabaseMapStore(options).create(owner, company, { ...plan, info: { ...plan.info, partnerType: 'reseller' } }, 'Acme')).fileId],
+    ['deals', (await createDatabaseDealBookStore(options).create(owner, company)).fileId],
   ];
   return Promise.all(made.map(async ([kind, fileId]) => {
     const out = await exportWorkFile(files, fileId);
@@ -91,6 +101,7 @@ async function generated(): Promise<string> {
       else if (KEYED[title]) holds = `One row each, found by its \`${KEYED[title]}\`, under the columns ${list(header)}.`;
       else if (header.some((c) => /^id$/i.test(String(c)))) holds = `One row each, found by its id, under the columns ${list(header)}.`;
       else holds = `A list, kept whole: one row each, in order, under the columns ${list(header)}.`;
+      if (ADDED_TABS[kind]?.has(title)) holds += ' A file without this tab reads as having none, and gets the tab on its next save, at the same version.';
       out.push(`| \`${title}\` | ${holds} |`);
     }
     out.push('');

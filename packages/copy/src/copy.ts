@@ -1,3 +1,5 @@
+import { PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
+
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
   return typeLabel.replace(/\p{L}+/gu, (word) => (/^\p{Lu}\p{Ll}*$/u.test(word) ? word.toLowerCase() : word));
@@ -5,6 +7,10 @@ function plainType(typeLabel: string): string {
 
 /** The label of the partner type Other, as PARTNER_TYPE_LABELS has it. It reads "partner" in a sentence. */
 const OTHER_LABEL = 'Other';
+/** The People section on a partner's page, and its Access button: named again where a line points at them. */
+const PEOPLE_TITLE = 'People';
+const ACCESS_BUTTON = 'Access';
+const CHANGE_PEOPLE_BUTTON = 'Change';
 
 /** The type as a noun after "your": "reseller", "OEM partner"; "partner" for Other. */
 function typeNoun(typeLabel: string): string {
@@ -19,6 +25,19 @@ export function typeWithArticle(typeLabel: string): string {
 
 /** Why a partner type of Other has no program (shown grayed out, in Program Designer's style for the other types). */
 export const PROGRAM_OTHER_REASON = 'Not covered: a partnership that fits none of the types has no standard program.';
+
+/** The Overview's three periods, as core names them (`OVERVIEW_PERIODS`). */
+type OverviewPeriodKey = 'quarter' | 'last-quarter' | 'last-12-months';
+/** An Overview period inside a sentence: "2 reviews this quarter", "in the last 12 months". */
+function inThePeriod(period: OverviewPeriodKey): string {
+  return { quarter: 'this quarter', 'last-quarter': 'last quarter', 'last-12-months': 'in the last 12 months' }[period];
+}
+
+/**
+ * What a channel review's seller did in the period, in the screens' words (operating models, decision 10): how many deals
+ * they registered, the stage names of the open deals they own, and the days their deals were won and lost, newest first.
+ */
+export interface SellerDidWords { registered: number; open: readonly string[]; won: readonly string[]; lost: readonly string[] }
 
 /** Every message a user reads from core and commands. One place, so the owner can review the words. */
 export const COPY = {
@@ -57,6 +76,198 @@ export const COPY = {
   /** A second section of one type on an account. `typeLabel` is the partner type's label, as PARTNER_TYPE_LABELS has it. */
   ALREADY_THIS_TYPE: (company: string, typeLabel: string) => `${company} is already ${typeWithArticle(typeLabel)}.`,
   TYPE_FIXED: 'The partner type can’t change. Add the right type, then delete the wrong one.',
+  /** A text field of a deal over its limit. */
+  DEAL_TOO_LONG: (max: number) => `Keep this to ${max} characters or fewer.`,
+  /** A pasted deal row the app can't read. `allowed` lists the labels it does read. */
+  DEAL_IMPORT_BAD_VALUE: (value: string) => `We couldn’t read “${value}” as a number. Use a number, like 12000.`,
+  /** A pasted value such as "12.000": a dot before three digits may be a decimal mark or a thousands mark. */
+  DEAL_IMPORT_UNCLEAR_VALUE: (value: string) =>
+    `We couldn’t tell whether “${value}” means ${Number(value)} or ${Number(value.replace('.', ''))}. Write it without the dot.`,
+  DEAL_IMPORT_BAD_STATUS: (value: string, allowed: string) => `“${value}” isn’t a status. Use one of: ${allowed}.`,
+  DEAL_IMPORT_BAD_DATE: (value: string) => `We couldn’t read “${value}” as a date. Use the form 2026-12-31.`,
+  DEAL_IMPORT_BAD_BROUGHT_BY: (value: string, allowed: string) => `“${value}” isn’t a choice for who brought the deal. Use one of: ${allowed}.`,
+  DEAL_IMPORT_NEEDS_DATE: 'A won or lost deal needs a date in Closed on, like 2026-10-31.',
+  DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
+  /** A field the CRM holds, on a deal that comes from it. */
+  CRM_HELD: (crm: string) => `Change this in ${crm}.`,
+  /** A deal from the CRM can't be removed here. */
+  CRM_REMOVE_THERE: (crm: string) => `Remove it in ${crm}, or clear its partner there.`,
+  /** A deal whose brought by is Not set yet is a problem until someone picks it in Desk. */
+  CRM_PROBLEM_BROUGHT_BY: (deal: string) => `Who brought ${deal}? Set it on the deal.`,
+  /** A connected CRM older than PartnerStandard Desk supports. `version` as the CRM gives it, without a leading v. */
+  CRM_OLD_VERSION: (crm: string, version: string) => `This ${crm} is version ${version}. PartnerStandard Desk needs 2.50 or newer.`,
+  /** The CRM refused the key (it was revoked, mistyped, or may not do what is needed). */
+  CRM_KEY_REFUSED: (crm: string) => `${crm} didn’t accept the key. Paste a new one on Settings, under CRM.`,
+  /** The CRM didn't answer, or answered in a way PartnerStandard Desk can't read. */
+  CRM_UNREACHABLE: (crm: string) => `PartnerStandard Desk couldn’t reach ${crm} at this address.`,
+  /** Hosted: a CRM address that isn't public https (a private network, plain http, another scheme). */
+  CRM_ADDRESS: 'PartnerStandard Desk can only connect to a public https address.',
+  /** Who wrote what a read of the CRM brought into the Deals file (its Updated by). */
+  CRM_STAMP: (crm: string) => `From ${crm}`,
+  /** While a CRM is connected, Add deal and Paste a table are off: a new deal starts in the CRM. */
+  CRM_ADD_THERE: (crm: string) => `New deals start in ${crm}: add the deal there and pick the partner.`,
+  /** The stage match is saved only when every stage of the CRM has a stage here. */
+  CRM_STAGES_MISSING: 'Every stage needs a match.',
+  /** Settings, CRM panel (design-crm-connection, "Connecting"). */
+  CRM_TITLE: 'CRM',
+  CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
+  CRM_KIND_LABEL: 'CRM',
+  CRM_ADDRESS_LABEL: 'Twenty address',
+  CRM_ADDRESS_HINT: 'The address you open Twenty at, for example https://crm.example.com.',
+  CRM_KEY_LABEL: 'API key',
+  CRM_KEY_HINT: 'Make one in Twenty under Settings, APIs & Webhooks, and name it PartnerStandard Desk. It needs access to the data model, so PartnerStandard Desk can add the field Partner.',
+  CRM_CONNECT: 'Connect',
+  CRM_PREVIEW_TITLE: 'PartnerStandard Desk will add to Twenty',
+  CRM_PREVIEW_FIELD: 'The field Partner on opportunities, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.',
+  CRM_PREVIEW_LOST: 'Also add the stage Lost, so a lost deal can be closed in Twenty',
+  CRM_SET_UP: 'Add to Twenty',
+  CRM_FIELD_THERE: 'Twenty already has the field Partner.',
+  CRM_FIELD_WRONG: 'Twenty has a field named Partner that isn’t a link to a company. Rename it in Twenty, then press Check again.',
+  CRM_BY_HAND: 'This key may not change Twenty’s data model. Add the field by hand: in Twenty, open Settings, Data model, Opportunities, and add a Relation field named Partner that points to Companies. Then press Check again.',
+  CRM_CHECK_AGAIN: 'Check again',
+  CRM_STAGES_TITLE: 'Match the stages',
+  CRM_STAGES_INTRO: 'For each stage in Twenty, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?',
+  CRM_STAGES_SAVE: 'Save the stages',
+  CRM_PICK_ONE: 'Pick one',
+  CRM_PARTNERS_TITLE: 'Match the partners',
+  CRM_PARTNERS_INTRO: 'PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.',
+  CRM_NO_MATCH: 'No match yet',
+  /** A partner row's search for its company in the CRM by name, when its website and name differ there. */
+  CRM_FIND: 'Find in Twenty',
+  /** The search found nothing [builder's call: a line of its own, so a search never seems to do nothing]. */
+  CRM_FIND_NONE: 'Twenty has no company by that name.',
+  CRM_PARTNERS_SAVE: 'Save the partners',
+  CRM_PARTNERS_MORE: 'Look up more partners',
+  CRM_TOO_SLOW: (crm: string) => `${crm} answered too slowly. Try again in a minute.`,
+  CRM_CONNECTED: (crm: string) => `Connected to ${crm}. PartnerStandard Desk reads it every 15 minutes.`,
+  /** Once, right after the match: what its first read brought. The second sentence only when a deal needs a person. */
+  CRM_FIRST_READ: (deals: number, problems: number) => {
+    const came = deals === 0 ? 'No deals came in from Twenty yet.' : `${deals} ${deals === 1 ? 'deal' : 'deals'} came in from Twenty.`;
+    return problems === 0 ? came : `${came} ${problems} ${problems === 1 ? 'needs' : 'need'} you.`;
+  },
+  CRM_KEY_SHOWN: (last4: string) => `Key ending in ${last4}`,
+  CRM_READ_NOW: 'Read now',
+  CRM_READ_DONE: 'Read.',
+  CRM_MATCH_AGAIN: 'Change the match',
+  /** Disconnect (part 2, point 9): Desk stops reading, keeps the matches, and leaves everything in the CRM as it is. */
+  CRM_DISCONNECT: 'Disconnect',
+  CRM_DISCONNECT_TITLE: (crm: string) => `Disconnect ${crm}?`,
+  CRM_DISCONNECT_TEXT: (crm: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field Partner too.`,
+  CRM_DISCONNECTED: (crm: string) => `Disconnected from ${crm}.`,
+  CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.`,
+  /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
+  CRM_OTHER_ADDRESS: (crm: string, address: string) => `PartnerStandard Desk has deals from the ${crm} at ${address}. Connect that address again.`,
+  CRM_CONNECT_AGAIN: 'Connect again',
+  CRM_LOADING: 'Looking at Twenty…',
+  /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
+  CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
+  CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
+  /** Connected but not matched yet: the Deals list works as without a CRM, and says where to finish. */
+  CRM_FINISH: (crm: string) => `Finish connecting ${crm} on Settings: match the stages and the partners.`,
+  CRM_OPEN: (crm: string) => `Open in ${crm}`,
+  CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
+  CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,
+  CRM_PROBLEM_STAGE: (deal: string, stage: string) => `${deal} is at the stage ${stage}, which has no match. It keeps its last stage here.`,
+  CRM_PROBLEM_CURRENCY: (deal: string, code: string) => `${deal}: value in ${code} in Twenty. It shows no value here and counts in no sum.`,
+  /** The problem can't name the company; it also means the partner type of the match has ended. */
+  CRM_PROBLEM_PARTNER: (deal: string) => `${deal} names a partner in Twenty that isn’t matched here, or whose partnership has ended.`,
+  CRM_PROBLEM_TYPE: (deal: string, company: string) => `${deal}: ${company} is more than one partner type here. Which one is it?`,
+  CRM_PROBLEM_TWO: (deal: string) => `${deal} names two partners in Twenty. It shows for neither until one is left.`,
+  CRM_PROBLEM_SAME: (deal: string, other: string) => `${deal} may be the same deal as ${other}.`,
+  /** The CRM cleared or changed the partner of a deal that partner's registration still protects. `until`: its last day. */
+  CRM_PROBLEM_PROTECTED: (crm: string, partner: string, deal: string, until: string) =>
+    `${crm} no longer names ${partner} on ${deal}; their registration protects it until ${until}.`,
+  CRM_MATCH_STAGES: 'Match the stages',
+  CRM_MATCH_PARTNERS: 'Match the partners',
+  /** The CRM refused a new company: a company in its trash has that website. */
+  CRM_IN_TRASH: (crm: string, domain: string) =>
+    `${crm} has a company with the website ${domain} in its trash. Restore it there or delete it for good, then try again.`,
+  /** A deal Desk would create in the CRM is at a Desk stage no CRM stage is matched to. `stage`: the Desk stage's label. */
+  CRM_NO_STAGE_FOR: (crm: string, stage: string) => `No stage in ${crm} is matched to ${stage}. Change the match on Settings.`,
+  /** A CRM deal that names another partner can't be linked to this one. */
+  CRM_LINK_OTHER: (crm: string, partner: string) => `This deal names ${partner} as partner in ${crm}.`,
+  /** The owner's Deals page while connected: the open deals Desk had before, each linked or created there once (part 2). */
+  EARLIER_TITLE: (crm: string) => `Deals not in ${crm} yet`,
+  EARLIER_INTRO: (crm: string) =>
+    `These open deals were here before ${crm} was connected. Link each to its deal in ${crm}, or create it there. A deal you leave stays in PartnerStandard Desk only.`,
+  EARLIER_NO_MATCH: (crm: string) => `No open deal at this customer in ${crm}.`,
+  EARLIER_LINK: 'Link',
+  EARLIER_CREATE: (crm: string) => `Create in ${crm}`,
+  /** Asks the CRM what it has at the customers, only when pressed: each lookup spends Twenty's requests a minute. */
+  EARLIER_LOOK_UP: (crm: string) => `Look up in ${crm}`,
+  /** The deals are looked up 10 at a time. */
+  EARLIER_MORE: 'Look up more deals',
+  /** A deal stays with the partner it was added to. */
+  DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
+  /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */
+  DEAL_STAGE_PICK: 'Pick a stage: Registered, First call, Demo or Negotiation.',
+  /** A lead set for a deal that is won or lost: a lead holds for an open deal's stage only. */
+  DEAL_LEAD_CLOSED: 'A won or lost deal has no lead.',
+  /** A partner registers a deal: the customer's website is needed to tell customers apart. */
+  REGISTRATION_WEBSITE: 'Enter the customer’s website, like northwind.example.',
+  /** The same person registers the same customer again while the first waits. `date` is the first one's day. */
+  REGISTER_TWICE: (date: string) => `You registered this customer on ${date} already.`,
+  /** The same again while the first was accepted and its deal is still open. `date` is the first one's day. */
+  REGISTER_TWICE_OPEN: (date: string) => `You registered this customer on ${date} already, and that deal is still open.`,
+  /** Accepting or declining a registration that was answered already. */
+  REGISTRATION_ANSWERED: 'This registration was answered already. The list now shows the answer.',
+  /** Accepting a registration onto a deal on the list: the deal is under another partner type than the registration. */
+  REGISTRATION_ONTO_OTHER_TYPE: 'This deal is on your list under another partner type.',
+  /** ... onto a deal that is won or lost. */
+  REGISTRATION_ONTO_CLOSED: 'This deal is won or lost already.',
+  REGISTRATION_REASON: 'Pick a reason.',
+  /** A person at a partner registers a deal for a partner type that isn't signed yet. */
+  REGISTER_NOT_SIGNED: 'This partnership isn’t signed yet. You can register deals once it is.',
+  /** ... for a partner type that was closed or has exited. */
+  REGISTER_ENDED: 'This partnership has ended. No new deals can be registered.',
+  /** Too many registrations from one link or one place in an hour. */
+  REGISTER_LIMITED: 'Too many registrations at once. Try again in an hour.',
+  /** The company's Deals file can't be used right now (none, or its Google access is broken). */
+  REGISTER_UNAVAILABLE: 'Registering doesn’t work right now. Try again later, or tell your contact.',
+  /** The page of a person at a partner: "Register a deal" (the company's name, else the owner's) and the company's rules. */
+  REGISTER_TITLE: (company: string) => `Register a deal with ${company}`,
+  REGISTER_SIGNED_IN_AS: (name: string, partner: string) => `Signed in as ${name}, ${partner}.`,
+  REGISTER_RULE_PROTECT: (days: number) => `A deal you register is protected for ${days === 1 ? '1 day' : `${days} days`} from the day you register it.`,
+  /** Not shown when Company facts gives 0 days to extend. */
+  REGISTER_RULE_EXTEND: (days: number) => `While you work on it, it can be extended once, by ${days === 1 ? '1 day' : `${days} days`}.`,
+  REGISTER_RULE_ANSWER: (hours: number) => `You get an answer within ${hours === 1 ? '1 hour' : `${hours} hours`}.`,
+  REGISTER_RULE_REASONS: 'A registration is turned down only when the customer is already known, required details are missing, or another partner is further along with this customer.',
+  REGISTER_FIELD_PARTNERSHIP: 'Partnership',
+  REGISTER_FIELD_WORK: 'What you have done so far',
+  REGISTER_DEAL_HINT: 'A short name, like the product or the project.',
+  REGISTER_WORK_HINT: 'One or two lines: who you spoke to and what happens next.',
+  REGISTER_SUBMIT: 'Register',
+  REGISTER_DONE: (hours: number) => `Registered. You get an answer within ${hours === 1 ? '1 hour' : `${hours} hours`}.`,
+  MY_REGISTRATIONS: 'Your registrations',
+  MY_REGISTRATIONS_EMPTY: 'No registrations yet.',
+  REGISTERED_ON: (date: string) => `Registered ${date}`,
+  /** On the person's page, a registration still waiting: when they get an answer, with the zone it is told in. */
+  MY_REGISTRATION_ANSWER_BY: (when: string) => `You get an answer by ${when}.`,
+  /** ... once that time has passed. */
+  MY_REGISTRATION_ANSWER_LATE: (when: string) => `An answer was due ${when}.`,
+  /** "Accepted · Demo": an accepted registration whose deal is open, with the deal's stage. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_ACCEPTED_AT: (stage: string) => `${REGISTRATION_STATE_LABELS.accepted} · ${stage}`,
+  /** Where "Protected until" stood, once the deal is won or lost. [builder's call] (plan decision 10) */
+  MY_REGISTRATION_WON_ON: (day: string) => `Won on ${day}`,
+  MY_REGISTRATION_LOST_ON: (day: string) => `Lost on ${day}`,
+  /** A person at a partner takes back a registration that still waits (owner, 2026-11-29). */
+  MY_REGISTRATION_WITHDRAW: 'Withdraw',
+  MY_REGISTRATION_WITHDRAW_ASK: 'Withdraw this registration? It won’t get an answer.',
+  MY_REGISTRATION_WITHDRAW_KEEP: 'Keep it',
+  MY_REGISTRATION_WITHDRAWN: 'Registration withdrawn.',
+  /** [builder's call] ... a file the withdrawal needs can't be used now. */
+  MY_REGISTRATION_WITHDRAW_UNAVAILABLE: 'Withdrawing doesn’t work right now. Try again later, or tell your contact.',
+  PROTECTED_UNTIL: (date: string, extended: boolean) => `Protected until ${date}${extended ? ', extended once' : ''}`,
+  PROTECTION_ENDED: (date: string, extended: boolean) => `Protection ended on ${date}${extended ? ', extended once' : ''}`,
+  /** A person at a partner whose link has no tick left. */
+  PARTNER_NOTHING_SHARED: 'Nothing is shared with you right now.',
+  REGISTRATION_EXTENDED_ONCE: 'The protection was extended once already.',
+  REGISTRATION_NOT_ACCEPTED: 'Only an accepted registration is protected.',
+  REGISTRATION_EXTEND_CLOSED: 'Only an open deal can be extended.',
+  /** The deal row's button: protection grows once by the days of Company facts. */
+  REGISTRATION_EXTEND: (days: number) => `Extend by ${days === 1 ? '1 day' : `${days} days`}`,
+  /** The toast after Extend: the new last day of protection. */
+  REGISTRATION_EXTENDED: (date: string) => `Protection extended to ${date}.`,
   MARKET_TYPE_FIXED: 'A market’s partner type can’t change. Make a new market with the right type, then archive this one.',
   COMPANY_FIXED: 'A partner type stays with its company. Add it to the other company, then delete it here.',
   PARTNER_HAS_TYPES: 'This partner still has partner types. Delete those first.',
@@ -168,6 +379,145 @@ export const COPY = {
   MAP_PERSON_GONE: 'This person is no longer in the plan.',
   /** Sharing a MAP with a person without an email address. */
   MAP_PERSON_NO_EMAIL: 'Add an email address for this person first.',
+  /** Giving a person a link with nothing ticked (partner access). */
+  ACCESS_TICK_ONE: 'Tick at least one.',
+  /** Giving a person at a partner a link when they have no email address. */
+  ACCESS_NO_EMAIL: 'Add an email address first.',
+  /** Changing the ticks of a person who has no link yet. */
+  ACCESS_NO_LINK: 'This person has no link yet. Send or copy one first.',
+  /** Access for a person, on the partner page (People). */
+  ACCESS_BUTTON,
+  ACCESS_FOR: (name: string) => `Access for ${name}`,
+  ACCESS_TEXT: (name: string) => `One personal link for ${name}. You choose what it opens. Nothing is shared until you send or copy the link.`,
+  ACCESS_REGISTER_HINT: 'Register a deal with you and see their own registrations.',
+  ACCESS_SHARED_DEALS_HINT: 'See every deal you work on together with their company, and every registration from it.',
+  ACCESS_CASE_HINT: 'See their side of each business case you shared with a link.',
+  ACCESS_REVIEWS_HINT: 'See the summaries you sent of your reviews with them.',
+  /** Under the ticks, once: what unticking and Turn off do not end. */
+  ACCESS_LINKS_STAY: 'Unticking a box takes that part off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it. Stop it where you shared it.',
+  ACCESS_NO_LINK_YET: 'No link yet',
+  ACCESS_SENT_ON: (date: string) => `Link made ${date}`,
+  ACCESS_LAST_USED: (date: string) => `Last used ${date}`,
+  ACCESS_EXPIRED: 'Not used for 90 days. Send a new link.',
+  ACCESS_REPLACES: 'A new link replaces the one sent before. Browsers already signed in stay signed in.',
+  ACCESS_NO_MAIL: 'Email isn’t set up, so links can’t be emailed. Copy the link and send it yourself.',
+  ACCESS_COPIED: 'Link copied.',
+  ACCESS_TURN_OFF: 'Turn off',
+  ACCESS_TURN_OFF_TITLE: (name: string) => `Turn off access for ${name}?`,
+  /** What Turn off ends (the person's page, their partner-side plan links) and what it leaves open (links not tied to a person). */
+  ACCESS_TURN_OFF_TEXT: (name: string) =>
+    `${name} can no longer open their page or their links to Mutual Action Plans, on any device. `
+    + 'Links you sent for a business case or a review summary stay open. Stop those where you shared them.',
+  ACCESS_TURNED_OFF: (plans: number) => (plans === 0 ? 'Access turned off.' : `Access turned off, and ${plans === 1 ? '1 plan link' : `${plans} plan links`} too.`),
+  ACCESS_LOAD_FAILED: 'Access couldn’t be loaded. Reload the page to try again.',
+  /** Asking for a new personal link at /p: the same words whether or not the address has a link. */
+  PARTNER_RELINK_SENT: 'If that address can use this page, a new link is on its way. Check your inbox.',
+  /** Asking for a new personal link where the app cannot send email. */
+  PARTNER_RELINK_NO_MAIL: 'Email isn’t set up here. Ask your contact for a new link.',
+  /** Asking for a new personal link with something that is not an email address. */
+  PARTNER_RELINK_BAD_EMAIL: 'Enter your work email address.',
+  /** /p, signed out: the heading, the line under it, the field and the button that asks for a new link. */
+  PARTNER_SIGN_IN_TITLE: 'Sign in with your link',
+  PARTNER_SIGN_IN_TEXT: 'Enter your work email. If it can use this page, we send you a new link.',
+  PARTNER_SIGN_IN_EMAIL: 'Work email',
+  PARTNER_SIGN_IN_SEND: 'Send me a link',
+  /** /p?link=invalid: a link that is unknown, turned off or not a link. Never says which. */
+  PARTNER_LINK_INVALID: 'That link doesn’t work any more. Ask for a new one below.',
+  /** /p?link=expired only: the route saw the link itself idle for 90 days. */
+  PARTNER_LINK_EXPIRED: 'Your link wasn’t used for 90 days, so it stopped working. Ask for a new one below.',
+  /** /p?signed=out, after Sign out. */
+  PARTNER_SIGNED_OUT: 'You’re signed out.',
+  /** A browser session that ended (its 30 days, or its link idle): says nothing of whether the link still works. */
+  PARTNER_SESSION_ENDED: 'You were signed out. Open the link in your email again, or ask for a new one below.',
+  /** A session whose personal link was turned off. */
+  PARTNER_ACCESS_OFF: 'Your access was turned off. Ask your contact if you think this is a mistake.',
+  /** The signed-in /p page's heading where it has no other (nothing shared, can't be shown), and the name of the one view's menu row. */
+  PARTNER_PAGE_TITLE: 'Your page',
+  /** The one view at /p: a file of the company's that can't be used right now (its Google access broken, or not readable). */
+  PARTNER_VIEW_UNAVAILABLE: 'This can’t be shown right now. Try again later, or tell your contact.',
+  /** The landing at /p for a person who may open two or more kinds: the heading over the menu's rows. */
+  PARTNER_VIEW_TITLE: (company: string) => `What ${company} shares with you`,
+  /** ... the line under each row of the menu. Deals reads by the ticks: Register deals, See all shared deals, or both. */
+  PARTNER_VIEW_LINES: {
+    register: 'Register a deal and see the answers.',
+    shared: 'Every deal you work on together.',
+    both: 'Register a deal, and see every deal you work on together.',
+    plan: 'The plan you work on together.',
+    cases: 'The business cases shared with you.',
+    reviews: 'The summaries of your reviews.',
+  },
+  /** An address under /p for a kind the person may not open: inside the frame, never another person's data. */
+  PARTNER_VIEW_NOT_SHARED: 'This isn’t shared with you. Ask your contact if you think it should be.',
+  /** All shared deals, as a person at the partner reads them (decision 11): the company's name, never "Us" or "The partner". */
+  SHARED_DEALS_EMPTY: 'No deals yet.',
+  SHARED_REGISTRATIONS_TITLE: (partner: string) => `Registrations from ${partner}`,
+  SHARED_BROUGHT_BY: (name: string) => `Brought by ${name}`,
+  /** ... a deal's owner on one side: "Owner at Contoso: Anna". */
+  SHARED_OWNER_LINE: (company: string, name: string) => `Owner at ${company}: ${name}`,
+  /** ... a deal's next step: "Next step: Demo on Friday". */
+  SHARED_NEXT_STEP: (step: string) => `Next step: ${step}`,
+  /**
+   * ... the deal-flow agreement above the deals, our company named (operating models, decision 17), a lead in the
+   * partner's words ("Contoso leads", "Litware Group leads"; Together as it is), and an open deal's stage with its lead.
+   */
+  PARTNER_DEAL_FLOW_TITLE: (company: string) => `How we work deals with ${company}`,
+  DEAL_LEAD_BY: (company: string) => `${company} leads`,
+  SHARED_STAGE_LEAD: (stage: string, lead: string) => `${stage} · ${lead}`,
+  /** ... the day a won or lost deal closed: "Closed on 10 Nov 2026". */
+  SHARED_CLOSED_ON: (day: string) => `Closed on ${day}`,
+  /** A registration whose registering person isn't one of the reader's company any more. */
+  SHARED_REGISTERED_ON: (date: string) => `Registered on ${date}`,
+  /**
+   * ... the deal's owner at the partner changes its next step (joint pipeline, decision 12): the button beside it, and the
+   * line for a deal with none yet [builder's call].
+   */
+  PARTNER_NEXT_STEP_CHANGE: 'Change',
+  PARTNER_NEXT_STEP_NONE: 'No next step yet.',
+  /** ... the text was changed since the page read it (by the company, or a colleague named owner meanwhile). */
+  PARTNER_NEXT_STEP_CHANGED: 'Someone changed this next step meanwhile. The page now shows it as it is.',
+  /** ... the person is no longer the deal's owner at the partner. */
+  PARTNER_NEXT_STEP_NOT_YOURS: 'You can’t change this next step any more. Ask your contact if you think you should.',
+  /** ... the deal was won or lost. */
+  PARTNER_NEXT_STEP_CLOSED: 'This deal is closed, so its next step can’t change.',
+  /** ... the partner type isn't signed, or has ended. */
+  PARTNER_NEXT_STEP_NOT_RUNNING: 'You can change next steps here while your partnership runs.',
+  /** ... the deal was removed, or isn't the person's company's. */
+  PARTNER_DEAL_GONE: 'This deal is no longer shared with you.',
+  /** ... too many changes from one link or one place in an hour. */
+  PARTNER_NEXT_STEP_LIMITED: 'Too many changes at once. Try again in an hour.',
+  /** ... a file the save needs can't be used now (as `REGISTER_UNAVAILABLE` says it for registering). */
+  PARTNER_NEXT_STEP_UNAVAILABLE: 'Saving doesn’t work right now. Try again later, or tell your contact.',
+  /** ... a business case whose link was stopped, or that isn't the person's company's. */
+  PARTNER_CASE_GONE: 'This business case is no longer shared with you.',
+  /** ... a review summary whose link was turned off, or that isn't the person's company's. */
+  PARTNER_SUMMARY_GONE: 'This summary is no longer shared with you.',
+  /** ... the plan in the view, when its plan link was revoked, the person is out of its People, or it isn't their company's. */
+  PARTNER_PLAN_GONE: 'This plan is no longer shared with you.',
+  /** ... the heading over the list of plans, for a person in two partner types' plans: one row per partner type. */
+  PARTNER_PLANS_TITLE: 'Mutual Action Plans',
+  /** ... the way back from one plan to that list, for a person in two or more plans. */
+  PARTNER_BACK_PLANS: 'All Mutual Action Plans',
+  /** ... Business case: the heading over the cases shared with the person's company, and what it says when there is none. */
+  PARTNER_CASES_TITLE: 'Business cases shared with you',
+  PARTNER_CASES_EMPTY: 'No business case is shared with you yet.',
+  /** ... a row of that list: the partner type and the day its link was made, never the case's title. */
+  PARTNER_CASE_ROW: (type: string, date: string) => `${type}, shared ${date}`,
+  /** ... the way back from one case to the list. */
+  PARTNER_BACK_CASES: 'All business cases',
+  /** ... Reviews: the heading over the summaries sent to the person's company, and what it says when there is none. */
+  PARTNER_REVIEWS_TITLE: 'Review summaries',
+  PARTNER_REVIEWS_EMPTY: 'No review summary is shared with you yet.',
+  /** ... a row of that list: when the review was held, and below it when its summary was sent. */
+  PARTNER_REVIEW_ROW: (date: string) => `Review held on ${date}`,
+  PARTNER_REVIEW_SENT: (date: string) => `Summary sent ${date}`,
+  /** ... the way back from one summary to the list. */
+  PARTNER_BACK_REVIEWS: 'All review summaries',
+  /**
+   * ... below a held review's summary, for a person with See all shared deals (the joint pipeline, part 2, decision 9):
+   * the review's deal lines as it kept them. [builder's call] The heading and its line. Costs if wrong: two strings.
+   */
+  PARTNER_REVIEW_DEALS_TITLE: 'Deals at this review',
+  PARTNER_REVIEW_DEALS_TEXT: 'The deals you work on together, as they stood when the review was closed.',
   /** Moving the MAP's open dates before the partner type is signed (spec 5.3). */
   MAP_DATES_NOT_SIGNED: 'Record the signed agreement first. The open dates move by the days between the planned start and the signing.',
   /** Moving the MAP's open dates a second time for the same signing. */
@@ -192,6 +542,11 @@ export const COPY = {
   AGENT_STEP_FAILED: 'PartnerStandard Desk couldn’t save it just now. Read it again before you send the rest.',
   /** A change tool was sent nothing to change. */
   AGENT_NOTHING_TO_CHANGE: 'Send at least one field to change.',
+  /**
+   * set_deal_flow before the company's first deal (operating models, decision 14): there is no Deals file yet, and only
+   * a person's first deal makes it. Its own words, not the file-in-the-trash ones (final review B1).
+   */
+  AGENT_DEAL_FLOW_FIRST_DEAL: 'A person adds the first deal in PartnerStandard Desk before an agent can set the deal flow.',
   /** An agent's request or tool failed on our side (a database failure, a bug): no detail, ids go to the log. */
   AGENT_TRY_AGAIN: 'PartnerStandard Desk couldn’t do this just now. Try again in a minute.',
   /** A tool met the person's Google access gone (agents spec 5.6): only the person can connect it again. */
@@ -241,12 +596,13 @@ export const COPY = {
   AGENT_ALLOW_RETURN_APP: (scheme: string) => `After you allow it, you go back to an app on this device (${scheme}).`,
   AGENT_ALLOW_LEVEL: 'What it can do',
   AGENT_LEVEL_READ: 'Read only',
-  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs and reviews.',
+  AGENT_LEVEL_READ_TEXT: 'It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.',
   AGENT_LEVEL_CHANGE: 'Read and change',
-  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and fill in reviews. It can never sign, close, move a stage or send anything to a partner.',
+  // [builder's call] "(a deal’s stage too)": a deal's stage is a fact an agent may set at this level, a partner's stage is a decision. Costs if wrong: one phrase, here and in the guide's table.
+  AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
-  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a stage, closing, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
+  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
   AGENT_ALLOW: 'Allow',
   /** The allow page's address is old, changed, or names an app that isn't registered. */
   AGENT_ALLOW_INVALID_TITLE: 'This request has run out',
@@ -471,10 +827,99 @@ export const COPY = {
   COMPANY_UNNAMED: 'Your company',
   NAV_LABEL: 'Main menu',
   NAV_PARTNERS: 'Partners',
-  /** The sidebar's headings (owner, 2026-11-01): Partners, Markets and Programs; the three documents kept per partner; guides. */
-  NAV_ECOSYSTEM: 'Ecosystem',
-  NAV_OPERATIONS: 'Operations',
+  /** The sidebar's heading over the guides (owner, 2026-11-01). */
   NAV_GUIDES: 'Guides',
+  /** The switch at the top of the sidebar (owner, 2026-11-26): its name for screen readers, and the app's two parts. */
+  NAV_PART_LABEL: 'Part of the app',
+  NAV_OPERATIONS: 'Operations',
+  NAV_STRATEGY: 'Strategy',
+  /** The Overview, Strategy's first page: its sidebar link and title, and the line under the title. */
+  NAV_OVERVIEW: 'Overview',
+  OVERVIEW_SUBTITLE: 'All your partners at once. Every number opens the partners behind it.',
+
+  // The Overview's page (plan strategy overview, Task 5): the period, the six blocks, the four checks and their lines.
+  /** The choice at the top right, kept in the address. */
+  OVERVIEW_PERIOD: 'Period',
+  OVERVIEW_PERIOD_CHOICES: { quarter: 'This quarter', 'last-quarter': 'Last quarter', 'last-12-months': 'Last 12 months' },
+  /** Before the numbers that count what happened in the period: Signed, Closed, Exited; Won, Lost. */
+  OVERVIEW_IN_PERIOD: { quarter: 'This quarter', 'last-quarter': 'Last quarter', 'last-12-months': 'In the last 12 months' },
+  OVERVIEW_TO_CHECK: 'To check',
+  OVERVIEW_STAGES: 'Stages',
+  OVERVIEW_MARKETS: 'Markets',
+  OVERVIEW_PROGRAMS: 'Programs',
+  OVERVIEW_RESULTS: 'Plan against result',
+  OVERVIEW_DEALS: 'Deals',
+  /** The columns and labels of the blocks. The first column of each table is named for screen readers only. */
+  OVERVIEW_MARKET: 'Market',
+  OVERVIEW_PROGRAM: 'Program',
+  OVERVIEW_NUMBER: 'Number',
+  OVERVIEW_SIGNED: 'Signed',
+  OVERVIEW_CLOSED: 'Closed',
+  OVERVIEW_EXITED: 'Exited',
+  /** [builder's call] The Programs table's column for its partners at each level, each under the program's own level name. */
+  OVERVIEW_LEVELS: 'Partners per level',
+  OVERVIEW_SIGNED_90: 'Signed 90+ days',
+  OVERVIEW_WITH_DEAL: 'With a deal',
+  OVERVIEW_NO_PROGRAM: 'No program',
+  OVERVIEW_TARGET: 'Target',
+  OVERVIEW_ACTUAL: 'Actual',
+  OVERVIEW_RESULT_LABELS: { dealsWon: 'Deals won', weBill: 'What we bill', partnerEarns: 'What the partner earns' },
+  OVERVIEW_OPEN: 'Open',
+  OVERVIEW_WON: 'Won',
+  OVERVIEW_LOST: 'Lost',
+  OVERVIEW_WAITING: 'Waiting for your answer',
+  /** Beside Plan against result's title: the reviews held in the period, a button that opens them. */
+  OVERVIEW_REVIEWS_HELD: (period: OverviewPeriodKey, n: number) => `reviews held ${inThePeriod(period)}: ${n}`,
+  OVERVIEW_REACHED: (reached: number, of: number) => `Reached the target for deals won: ${reached} of ${of} ${of === 1 ? 'review' : 'reviews'}`,
+  /** A number's name for a screen reader: what it counts, then the number shown. */
+  OVERVIEW_COUNT: (label: string, n: number | string) => `${label}: ${n}`,
+  /** A number in a table, named by its row and its column. */
+  OVERVIEW_CELL: (row: string, column: string, n: number | string) => `${row}, ${column}: ${n}`,
+  /** The number at the end of a check's row: the partners or the reviews behind it. */
+  OVERVIEW_CHECK_PARTNERS: (n: number) => `${n} ${n === 1 ? 'partner' : 'partners'}`,
+  OVERVIEW_CHECK_REVIEWS: (n: number) => `${n} ${n === 1 ? 'review' : 'reviews'}`,
+  /** The four checks (owner, points 1 to 4): what Desk sees, then what to check. */
+  OVERVIEW_CHECK_MARKET: (market: string, n: number) => `${market}: ${n} ${n === 1 ? 'partner' : 'partners'} reached Qualification, none signed.`,
+  OVERVIEW_CHECK_MARKET_TODO: "Check the market's partner hypotheses.",
+  OVERVIEW_CHECK_HYPOTHESIS: (market: string, hypothesis: string, n: number, period: OverviewPeriodKey) =>
+    `${market}, hypothesis '${hypothesis}': ${n} ${n === 1 ? 'review' : 'reviews'} ${inThePeriod(period)} ${n === 1 ? 'says' : 'say'} it doesn't hold.`,
+  OVERVIEW_CHECK_HYPOTHESIS_TODO: 'Check the hypothesis.',
+  OVERVIEW_CHECK_SIGNED: (program: string, withDeal: number, signed: number, days: number) =>
+    `${program}: ${withDeal} of ${signed} ${signed === 1 ? 'partner' : 'partners'} signed over ${days} days ago ${signed === 1 ? 'has' : 'have'} a deal.`,
+  OVERVIEW_CHECK_SIGNED_TODO: 'Check the bar for signing and what onboarding asks for.',
+  OVERVIEW_CHECK_TARGET: (program: string, below: number, of: number, period: OverviewPeriodKey) =>
+    `${program}: ${below} of ${of} ${of === 1 ? 'review' : 'reviews'} ${inThePeriod(period)} won fewer deals than ${of === 1 ? 'its' : 'their'} target.`,
+  OVERVIEW_CHECK_TARGET_TODO: "Check the business case's assumptions or the program's offer.",
+  OVERVIEW_NOTHING_TO_CHECK: 'Nothing to check right now.',
+  /** The link at the end of a check's row, shown as the market's or program's name: its name for a screen reader. */
+  OVERVIEW_CHECK_OPEN: (name: string) => `Open ${name}`,
+  /** A file the Overview could not read: the block says what is left out. */
+  OVERVIEW_UNREAD_MAPS: (n: number) => (n === 1 ? '1 plan could not be read. Its reviews are not counted.' : `${n} plans could not be read. Their reviews are not counted.`),
+  OVERVIEW_UNREAD_MARKETS: (n: number) => (n === 1
+    ? '1 market could not be read. Its partner hypotheses are not checked.'
+    : `${n} markets could not be read. Their partner hypotheses are not checked.`),
+  /** `reg`, `pref`: the usual level names (`levelNames({})`). */
+  OVERVIEW_UNREAD_PROGRAMS: (n: number, reg: string, pref: string) => (n === 1
+    ? `1 program could not be read. Its levels show as ${reg} and ${pref}.`
+    : `${n} programs could not be read. Their levels show as ${reg} and ${pref}.`),
+  /** `n`: the reviews in the period whose business case could not be read; they still count for deals won. */
+  OVERVIEW_UNREAD_CASES: (n: number) => (n === 1
+    ? 'The business case of 1 review could not be read. Its money is not counted.'
+    : `The business cases of ${n} reviews could not be read. Their money is not counted.`),
+  OVERVIEW_UNREAD_DEALS: 'The deals list could not be read. Its deals are not counted.',
+  /** A block with nothing in it. */
+  OVERVIEW_NO_MARKETS: 'No markets yet.',
+  OVERVIEW_NO_PROGRAMS: 'No programs yet.',
+  OVERVIEW_NO_REVIEWS: 'No business review was held in this period.',
+  OVERVIEW_NO_DEALS: 'No deals on the list yet.',
+  /** Without a Partners file (nothing counted at all), above the blocks, with Go to Partners. */
+  OVERVIEW_NOTHING_YET: 'Nothing here yet. Add your partners, and the Overview counts them.',
+  /** The short list a number opens right below its row (Task 6): its name, by what it lists. */
+  OVERVIEW_LIST_LABELS: { partners: 'Partners behind this number', reviews: 'Reviews behind this number', deals: 'Deals behind this number' },
+  /** A sum in Plan against result, named by its row and column and by the reviews it opens. */
+  OVERVIEW_SUM: (row: string, column: string, value: string, reviews: number) =>
+    `${row}, ${column}: ${value}, from ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
+
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',
   NAV_MARKETS: 'Markets',
@@ -616,6 +1061,19 @@ export const COPY = {
   ADD_PARTNER_TYPE: 'Add partner type',
   ADD_PARTNER_TYPE_TEXT: 'Another way you work with this company. The type stays as you choose it.',
   TYPE_TABS: 'Partner types',
+  // The tabs of one partner type's page, the lines for its company and people, and the words of a tab with nothing yet.
+  PARTNER_PARTS: 'Parts of this partner type',
+  PARTNER_TAB_WAITING: (count: number) => `${count} ${count === 1 ? 'proposal' : 'proposals'} waiting`,
+  MAP_TAB_EMPTY: 'No Mutual Action Plan yet. You can start one after Qualification, with Proceed to MAP.',
+  DEALS_TAB_EMPTY: 'Deals start when the partner signs.',
+  COMPANY_DETAILS_EMPTY: 'No company details yet',
+  EDIT_COMPANY_DETAILS: 'Edit company details',
+  SHOW_ALL: 'Show all',
+  /** The names of Show all, read only, on the company line and the People line. */
+  SHOW_ALL_COMPANY_DETAILS: 'Show all company details',
+  SHOW_ALL_PEOPLE: 'Show all people',
+  CHANGE_PEOPLE_BUTTON,
+  CHANGE_PEOPLE: 'Change people',
   REMOVE_PARTNER_TYPE: (type: string) => `Remove ${type}`,
   PARTNER_TYPE_REMOVED: 'Partner type removed',
   /** The confirm dialog before a partner type goes. `typeLabel` is the type's label, as PARTNER_TYPE_LABELS has it. */
@@ -765,7 +1223,7 @@ export const COPY = {
   CHANNEL: 'Channel',
   SERVICE: 'Service',
   NO_HYPOTHESIS_YET: 'No partner hypothesis picked yet.',
-  PEOPLE_TITLE: 'People',
+  PEOPLE_TITLE,
   PEOPLE_TEXT: 'Who you talk to: a contact, the sponsor who backs the partnership, and the sellers who will sell it.',
   PEOPLE_EMPTY: 'No people yet. Add the sponsor and the sellers you meet on the calls.',
   ACTIVE_SELLERS: (count: number) => `${count} active ${count === 1 ? 'seller' : 'sellers'}`,
@@ -1021,6 +1479,47 @@ export const COPY = {
   REVIEW_AREA_RESULTS: 'Last quarter’s results',
   REVIEW_AREA_HYPOTHESIS: 'Is the partner hypothesis still valid?',
   REVIEW_AREA_NEXT: 'Next quarter',
+  REVIEW_QUESTION_LABEL: 'A question for this review',
+  // The section Deals (the joint pipeline, part 2). A deal's stage is the deal's own, never a partner's.
+  REVIEW_AREA_DEALS: 'Deals',
+  REVIEW_DEALS_TEXT: 'The deals you work on together, by name. A stage or a next step changed here is saved on the deal.',
+  REVIEW_DEALS_KEPT_TEXT: 'As they stood when the review was closed.',
+  REVIEW_DEALS_OPEN: 'Open deals',
+  REVIEW_DEALS_CLOSED: 'Won or lost since the last review',
+  REVIEW_DEALS_NONE_CLOSED: 'None won or lost since the last review.',
+  REVIEW_DEALS_NEW: 'New',
+  REVIEW_DEALS_MOVED_FROM: (stage: string) => `Moved from ${stage}`,
+  REVIEW_DEAL_WON_ON: (day: string) => `Won on ${day}`,
+  REVIEW_DEAL_LOST_ON: (day: string) => `Lost on ${day}`,
+  // [builder's call] Names no cause: a held review without lines may have had nothing to list, been held before lines were
+  // kept, or closed while the Deals file couldn't be read, and a later read can't tell them apart. Costs if wrong: the owner rewords it.
+  REVIEW_DEALS_NOT_KEPT: 'No deals were listed at this review.',
+  REVIEW_DEALS_UNAVAILABLE: 'The deals can’t be shown right now. The rest of the review works as usual.',
+  // The sellers of a channel review's prep (operating models, task 5). Whole sentences here, never assembled in markup.
+  REVIEW_SELLERS_TITLE: (company: string, count: number) => `Sellers at ${company} · ${count} named`,
+  /**
+   * A seller's line on a channel review, in two parts so the screen sets the name apart: the name, then the rest from
+   * " · " on (final review C8). What they did is each of the four below that applies, in this order, or that nothing did.
+   */
+  REVIEW_SELLER_LINE: (name: string, active: boolean, did: SellerDidWords): { name: string; rest: string } => {
+    const done = [
+      ...(did.registered > 0 ? [COPY.REVIEW_SELLER_REGISTERED(did.registered)] : []),
+      ...(did.open.length > 0 ? [COPY.REVIEW_SELLER_OPEN(did.open.length, did.open)] : []),
+      ...(did.won.length > 0 ? [COPY.REVIEW_SELLER_WON(did.won.length, did.won[0]!)] : []),
+      ...(did.lost.length > 0 ? [COPY.REVIEW_SELLER_LOST(did.lost.length, did.lost[0]!)] : []),
+    ];
+    const rest = [...(active ? ['Active seller'] : []), done.length > 0 ? done.join(', ') : COPY.REVIEW_SELLER_NOTHING];
+    return { name, rest: ` · ${rest.join(' · ')}` };
+  },
+  REVIEW_SELLER_REGISTERED: (n: number) => `registered ${n} ${n === 1 ? 'deal' : 'deals'}`,
+  REVIEW_SELLER_OPEN: (n: number, stages: readonly string[]) => `owns ${n} open ${n === 1 ? 'deal' : 'deals'} (${stages.join(', ')})`,
+  REVIEW_SELLER_WON: (n: number, day: string) => (n === 1 ? `owns 1 deal won on ${day}` : `owns ${n} deals won, the last on ${day}`),
+  REVIEW_SELLER_LOST: (n: number, day: string) => (n === 1 ? `owns 1 deal lost on ${day}` : `owns ${n} deals lost, the last on ${day}`),
+  REVIEW_SELLER_NOTHING: 'no deal in this period',
+  REVIEW_SELLERS_CHANGE: 'Change on People',
+  REVIEW_SELLERS_NONE: 'No sellers named in People yet.',
+  REVIEW_SELLERS_UNAVAILABLE: 'The deals can’t be read right now, so what each seller did can’t be shown.',
+  REVIEW_SELLERS_HELP: 'Tick Active seller in People for each seller who took a selling step in this period, then use the number.',
   REVIEW_AREA_BLOCKERS: 'Enablement and blockers',
   REVIEW_AREA_RELATIONSHIP: 'The relationship',
   REVIEW_FIRST_ACTIVATION: 'The first review closes onboarding. Start with activation: training done, first customer engagement, first deal.',
@@ -1045,20 +1544,32 @@ export const COPY = {
   REVIEW_NOTE_OF: (name: string) => `${name}: note`,
   REVIEW_NO_SOURCE: 'No source',
   REVIEW_USE_VALUE: (value: string) => `Use ${value}`,
+  /** The deals won row's hint: what the deals list holds for the horizon, and how many of those the partner brought. */
+  REVIEW_DEALS_HINT: (won: number, wonByPartner: number) => {
+    if (won === 0) return 'None on the deals list';
+    const by = wonByPartner === 0 ? 'none brought by the partner'
+      : wonByPartner === won ? (won === 1 ? 'brought by the partner' : 'all brought by the partner')
+        : `${wonByPartner} brought by the partner`;
+    return `${won} on the deals list, ${by}`;
+  },
   REVIEW_NOT_A_NUMBER: 'Type a number, like 12000 or 12.5.',
+  /** A percent number of a review (Customer satisfaction with delivery, Integration uptime) above 100 (final review A2). */
+  REVIEW_PERCENT_MAX: 'Use a number from 0 to 100.',
   REVIEW_NO_CASE: 'No business case',
   REVIEW_NO_CASE_TEXT: 'There are no targets from a business case. Type them yourself.',
   REVIEW_CASE: 'Business case for the targets',
   REVIEW_MAP_DONE: 'MAP: activities done',
   REVIEW_MAP_DONE_VALUE: (done: number, total: number) => `${done} of ${total}`,
+  /**
+   * The scorecard numbers every partner type has, by their names on screen. A category's own numbers, its category number
+   * among them, are named by its operating model (packages/method, operating-models.ts).
+   */
   REVIEW_NUMBER_LABELS: {
     dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
     categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
   },
-  REVIEW_CATEGORY_LABELS: {
-    activeSellers: 'Active sellers', certifiedPeople: 'Certified people', integrationCustomers: 'Customers using the integration',
-    referredCustomers: 'Customers referred',
-  },
+  /** A review number of another partner category, or the category number for Other (an agent's or a stale page's). */
+  REVIEW_NUMBER_NOT_FOR_TYPE: 'This number isn’t on the scorecard of this partner type.',
   REVIEW_SOURCE_LABELS: { assumption: 'A guess', finance: 'Finance', sales: 'Sales', partner: 'The partner', other: 'Other' },
   REVIEW_CASE_AGAINST_ACTUAL: 'Case against actual',
   REVIEW_SINCE_SIGNING: 'Since signing',
@@ -1100,10 +1611,12 @@ export const COPY = {
   REVIEW_NEXT_HORIZON_LENGTH: 'Next horizon length',
   REVIEW_CLOSE: 'Close the review',
   REVIEW_CLOSE_TEXT: 'Closing the review does this, in one step:',
-  REVIEW_CLOSE_STEPS: (horizon: number, days: number) => [
+  /** `dealLines`: false while the section Deals says the deals can't be shown, so no step says they are kept. */
+  REVIEW_CLOSE_STEPS: (horizon: number, days: number, dealLines: boolean) => [
     'The review is marked held on the date below.',
     `Horizon ${horizon} starts that day and runs ${days} days.`,
     'Each commitment becomes an activity in the MAP, not started.',
+    ...(dealLines ? ['The deal lines are kept as they stand now.'] : []),
     'The next review is set to the last day of the new horizon.',
     'The scorecard, the targets and everything typed are kept as they are.',
   ],
@@ -1112,10 +1625,15 @@ export const COPY = {
   REVIEW_CLOSING: 'Closing…',
   REVIEW_UNSAVED: 'Some changes weren’t saved. Check them, then close again.',
   REVIEW_CLOSED: (horizon: number) => `Review closed. Horizon ${horizon} has started.`,
+  REVIEW_CLOSED_NO_DEALS: 'The Deals file couldn’t be read, so this review kept no deal lines.',
   REVIEW_SUGGEST_GROWTH: (partner: string) => `Onboarding is done. Move ${partner} to Growth?`,
   // The summary for the partner (reviews spec 5.6, task 11): the Send summary dialog, its email and the summary page.
   REVIEW_SUMMARY_SEND: 'Send summary',
-  REVIEW_SUMMARY_SEND_TEXT: 'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you.',
+  // What stays with you is only ours; the deals are said as they are (pre-flight 18): the summary lists none, and a person
+  // with Review summaries and See all shared deals sees the review's lines on their own page, below it.
+  REVIEW_SUMMARY_SEND_TEXT: 'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
+    + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
+    + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
   REVIEW_SUMMARY_TO: 'Send to',
   REVIEW_SUMMARY_NO_PEOPLE: 'Nobody on the partner’s side has an email yet. Add one to People in the MAP.',
   REVIEW_SUMMARY_INCLUDE_SCORECARD: 'Include the scorecard',
@@ -1141,6 +1659,39 @@ export const COPY = {
   REVIEW_SUMMARY_MAIL_BUTTON: 'Open the summary',
   REVIEW_SUMMARY_MAIL_PRIVATE: 'Anyone with this link can read the summary, so please don’t forward it. You can print it or save it as a PDF from the page.',
   REVIEW_SUMMARY_MAIL_NOTE: (owner: string) => `Sent by PartnerStandard Desk for ${owner}. Reply to this email to reach them.`,
+  // The personal link's email (partner access): sent to a person at a partner, on behalf of who gave them their page.
+  PARTNER_LINK_MAIL_SUBJECT: (from: string) => `${from} shared a page with you`,
+  PARTNER_LINK_MAIL_HI: (name: string) => `Hi ${name},`,
+  /**
+   * [builder's call] (decision 16) The email no longer promises registering: it says only that the page shows what the
+   * sender shares, since the ticks differ per person. Costs if wrong: the email names the ticks.
+   */
+  PARTNER_LINK_MAIL_BODY: (sender: string, company: string | null) =>
+    `${company ? `${sender} at ${company}` : sender} gave you your own page in PartnerStandard Desk. It shows what they share with you. No account needed.`,
+  PARTNER_LINK_MAIL_BUTTON: 'Open your page',
+  PARTNER_LINK_MAIL_PRIVATE: (address: string) =>
+    `This link is just for you, so please don’t forward it. It stops working after 90 days without use. Then open ${address} and ask for a new one.`,
+  /** With a reply-to: replies reach the sender. */
+  PARTNER_LINK_MAIL_NOTE_REPLY: (sender: string) => `Sent by PartnerStandard Desk for ${sender}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  PARTNER_LINK_MAIL_NOTE: (sender: string) => `Sent by PartnerStandard Desk for ${sender}.`,
+  // "A registration came in", to the company's people. It only opens the Deals page.
+  REGISTRATION_IN_MAIL_SUBJECT: (person: string, partner: string, customer: string) => `${person} at ${partner} registered a deal: ${customer}`,
+  REGISTRATION_IN_MAIL_BODY: (person: string, partner: string, customer: string, answerBy: string) =>
+    `${person} at ${partner} registered a deal with ${customer}. You promised to answer by ${answerBy}.`,
+  REGISTRATION_IN_MAIL_BUTTON: 'Open Deals',
+  REGISTRATION_IN_MAIL_NOTE: 'Sent by PartnerStandard Desk. You accept or decline in PartnerStandard Desk, not by email.',
+  // The answer, to the person who registered. It only opens their page.
+  REGISTRATION_ACCEPTED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was accepted`,
+  REGISTRATION_DECLINED_MAIL_SUBJECT: (customer: string) => `Your registration of ${customer} was declined`,
+  REGISTRATION_ACCEPTED_MAIL_BODY: (by: string, customer: string, until: string) => `${by} accepted your registration of ${customer}. It is protected until ${until}.`,
+  REGISTRATION_DECLINED_MAIL_BODY: (by: string, customer: string, reason: string) => `${by} declined your registration of ${customer}. The reason: ${reason}.`,
+  REGISTRATION_DECLINED_MAIL_NOTE: (note: string) => `They added: ${note}`,
+  REGISTRATION_ANSWER_MAIL_BUTTON: 'Open your page',
+  /** With a reply-to: replies reach who answered. */
+  REGISTRATION_ANSWER_MAIL_NOTE_REPLY: (by: string) => `Sent by PartnerStandard Desk for ${by}. Reply to this email to reach them.`,
+  /** Without a reply-to. */
+  REGISTRATION_ANSWER_MAIL_NOTE: (by: string) => `Sent by PartnerStandard Desk for ${by}.`,
   SUMMARY_TITLE: 'Review summary',
   SUMMARY_HEADING: (partner: string, ours: string) => (ours ? `${partner} and ${ours}` : partner),
   SUMMARY_DONE: 'Done last horizon',
@@ -1184,6 +1735,32 @@ export const COPY = {
   WEEK_REASON_CHANGED: (from: string, to: string) => `Health went from ${from} to ${to} since last Monday`,
   WEEK_WAITING_STALLED: (days: number | null) => (days === null ? 'No step has moved in a while' : `No step has moved for ${days === 1 ? '1 day' : `${days} days`}`),
   WEEK_WAITING_MAP_NOT_AGREED: 'The MAP isn’t agreed yet',
+  // The paper partnership watch: signed partners with no activity for 90 days (This week, Partners filter, Overview check).
+  WEEK_QUIET: 'No activity for 90 days',
+  WEEK_QUIET_TEXT: 'Signed partners with no MAP change, no deal and no business review in 90 days. Pick one step for each.',
+  WEEK_QUIET_SIGNED: (date: string) => `Signed ${date}.`,
+  WEEK_QUIET_MAP: (date: string) => `MAP last changed ${date}.`,
+  WEEK_QUIET_NO_MAP: 'No MAP yet.',
+  WEEK_QUIET_DEAL: (date: string) => `Last deal ${date}.`,
+  WEEK_QUIET_NO_DEALS: 'No deals.',
+  WEEK_QUIET_REVIEW: (date: string) => `Last review ${date}.`,
+  WEEK_QUIET_NO_REVIEW: 'No review yet.',
+  WEEK_QUIET_ADD_STEP: 'Add a step to the plan',
+  WEEK_QUIET_SCHEDULE: 'Schedule a business review',
+  WEEK_QUIET_EXIT: 'Start the exit',
+  WEEK_QUIET_START_MAP: 'Start the MAP',
+  // What a screen reader says for each button and link, with the company (as WEEK_MARK_DONE_FOR names its activity).
+  WEEK_QUIET_ADD_STEP_FOR: (company: string) => `Add a step to the plan for ${company}`,
+  WEEK_QUIET_SCHEDULE_FOR: (company: string) => `Schedule a business review for ${company}`,
+  WEEK_QUIET_EXIT_FOR: (company: string) => `Start the exit for ${company}`,
+  WEEK_QUIET_START_MAP_FOR: (company: string) => `Start the MAP for ${company}`,
+  WEEK_QUIET_STEP_HINT: 'People at the partner who can open the MAP see this step.',
+  WEEK_QUIET_EXIT_QUESTION: (type: string, company: string) => `Move ${type} at ${company} to Exit?`,
+  WEEK_QUIET_EXIT_TEXT: 'People at the partner can then only read the MAP, and can no longer register deals. You mark it exited on the partner once the exit is done.',
+  FILTER_NO_ACTIVITY: 'No activity for 90 days',
+  OVERVIEW_CHECK_QUIET: (n: number) => `${n} ${n === 1 ? 'partner' : 'partners'} with no activity for 90 days`,
+  OVERVIEW_CHECK_QUIET_TODO: 'Pick one step for each on This week.',
+  STAGE_MOVES_HINT: 'Move one stage at a time, or to Exit from any stage.',
   REVIEWS_OVERDUE_SINCE: (date: string) => `Was due ${date}`,
   REVIEW_AREA_TITLE: 'Business reviews',
   REVIEW_AREA_TEXT: 'The review at the end of each horizon, and how the results compare with the business case.',
@@ -1267,13 +1844,17 @@ export const COPY = {
   MAP_DUE: 'Due',
   MAP_NONE_AGREED: 'None agreed yet.',
   /** Remove a partner type with a MAP, or a new Partners file with MAPs (spec 5.6). */
-  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number) => {
+  REMOVE_TYPE_ITEMS: (company: string, typeLabel: string, cases: number, maps: number, deals = 0) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? '1 business case' : `${cases} business cases`] : []),
       ...(maps > 0 ? [maps === 1 ? 'a MAP' : `${maps} MAPs`] : []),
+      ...(deals > 0 ? [deals === 1 ? '1 deal' : `${deals} deals`] : []),
     ];
-    return `${company} has ${parts.join(' and ')} as ${typeWithArticle(typeLabel)}.`;
+    const list = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(' and ');
+    return `${company} has ${list} as ${typeWithArticle(typeLabel)}.`;
   },
+  /** Removing a partner type that has deals: they are rows, not files, so they go with it and nothing asks. */
+  DEALS_REMOVED_WITH_TYPE: (deals: number) => (deals === 1 ? 'The deal is removed with it.' : 'The deals are removed with it.'),
   ITEMS_WHAT_HAPPENS: (cases: number, maps: number) => {
     const parts = [
       ...(cases > 0 ? [cases === 1 ? 'the case' : 'the cases'] : []),
@@ -1689,6 +2270,30 @@ export const COPY = {
   NAV_PROGRAMS: 'Programs',
   NAV_COMPANY_FACTS: 'Company facts',
   NAV_ADD_PROGRAM: 'Add a program',
+  /** Strategy's Operating models (plan operating-models, Task 6): the sidebar link, the list's and a model's page. */
+  NAV_OPERATING_MODELS: 'Operating models',
+  OPERATING_MODELS_SUBTITLE: 'How each kind of partner works with you, from PartnerStandard’s method. Each plan and review of a partner starts from its model.',
+  OPERATING_MODEL_NAME: (title: string) => `${title} operating model`,
+  OPERATING_MODEL_TOP: (shortName: string) =>
+    `This is PartnerStandard’s operating model for ${shortName}s. Each plan and review of a ${shortName.toLowerCase()} starts from it. You change a plan or a review on the partner.`,
+  OM_ALL: 'All operating models',
+  OM_TYPES: 'Partner types',
+  OM_PURPOSE: 'What it is for',
+  OM_WHO: 'Who does what',
+  OM_OUR_SIDE: 'Our side',
+  OM_PARTNER_SIDE: 'The partner’s side',
+  OM_STARTERS: 'The starter plan',
+  OM_STARTERS_TEXT: 'Suggested on the partner’s MAP, by stage. One click adds one. Expansion and Exit use the starters every partner gets.',
+  OM_MILESTONES: 'First milestones',
+  OM_SCORECARD_TEXT: 'Shown first in each review of these partners, before the deal and money numbers every review has.',
+  OM_SHARE: 'Worked out from the two numbers. Not typed.',
+  OM_REVIEW_ASKS: 'What the review asks',
+  OM_DEAL_FLOW: 'Who leads each deal stage',
+  OM_DEAL_FLOW_TEXT: 'You agree it with each partner on its Deals.',
+  /** A program step's line under its heading: the program's partners follow the model of their category. */
+  PROGRAM_FOLLOWS_MODEL: (title: string) => `Partners in this program follow the ${title} operating model.`,
+  /** A partner's Markets card, for a type no market can have (technology, data, integration, marketing and Other). */
+  MARKETS_FOR_CHANNEL_SERVICE: 'Markets are for channel and service partners.',
   /** Business cases (plan 7, spec 5.1, 5.5, 6): the sidebar group and link, and the Business cases page's title. */
   NAV_BUSINESS_CASES: 'Business cases',
   /** A partner type named the way a case's header and card name it: "Acme as reseller", "Acme as OEM partner". */
@@ -1712,6 +2317,147 @@ export const COPY = {
   CASE_AREA_TEXT: 'What the partner earns and what you get, over five years. A case keeps its numbers until you update it.',
   CASE_AREA_EMPTY: 'No case yet for this partner type.',
   CASE_AREA_LOADING: 'Loading the cases',
+  /** The deals a partner type works on with us, on its page (the deals list's spec). */
+  DEALS_AREA_TITLE: 'Deals we work on together',
+  DEALS_AREA_EMPTY: 'No deals yet. Add the first one you work on together.',
+  /** Under the section's title: the people of this company whose personal link opens See all shared deals now. */
+  DEALS_SEEN_BY: (names: string[]) => {
+    if (names.length === 0) return '';
+    if (names.length === 1) return `${names[0]} can see this list on their own page.`;
+    const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${listed} can see this list on their own pages.`;
+  },
+  /** Beside DEALS_SEEN_BY: where the company changes it (the People section, the Access button). */
+  DEALS_SEEN_WHERE: `You change this under ${PEOPLE_TITLE}, with ${CHANGE_PEOPLE_BUTTON} and ${ACCESS_BUTTON}.`,
+  /** The Deals file can't be found (a partner's page and Deals): the way back is a new, empty list. */
+  DEALS_PROBLEM_GONE: 'Your deals file is missing',
+  DEALS_PROBLEM_GONE_TEXT:
+    'We can’t find your deals file. It may have been moved to the trash. If you restore it from the trash in Google Drive, reload this page. Or start a new deals file: the list then starts empty.',
+  START_NEW_DEALS_FILE: 'Start a new Deals file',
+  STARTING_NEW_DEALS_FILE: 'Starting…',
+  DEALS_AREA_LOADING: 'Loading the deals',
+  ADD_DEAL: 'Add deal',
+  DEAL_FIELD_CUSTOMER: 'Customer',
+  DEAL_FIELD_WEBSITE: 'Customer website',
+  DEAL_FIELD_NAME: 'Deal',
+  DEAL_FIELD_VALUE: 'Value',
+  DEAL_FIELD_STATUS: 'Status',
+  /** The row's one control for where a deal stands: its four stages, then Won and Lost. */
+  DEAL_FIELD_STAGE: 'Stage',
+  /** Beside an open deal's stage; the day is "3 Dec 2026". */
+  DEAL_STAGE_SINCE: (day: string) => `since ${day}`,
+  DEAL_LAST_UPDATED_BY: (name: string) => `Last updated by ${name}.`,
+  DEAL_FIELD_CLOSED_ON: 'Closed on',
+  DEAL_FIELD_BROUGHT_BY: 'Brought by',
+  DEAL_FIELD_OUR_OWNER: 'Our owner',
+  DEAL_FIELD_PARTNER_OWNER: 'Partner’s owner',
+  DEAL_FIELD_NEXT_STEP: 'Next step',
+  /**
+   * The deal-flow agreement atop a partner's Deals section (operating models, point 12): its title, the help line under its
+   * four stages, a stage nobody is set for, the line when none is, Edit's name, and each of its four choices' names.
+   */
+  DEAL_FLOW_TITLE: (partner: string) => `How we work deals with ${partner}`,
+  DEAL_FLOW_TEXT: 'Who leads each stage of a deal with this partner. Closing goes with Negotiation. A deal handled differently is changed on its row.',
+  DEAL_FLOW_NOT_SET: 'Not set',
+  DEAL_FLOW_NONE: 'Nothing agreed yet.',
+  DEAL_FLOW_EDIT: 'Edit the deal flow',
+  DEAL_FLOW_STAGE: (stage: string) => `Who leads ${stage}`,
+  /** An open deal's own field for the agreement's lead of its stage: "As agreed (…)" first, then the three leads. */
+  DEAL_FIELD_LEAD: 'Who leads this stage',
+  DEAL_LEAD_AS_AGREED: (lead: string | null) => (lead ? `As agreed (${lead})` : 'As agreed (not set)'),
+  /** Beside a deal's lead that differs from the agreement's for its stage, and after it where it is read. */
+  DEAL_LEAD_CHANGED: 'changed for this deal',
+  DEAL_LEAD_SHOWN: (lead: string, changed: boolean) => (changed ? `${lead} · ${COPY.DEAL_LEAD_CHANGED}` : lead),
+  /** A card's last line on the Deals board: "since 3 Dec · Together"; `since` is the day. */
+  DEAL_CARD_SINCE_LEAD: (since: string, lead: string) => `${COPY.DEAL_STAGE_SINCE(since)} · ${lead}`,
+  /** Partner's owner when it names nobody, or someone no longer among the partner's people. */
+  DEAL_NOBODY: 'Nobody',
+  DEAL_REMOVE_TITLE: 'Remove this deal?',
+  DEAL_REMOVE_TEXT: 'A lost deal is better set to Lost, so it stays on the list.',
+  /**
+   * Remove on a deal from the connected CRM asks every time what happens there (the owner, 2026-11-29): neither answer
+   * is picked for the person. `deal`: its name, else its customer.
+   */
+  REMOVE_CRM_TITLE: (deal: string) => `Remove ${deal} from PartnerStandard Desk?`,
+  /** Only for a deal Desk added to the CRM (a made row of the CRM tab has its id). */
+  REMOVE_CRM_MADE: (crm: string) => `PartnerStandard Desk added this deal to ${crm}.`,
+  REMOVE_CRM_TRASH: (crm: string) => `Deleting moves it to ${crm}’s trash.`,
+  REMOVE_CRM_DELETE: (crm: string) => `Also delete it in ${crm}`,
+  REMOVE_CRM_KEEP: (crm: string) => `Keep it in ${crm}, without a partner`,
+  /** The Deals page, every deal of every partner (the deals list's spec). */
+  NAV_DEALS: 'Deals',
+  DEALS_SUBTITLE: 'The deals you work on together with your partners. Open ones come first.',
+  DEALS_CRM_NOTE: 'If you also keep these deals in a CRM, this list is a second record until the two are joined through the API or a connection.',
+  DEALS_EMPTY: 'No deals yet. You add a deal on a partner, under Deals we work on together.',
+  DEALS_FILTER: 'Show deals',
+  DEALS_LIST: 'Deals',
+  /** [builder's call] The line for a filter with no deals. Costs if wrong: one copy line to reword. */
+  DEALS_FILTER_EMPTY: (status: string) => `No ${status.toLowerCase()} deals.`,
+  DEALS_REMOVED_PARTNER: 'Removed partner',
+  /** Answering a registration on the Deals page (Accept, Decline), the list of the declined ones and the answer view. */
+  REGISTRATIONS_WAITING: 'Waiting for your answer',
+  DEALS_FILTER_DECLINED: 'Declined',
+  /** [builder's call] The line for the Declined filter with nothing in it. Costs if wrong: one copy line to reword. */
+  REGISTRATIONS_DECLINED_EMPTY: 'No declined registrations.',
+  REGISTERED_BY: (name: string, date: string) => `Registered by ${name} on ${date}`,
+  REGISTERED_BY_GONE: (date: string) => `Registered on ${date} by someone no longer in People`,
+  REGISTRATION_WORK: (text: string) => `What they have done so far: ${text}`,
+  REGISTRATION_ACCEPT: 'Accept',
+  REGISTRATION_DECLINE: 'Decline',
+  REGISTRATION_ANSWER_TITLE: (customer: string) => `Registration of ${customer}`,
+  REGISTRATION_SAME_CUSTOMER: 'Other deals and registrations with this customer',
+  REGISTRATION_NO_SAME_CUSTOMER: 'No other deal or registration with this customer.',
+  /** One line of that list: what the claim is, before its state. */
+  REGISTRATION_KIND_DEAL: 'Deal',
+  REGISTRATION_KIND_REGISTRATION: 'Registration',
+  REGISTRATION_RULE: (rule: string) => `Your rule: ${rule}`,
+  REGISTRATION_PIPELINE: 'PartnerStandard Desk can’t see your own sales pipeline. Check it for this customer before you accept, until a CRM is connected.',
+  REGISTRATION_REASON_LABEL: 'Reason',
+  REGISTRATION_NOTE_LABEL: 'Add a line (optional)',
+  REGISTRATION_ACCEPTED: (customer: string, until: string) => `Accepted. ${customer} is on the list, protected until ${until}.`,
+  /** The accepted registration came back without its protection date (never expected). */
+  REGISTRATION_ACCEPTED_PLAIN: 'Accepted.',
+  REGISTRATION_DECLINED: (name: string) => `Declined. ${name} sees the reason.`,
+  /** The person who registered is no longer in People: nobody is told. */
+  REGISTRATION_DECLINED_GONE: 'Declined.',
+  DECLINED_ON: (date: string) => `Declined on ${date}`,
+  REGISTRATION_NO_MAIL: (name: string) => `Email isn’t set up, so ${name} sees your answer only on their page.`,
+  /**
+   * The answer while a CRM is connected (part 2): in place of REGISTRATION_PIPELINE, what the CRM has at the customer's
+   * website (its open deals, each with its partner), then how the accept gets there: a new deal, or a link to one.
+   */
+  REGISTRATION_CRM_TITLE: (crm: string) => `In ${crm}`,
+  /** No website, or a free mail one: nothing is looked up. */
+  REGISTRATION_CRM_NO_WEBSITE: (crm: string) => `This registration has no company website to look up in ${crm}.`,
+  REGISTRATION_CRM_NONE: (crm: string) => `${crm} has no company with this website.`,
+  REGISTRATION_CRM_NO_DEALS: (crm: string, company: string) => `${company} is in ${crm}, with no open deal.`,
+  /** A CRM deal's partner, as one of its lines says it; the earlier deals' rows say it the same way. */
+  REGISTRATION_CRM_NO_PARTNER: 'No partner yet',
+  REGISTRATION_CRM_THIS: 'Names this partner',
+  REGISTRATION_CRM_ON_LIST: 'Already on your list',
+  REGISTRATION_CRM_OTHER: (partner: string) => `Names ${partner} as partner, so it can’t be linked here.`,
+  REGISTRATION_ACCEPT_HOW: 'When you accept',
+  REGISTRATION_CRM_CREATE: (crm: string) => `Create the deal in ${crm}`,
+  REGISTRATION_CRM_CREATE_HINT: (crm: string) =>
+    `At the stage matched to Registered. The customer and the partner are added to ${crm} when they aren’t there yet.`,
+  REGISTRATION_CRM_LINK: (crm: string, deal: string) => `Link to ${deal} in ${crm}`,
+  /** Rows of a file the deals screens can't read, in the look of the market's and the MAP's notes. */
+  DEALS_SHEET_ISSUES: 'Some of the Deals sheet needs attention',
+  PARTNERS_SHEET_ISSUES: 'Some of the Partners sheet needs attention',
+  /** Paste a table of deals (the deals list's spec): the button, the dialog and what it says. */
+  DEALS_PASTE: 'Paste a table',
+  DEALS_IMPORT_TITLE: 'Paste a table of deals',
+  DEALS_IMPORT_HELP: 'One row per deal. The first row names the columns: Customer, Customer website, Deal, Value, Status, Closed on, Brought by, Our owner, Next step. Only Customer is needed. A won or lost deal also needs a date in Closed on.',
+  DEALS_IMPORT_NO_COLUMNS: 'We couldn’t find the columns. The first row has to name them, and one of them has to be Customer.',
+  DEALS_IMPORT_PASTE: 'Paste the table',
+  DEALS_IMPORT_PLACEHOLDER: 'Customer, Deal, Value, Status',
+  DEALS_IMPORT_NEW: 'New',
+  DEALS_IMPORT_SAME: 'Already on the list',
+  /** [builder's call] The partner import's "already in this table" is a fragment after a name: a deal row gets a sentence. */
+  DEAL_IMPORT_TWICE: 'The same deal is in this table twice.',
+  DEALS_IMPORT_ADD: (count: number) => `Add ${count} ${count === 1 ? 'deal' : 'deals'}`,
+  DEALS_IMPORT_TOO_MANY_ROWS: (max: number) => `More than ${max} rows. Paste fewer at a time.`,
+  DEALS_IMPORTED: (count: number) => `${count} ${count === 1 ? 'deal' : 'deals'} added.`,
   CASE_MADE: (date: string) => `Made ${date}`,
   CASE_MADE_IN_STAGE: (date: string, stage: string) => `Made ${date}, in ${stage}`,
   CASE_NUMBERS: (partner: string, earns: string, net: string) => `Over five years: ${partner} earns ${earns}, and your net value is ${net}.`,
@@ -1985,6 +2731,7 @@ export const COPY = {
   PROG_PAID_HOW: 'How partners are paid',
   PROG_PAID_AS: 'Paid as',
   PROG_COMMISSION: 'Commission',
+  PROG_REVENUE_SHARE: 'Revenue share',
   PROG_PATTERN_ONEOFF: 'One-off, nothing on renewals',
   PROG_PATTERN_LIFETIME: 'When the customer signs, plus every renewal',
   PROG_PAID_ON: 'Paid on',
@@ -2225,8 +2972,14 @@ export const COPY = {
   /** This week's block of waiting proposals (spec 10.2), and the link to the page where one sits. */
   WEEK_PROPOSALS: 'Proposals',
   PROPOSAL_SHOW: 'Show',
-  /** The waiting count beside This week in the sidebar, as a screen reader says it. */
-  NAV_PROPOSALS_WAITING: (n: number) => `${n === 1 ? '1 proposal' : `${n} proposals`} waiting`,
+  /** This week's list of registrations that wait for the company's answer: shown only when one waits. */
+  WEEK_REGISTRATIONS: 'Registrations waiting for your answer',
+  /** A line of that list: the time the company promised to answer by, in the owner's time zone ... */
+  WEEK_ANSWER_BY: (when: string) => `Answer by ${when}`,
+  /** ... and once that time has passed. */
+  WEEK_ANSWER_LATE: (when: string) => `Answer was due ${when}`,
+  /** The waiting count beside This week in the sidebar (proposals and registrations together), as a screen reader says it. */
+  NAV_ANSWERS_WAITING: (n: number) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`,
 } as const;
 
 /** Text as a store or a screen reads it: the type of a COPY text, a fixed string (or a function's) widened to any string. */
@@ -2248,6 +3001,7 @@ export const DATABASE_COPY = {
   MAP_DELETE_TEXT: 'Its file goes to the trash, where an admin can restore it later. Every link to it stops working, and you can start a new MAP for this partner type.',
   PROBLEM_UNAVAILABLE: 'The database isn’t answering',
   PARTNERS_PROBLEM_GONE_TEXT: 'We can’t find your partners file. It may have been moved to the trash. Or start a new partners file.',
+  DEALS_PROBLEM_GONE_TEXT: 'We can’t find your deals file. It may have been moved to the trash. Or start a new deals file: the list then starts empty.',
   OLD_PARTNERS_FILE_TEXT: 'Start a new Partners file to keep working. The old file goes to the trash and stays in the database.',
   SETTINGS_INTRO: 'Your company, your timezone and emails, where your work is stored, the agents and API keys you connect, and your account.',
   SETTINGS_STORAGE_TEXT: (email: string) => `Your partners, markets and plans are in your company’s own database, on this server. You sign in as ${email}.`,
@@ -2302,6 +3056,14 @@ export const SHEET_COPY = {
     changes: 'Changes',
     /** In the Partners file: what agents proposed and the person's answers (format version 5). */
     proposals: 'Proposals',
+    /** The Deals file: one row per deal, of every partner. */
+    deals: 'Deals',
+    /** The Deals file: what people at the partners registered, and the answers. */
+    registrations: 'Registrations',
+    /** The Deals file (format version 3): one row per partner type, who leads each stage of its deals. */
+    dealFlow: 'Deal flow',
+    /** The Deals file (format version 4): what a connected CRM's stages and companies mean in PartnerStandard Desk. */
+    crm: 'CRM',
   },
   HEADERS: {
     id: 'ID',
@@ -2371,6 +3133,29 @@ export const SHEET_COPY = {
     aboutId: 'About ID',
     what: 'What changed and why',
     call: 'Call',
+    // The Deals tab. Its other columns use ID, Partner, Status, Stage, Updated and Updated by.
+    customer: 'Customer',
+    customerWebsite: 'Customer website',
+    deal: 'Deal',
+    value: 'Value',
+    /** On the Deals tab (format version 2): the day an open deal got to its Stage. */
+    stageSince: 'In this stage since',
+    closedOn: 'Closed on',
+    broughtBy: 'Brought by',
+    ourOwner: 'Our owner',
+    /**
+     * A person on the People tab of the Partners file, by their ID. [builder's call] A typographic apostrophe, as in the
+     * other headers ("How we’ll know"); a header is found ignoring punctuation, so a typed ' reads too.
+     */
+    partnerOwner: 'Partner’s owner',
+    nextStep: 'Next step',
+    /** On the Deals tab (format version 3): who leads the deal's current stage, as a change from the agreement; empty: as agreed. */
+    dealLead: 'Who leads',
+    /** On the Deals tab (format version 4): the deal's ID in the connected CRM; empty for a deal that did not come from it. */
+    crmId: 'CRM ID',
+    /** On the CRM tab (format version 4): the CRM's name for the stage, company or pick, and what it means here. */
+    crmName: 'CRM name',
+    crmDesk: 'Desk',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -2411,6 +3196,18 @@ export const SHEET_COPY = {
     dates: '• Write dates as YYYY-MM-DD, for example 2026-10-21.',
     mapColumns: '• MAP health and Next milestone come from each partner type’s MAP. PartnerStandard Desk writes over them.',
     proposals: '• The Proposals tab holds what your agents proposed and your answers. PartnerStandard Desk writes it.',
+    openDeals: 'Open your deals in PartnerStandard Desk:',
+    // [builder's call] The Deals file's lines below say what a row is, which lists it has and how to write Value.
+    deals: '• Each row is one deal you work on with a partner. Partner and Partner’s owner hold IDs from your Partners file.',
+    // Who leads named with the other lists (final review B6): its column on Deals has one, as the Deal flow tab's stages do.
+    dealLists: '• Use the dropdowns for Status, Stage, Brought by and Who leads.',
+    dealValue: '• Write Value as a plain number, like 12000, or leave it empty.',
+    // [builder's call] A bullet, as the lines above it have, before the line about dates.
+    registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
+    // [builder's call] After the Registrations line, as the tab comes after that tab, and before the line about dates.
+    dealFlow: '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.',
+    // [builder's call] After the Deal flow line, the last tab of the file before the line about dates.
+    crm: '• CRM: how the stages and companies of a connected CRM match yours. PartnerStandard Desk writes it. CRM ID on Deals is the deal’s ID in the CRM.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use
@@ -2447,6 +3244,31 @@ export const SHEET_COPY = {
       },
     },
   },
+  /**
+   * The Deals file's Registrations tab: one row per deal a person at a partner registered. Its other columns use HEADERS
+   * (ID, Partner, Customer, Customer website, Deal, Value, State, Reason, Updated, Updated by) and the Proposals tab's
+   * Answered on.
+   */
+  REGISTRATIONS: {
+    HEADERS: {
+      /** A person on the People tab of the Partners file, by their ID. */
+      registeredBy: 'Registered by',
+      workDone: 'Work so far',
+      registeredAt: 'Registered at',
+      registeredOn: 'Registered on',
+      answerBy: 'Answer by',
+      note: 'Note',
+      protectedUntil: 'Protected until',
+      extendedOn: 'Extended on',
+      /** The row on the Deals tab an accepted registration became. */
+      dealId: 'Deal ID',
+    },
+    /** The tab's two lists, as their cells show them. Keys are core's values, in core's order. */
+    LABELS: {
+      state: { waiting: 'Waiting', accepted: 'Accepted', declined: 'Declined' },
+      reason: { known: 'Already known', details: 'Details missing', further: 'Another partner further along' },
+    },
+  },
   /** Names in the person's Google Drive. The dash in a file name is an en dash (–). */
   DRIVE: {
     folderPath: ['PartnerStandard', 'PartnerStandard Desk'],
@@ -2459,6 +3281,8 @@ export const SHEET_COPY = {
     filePrefix: 'PartnerStandard Desk – ',
     earlierFilePrefixes: ['Partner Desk – '],
     partnersFile: 'PartnerStandard Desk – Partners',
+    /** The company's deals with its partners, one file per company. */
+    dealsFile: 'PartnerStandard Desk – Deals',
     marketFile: (market: string, partnerType: string) => `PartnerStandard Desk – ${market} · ${partnerType}`,
     /** The company's facts for its programs (Program Designer's "Company facts" spreadsheet). */
     companyFactsFile: 'PartnerStandard Desk – Company facts',
@@ -2490,6 +3314,8 @@ export const SHEET_COPY = {
       reviews: 'Reviews',
       reviewNumbers: 'Review numbers',
       reviewItems: 'Review items',
+      /** A held review's deal lines, as closing kept them (owner, point 8). It came without a new format version. */
+      reviewDeals: 'Review deals',
     },
     HEADERS: {
       side: 'Side',
@@ -2537,6 +3363,12 @@ export const SHEET_COPY = {
       refId: 'Activity or hypothesis ID',
       answer: 'Answer',
       moved: 'Moved to the plan',
+      // The Review deals tab. Its other columns use SHEET_COPY.HEADERS' words (Customer, Deal, Stage, Next step, Our
+      // owner, Partner’s owner), as the Deals file has them.
+      /** The deal's row in the company's Deals file, by its ID. */
+      dealId: 'Deal ID',
+      /** An open deal's day in its stage, or the day a won or lost deal closed. */
+      since: 'Since',
     },
     /**
      * The Review items headers format version 2 wrote, with ids under Owner and Milestone. A version 2 file is read with
@@ -2549,6 +3381,11 @@ export const SHEET_COPY = {
       number: {
         dealsWon: 'Deals won', weBill: 'We bill', partnerEarns: 'The partner earns', openDeals: 'Open deals', openValue: 'Open deals value',
         categoryNumber: 'Number by partner category', recommend: 'Would recommend us (0 to 10)',
+        // The operating models' numbers (packages/method, operating-models.ts), as the file names them: never renamed, so a
+        // file keeps reading when a name on screen changes.
+        sellersAtPartner: 'Sellers at the partner', projectsDelivered: 'Projects delivered',
+        deliverySatisfaction: 'Customer satisfaction with delivery (%)', leadsReferred: 'Leads referred', sharedCustomers: 'Shared customers',
+        integrationUptime: 'Integration uptime (%)',
       },
       itemKind: { notDone: 'Not done', blocker: 'Blocker', commitment: 'Commitment', hypothesis: 'Hypothesis' },
       answer: { holds: 'Holds', changed: 'Changed', doesnt_hold: 'Doesn’t hold' },
@@ -2571,7 +3408,7 @@ export const SHEET_COPY = {
       open: 'Open your plans in PartnerStandard Desk:',
       lists: '• Use the dropdowns for Status, Category, Side and Role.',
       names: '• Write an Owner and a Milestone as they are named on the People and Milestones tabs.',
-      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers and Review items tabs. Leave them as they are.',
+      reviews: '• PartnerStandard Desk writes the Reviews, Review numbers, Review items and Review deals tabs. Leave them as they are.',
     },
   },
   /** Who changed a row, when the sheet leaves "Updated by" empty (a row typed by hand). */

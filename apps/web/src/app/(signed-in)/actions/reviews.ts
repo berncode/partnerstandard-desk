@@ -23,7 +23,7 @@ export async function reviewOpen(input: unknown): Promise<RemoteOutcome> {
 }
 
 /** Closes a review, a person's decision: the next horizon starts and the commitments become MAP activities. */
-export async function reviewClose(input: unknown): Promise<RemoteOutcome<{ suggestion: Stage | null }>> {
+export async function reviewClose(input: unknown): Promise<RemoteOutcome<{ suggestion: Stage | null; dealLines: 'kept' | 'unread' }>> {
   return asOwner(async ({ deps, actor }) => done(await closeReview(deps, actor, input)));
 }
 

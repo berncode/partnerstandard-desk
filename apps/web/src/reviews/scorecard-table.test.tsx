@@ -3,9 +3,13 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ScorecardTable, type ScoreRow } from './scorecard-table';
+import type { ShareRow } from './review-model';
 
 const row = (over: Partial<ScoreRow> = {}): ScoreRow => ({
   key: 'dealsWon', label: 'Deals won', actual: null, target: null, source: null, note: '', suggestion: null, ...over,
+});
+const share = (over: Partial<ShareRow> = {}): ShareRow => ({
+  kind: 'share', key: 'activeSellerRate', label: 'Active seller rate', hint: 'Active sellers out of sellers at the partner.', actual: 75, target: 80, ...over,
 });
 const save = () => ({ ok: true }) as never;
 const line = (label: string) => screen.getByRole('row', { name: new RegExp(`^${label}`) });
@@ -86,5 +90,45 @@ describe('ScorecardTable', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(line('Deals won')).toHaveTextContent('3');
     expect(line('Deals won')).toHaveTextContent('75%');
+  });
+
+  it('a share row shows its percents, its definition, no input and no of-target value', () => {
+    render(<ScorecardTable noCase={false} onChange={save} rows={[row({ key: 'categoryNumber', label: 'Active sellers', actual: 3, target: 4 }), share()]} />);
+    const rate = line('Active seller rate');
+    expect(rate).toHaveTextContent('75%');
+    expect(rate).toHaveTextContent('80%');
+    expect(within(rate).getByText('Active sellers out of sellers at the partner.')).toBeInTheDocument();
+    expect(within(rate).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(rate).queryByRole('combobox')).not.toBeInTheDocument();
+    const cells = within(rate).getAllByRole('cell');
+    expect(cells.at(-1)).toHaveTextContent(/^$/);
+  });
+
+  it('a share missing a number shows nothing there', () => {
+    render(<ScorecardTable noCase={false} readOnly rows={[share({ actual: null, target: 80 })]} />);
+    const cells = within(line('Active seller rate')).getAllByRole('cell');
+    expect(cells[0]).toHaveTextContent(/^$/);
+    expect(cells[1]).toHaveTextContent('80%');
+    expect(cells[0]).not.toHaveTextContent('null');
+  });
+
+  it('a percent number shows with %, and its field still takes the number', async () => {
+    const onChange = vi.fn(() => ({ ok: true }) as never);
+    const user = userEvent.setup();
+    render(<ScorecardTable noCase={false} onChange={onChange}
+      rows={[row({ key: 'deliverySatisfaction', label: 'Customer satisfaction with delivery (%)', actual: 85, target: 90 })]} />);
+    const r = line('Customer satisfaction with delivery');
+    expect(within(r).getByRole('textbox', { name: /: actual$/ })).toHaveValue('85');
+    // The field holds the number; the "%" stands beside it, as a currency's sign does.
+    expect(within(r).getAllByText('%')).toHaveLength(2);
+    expect(within(r).getByRole('textbox', { name: /: target$/ })).toHaveValue('90');
+    await user.clear(within(r).getByRole('textbox', { name: /: actual$/ }));
+    await user.type(within(r).getByRole('textbox', { name: /: actual$/ }), '91{Enter}');
+    expect(onChange).toHaveBeenCalledWith('deliverySatisfaction', { actual: 91 });
+  });
+
+  it('a percent number read only shows with %', () => {
+    render(<ScorecardTable readOnly noCase={false} rows={[row({ key: 'integrationUptime', label: 'Integration uptime (%)', actual: 99.5, target: null })]} />);
+    expect(line('Integration uptime')).toHaveTextContent('99.5%');
   });
 });

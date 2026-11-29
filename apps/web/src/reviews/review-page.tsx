@@ -1,8 +1,9 @@
 'use client';
 
 // The review page (reviews spec 5.2): one partnership's review at the end of a horizon, in the five areas of the
-// Operating Model, then Decisions and the next horizon's length. Saved as you type through the MAP page's editor
-// (`usePlanEditor`), with its undo and its conflict prompt. Before prep it shows the date, to change, and Start the prep.
+// Operating Model with the section Deals before Next quarter, then Decisions and the next horizon's length. Saved as you
+// type through the MAP page's editor (`usePlanEditor`), with its undo and its conflict prompt. Before prep it shows the
+// date, to change, and Start the prep.
 import type { ReviewRead } from '@partner-desk/commands';
 import {
   currentHorizon, HORIZON_LENGTHS, localTime, reviewDateOf, stageSuggestion, type IsoDate, type MapActor, type MapChange,
@@ -25,6 +26,7 @@ import { usePlanEditor } from '@/maps/use-plan-editor';
 import { BlockersArea } from './blockers-area';
 import { CloseDialog } from './close-dialog';
 import { HypothesisArea } from './hypothesis-area';
+import { ReviewDealsArea } from './review-deals-area';
 import { NextArea } from './next-area';
 import { RelationshipArea } from './relationship-area';
 import { ResultsArea } from './results-area';
@@ -147,10 +149,10 @@ function PrepPage({
 }: ReviewPageProps & { reviewId: string }) {
   const router = useRouter();
   const remote = useCallback<PlanRemote>(
-    (change) => new Promise<RemoteResult>((resolve, reject) => {
+    (change, extra) => new Promise<RemoteResult>((resolve, reject) => {
       startTransition(async () => {
         try {
-          resolve(await actions.change({ mapId, change }));
+          resolve(await actions.change({ mapId, change, ...extra }));
         } catch (error) {
           reject(error);
         }
@@ -164,6 +166,9 @@ function PrepPage({
   // (owner, 2026-11-14).
   const viewer = useViewer();
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Deal lines' saves that are running (the section Deals): closing waits for them.
+  const [dealSaves, setDealSaves] = useState(0);
+  const trackDealSave = useCallback((delta: 1 | -1) => setDealSaves((n) => Math.max(0, n + delta)), []);
   // A business case picked: the targets come from it once it is saved, so the page reads the review again.
   const refreshWhenSaved = useRef(false);
   useEffect(() => {
@@ -185,7 +190,7 @@ function PrepPage({
       return rest;
     });
     return {
-      mapId, read, plan, review, held: review.state === 'held', today, errors,
+      mapId, read, plan, review, held: review.state === 'held', today, partnerHref, errors,
       names: { ours: ourSideName(ourName, ownerName), partner: plan.info.partnerName },
       dispatch,
       items: (kind: ReviewItemKind) => plan.reviewItems.filter((i) => i.reviewId === review.id && i.kind === kind),
@@ -202,8 +207,10 @@ function PrepPage({
         return dispatch({ kind: 'update', entity: 'reviewItem', id, patch });
       },
       addItem: (kind, values) => dispatch({ kind: 'add', entity: 'reviewItem', values: { reviewId: review.id, kind, ...values } }),
+      dealSaving: dealSaves > 0,
+      trackDealSave,
     };
-  }, [review, plan, read, mapId, today, errors, ourName, ownerName, dispatch]);
+  }, [review, plan, read, mapId, today, partnerHref, errors, ourName, ownerName, dispatch, dealSaves, trackDealSave]);
 
   if (!value || !review) {
     return <p role="alert" className="rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">{COPY.GONE}</p>;
@@ -276,6 +283,7 @@ function PrepPage({
 
         <ResultsArea />
         <HypothesisArea />
+        <ReviewDealsArea change={actions.changeDeal} />
         <NextArea />
         <BlockersArea />
         <RelationshipArea />

@@ -1,18 +1,20 @@
-import type { Deps, WebhookStore } from '@partner-desk/commands';
+import { undoTokenKey, type Deps, type WebhookStore } from '@partner-desk/commands';
 import { randomSuffix } from '@partner-desk/core';
 import { copyFor } from '@partner-desk/copy';
 import {
-  SqliteTrash, TursoCompanies, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions,
-  TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
+  createTwentyAdapter, SqliteTrash, TursoCompanies, TursoCrmConnections, TursoDirectory, TursoEventSink, TursoTeam, TursoFileLock, TursoFolderStore, TursoMapEvents,
+  TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks,
+  TursoWebhooks, TursoWriteMarks, type Db, type EditionFlags,
 } from '@partner-desk/platform';
 import {
-  cacheReads, createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseMapStore, createDatabaseMarketStore,
-  createDatabasePartnerBookStore, createDatabaseProgramStore, exportWorkFile, serializeApplies, type CaseStore, type CompanyFactsStore, type FileLock,
-  type MapStore, type MarketStore, type PartnerBookStore, type ProgramStore, type ReadCache, type WorkFiles,
+  cacheReads, createDatabaseCaseStore, createDatabaseCompanyFactsStore, createDatabaseDealBookStore, createDatabaseMapStore,
+  createDatabaseMarketStore, createDatabasePartnerBookStore, createDatabaseProgramStore, exportWorkFile, serializeApplies, type CaseStore,
+  type CompanyFactsStore, type DealBookStore, type FileLock, type MapStore, type MarketStore, type PartnerBookStore, type ProgramStore,
+  type ReadCache, type WorkFiles,
 } from '@partner-desk/storage';
 import {
-  createGoogleCaseStore, createGoogleCompanyFactsStore, createGoogleMapStore, createGoogleMarketStore, createGooglePartnerBookStore,
-  createGoogleProgramStore, type GoogleClient, type SheetMetaCache,
+  createGoogleCaseStore, createGoogleCompanyFactsStore, createGoogleDealBookStore, createGoogleMapStore, createGoogleMarketStore,
+  createGooglePartnerBookStore, createGoogleProgramStore, type GoogleClient, type SheetMetaCache,
 } from '@partner-desk/storage/google';
 import type { Log } from './log';
 
@@ -71,6 +73,7 @@ export interface Stores {
   companyFacts: CompanyFactsStore;
   cases: CaseStore;
   maps: MapStore;
+  dealBooks: DealBookStore;
 }
 
 /**
@@ -84,7 +87,7 @@ export function fileStoresFor(wiring: Wiring, userId: string, storage: StorageKi
     return {
       partnerBooks: createDatabasePartnerBookStore(options), markets: createDatabaseMarketStore(options),
       programs: createDatabaseProgramStore(options), companyFacts: createDatabaseCompanyFactsStore(options),
-      cases: createDatabaseCaseStore(options), maps: createDatabaseMapStore(options),
+      cases: createDatabaseCaseStore(options), maps: createDatabaseMapStore(options), dealBooks: createDatabaseDealBookStore(options),
     };
   }
   if (storage !== 'google') {
@@ -98,7 +101,7 @@ export function fileStoresFor(wiring: Wiring, userId: string, storage: StorageKi
   return {
     partnerBooks: createGooglePartnerBookStore(options), markets: createGoogleMarketStore(options),
     programs: createGoogleProgramStore(options), companyFacts: createGoogleCompanyFactsStore(options),
-    cases: createGoogleCaseStore(options), maps: createGoogleMapStore(options),
+    cases: createGoogleCaseStore(options), maps: createGoogleMapStore(options), dealBooks: createGoogleDealBookStore(options),
   };
 }
 
@@ -112,7 +115,7 @@ function storesFor(wiring: Wiring, userId: string, storage: StorageKind): Stores
     return {
       partnerBooks: serializeApplies(raw.partnerBooks, lock), markets: serializeApplies(raw.markets, lock),
       programs: serializeApplies(raw.programs, lock), companyFacts: serializeApplies(raw.companyFacts, lock),
-      cases: serializeApplies(raw.cases, lock), maps: serializeApplies(raw.maps, lock),
+      cases: serializeApplies(raw.cases, lock), maps: serializeApplies(raw.maps, lock), dealBooks: serializeApplies(raw.dealBooks, lock),
     };
   }
   const { db, cache } = wiring;
@@ -127,6 +130,7 @@ function storesFor(wiring: Wiring, userId: string, storage: StorageKind): Stores
     companyFacts: cacheReads(serializeApplies(raw.companyFacts, lock), cache, marks, { keyPrefix: userId }),
     cases: cacheReads(serializeApplies(raw.cases, lock), cache, marks, { keyPrefix: userId }),
     maps: cacheReads(serializeApplies(raw.maps, lock), cache, marks, { keyPrefix: userId }),
+    dealBooks: cacheReads(serializeApplies(raw.dealBooks, lock), cache, marks, { keyPrefix: userId }),
   };
 }
 
@@ -194,6 +198,8 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     reviewLinks: new TursoReviewLinks(wiring.db),
     mapLinks: new TursoMapLinks(wiring.db),
     mapSessions: new TursoMapSessions(wiring.db),
+    partnerLinks: new TursoPartnerLinks(wiring.db),
+    partnerSessions: new TursoPartnerSessions(wiring.db),
     mapEvents: new TursoMapEvents(wiring.db),
     rateLimits: new TursoRateLimiter(wiring.db),
     companies: new TursoCompanies(wiring.db),
@@ -201,7 +207,17 @@ export function buildDeps(wiring: Wiring, { userId, storage, team = false }: {
     events: new TursoEventSink(wiring.db, wiring.log),
     webhooks: webhookStore(wiring),
     proposals: new TursoProposals(wiring.db),
+    // The CRM keys are encrypted with the key that encrypts the webhook secrets and the Google tokens.
+    crmConnections: new TursoCrmConnections(wiring.db, { key: wiring.webhooks.key }),
+    // A company server (its files in the database: `storageFor`) may reach a CRM on its own network, and so may a server
+    // with WEBHOOKS_ALLOW_PRIVATE (self-hosting and the e2e only; refused on Vercel). Hosted: public https only.
+    crmFor: (connection, key) => createTwentyAdapter({
+      baseUrl: connection.baseUrl, key, allowPrivate: storage === 'database' || wiring.webhooks.allowPrivate,
+    }),
     clock: () => new Date().toISOString(),
+    // An Undo's token is signed with the app secret's own HKDF key for it (issue 16): BETTER_AUTH_SECRET, the key the
+    // webhook secrets, the CRM keys and the Google tokens are encrypted with. No new setting, nothing stored.
+    undoKey: undoTokenKey(wiring.webhooks.key),
     log: wiring.log,
     ids: { event: () => `ev_${randomSuffix(16)}` },
     ...(team ? { team: new TursoTeam(wiring.db, { key: wiring.webhooks.key, allowPrivate: wiring.webhooks.allowPrivate }) } : {}),

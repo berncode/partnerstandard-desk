@@ -14,8 +14,8 @@ import {
   ui,
   type GuideSection,
 } from './guide';
-import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import { CLOSED_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
 const texts = (s: GuideSection) => [s.why, ...s.steps, ...s.appDoes, ...(s.parts ?? []).flatMap(partLines)];
@@ -99,10 +99,13 @@ describe('the How it works guide', () => {
     const pageNames: Record<(typeof GUIDE_PAGES)[number], string> = {
       '/this-week': COPY.NAV_THIS_WEEK,
       '/partners': COPY.NAV_PARTNERS,
+      '/overview': COPY.NAV_OVERVIEW,
       '/markets': COPY.NAV_MARKETS,
       '/programs': COPY.NAV_PROGRAMS,
+      '/operating-models': COPY.NAV_OPERATING_MODELS,
       '/business-cases': COPY.NAV_BUSINESS_CASES,
       '/plans': COPY.NAV_PLANS,
+      '/deals': COPY.NAV_DEALS,
       '/reviews': COPY.NAV_REVIEWS,
       '/call-guide': COPY.NAV_CALL_GUIDE,
       '/company-facts': COPY.NAV_COMPANY_FACTS,
@@ -141,6 +144,50 @@ describe('the How it works guide', () => {
     expect(one('closing')).toContain(ui(COPY.CLOSE_PARTNER));
   });
 
+  it('has the deals section after onboarding and before the reviews, told with the app’s own words', () => {
+    const ids = GUIDE_SECTIONS.map((s) => s.id);
+    expect(ids.indexOf('deals')).toBe(ids.indexOf('onboarding') + 1);
+    expect(ids.indexOf('reviews')).toBe(ids.indexOf('deals') + 1);
+    const deals = GUIDE_SECTIONS.find((s) => s.id === 'deals')!;
+    expect(deals.title).toBe('Deals you work on together');
+    expect(deals.where).toEqual([
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, GUIDE_PLACES.partnerType, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE] },
+      { page: '/deals', trail: [COPY.NAV_DEALS] },
+    ]);
+    const text = texts(deals).join('\n');
+    for (const name of [COPY.ADD_DEAL, COPY.DEALS_PASTE, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE, DEAL_STATUS_LABELS.won]) expect(text).toContain(ui(name));
+    expect(text).toContain(`Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`);
+    expect(text).toContain('It has no contacts at the customer, no chance of winning and no forecast.');
+    // A deal's stage: the four stages, the Stage control and the board. The partner's owner's Change is told in What your partner sees.
+    for (const name of [...Object.values(DEAL_STAGE_LABELS), COPY.DEAL_FIELD_STAGE, COPY.LAYOUT_BOARD, COPY.LAYOUT_LIST]) {
+      expect(text, name).toContain(ui(name));
+    }
+    // The words of a deal's row, taken from its own copy: “Last updated by” and “(by link)”.
+    expect(text).toContain(`“${COPY.DEAL_LAST_UPDATED_BY('').replace(/\.$/, '').trim()}” says who changed it last.`);
+    expect(text).toContain(`with “${COPY.LINK_ACTOR('x').replace('x ', '')}” after the name.`);
+    expect(text).toContain('a deal saved before deals had a stage');
+    expect(text).toContain(`On the ${ui(COPY.NAV_DEALS)} tab, under each deal,`);
+    expect(text).toMatch(/without a CRM/);
+    expect(text).toContain(`A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`);
+    expect(text).not.toMatch(/still counts/);
+  });
+
+  it('tells where deals reach the scorecard, the agents and the removal of a partner type', () => {
+    const section = (id: string) => texts(GUIDE_SECTIONS.find((s) => s.id === id)!).join('\n');
+    const reviews = section('reviews');
+    for (const name of [COPY.REVIEW_NUMBER_LABELS.dealsWon, COPY.REVIEW_NUMBER_LABELS.openDeals, COPY.REVIEW_NUMBER_LABELS.openValue]) expect(reviews).toContain(ui(name));
+    expect(reviews).toMatch(/nothing is filled in by itself/i);
+    // The section Deals: its name, its two marks as the page words them, and the closing line.
+    expect(reviews).toContain(ui(COPY.REVIEW_AREA_DEALS));
+    expect(reviews).toContain(COPY.REVIEW_DEALS_NEW);
+    expect(reviews).toContain(COPY.REVIEW_DEALS_MOVED_FROM(DEAL_STAGE_LABELS.first_call));
+    expect(reviews).toContain('Closing keeps the deal lines as they stand, in the MAP’s file.');
+    expect(reviews).toContain(`Under ${ui(COPY.REVIEW_AREA_DEALS)}, go through the open deals by name.`);
+    expect(section('deals')).toContain(`In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`);
+    expect(section('agents')).toMatch(/can never add, import or remove a deal/);
+    expect(section('closing')).toMatch(/also removes its deals/);
+  });
+
   it('opens with two sentences', () => {
     expect(GUIDE_INTRO.match(/[.!?](\s|$)/g)).toHaveLength(2);
   });
@@ -171,5 +218,498 @@ describe('the How it works guide', () => {
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
     for (const part of agents.parts ?? []) for (const line of partLines(part)) expect(line.length, line.slice(0, 40)).toBeLessThanOrEqual(400);
+  });
+});
+
+describe('the guide after personal links and deal registration', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+  const everyLine = () => [...GUIDE_SECTIONS.flatMap((s) => [s.title, ...texts(s)]), ...questionTexts()];
+
+  it('What your partner sees starts with People, then Access, and is told around access per person', () => {
+    const where = section('your-partner').where;
+    expect(where[0]).toEqual({ page: '/partners', trail: [COPY.NAV_PARTNERS, GUIDE_PLACES.partner, COPY.PEOPLE_TITLE, COPY.CHANGE_PEOPLE_BUTTON, COPY.ACCESS_BUTTON] });
+    const body = text('your-partner');
+    for (const name of [COPY.ACCESS_BUTTON, PARTNER_ACCESS_LABELS.registerDeals, COPY.MAP_SEND_LINK, COPY.MAP_COPY_LINK, COPY.ACCESS_TURN_OFF, COPY.MY_REGISTRATIONS]) {
+      expect(body, name).toContain(ui(name));
+    }
+    expect(body).toContain('Each person gets one personal link, and you choose per person what it opens.');
+    expect(body).toMatch(/followed by \/p/);
+    expect(body).toMatch(/replaces the one before/);
+    expect(body).toMatch(/already signed in stay signed in/);
+    expect(body).toMatch(/Changing a person’s email or removing them turns their access off/);
+    // Turn off says what it ends, and what it leaves open.
+    expect(body).toContain(`Click ${ui(COPY.ACCESS_TURN_OFF)} to end the person’s page and their links to Mutual Action Plans.`);
+    expect(body).toContain('Links you sent for a business case or a review summary stay open: stop those where you shared them.');
+    expect(body).not.toMatch(/To end everything/);
+    // The MAP, review and case lines stay.
+    for (const name of [COPY.MAP_SHARE, COPY.REVIEW_SUMMARY_SEND]) expect(body).toContain(ui(name));
+  });
+
+  it('Set up once says how a partner whose Twenty company has another website and name is matched: Find in Twenty', () => {
+    expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`);
+  });
+
+  it('writing to Twenty: Accept, Remove, the earlier deals, Disconnect and Withdraw each have their line, after the line they follow', () => {
+    const steps = section('deals').steps;
+    const open = steps.findIndex((l) => l.startsWith('Open it, check the other deals'));
+    expect(steps[open + 1]).toBe('Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
+      + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`);
+    const does = section('deals').appDoes;
+    const read = does.findIndex((l) => l.startsWith('PartnerStandard Desk works without a CRM. Connected to Twenty'));
+    expect(does.slice(read + 1, read + 3)).toEqual([
+      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
+      // The panel's own words: its title, and the button that asks Twenty, which comes before Link.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE('Twenty')}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP('Twenty')}”, then link each to its deal in Twenty, or create it there.`,
+    ]);
+    const setUp = section('set-up').steps;
+    const twenty = setUp.findIndex((l) => l.startsWith('To fill your deals from Twenty'));
+    expect(setUp[twenty + 1]).toBe(`${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
+      + 'Paste a new key at the same address to connect again: the matches stay.');
+    expect(section('your-partner').appDoes).toContain(
+      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} beside it: in ${ui(COPY.MY_REGISTRATIONS)}, or in their company’s registrations where those take its place.`,
+    );
+  });
+
+  it('no line says the partner can’t see the list; Deals says who sees what of it, and that the section says who', () => {
+    for (const t of everyLine()) expect(t).not.toMatch(/Your partner can’t see the list/);
+    const body = text('deals');
+    expect(body).not.toContain('never this list');
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
+    expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
+    // “Read only” belongs to what Twenty holds, and to nothing about what the partner sees.
+    expect(body.match(/read only/g)).toHaveLength(1);
+    expect(body).toContain('what Twenty holds is read only here: change it in Twenty.');
+  });
+
+  it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
+    const both = `With ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}.`;
+    expect(text('deals')).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations. ${both}`);
+    expect(text('your-partner')).toContain(`sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. ${both}`);
+  });
+
+  it('Deals tells Accept, Decline, the Declined filter, the waiting block and the extension without a fixed number', () => {
+    const body = text('deals');
+    for (const name of [COPY.REGISTRATION_ACCEPT, COPY.REGISTRATION_DECLINE, COPY.DEALS_FILTER_DECLINED, COPY.REGISTRATIONS_WAITING, COPY.NAV_COMPANY_FACTS]) {
+      expect(body, name).toContain(ui(name));
+    }
+    expect(body).toContain(`Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter.`);
+    expect(body).toContain(`“${COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '')}”`);
+    expect(body).not.toMatch(/Extend by \d+/);
+    expect(body).not.toMatch(/\b30 days/);
+    expect(body).toMatch(/with 0 days there is no button/);
+  });
+
+  it('Set up once says what Deal registration in Company facts is for', () => {
+    const body = text('set-up');
+    expect(body).toContain(`${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal`);
+  });
+
+  it('This week names the registrations that wait and the count beside it', () => {
+    const body = text('this-week');
+    expect(body).toContain(ui(COPY.WEEK_REGISTRATIONS));
+    expect(body).toMatch(/Registrations[^\n]*come first/);
+    expect(body).not.toMatch(/count beside[^\n]*includes them/);
+    // Proposals come next, and the one sentence on the count says both.
+    const lines = texts(section('this-week'));
+    expect(lines.filter((l) => /^\*\*Proposals\*\*, first when any wait/.test(l))).toHaveLength(0);
+    expect(lines.filter((l) => /proposal/i.test(l))).toHaveLength(1);
+    expect(lines.find((l) => /proposal/i.test(l))).toMatch(/come next/);
+    expect(lines.filter((l) => /how many registrations and proposals wait/.test(l))).toHaveLength(1);
+    expect(lines.find((l) => /how many registrations and proposals wait/.test(l))).toMatch(/beside/);
+  });
+
+  it('your-partner: a new link at /p comes only for a link unused for 90 days, said for both editions', () => {
+    const lines = texts(section('your-partner'));
+    const signIn = lines.find((l) => /followed by \/p/.test(l))!;
+    expect(signIn).toBe(
+      'Their link email names where the person signs in: the app’s address followed by /p. When their link goes unused for 90 days, '
+        + `they type their work email there and get a new one. A link you turned off, or one whose person’s email changed, gets none that way: send them a new link under ${ui(COPY.PEOPLE_TITLE)}.`,
+    );
+    // Not "your address": hosted, the address is PartnerStandard Desk's, not the company's.
+    for (const t of everyLine()) expect(t).not.toMatch(/at your address/);
+  });
+
+  it('your-partner: Send link needs email, a personal link goes unused for 90 days, and the answer is emailed', () => {
+    const lines = texts(section('your-partner'));
+    expect(lines.find((l) => l.includes(ui(PARTNER_ACCESS_LABELS.registerDeals)))).toMatch(/Send link\*\* works when the app can send email/);
+    expect(lines).toContain('A personal link stops working when it goes unused for 90 days.');
+    expect(lines).toContain('When you answer a registration, the person gets an email with your answer, if the app can send email.');
+  });
+
+  it('Agents: a helper reads registrations at every level, and never answers one or gives access', () => {
+    const body = text('agents');
+    expect(body).toContain(`On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`);
+  });
+
+  it('your-partner: the stage shows, and the deal’s owner at the partner changes its next step', () => {
+    const body = text('your-partner');
+    expect(body).not.toContain('They can’t change any of it.');
+    expect(body).toContain(`The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(PARTNER_ACCESS_LABELS.registerDeals)} and ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}.`);
+    expect(body).toContain(`In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`);
+    expect(body).toContain('each with its stage and its next step,');
+    expect(body).toContain('while the deal is open and your partnership runs.');
+  });
+
+  it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal', () => {
+    const body = text('agents');
+    expect(body).toContain('move a partner to another stage');
+    expect(body).toContain('its stage too');
+    expect(body).toMatch(/can never add, import or remove a deal/);
+    expect(body).not.toContain('move a stage or');
+    expect(body).toContain('sign, close a partner, move a partner to another stage');
+  });
+
+  it('names the tick, the person’s page and the declined reason as the screens do', () => {
+    const body = text('your-partner');
+    expect(body).toMatch(/You get an answer by/);
+    expect(body).toMatch(/An answer was due/);
+    expect(body).toMatch(/Declined: the reason, as a sentence, and your own line/);
+    expect(body).toMatch(/“12\.000”/);
+    expect(body).not.toMatch(/partner manager sees/);
+  });
+});
+
+describe('the guide after the one view (partner access, part 2)', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+
+  it('What your partner sees names the four ticks and the menu, as the screens do', () => {
+    const body = text('your-partner');
+    for (const name of Object.values(PARTNER_ACCESS_LABELS)) expect(body, name).toContain(ui(name));
+    // The page opens the ticks and the MAP the person is in (the plan is not a tick); the menu only when there is more
+    // than one of these, and never said to hold all four.
+    expect(body).toContain(`Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(PARTNER_VIEW_LABELS.deals)} and ${ui(PARTNER_VIEW_LABELS.plan)}.`);
+    expect(body).not.toContain('and the MAP they are in.');
+    expect(body).not.toMatch(/short menu: /);
+  });
+
+  it('the ticks: what unticking ends, and what it does not', () => {
+    const steps = section('your-partner').steps;
+    expect(steps).toContain('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.');
+    const ticks = steps.find((l) => l.startsWith('There are four boxes:'))!;
+    // Four boxes, and you tick the ones their page should open: never read as "tick all four".
+    expect(ticks).toContain(`There are four boxes: ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}, ${ui(PARTNER_ACCESS_LABELS.businessCase)} and ${ui(PARTNER_ACCESS_LABELS.reviewSummaries)}. Tick the ones their page should open.`);
+    expect(ticks).not.toMatch(/^Tick what their page opens/);
+    expect(ticks).toContain('The first time, the ticks start from the person’s role.');
+    expect(steps.indexOf(ticks) + 1).toBe(steps.indexOf('Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.'));
+    expect(text('your-partner')).not.toContain(`Tick ${ui(PARTNER_ACCESS_LABELS.registerDeals)}, then click`);
+  });
+
+  it('a MAP link opens only the MAP, as before, and no line says it opens their page', () => {
+    const lines = texts(section('your-partner'));
+    expect(lines.join('\n')).toContain('Their MAP link opens only the MAP, as before.');
+    for (const s of GUIDE_SECTIONS) for (const t of texts(s)) expect(t, s.id).not.toMatch(/MAP link[^.]*opens (their|the person’s) page/);
+  });
+
+  it('states as built: one case or one summary is still a list, the old link stops working even when the new one’s email fails, and a customer can be registered again', () => {
+    const body = text('your-partner');
+    expect(body).toMatch(/also when there is only one/);
+    expect(body).toContain(`When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`);
+    expect(body).not.toMatch(/A new link ends the one before/);
+    // A case's control is Stop sharing; a summary's is to turn off its link.
+    expect(body).toContain('Stop sharing a case, or turn off a summary’s link, and it leaves their page.');
+    expect(text('deals')).toMatch(/won, lost or removed, they can register it again/);
+  });
+});
+
+describe('the guide after the Strategy overview', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const lines = (id: string) => texts(section(id));
+
+  it('puts All partners at once right after Programs, on the Overview page, with its hub page', () => {
+    // Operating models sit between Programs and the Overview (the operating-models plan, task 10: changed on purpose).
+    expect(GUIDE_SECTION_IDS.indexOf('operating-models')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    expect(GUIDE_SECTION_IDS.indexOf('overview')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 2);
+    expect(GUIDE_PAGES).toContain('/overview');
+    const overview = section('overview');
+    expect(overview.title).toBe('All partners at once');
+    expect(overview.where).toEqual([{ page: '/overview', trail: [COPY.NAV_OVERVIEW] }]);
+    expect(LINKS.partnerActivation).toBe('https://pro.partnerstandard.com/glossary/partner-activation');
+    expect(overview.hub).toBe(LINKS.partnerActivation);
+    expect(overview.why).toBe(`The ${ui(COPY.NAV_OVERVIEW)} shows all your partners at once, so you see whether the program works and which rule may need a change.`);
+    expect(overview.steps).toEqual([
+      `Click ${ui(COPY.NAV_STRATEGY)} at the top of the sidebar, then ${ui(COPY.NAV_OVERVIEW)}.`,
+      `Pick ${ui(COPY.OVERVIEW_PERIOD_CHOICES.quarter)}, ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-quarter'])} or ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-12-months'])}.`,
+      'Click a number to see the partners behind it.',
+      `Work through ${ui(COPY.OVERVIEW_TO_CHECK)} and decide what to change: a market’s partner hypotheses, the bar for signing, onboarding, a business case or a program.`,
+    ]);
+  });
+
+  it('says each check in the owner’s words with its limits, and that a check only advises', () => {
+    expect(section('overview').appDoes).toEqual([
+      `A market where 5 or more partners reached ${ui(STEP_LABELS.qualification)} and none signed.`,
+      'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
+      'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
+      'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
+      'A check only advises. It changes nothing, and it goes away when the numbers change.',
+    ]);
+  });
+
+  it('tells the two parts of the sidebar in the idea', () => {
+    expect(lines('the-idea')).toContain(
+      `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
+        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)}, ${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}. `
+        + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
+    );
+  });
+
+  it('says in Markets and in Programs, one line each, what To check says about them', () => {
+    const about = (id: string) => lines(id).filter((l) => l.includes(ui(COPY.OVERVIEW_TO_CHECK)));
+    expect(about('markets')).toEqual([
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a market’s partners don’t sign, or reviews say a partner hypothesis doesn’t hold.`,
+    ]);
+    expect(about('programs')).toEqual([
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
+    ]);
+  });
+
+  it('exit: the stage can move to Exit from any stage after signing, not one stage at a time', () => {
+    const body = lines('exit').join('\n');
+    expect(body).not.toContain('one stage at a time');
+    expect(body).toContain(`from any stage after signing`);
+    expect(body).toContain(ui(STAGE_LABELS.exit));
+  });
+
+  it('says where the waiting count shows while Strategy shows', () => {
+    expect(lines('this-week')).toContain(
+      `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,
+    );
+  });
+
+  it('This week says Undo takes back the step, the date or the exit and puts the partner back on the list', () => {
+    const line = section('this-week').appDoes.find((l) => l.startsWith(ui(COPY.WEEK_QUIET_ADD_STEP)));
+    expect(line).toContain(`${ui(COPY.UNDO)} takes back the step, the date or the exit, and puts the partner back on the list.`);
+    expect(line).not.toContain('stays off the list');
+  });
+
+  it('the MAP says Undo after a change also puts back its health', () => {
+    expect(section('map').appDoes).toContain(`${ui(COPY.UNDO)} after a change also puts back the MAP’s health, as it was before the change.`);
+  });
+
+  it('tells agents they read the Overview, as they read deals and registrations', () => {
+    const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
+    expect(may.lines).toContain(`On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`);
+  });
+});
+
+describe('the guide after the joint pipeline, part 1', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const text = (id: string) => texts(section(id)).join('\n');
+  const PO = ui(COPY.DEAL_FIELD_PARTNER_OWNER);
+
+  it('your-partner: accepting a registration names who registered it as the deal’s partner’s owner, right before who may change its next step', () => {
+    expect(text('your-partner')).toContain(`Accepting a registration names the person who registered it as the deal’s ${PO}. The person you named as a deal’s ${PO} can change its next step there`);
+  });
+
+  it('deals: the Stage control is on the Deals tab, and the row says since when once that is known', () => {
+    const step = section('deals').steps.find((l) => l.startsWith('As the deal moves'))!;
+    expect(step).toContain(`As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab: `);
+    expect(step).not.toContain('on the partner type, change');
+    // A deal saved before deals had a stage has no "since" until it moves.
+    expect(step).toContain('Beside the stage, the row says since when the deal is in it, once that is known.');
+  });
+
+  it('agents: proposing names closing a partner, never closing alone, now that a helper may close a deal', () => {
+    const propose = section('agents').parts!.flatMap((p) => p.table?.rows ?? []).find((row) => row[0] === ui(COPY.AGENT_LEVEL_PROPOSE))!;
+    expect(propose[1]).toContain('a partner’s step or stage, closing a partner, signing');
+    expect(propose[1]).not.toMatch(/closing,/);
+  });
+});
+
+describe('the guide after the joint pipeline, part 2: a review’s deal lines on the partner’s page', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const SD = ui(PARTNER_ACCESS_LABELS.sharedDeals);
+  const OLD_SUMMARY_LINE = 'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. Sending again turns the earlier link off.';
+
+  it('your-partner: with See all shared deals, a summary on their page shows the review’s deal lines below it; its own link never does', () => {
+    const lines = texts(section('your-partner'));
+    const body = lines.join('\n');
+    expect(body).toContain(`With ${SD} as well, a summary on their page shows below it the review’s deal lines, as they stood when the review was closed, without values. The summary’s own link never shows them.`);
+    // Right after the line that says what Review summaries opens.
+    const summaries = lines.findIndex((l) => l.includes(`With ${ui(PARTNER_ACCESS_LABELS.reviewSummaries)}, each summary you sent, as its link shows it.`));
+    expect(summaries).toBeGreaterThanOrEqual(0);
+    expect(lines[summaries + 1]?.startsWith(`With ${SD} as well, a summary on their page`), lines[summaries + 1]).toBe(true);
+    // The summary line says of the deals what is true: what stays with you is only ours, and the summary lists none.
+    expect(lines).toContain('The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. Sending again turns the earlier link off.');
+    expect(lines).not.toContain(OLD_SUMMARY_LINE);
+    for (const t of lines) expect(t).not.toMatch(/deals[^.]*stay with you/i);
+  });
+
+  it('says the lines are as they stood when the review was closed, which can be after its Held on day', () => {
+    expect(COPY.REVIEW_DEALS_KEPT_TEXT).toBe('As they stood when the review was closed.');
+    expect(COPY.PARTNER_REVIEW_DEALS_TEXT).toBe('The deals you work on together, as they stood when the review was closed.');
+    expect(texts(section('reviews'))).toContain(
+      'Closing keeps the deal lines as they stand, in the MAP’s file. A held review shows them as they were when the review was closed, without values. If the deals can’t be read at that moment, the review still closes and says it kept none.',
+    );
+    for (const id of ['reviews', 'your-partner']) expect(texts(section(id)).join('\n')).not.toMatch(/that day, without values/);
+  });
+
+  it('the Send summary dialog says the same: the summary lists no deals, and who sees them on their own page', () => {
+    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).toBe(
+      'Each person gets a link to a one-page summary: what was done, the commitments, the blockers and the next review. '
+        + 'The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. '
+        + `A person with ${PARTNER_ACCESS_LABELS.reviewSummaries} and ${PARTNER_ACCESS_LABELS.sharedDeals} sees the review’s deal lines below it, on their own page.`,
+    );
+    expect(COPY.REVIEW_SUMMARY_SEND_TEXT).not.toMatch(/deals[^.]*stay with you/i);
+  });
+});
+
+describe('the guide names the tab of the partner page where each step is', () => {
+  const where = (id: string, page: string) => GUIDE_SECTIONS.find((s) => s.id === id)!.where.filter((w) => w.page === page);
+  const T = GUIDE_PLACES;
+  it('puts the tab label after the partner type in each trail', () => {
+    expect(where('discovery-call', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, STAGE_LABELS.recruitment, COPY.LOG_CALL]);
+    expect(where('qualification', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, STAGE_LABELS.recruitment, COPY.QUALIFICATION_TITLE]);
+    expect(where('map', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.MAP_TITLE, COPY.START_MAP]);
+    expect(where('onboarding', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.MAP_TITLE, COPY.OPEN_MAP]);
+    expect(where('business-cases', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE]);
+    expect(where('expansion', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE]);
+    expect(where('reviews', '/partners')[0]!.trail).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, COPY.NAV_REVIEWS, COPY.MAP_PREPARE_REVIEW]);
+  });
+  it('leaves signing, closing and exit in the header', () => {
+    for (const [id, button] of [['signing', COPY.MARK_SIGNED], ['closing', COPY.CLOSE_PARTNER], ['exit', COPY.MARK_EXITED]] as const) {
+      expect(where(id, '/partners')[0]!.trail, id).toEqual([COPY.NAV_PARTNERS, T.partner, T.partnerType, button]);
+    }
+  });
+  it('names the tab, on the X tab, in every step that sends the reader into one, and Change before Access', () => {
+    const text = (id: string) => texts(GUIDE_SECTIONS.find((s) => s.id === id)!).join('\n');
+    expect(text('signing')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab`);
+    expect(text('expansion')).toContain(`change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab`);
+    expect(text('deals')).toContain(`change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab`);
+    expect(text('expansion')).toContain(`on the ${ui(STAGE_LABELS.recruitment)} tab, under ${ui(COPY.MARKETS_TITLE)}, pick it in ${ui(COPY.ADD_TO_MARKET)}`);
+    const rec = ui(STAGE_LABELS.recruitment);
+    expect(text('discovery-call')).toContain(`add it on the ${rec} tab, under ${ui(COPY.MARKETS_TITLE)}, with ${ui(COPY.ADD_TO_MARKET)}`);
+    expect(text('researched')).toContain(`On the partner’s ${rec} tab, score what you can see from outside in the ${ui(COPY.DESK_TITLE)}`);
+    expect(text('discovery-call')).toContain(`On the partner’s ${rec} tab, under ${ui(COPY.CALLS_TITLE)}, click ${ui(COPY.LOG_CALL)}`);
+    expect(text('qualification')).toContain(`waits in the desk check, on the ${rec} tab:`);
+    expect(text('map')).toContain(`answer ${ui(COPY.YES)} on the partner’s ${ui(COPY.MAP_TITLE)} tab`);
+    expect(text('business-cases')).toContain(`On the partner’s ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}`);
+    expect(text('deals')).toContain(`On the ${ui(COPY.NAV_DEALS)} tab, that row then says who`);
+    expect(text('reviews')).toContain(`Click ${ui(COPY.MAP_PREPARE_REVIEW)} on the ${ui(COPY.NAV_REVIEWS)} tab, under ${ui(COPY.REVIEW_AREA_TITLE)}`);
+    expect(text('reviews')).toContain(`On the ${ui(COPY.NAV_REVIEWS)} tab, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held`);
+    // The steps that send the reader into a work tab name it too (final review).
+    expect(text('deals')).toContain(`Open the partner type of a signed partner. On the ${ui(COPY.NAV_DEALS)} tab, under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`);
+    expect(text('expansion')).toContain(`Make a business case for the idea: on the ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}.`);
+    expect(text('qualification')).toContain(`On the ${rec} tab, under ${ui(COPY.QUALIFICATION_TITLE)}, score the four Cs again`);
+    expect(text('onboarding')).toContain(`On the partner type’s ${ui(COPY.MAP_TITLE)} tab, click ${ui(COPY.OPEN_MAP)}.`);
+    expect(text('map')).toContain(`click ${ui(COPY.START_MAP)} on the ${ui(COPY.MAP_TITLE)} tab.`);
+    // One way of saying it: "on the X tab", as "on the market’s Hypotheses tab".
+    for (const section of GUIDE_SECTIONS) expect(texts(section).join('\n'), section.id).not.toMatch(/in the tab /i);
+    const yours = text('your-partner');
+    expect(yours).toContain(`under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.CHANGE_PEOPLE_BUTTON)}, then click ${ui(COPY.ACCESS_BUTTON)}`);
+  });
+});
+
+describe('the guide after the operating models', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  const lines = (id: string) => texts(section(id));
+  const text = (id: string) => lines(id).join('\n');
+  const M = OPERATING_MODELS;
+  const L = DEAL_LEAD_LABELS;
+  const THREE_AREAS = `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category.`;
+
+  it('Operating models come right after Programs, on their page, with the operating model’s hub', () => {
+    expect(GUIDE_SECTION_IDS.indexOf('operating-models')).toBe(GUIDE_SECTION_IDS.indexOf('programs') + 1);
+    expect(GUIDE_PAGES).toContain('/operating-models');
+    const s = section('operating-models');
+    expect(s.title).toBe(COPY.NAV_OPERATING_MODELS);
+    expect(s.where).toEqual([{ page: '/operating-models', trail: [COPY.NAV_OPERATING_MODELS] }]);
+    expect(s.hub).toBe(MAP_LEARN_MORE.map);
+    expect(s.steps[0]).toBe(`On ${ui(COPY.NAV_OPERATING_MODELS)}, pick ${ui(M.channel.title)}, ${ui(M.service.title)}, ${ui(M.marketing.title)} or ${ui(M.product.title)}.`);
+    expect(s.appDoes).toHaveLength(4);
+  });
+
+  it('Operating models says where to read a model, which three areas ask, and the partner type’s link (final review C1, C4)', () => {
+    const s = section('operating-models');
+    expect(s.why).toContain(`and you read it on ${ui(COPY.NAV_OPERATING_MODELS)}.`);
+    expect(s.appDoes[2]).toBe(`${THREE_AREAS.replace('.', ', under the area’s title.')} Your answers go in the area: a note, a blocker or a commitment.`);
+    expect(s.appDoes[3]).toContain(`On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}.`);
+    expect(text('operating-models')).not.toMatch(/today|you read it here/);
+  });
+
+  it('Programs says which types have one and what a technology or integration program starts with; Operating models says a program names its model', () => {
+    const programs = section('programs');
+    expect(programs.why).toBe('A program is what you offer the partners of one type: why they join, the levels and the money. Every partner type can have one except OEM, Data and Other, which are negotiated one by one. Markets feed channel and service programs: when a partner from a market signs, the app proposes the program that market feeds.');
+    const sheet = programs.appDoes.findIndex((l) => l.includes(ui(COPY.PROG_SHEET_TITLE)));
+    expect(programs.appDoes[sheet + 1]).toBe('A technology or integration program starts with two levels by shared customers: Registered asks for a working integration, Preferred for shared customers who use it. Its partners are usually not paid.');
+    expect(section('operating-models').appDoes[3]).toContain('A program says which model its partners follow. On a partner,');
+    expect(text('operating-models')).not.toContain('A program of a channel, service or marketing type');
+  });
+
+  it('Programs says markets feed only channel and service programs', () => {
+    const programs = section('programs');
+    expect(programs.steps).toContain(`For a channel or service program, set ${ui(COPY.FEEDS_PROGRAM)} on each market of that type, on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`);
+    expect(programs.appDoes).toContain('A box at the top of every program page shows how many partners are at each level, and for a channel or service program which markets feed it.');
+  });
+
+  it('the idea names it under Strategy', () => {
+    expect(lines('the-idea').join('\n')).toContain(`${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}.`);
+  });
+
+  it('Markets says markets are for channel and service partners', () => {
+    expect(lines('markets')).toContain(
+      `Markets are for channel and service partners. A product, marketing or Other partner has no market, and its ${ui(COPY.MARKETS_TITLE)} says so.`,
+    );
+    expect(COPY.MARKETS_FOR_CHANNEL_SERVICE).toBe('Markets are for channel and service partners.');
+  });
+
+  it('map and onboarding say the suggestions follow the category', () => {
+    const line = 'The suggested activities, milestones and exit triggers follow the partner’s category, as its operating model lists them.';
+    expect(section('map').appDoes).toContain(line);
+    expect(section('onboarding').appDoes).toContain(line);
+  });
+
+  it('reviews names the category’s numbers, a share, the questions and the sellers', () => {
+    const body = text('reviews');
+    // Changed on purpose (final review C1): the two numbers, then the rate worked out from them; only three areas ask.
+    expect(body).toContain(`The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)} and ${ui(M.channel.scorecard[1]!.name)}, then ${ui(M.channel.scorecard[2]!.name)}, worked out from the two.`);
+    expect(body).toContain(THREE_AREAS);
+    expect(body).not.toContain('Each area shows');
+    expect(body).toContain(`Set the ticks in People with ${ui(COPY.REVIEW_SELLERS_CHANGE)} before you use the number. A held review keeps the number, not the names.`);
+    // After the step about the deals' numbers, before the hypothesis step.
+    const at = (start: string) => section('reviews').steps.findIndex((l) => l.startsWith(start));
+    expect(at('The ')).toBeGreaterThan(at('For the deals'));
+    expect(at('In a channel review')).toBe(at('The ') + 1);
+  });
+
+  it('deals tells the agreement, a stage’s lead and one deal’s change', () => {
+    const body = text('deals');
+    expect(body).toContain(`click ${ui(COPY.EDIT)} and set who leads each stage: ${ui(L.us)}, ${ui(L.partner)} or ${ui(L.together)}. Closing goes with ${ui(DEAL_STAGE_LABELS.negotiation)}.`);
+    expect(body).toContain(`pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`);
+    // Only the partner's Deals tab rows and the board's cards show the lead (final review C3), not the Deals list's rows.
+    expect(body).toContain(`Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now.`);
+  });
+
+  it('your-partner: the agreement on their page, the numbers only with the scorecard', () => {
+    expect(lines('your-partner')).toContain(
+      `With ${ui(PARTNER_ACCESS_LABELS.sharedDeals)}, their page shows how you work deals together and who leads each open deal’s stage, in their words. They change neither. `
+        + `A summary sent with ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} shows the category’s numbers and shares; the questions and the seller list stay with you.`,
+    );
+  });
+
+  it('agents names get_operating_model, get_deal_flow and set_deal_flow', () => {
+    const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
+    const joined = (may.lines ?? []).join('\n');
+    for (const tool of ['get_operating_model', 'get_deal_flow', 'set_deal_flow']) expect(joined).toContain(tool);
+    expect(joined).toContain('A review’s numbers must be the partner category’s: another is refused.');
+  });
+
+  it('never calls a deal’s stage a partner’s stage, and uses no em dash', () => {
+    for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/—/);
+    // The check the title promises (final review C9): these sections speak of a deal's stage, never of a partner's.
+    for (const id of ['operating-models', 'deals', 'reviews', 'your-partner']) expect(text(id), id).not.toMatch(/partner[’']s stage/i);
+    expect(text('operating-models')).not.toMatch(/candidate/i);
+  });
+
+  it('guideNames holds the models’ titles and scorecard names and the lead labels', () => {
+    const names = guideNames();
+    for (const m of Object.values(M)) {
+      expect(names.has(m.title)).toBe(true);
+      for (const n of m.scorecard) expect(names.has(n.name), n.name).toBe(true);
+    }
+    for (const l of Object.values(L)) expect(names.has(l)).toBe(true);
   });
 });

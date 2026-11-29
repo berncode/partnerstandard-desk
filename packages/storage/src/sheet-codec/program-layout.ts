@@ -2,7 +2,7 @@
 // version 1) and reads a program's lists row by row: a row that can't be read is left out with a problem (a RowIssue)
 // and is never written over, where Program Designer refused the whole program. Company facts version 2 adds our
 // figures and the Our cost lines tab (business cases).
-import { parseCompanyFacts, parseProgram, PREF_REQ, type BenefitGroup, type CompanyFacts, type Issue, type PrefReq, type Program } from '@partner-desk/core';
+import { benefitsFor, parseCompanyFacts, parseProgram, PREF_REQ, PROGRAM_TYPES, type BenefitGroup, type CompanyFacts, type Issue, type PrefReq, type Program, type ProgramType } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue } from '../types';
 import {
@@ -396,12 +396,15 @@ export function readProgramBook(input: Grids): BookRead<Program> {
   const reasons = readRows(tabs.Reasons, 'Reasons', (r) => r.text('Reason'));
   const entry = readRows(tabs.Entry, 'Entry', (r) => r.text('What it takes'));
   const bars = readRows<BarRow>(tabs['Performance bar'], 'Performance bar', (r) => ({ label: r.text('Measure'), value: r.number('At least'), unit: r.text('Unit') }));
+  // A standard benefit the program's type doesn't offer (a product benefit in a reseller file) is a key it can't read.
+  // Any other type is refused with its own problem further down, so every standard key stays readable here.
+  const offered = PROGRAM_TYPES.includes(single.type as ProgramType) ? new Set(benefitsFor(single.type as ProgramType).flatMap((g) => g.items.map(([k]) => k))) : STANDARD_KEYS;
   const benefits = readRows<BenefitRow>(tabs.Benefits, 'Benefits', (r, row) => {
     const own = r.flag('Own');
     const value = { key: r.text('Key'), own, reg: r.flag('Registered'), pref: r.flag('Preferred'), group: 'Selling' as BenefitGroup, name: r.text('Benefit') };
     const place = `Key in ${rowName('Benefits', row.at)}`;
     if (value.key === '') r.problems.push(`${place} is empty.`);
-    else if (!own && !STANDARD_KEYS.has(value.key)) r.problems.push(`${place} isn't a standard benefit. Set Own to Yes for a benefit of your own.`);
+    else if (!own && !(STANDARD_KEYS.has(value.key) && offered.has(value.key))) r.problems.push(`${place} isn't a standard benefit. Set Own to Yes for a benefit of your own.`);
     else if (own && STANDARD_KEYS.has(value.key)) r.problems.push(`${place} belongs to a standard benefit. Set Own to No for it.`);
     if (own) value.group = r.word('Group', GROUP_WORDS);
     return value;

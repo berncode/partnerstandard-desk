@@ -1,4 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { COPY, MAP_HEALTH_LABELS } from '@partner-desk/copy';
+import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 import { byEdition } from './edition';
 
@@ -65,7 +67,7 @@ test('the sidebar has Mutual Action Plans after Business cases, and the empty pa
   await signInWithSample(page, 'Plan Finder');
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Markets', 'Programs', 'Business cases', 'Mutual Action Plans', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
   await sidebar.getByRole('link', { name: 'Mutual Action Plans', exact: true }).click();
   await expect(page).toHaveURL(/\/plans$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Mutual Action Plans' })).toBeVisible();
@@ -137,6 +139,9 @@ test('Start the MAP on a partner at step MAP runs the guided steps and lands on 
 
   // Back on the partner: health, the horizon, the next milestone, the overdue count, and Open the MAP. No second MAP.
   await main(page).getByRole('link', { name: 'Back to Litware Group' }).click();
+  // The back link lands on the Mutual Action Plan tab.
+  await expect(page).toHaveURL(/\?type=reseller&tab=plan$/);
+  await expect(page.getByRole('tablist', { name: COPY.PARTNER_PARTS }).getByRole('tab', { name: PARTNER_TAB_NAMES.plan })).toHaveAttribute('aria-selected', 'true');
   await expect(area(page)).toContainText('On track');
   await expect(area(page)).toContainText('Before signing');
   await expect(area(page)).toContainText('Day 30: Partner enabled');
@@ -272,6 +277,7 @@ test('Mark signed with the MAP’s dates moving also joins the program, with no 
   const { accountIds, partnerIds, programId } = await signInWithSample(page, 'Plan Joiner', { feedingProgram: true }) as Seeded & { programId: string };
   await seedMap(page, partnerIds[0]!, 'on_track');
   await page.goto(`/partners/${accountIds[0]}`);
+  await openPartnerTab(page, 'plan');
   await expect(area(page)).toContainText(shown(20));
 
   await page.getByRole('button', { name: 'Mark signed' }).click();
@@ -289,6 +295,7 @@ test('Mark signed with the MAP’s dates moving also joins the program, with no 
   await expect(page.getByText('Updated elsewhere just now. Refresh?')).toHaveCount(0);
   await expect(area(page)).toContainText(shown(15));
   await page.reload();
+  await openPartnerTab(page, 'program');
   await expect(page.getByRole('tabpanel').getByRole('region', { name: 'Program' }).getByLabel('Program')).toHaveValue(programId);
 });
 
@@ -374,6 +381,81 @@ async function markSigned(page: Page, accountId: string, date: string, move: boo
   await signed;
 }
 
+test('Undo of a save leaves the MAP’s health as it was: an Off track MAP shows Off track again after a reload', async ({ page }) => {
+  await page.goto('/api/test-auth?name=Plan+Undo+Health&next=/partners');
+  // A MAP last changed and started 120 days ago, with a milestone and no activity: Off track (an empty MAP has no health).
+  const { mapId } = await seed<{ accountId: string; mapId: string }>(page, { fixture: 'quiet', quietMap: true, quietMilestone: true });
+  await page.goto(mapPath(mapId));
+  await page.waitForLoadState('networkidle');
+  await expect(main(page)).toContainText(MAP_HEALTH_LABELS.off_track);
+
+  await unscheduled(page).getByRole('button', { name: 'Add activity' }).click();
+  await unscheduled(page).getByRole('textbox', { name: 'Add activity' }).fill('Joint webinar');
+  const saved = actionAnswer(page, '"Joint webinar"');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(activityRow(page, 'Joint webinar')).toBeVisible();
+  await saved;
+
+  // Undo: the save's own signed token puts the MAP's last change back. The test goes on once the Undo's own answer is in:
+  // its request is the delete of the step.
+  const undone = actionAnswer(page, '"delete"');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await undone;
+  await expect(activityRow(page, 'Joint webinar')).toHaveCount(0);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(activityRow(page, 'Joint webinar')).toHaveCount(0);
+  await expect(main(page)).toContainText(MAP_HEALTH_LABELS.off_track);
+});
+
+test('a quick Undo of Marked done, pressed before the save answers, puts the activity back, with no "updated elsewhere"', async ({ page }) => {
+  await page.goto('/api/test-auth?name=Plan+Quick+Undo+Done&next=/partners');
+  const { mapId } = await seed<{ accountId: string; mapId: string }>(page, { fixture: 'quiet', quietMap: true, quietMilestone: true });
+  await page.goto(mapPath(mapId));
+  await page.waitForLoadState('networkidle');
+
+  await unscheduled(page).getByRole('button', { name: 'Add activity' }).click();
+  await unscheduled(page).getByRole('textbox', { name: 'Add activity' }).fill('Joint webinar');
+  const added = actionAnswer(page, '"Joint webinar"');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  const row = activityRow(page, 'Joint webinar');
+  await expect(row).toBeVisible();
+  await added;
+  await row.getByRole('button', { name: /^Status: Not started/ }).click();
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+  await waitUntilSaved(page);
+
+  // The first save carrying "done" is held until the test has clicked Undo, so the Undo is certainly pressed before the answer.
+  // Only that one request is held: the Undo's own save (its expected values hold "done" too) goes through.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let held = false;
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (!held && request.method() === 'POST' && request.headers()['next-action'] !== undefined && (request.postData() ?? '').includes('"done"')) {
+      held = true;
+      await released;
+    }
+    await route.continue();
+  });
+  await row.getByRole('button', { name: /^Status: In progress/ }).click();
+  await expect(row.getByRole('button', { name: /^Status: Done/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  release();
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+  await waitUntilSaved(page);
+  await expect(page.getByText(/Updated elsewhere/)).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+
+  await page.unroute('**/*');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(activityRow(page, 'Joint webinar').getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
+});
+
 test('the MAP page: objectives on both sides, people, an activity with an owner and a due date, a milestone, one-click status and filters', async ({ page }) => {
   const { partnerIds } = await signInWithSample(page, 'Plan Editor');
   const { mapId } = await seedMap(page, partnerIds[SAMPLE.litware]!);
@@ -413,7 +495,7 @@ test('the MAP page: objectives on both sides, people, an activity with an owner 
   const row = activityRow(page, 'Train the partner’s sellers');
   await row.getByLabel('Owner of Train the partner’s sellers').selectOption({ label: 'Anna Keller' });
   await row.getByRole('button', { name: 'Due date: No date' }).click();
-  await row.getByLabel('Due date').fill(iso(12));
+  await row.getByLabel('Due date', { exact: true }).fill(iso(12));
   await page.keyboard.press('Enter');
   await expect(row.getByRole('button', { name: `Due date: ${shown(12)}` })).toBeVisible();
 

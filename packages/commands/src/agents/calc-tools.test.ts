@@ -114,7 +114,7 @@ describe('the calculation tools', () => {
 
   it('map_health is the MAP screen\'s health and next milestone', async () => {
     const ctx = await agentContext(makeTestDeps(), { userId: 'u_anna', displayName: 'Anna', agentName: 'Claude', level: 'read', via: { kind: 'app', clientId: 'c_claude' } });
-    const joined: JoinedPlan = { ...plan(), objectives: [], people: [], reviews: [], reviewNumbers: [], reviewItems: [] };
+    const joined: JoinedPlan = { ...plan(), objectives: [], people: [], reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [] };
     const expected = summarizeMap(joined, '2026-10-28', '2026-10-25T09:00:00.000Z');
     expect(expected).toMatchObject({ health: 'at_risk', nextMilestone: '2026-11-20' });
     expect(await runTool(ctx, 'map_health', SAMPLES.map_health)).toEqual({ ok: true, value: expected });

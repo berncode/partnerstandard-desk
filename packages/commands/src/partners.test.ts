@@ -3,6 +3,8 @@ import { fillEmpty, type PartnerBook } from '@partner-desk/core';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import { StoreFailure } from '@partner-desk/storage';
 import { withProposal, type Actor } from './actor';
+import { addDeal } from './deals';
+import { issuePartnerLink } from './partner-access';
 import { changePartner, importPartners, readPartners, recreatePartnerBook, removePartnerType } from './partners';
 import { FORBIDDEN } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -620,6 +622,123 @@ describe('removePartnerType', () => {
     expect(deps.events.events[0]).toMatchObject({ command: 'partners.remove', entityIds: [partnerId] });
   });
 
+  describe('with deals', () => {
+    const addDeals = async (deps: TestDeps, partnerId: string, customers: string[]) => {
+      const ids: string[] = [];
+      for (const customer of customers) {
+        const r = await addDeal(deps, owner, { companyId, values: { partnerId, customer } });
+        if (!r.ok) throw new Error('setup');
+        ids.push(r.value.entityId);
+      }
+      deps.events.events.length = 0;
+      return ids;
+    };
+    const dealIds = async (deps: TestDeps) => {
+      const entry = await deps.directory.dealBook(companyId);
+      const read = await deps.dealBooks.read({ fileId: entry!.fileId });
+      if (!read.ok) throw new Error('unreadable');
+      return read.snapshot.value.deals.map((d) => d.id);
+    };
+
+    it('removes all of the type’s deals in one write and keeps the other type’s, with one event of ids for the Deals file', async () => {
+      const deps = await setup();
+      const { partnerId, otherId } = await twoTypes(deps);
+      const [one, two] = await addDeals(deps, partnerId, ['Kestrel Bakery', 'Moss Cafe']);
+      const [kept] = await addDeals(deps, otherId, ['Ferry Co']);
+      let writes = 0;
+      const applyMany = deps.dealBooks.applyMany.bind(deps.dealBooks);
+      deps.dealBooks.applyMany = async (...args) => { writes += 1; return applyMany(...args); };
+      const r = await remove(deps, owner, partnerId, [partnerId]);
+      expect(r.ok).toBe(true);
+      expect(writes).toBe(1);
+      expect(await dealIds(deps)).toEqual([kept]);
+      const fileId = (await deps.directory.dealBook(companyId))!.fileId;
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove', 'deals.remove']);
+      expect(deps.events.events[1]).toMatchObject({ fileId, entityIds: [one, two] });
+      expect(JSON.stringify(deps.events.events)).not.toContain('Kestrel');
+    });
+
+    it('removes the deals of a company’s last type with the company', async () => {
+      const deps = await setup();
+      const { account, partnerId, otherId, personId } = await twoTypes(deps);
+      expect((await remove(deps, owner, otherId, [otherId])).ok).toBe(true);
+      await addDeals(deps, partnerId, ['Kestrel Bakery']);
+      expect((await remove(deps, owner, partnerId, [partnerId, personId, account.id])).ok).toBe(true);
+      expect(await dealIds(deps)).toEqual([]);
+    });
+
+    it('a company with no Deals file removes as before, with no call to the Deals store', async () => {
+      const deps = await setup();
+      const { partnerId } = await twoTypes(deps);
+      const calls: string[] = [];
+      for (const name of ['read', 'apply', 'applyMany', 'create'] as const) {
+        const original = deps.dealBooks[name].bind(deps.dealBooks) as (...a: unknown[]) => Promise<unknown>;
+        (deps.dealBooks as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => { calls.push(name); return original(...a); };
+      }
+      expect((await remove(deps, owner, partnerId, [partnerId])).ok).toBe(true);
+      expect(calls).toEqual([]);
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
+    });
+
+    it('a Deals file with none of the type’s deals is read but not written', async () => {
+      const deps = await setup();
+      const { partnerId, otherId } = await twoTypes(deps);
+      await addDeals(deps, otherId, ['Ferry Co']);
+      let writes = 0;
+      const applyMany = deps.dealBooks.applyMany.bind(deps.dealBooks);
+      deps.dealBooks.applyMany = async (...args) => { writes += 1; return applyMany(...args); };
+      expect((await remove(deps, owner, partnerId, [partnerId])).ok).toBe(true);
+      expect(writes).toBe(0);
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
+    });
+
+    it('removes the partner type when the Deals file is gone: there are no deals to take along, and nothing is written to deals', async () => {
+      const deps = await setup();
+      const { partnerId } = await twoTypes(deps);
+      await addDeals(deps, partnerId, ['Kestrel Bakery']);
+      deps.dealBooks.read = async () => ({ ok: false, error: 'file_not_found', message: 'The Deals file is gone.' });
+      const dealWrites: string[] = [];
+      for (const name of ['apply', 'applyMany', 'create'] as const) {
+        (deps.dealBooks as unknown as Record<string, unknown>)[name] = async () => { dealWrites.push(name); throw new Error('no write'); };
+      }
+      const r = await remove(deps, owner, partnerId, [partnerId]);
+      expect(r.ok).toBe(true);
+      expect(dealWrites).toEqual([]);
+      const book = await readPartners(deps, owner, { companyId });
+      expect(book.ok && book.value.value.partners.map((p) => p.id)).not.toContain(partnerId);
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
+    });
+
+    it('refuses the whole removal with the store’s message when the Deals file can’t be read for another reason, and removes nothing', async () => {
+      const deps = await setup();
+      const { partnerId } = await twoTypes(deps);
+      await addDeals(deps, partnerId, ['Kestrel Bakery']);
+      deps.dealBooks.read = async () => ({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
+      let partnerWrites = 0;
+      const applyMany = deps.partnerBooks.applyMany.bind(deps.partnerBooks);
+      deps.partnerBooks.applyMany = async (...args) => { partnerWrites += 1; return applyMany(...args); };
+      const r = await remove(deps, owner, partnerId, [partnerId]);
+      expect(r).toMatchObject({ ok: false, error: 'unavailable', message: 'Google isn’t answering.' });
+      expect(partnerWrites).toBe(0);
+      const book = await readPartners(deps, owner, { companyId });
+      expect(book.ok && book.value.value.partners.map((p) => p.id)).toContain(partnerId);
+      expect(deps.events.events).toEqual([]);
+    });
+
+    it('when the deals can’t be removed after the partner type went, says so and leaves the deals as they were', async () => {
+      const deps = await setup();
+      const { partnerId } = await twoTypes(deps);
+      const ids = await addDeals(deps, partnerId, ['Kestrel Bakery']);
+      deps.dealBooks.applyMany = async () => ({ ok: false, error: 'conflict', message: 'Changed meanwhile.' });
+      const r = await remove(deps, owner, partnerId, [partnerId]);
+      expect(r).toMatchObject({ ok: false, error: 'conflict', message: 'Changed meanwhile.' });
+      const book = await readPartners(deps, owner, { companyId });
+      expect(book.ok && book.value.value.partners.map((p) => p.id)).not.toContain(partnerId);
+      expect(await dealIds(deps)).toEqual(ids);
+      expect(deps.events.events.map((e) => e.command)).toEqual(['partners.remove']);
+    });
+  });
+
   it('answers a conflict and writes nothing when the file has a contact the screen didn’t show', async () => {
     const deps = await setup();
     const { account, partnerId, otherId, personId } = await twoTypes(deps);
@@ -983,3 +1102,168 @@ function watchOldFile(deps: TestDeps, old: string) {
   };
   return { real, trashed, discarded };
 }
+
+describe('partner writes end stale access', () => {
+  async function litware() {
+    const deps = await setup();
+    const account = await addAccount(deps, 'Litware');
+    const add = async (entity: string, values: Record<string, unknown>) => {
+      const r = await changePartner(deps, owner, { companyId, change: { kind: 'add', entity, values } as never });
+      if (!r.ok || !r.value.entityId) throw new Error('setup');
+      return r.value.entityId;
+    };
+    const lena = await add('person', { accountId: account.id, name: 'Lena Ortiz', role: 'seller', email: 'lena.ortiz@example.com' });
+    const ben = await add('person', { accountId: account.id, name: 'Ben Kim', role: 'contact', email: 'ben.kim@example.com' });
+    const partnerId = await add('partner', { accountId: account.id, partnerType: 'reseller' });
+    for (const personId of [lena, ben]) {
+      const out = await issuePartnerLink(deps, owner, { companyId, accountId: account.id, personId, access: ['registerDeals'] });
+      if (!out.ok) throw new Error(out.message);
+    }
+    deps.events.events.length = 0;
+    return { deps, account, lena, ben, partnerId };
+  }
+  type World = Awaited<ReturnType<typeof litware>>;
+  const live = (w: World, personId: string) => w.deps.partnerLinks.liveFor('u1', personId);
+  const update = (w: World, change: Record<string, unknown>) => changePartner(w.deps, owner, { companyId, change: change as never });
+
+  it('turns off the link of a person who is deleted', async () => {
+    const w = await litware();
+    expect((await update(w, { kind: 'delete', entity: 'person', id: w.lena })).ok).toBe(true);
+    expect(await live(w, w.lena)).toBeNull();
+    expect(await live(w, w.ben)).not.toBeNull();
+  });
+
+  it('turns it off when the email changes and keeps it when only the title does', async () => {
+    const w = await litware();
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.ben, patch: { title: 'Head of sales' } })).ok).toBe(true);
+    expect(await live(w, w.ben)).not.toBeNull();
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.lena, patch: { email: 'lena@litware.example' } })).ok).toBe(true);
+    expect(await live(w, w.lena)).toBeNull();
+    expect(await live(w, w.ben)).not.toBeNull();
+  });
+
+  it('leaves it after an import that adds another company', async () => {
+    const w = await litware();
+    const r = await importPartners(w.deps, owner, { companyId, changes: [{ kind: 'add', entity: 'account', values: { company: 'Northwind' } }] });
+    expect(r.ok).toBe(true);
+    expect(await live(w, w.lena)).not.toBeNull();
+  });
+
+  it('a write whose snapshot could not read a People row leaves that person’s link on, and a corrected cell finds it live', async () => {
+    const w = await litware();
+    const apply = w.deps.partnerBooks.apply.bind(w.deps.partnerBooks);
+    // Lena's row reads "Active seller = maybe": the snapshot leaves her out and lists the row as an issue.
+    w.deps.partnerBooks.apply = async (...args) => {
+      const out = await apply(...args);
+      if (!out.ok) return out;
+      const value = { ...out.snapshot.value, people: out.snapshot.value.people.filter((p) => p.id !== w.lena) };
+      return { ...out, snapshot: { value, issues: [{ tab: 'People', row: 2, message: 'Active seller must be "yes" or empty' }] } };
+    };
+    // A save about something else entirely.
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.ben, patch: { title: 'Head of sales' } })).ok).toBe(true);
+    expect(await live(w, w.lena)).not.toBeNull();
+    expect(await live(w, w.ben)).not.toBeNull();
+    // The cell corrected: the next save reads her row again, and her link is still the one she had.
+    w.deps.partnerBooks.apply = apply;
+    expect((await update(w, { kind: 'update', entity: 'person', id: w.ben, patch: { title: 'Sales lead' } })).ok).toBe(true);
+    expect(await live(w, w.lena)).not.toBeNull();
+  });
+
+  it('a sweep that throws leaves the change saved and logs the owner id only', async () => {
+    const w = await litware();
+    const logged: Array<[string, Record<string, string>]> = [];
+    w.deps.log = (event: string, ids: Record<string, string>) => { logged.push([event, ids]); };
+    w.deps.partnerLinks.liveForOwner = async () => { throw new Error('store down'); };
+    const r = await update(w, { kind: 'delete', entity: 'person', id: w.lena });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.snapshot.value.people.map((p) => p.id)).toEqual([w.ben]);
+    expect(logged).toEqual([['partner_access_sweep_failed', { ownerUserId: 'u1' }]]);
+  });
+
+  it('removing the last partner type of the company takes its people and their links', async () => {
+    const w = await litware();
+    const r = await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId, w.lena, w.ben, w.account.id] });
+    expect(r.ok).toBe(true);
+    expect(await live(w, w.lena)).toBeNull();
+    expect(await live(w, w.ben)).toBeNull();
+  });
+});
+
+describe('removePartnerType with registrations', () => {
+  async function world() {
+    const deps = await setup();
+    const { account, partnerId } = await addSection(deps, 'Litware');
+    const other = await changePartner(deps, owner, {
+      companyId, change: { kind: 'add', entity: 'partner', values: { accountId: account.id, partnerType: 'technology' } },
+    });
+    if (!other.ok || !other.value.entityId) throw new Error('setup');
+    const otherId = other.value.entityId;
+    const deal = await addDeal(deps, owner, { companyId, values: { partnerId, customer: 'Kestrel Bakery' } });
+    if (!deal.ok) throw new Error('setup');
+    const fileId = (await deps.directory.dealBook(companyId))!.fileId;
+    const register = async (forPartner: string, customer: string) => {
+      const out = await deps.dealBooks.apply({ fileId }, {
+        kind: 'register', registeredOn: '2026-11-27', answerHours: 48,
+        values: { partnerId: forPartner, registeredById: 'pe_lena', customer, customerWebsite: `${customer}.example`, workDone: 'Met them' },
+      }, { now: TEST_NOW, actor: 'Lena' });
+      if (!out.ok) throw new Error('setup');
+      return out.entityId!;
+    };
+    const mine = [await register(partnerId, 'northwind'), await register(partnerId, 'contoso')];
+    const kept = await register(otherId, 'fabrikam');
+    deps.events.events.length = 0;
+    return { deps, partnerId, dealId: deal.value.entityId, mine, kept, fileId };
+  }
+  const book = async (w: Awaited<ReturnType<typeof world>>) => {
+    const read = await w.deps.dealBooks.read({ fileId: w.fileId });
+    if (!read.ok) throw new Error('unreadable');
+    return read.snapshot.value;
+  };
+
+  it('deletes the deal and its registrations in one write, keeps the other type, and one event carries all the ids', async () => {
+    const w = await world();
+    let writes = 0;
+    const applyMany = w.deps.dealBooks.applyMany.bind(w.deps.dealBooks);
+    w.deps.dealBooks.applyMany = async (...args) => { writes += 1; return applyMany(...args); };
+    expect((await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId] })).ok).toBe(true);
+    expect(writes).toBe(1);
+    const after = await book(w);
+    expect(after.deals).toEqual([]);
+    expect(after.registrations.map((r) => r.id)).toEqual([w.kept]);
+    expect(w.deps.events.events.map((e) => e.command)).toEqual(['partners.remove', 'deals.remove']);
+    expect(w.deps.events.events[1]).toMatchObject({ fileId: w.fileId, entityIds: [w.dealId, ...w.mine] });
+  });
+
+  it('takes a deal from Twenty off the list with the others, registrations as before, and answers ok', async () => {
+    const w = await world();
+    const crmDeal = await w.deps.dealBooks.apply({ fileId: w.fileId }, {
+      kind: 'crmSet', values: {
+        partnerId: w.partnerId, crmId: 'opp-1', customer: 'Fabrikam', customerWebsite: '', name: 'Rollout', value: null, status: 'open', stage: 'registered',
+        stageSince: '2026-11-27', closedOn: null, ourOwner: '',
+      },
+    }, { now: TEST_NOW, actor: 'From Twenty' });
+    expect(crmDeal.ok).toBe(true);
+    w.deps.events.events.length = 0;
+    expect((await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId] })).ok).toBe(true);
+    const after = await book(w);
+    expect(after.deals).toEqual([]);
+    expect(after.registrations.map((r) => r.id)).toEqual([w.kept]);
+  });
+
+  it('a registration alone, with no deal, still goes', async () => {
+    const w = await world();
+    const deleted = await w.deps.dealBooks.apply({ fileId: w.fileId }, { kind: 'delete', id: w.dealId }, { now: TEST_NOW, actor: 'Ruth' });
+    expect(deleted.ok).toBe(true);
+    expect((await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId] })).ok).toBe(true);
+    expect((await book(w)).registrations.map((r) => r.id)).toEqual([w.kept]);
+  });
+
+  it('a Deals file that can’t be read refuses the removal before anything is written', async () => {
+    const w = await world();
+    w.deps.dealBooks.read = async () => ({ ok: false, error: 'unavailable', message: 'down' }) as never;
+    const r = await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId] });
+    expect(r.ok).toBe(false);
+    const partners = await w.deps.partnerBooks.read({ fileId: (await w.deps.directory.partnerBook(companyId))!.fileId });
+    expect(partners.ok && partners.snapshot.value.partners.some((p) => p.id === w.partnerId)).toBe(true);
+  });
+});

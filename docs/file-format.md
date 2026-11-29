@@ -10,18 +10,20 @@ Everything you write in PartnerStandard Desk is kept as workbooks: tabs of rows 
 ## Reading them
 
 - **Every workbook has a `_meta` tab**, with the columns `key` and `value`: its format version (`schemaVersion`), its ids and `createdWith`. A file without it, or without a whole-number version or its ids, is not one of ours, and the app leaves it alone.
-- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Market` a market's id, `Review ID` a review's id. Two exceptions in a MAP: `Owner` holds a person's name and `Milestone` a milestone's name.
+- **Ids and references:** a table's `ID` (or `Id`) column holds each row's id. A column that names another row holds that row's id: `Partner account` an Accounts id, `Partner` a Partners id, `Partner’s owner` a People id, `Market` a market's id, `Review ID` a review's id. In a Deals file, `Partner`, `Partner’s owner` and `Registered by` name rows of the Partners file, and `Deal ID` a row of its `Deals` tab. In a Deals file, `Deal flow` holds one row per partner type: who leads each of its deals' four stages. An empty `Who leads` on a deal means it follows that row for its current stage. Three exceptions in a MAP: `Owner` holds a person's name, `Milestone` a milestone's name, and in `Review deals` `Partner’s owner` the person's name as it was. In a MAP, `Review deals` keeps a held review's deal lines as they stood when the review was closed: `Deal ID` names a row of the company's Deals file, `Our owner` and `Partner’s owner` are names, and `Since` is the day an open deal got to its stage, or the day a won or lost deal closed.
 - **Values:** dates as `2026-11-09`, times as `2026-11-09T14:30:00.000Z` (UTC), amounts as plain numbers, 4C scores from 0 to 3. A choice from a list is the label the app shows (for example `Confirmed`); the labels are in `packages/copy/src/option-labels.ts` and `packages/method`.
 - **Yes or no:** Partners, market and MAP files write `yes` or leave the cell empty. Program, Company facts and business case files write `Yes` or `No`, and a few case settings `On` or `Off`.
 - **Several values in one cell:** `Value points` holds ids separated by commas; `Must-haves` one item per line.
 - **Tabs for people:** `Start here`, `Program Sheet` and `Public page` are written for people to read. The app never reads them back.
+- **A deal's stage:** in a Deals file, `Stage` is where an open deal stands and `In this stage since` the day it got there. An open deal with an empty `Stage` is at the first stage, `Registered`. A won or lost deal keeps the stage it had.
+- **A deal's CRM ID:** in a Deals file, `CRM ID` is the deal's id in a connected CRM, empty for a deal that did not come from one. The CRM tab holds the stage and partner matches with a connected CRM; the problems a read found (kind `problem`), among them `protected:` with a registration's id, when the CRM no longer names the partner whose registration still protects the deal; the Desk-only fields of a CRM deal that is off the list for now (kind `kept`, one for each partner type it was under), so they come back with it under that partner type; and each deal PartnerStandard Desk created in the CRM (kind `made`), with the registration it came from, or empty for a deal Desk had before the CRM was connected. The app writes it, people don't.
 
 ## Writing them
 
 Reading changes nothing. Writing is for an admin who knows what a change does: the workbooks are the app's database, on Google Drive and on a company server alike. If a tool of yours writes:
 
 - **Keep the tabs' names, the headers, the ids and `_meta` as they are.**
-- **Ids are unique in the whole file**, not only in their tab (Partners, market and MAP files). A row with an empty id gets one from the app on its next save.
+- **Ids are unique in the whole file**, not only in their tab (Partners, market, MAP and Deals files). A row with an empty id gets one from the app on its next save.
 - **Columns are found by their header,** so their order may change, and a column the app doesn't know is left as it is. Not so on the field tabs `Market` (a market) and `Plan` (a MAP), nor in `_meta`: there the name stays in column A and the value in B.
 - **On a field tab** (`Setting` and `Value`) of a program, Company facts or business case, one value the app can't read makes the whole file unreadable until it is fixed. In a table, a row it can't read is left out and never overwritten; the screen shows it as needing attention.
 - **The app reads the file again before each save** and changes only what it saves.
@@ -119,6 +121,20 @@ Format version 3. The app also reads versions 1 and 2, and brings such a file up
 | `Reviews` | One row each, found by its id, under the columns `ID`, `Horizon`, `State`, `Held on`, `Business case ID`, `Decisions`, `Relationship note`, `Next horizon (days)`, `Scorecard in summary`, `Summary sent`, `Sent to`, `Last updated`, `Updated by`. |
 | `Review numbers` | One row each, found by its id, under the columns `ID`, `Review ID`, `Number`, `Actual`, `Target`, `Source`, `Note`, `Next target`. |
 | `Review items` | One row each, found by its id, under the columns `ID`, `Review ID`, `Kind`, `Activity or hypothesis ID`, `Title`, `Side`, `Owner`, `Due date`, `Milestone`, `Answer`, `Note`, `Moved to the plan`. |
+| `Review deals` | One row each, found by its id, under the columns `ID`, `Review ID`, `Deal ID`, `Customer`, `Deal`, `Stage`, `Since`, `Next step`, `Our owner`, `Partner’s owner`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
+| `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
+
+### Deals (`deals`)
+
+Format version 4. The app also reads versions 1 to 3, and brings such a file up to date on its next save. An older one is not read.
+
+| Tab | Holds |
+| --- | --- |
+| `Start here` | For people to read: the app writes it and never reads it back. |
+| `Deals` | One row each, found by its id, under the columns `ID`, `Partner`, `Customer`, `Customer website`, `Deal`, `Value`, `Status`, `Stage`, `In this stage since`, `Closed on`, `Brought by`, `Our owner`, `Partner’s owner`, `Next step`, `Who leads`, `CRM ID`, `Updated`, `Updated by`. |
+| `Registrations` | One row each, found by its id, under the columns `ID`, `Partner`, `Registered by`, `Customer`, `Customer website`, `Deal`, `Value`, `Work so far`, `Registered at`, `Registered on`, `Answer by`, `State`, `Answered on`, `Reason`, `Note`, `Protected until`, `Extended on`, `Deal ID`, `Updated`, `Updated by`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
+| `Deal flow` | One row each, found by its id, under the columns `ID`, `Partner`, `Registered`, `First call`, `Demo`, `Negotiation`, `Updated`, `Updated by`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
+| `CRM` | One row each, found by its id, under the columns `ID`, `Kind`, `CRM ID`, `CRM name`, `Desk`, `Updated`, `Updated by`. A file without this tab reads as having none, and gets the tab on its next save, at the same version. |
 | `_meta` | The file's own facts, under the columns `key`, `value`, one per row: `schemaVersion`, `companyId`, `createdWith`. |
 
 <!-- end of generated -->

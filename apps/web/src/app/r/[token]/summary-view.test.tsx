@@ -2,6 +2,7 @@
 // The partner's summary page (reviews spec 5.6), rendered as the server renders it, from a held review made through the
 // commands: what it shows, and what it never shows.
 import { COPY } from '@partner-desk/copy';
+import { OPERATING_MODELS } from '@partner-desk/method';
 import { StoreFailure } from '@partner-desk/storage';
 import { render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
@@ -61,13 +62,17 @@ describe('the summary page', () => {
       heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller', ourName: 'Halden', done: [], notDone: [],
       commitments: [{ title: 'Train five sellers', side: 'partner', owner: null, dueDate: '2026-12-15' }], blockers: [], nextReview: null,
       scorecard: [
+        { key: 'categoryNumber', actual: 4, target: 5 },
         { key: 'dealsWon', actual: 1, target: 1 },
         { key: 'weBill', actual: 3550.7, target: 11835.6 },
         { key: 'openValue', actual: 25000, target: null },
       ],
-      categoryNumber: 'activeSellers', currency: 'EUR',
+      // Rewritten on purpose (operating models): the category in place of its one number.
+      category: 'channel', currency: 'EUR',
     }} />);
     const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    // A channel partner's category number, by the Channel model's name.
+    expect(rowOf('Active sellers')).toHaveTextContent(/^Active sellers4580%$/);
     expect(rowOf('Deals won')).toHaveTextContent(/^Deals won11100%$/);
     expect(rowOf('We bill')).toHaveTextContent(/^We bill€3,551€11,83630%$/);
     expect(rowOf('Open deals value')).toHaveTextContent('€25,000');
@@ -75,6 +80,41 @@ describe('the summary page', () => {
     expect(commitments).toHaveTextContent('Train five sellers');
     expect(commitments).toHaveTextContent('15 Dec 2026');
     expect(commitments).not.toHaveTextContent(COPY.MAP_NO_OWNER);
+  });
+
+  it('with the scorecard: the category’s numbers and its share; without: none', () => {
+    const view = {
+      heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller' as const, ourName: 'Halden', done: [], notDone: [], commitments: [],
+      blockers: [], nextReview: null, category: 'channel' as const, currency: null,
+    };
+    const scorecard = [
+      { key: 'categoryNumber' as const, actual: 2, target: 4 },
+      { key: 'sellersAtPartner' as const, actual: 4, target: 5 },
+      { key: 'dealsWon' as const, actual: 1, target: 1 },
+    ];
+    render(<SummaryPage view={{ ...view, scorecard }} />);
+    const rate = screen.getByRole('row', { name: /^Active seller rate/ });
+    expect(rate).toHaveTextContent(/^Active seller rate50%80%$/);
+    expect(screen.getByRole('row', { name: /^Sellers at the partner/ })).toHaveTextContent(/^Sellers at the partner45/);
+    document.body.innerHTML = '';
+    render(<SummaryPage view={{ ...view, scorecard: null }} />);
+    expect(screen.queryByText('Active seller rate')).not.toBeInTheDocument();
+    expect(screen.queryByText('Active sellers')).not.toBeInTheDocument();
+  });
+
+  it('a summary shows no question', () => {
+    // Every category's three questions stay off the page, while the page itself and its scorecard are there.
+    for (const category of ['channel', 'service', 'marketing', 'product'] as const) {
+      render(<SummaryPage view={{
+        heldOn: '2026-11-01', horizon: 2, partnerName: 'Acme', partnerType: 'reseller', ourName: 'Halden', done: [], notDone: [], commitments: [],
+        blockers: [], nextReview: null, category, currency: null, scorecard: [{ key: 'categoryNumber', actual: 2, target: 4 }],
+      }} />);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Acme and Halden');
+      expect(screen.getByRole('region', { name: COPY.REVIEW_SCORECARD })).toBeInTheDocument();
+      expect(screen.queryByRole('note', { name: COPY.REVIEW_QUESTION_LABEL })).not.toBeInTheDocument();
+      for (const question of Object.values(OPERATING_MODELS[category].questions)) expect(document.body.textContent).not.toContain(question);
+      document.body.innerHTML = '';
+    }
   });
 
   it('no hypothesis answer, decisions or relationship note in the HTML', async () => {

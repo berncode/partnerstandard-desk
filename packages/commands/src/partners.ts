@@ -8,11 +8,12 @@ import { can } from './access';
 import { actorLabel, ownerOf, type Actor } from './actor';
 import { dropMaps, mapsOf, refreshSummary, revokeMapAccess } from './map-shared';
 import { moveDatesAfterSigning } from './maps';
-import { casesOf, dropCases, revokeCaseLinks } from './shared';
+import { casesOf, dropCases, logQuietly, revokeCaseLinks } from './shared';
 import type { Deps } from './deps';
 import { DuplicateEntry } from './directory';
+import { endStaleAccess } from './partner-access';
 import { checkPartnerPrograms } from './program-links';
-import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, touchedIds, type CommandResult } from './result';
+import { createFailed, FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, touchedIds, type CommandResult, type Failure } from './result';
 import { ownCompanyOnly } from './own-company';
 import { partnerWebhooks } from './webhooks';
 
@@ -102,6 +103,18 @@ export const readPartners = ownCompanyOnly(async function readPartners(deps: Dep
  * 7.3): the desk notes and the proposal's own rows, in the same write as the change, all or nothing. Never part of the
  * input: only those commands pass it, with changes core built from a checked proposal.
  */
+/**
+ * After a write of the Partners file that landed, whoever made it: a personal link whose person is gone, moved or has
+ * another address is turned off. It never undoes or fails the write: a sweep that fails only logs the owner id, and
+ * the next write sweeps again.
+ */
+async function sweepAccess(deps: Deps, ownerUserId: string, snapshot: Snapshot<PartnerBook>): Promise<void> {
+  try {
+    await endStaleAccess(deps, ownerUserId, snapshot.value, snapshot.issues);
+  } catch {
+    logQuietly(deps, 'partner_access_sweep_failed', { ownerUserId });
+  }
+}
 export type BesideChanges = { with: PartnerChange[] };
 
 /**
@@ -145,6 +158,7 @@ export const changePartner = ownCompanyOnly(async function changePartner(
   const out = await applyOne(deps, entry.fileId, change.change, beside, actorLabel(actor));
   if (!out.ok) return fromStore(out);
   await record(deps, actor, 'partners.change', entry.fileId, touchedIds(change.change as { id?: string; partnerId?: string }, out.entityId), change.change.kind);
+  await sweepAccess(deps, entry.ownerUserId, out.snapshot);
   // A signing, and every change that moves the stage (a signing too: recruitment to onboarding), goes to the person's
   // webhooks (spec 7.2), by ids only. Never fails the change.
   if (change.change.kind === 'markSigned') {
@@ -225,6 +239,7 @@ export const importPartners = ownCompanyOnly(async function importPartners(
   const entityIds = out.entityIds.slice(0, changes.changes.length);
   const touched = changes.changes.flatMap((c, i) => touchedIds(c as { id?: string; partnerId?: string }, entityIds[i] ?? null));
   await record(deps, actor, 'partners.import', entry.fileId, [...(marketId !== undefined ? [marketId] : []), ...touched]);
+  await sweepAccess(deps, entry.ownerUserId, out.snapshot);
   return ok({ snapshot: out.snapshot, entityIds });
 });
 
@@ -232,7 +247,8 @@ export const importPartners = ownCompanyOnly(async function importPartners(
  * Removes one partner type from its company, in one write: the partner type and, when it was the company's last one,
  * the company's contacts and the company (core's `deleteSectionChanges`, worked out on the file as it is now). Only
  * when that is exactly what the person saw going (`expected`): a contact added since, or one already gone, is a
- * conflict, and nothing is written. A decision: only a person removes a partner type, never an agent.
+ * conflict, and nothing is written. The type's deals (rows of the company's Deals file) go with it, in one write after
+ * the partner type, as its cases and MAP do. A decision: only a person removes a partner type, never an agent.
  */
 export const removePartnerType = ownCompanyOnly(async function removePartnerType(
   deps: Deps, actor: Actor, input: unknown,
@@ -255,17 +271,56 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   const going = new Set(changes.flatMap((c) => ('id' in c ? [c.id] : [])));
   const seen = new Set(parsed.data.expected);
   if (going.size !== seen.size || [...going].some((rowId) => !seen.has(rowId))) return CONFLICT;
+  // The type's deals go with it. The Deals file must read before anything is written: one that can't be read refuses
+  // the whole removal, except one that is gone, which has no deals to take along. A company with no Deals file makes no
+  // call here.
+  const dealBook = await deps.directory.dealBook(company);
+  const deals = dealBook && isOwner(actor, dealBook) ? await dealsOf(deps, dealBook.fileId, partnerId) : null;
+  if (deals && !deals.ok) return deals;
   // The links go off before the write: a write refused then leaves only the links off, and can be made again.
   await revokeCaseLinks(deps, actor, cases);
   await revokeMapAccess(deps, actor.userId, maps.map((m) => m.mapId));
   const out = await deps.partnerBooks.applyMany({ fileId: entry.fileId }, changes, { now: deps.clock(), actor: actorLabel(actor) });
   if (!out.ok) return fromStore(out);
   await record(deps, actor, 'partners.remove', entry.fileId, changes.flatMap((c) => touchedIds(c as { id?: string }, null)));
+  await sweepAccess(deps, entry.ownerUserId, out.snapshot);
   // Only after the partner type is gone: a removal refused above leaves its cases' and MAP's rows and files as they were.
   await dropCases(deps, actor, cases, items ?? 'keep');
   await dropMaps(deps, actor, maps, items ?? 'keep');
+  // [builder's call] The deals go last, in the same phase as the cases and the MAP: a refusal now has the partner type
+  // already gone and its deals left in the Deals file, so the person is told, and the cases and the MAP are not stranded.
+  // The type's registrations go in the same write [builder's call]: a person would otherwise still see a protection for a
+  // deal that was removed. A deal that came from a registration, removed alone, leaves it accepted: only this removal
+  // takes the registrations.
+  if (dealBook && deals?.ok && deals.ids.length + deals.registrationIds.length > 0) {
+    const changes = [
+      // A deal from the CRM is taken off the list by the CRM's own change: it stays in the CRM, and a later read shows the
+      // problem "partner not matched" until someone clears the partner there.
+      ...deals.ids.map((dealId) => (deals.crmIds.has(dealId) ? { kind: 'crmRemove' as const, id: dealId } : { kind: 'delete' as const, id: dealId })),
+      ...deals.registrationIds.map((registrationId) => ({ kind: 'deleteRegistration' as const, id: registrationId })),
+    ];
+    const gone = await deps.dealBooks.applyMany({ fileId: dealBook.fileId }, changes, { now: deps.clock(), actor: actorLabel(actor) });
+    if (!gone.ok) return fromStore(gone);
+    await record(deps, actor, 'deals.remove', dealBook.fileId, [...deals.ids, ...deals.registrationIds]);
+  }
   return ok({ snapshot: out.snapshot, entityIds: out.entityIds });
 });
+
+/**
+ * The ids of the deals and the registrations of one partner type in the Deals file as it is now: none when the file is gone, else the store's
+ * refusal when it can't be read.
+ */
+async function dealsOf(deps: Deps, fileId: string, partnerId: string): Promise<{ ok: true; ids: string[]; crmIds: Set<string>; registrationIds: string[] } | Failure> {
+  const read = await deps.dealBooks.read({ fileId });
+  if (!read.ok) return read.error === 'file_not_found' ? { ok: true, ids: [], crmIds: new Set(), registrationIds: [] } : fromStore(read);
+  const book = read.snapshot.value;
+  return {
+    ok: true,
+    ids: book.deals.filter((d) => d.partnerId === partnerId).map((d) => d.id),
+    crmIds: new Set(book.deals.filter((d) => d.partnerId === partnerId && d.crmId !== null).map((d) => d.id)),
+    registrationIds: book.registrations.filter((r) => r.partnerId === partnerId).map((r) => r.id),
+  };
+}
 
 /**
  * Makes a new Partner book when the file is gone, or was made by an earlier version (that file goes to the trash).

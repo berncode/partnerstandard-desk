@@ -10,6 +10,11 @@ import {
   CASO_ANSWER_LABELS,
   CHANGE_ENTITY_LABELS,
   CLOSED_LABELS,
+  DEAL_BROUGHT_BY_LABELS,
+  DEAL_LEAD_LABELS,
+  DEAL_STAGE_CHOICE_LABELS,
+  DEAL_STAGE_LABELS,
+  DEAL_STATUS_LABELS,
   HOW_MARKET_BUYS_LABELS,
   HYPOTHESIS_STATUS_LABELS,
   LEVEL_LABELS,
@@ -31,6 +36,7 @@ import {
 
 const REVIEW = SHEET_COPY.MAP.REVIEW_LABELS;
 const PROPOSAL = SHEET_COPY.PROPOSALS.LABELS;
+const REGISTRATION = SHEET_COPY.REGISTRATIONS.LABELS;
 
 /** The partner types a market can have, with their usual names. */
 const MARKET_PARTNER_TYPE_LABELS = Object.fromEntries(RECRUITMENT_PARTNER_TYPES.map((t) => [t, PARTNER_TYPE_LABELS[t]]));
@@ -68,10 +74,21 @@ export const ENUM_LABELS = {
   reviewItemKind: REVIEW.itemKind,
   hypothesisAnswer: REVIEW.answer,
   caseSource: REVIEW.source,
+  // A held review's deal line: the row's six choices, four stages and won or lost.
+  reviewDealStage: DEAL_STAGE_CHOICE_LABELS,
   // The Partners file's Proposals tab.
   proposalKind: PROPOSAL.kind,
   proposalField: PROPOSAL.what,
   proposalStatus: PROPOSAL.status,
+  // The Deals file.
+  dealStatus: DEAL_STATUS_LABELS,
+  dealStage: DEAL_STAGE_LABELS,
+  dealBroughtBy: DEAL_BROUGHT_BY_LABELS,
+  // A deal's Who leads, and the Deal flow tab's four stages.
+  dealLead: DEAL_LEAD_LABELS,
+  // The Deals file's Registrations tab.
+  registrationState: REGISTRATION.state,
+  declineReason: REGISTRATION.reason,
 } as const satisfies Record<string, Record<string, string>>;
 
 export type EnumName = keyof typeof ENUM_LABELS;

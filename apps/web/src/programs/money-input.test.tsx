@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Currency } from '@partner-desk/core';
 import { MoneyInput, OptionalMoneyInput } from './money-input';
-import { NumberInput, parseNumber } from './number-input';
+import { NumberInput } from './number-input';
 import { PercentInput } from './percent-input';
 
 function Money({ initial, currency = 'EUR', onChange }: { initial: number; currency?: Currency; onChange: (n: number) => void }) {
@@ -15,33 +15,6 @@ function Money({ initial, currency = 'EUR', onChange }: { initial: number; curre
       onChange={(n) => { setValue(n); onChange(n); }} />
   );
 }
-
-describe('parseNumber', () => {
-  it.each([
-    ['12000', 12000],
-    ['12,000', 12000],
-    [' 1,234.5 ', 1234.5],
-    ['12,5', 12.5],
-    ['2,50', 2.5],
-    ['12.000,50', 12000.5],
-    ['1,234.5', 1234.5],
-    ['1,234', 1234],
-    ['1.234.567', 1234567],
-    ['1.5', 1.5],
-    ['€1,200', 1200],
-    ['CHF 1 500', 1500],
-    ['85%', 85],
-    ['8,5 %', 8.5],
-    ['-800', -800],
-    ['12,', 12],
-  ])('reads %j as %d', (typed, n) => {
-    expect(parseNumber(typed)).toBe(n);
-  });
-
-  it.each(['1,2,3', 'abc', '12x', '', '-', '1.2.3', '1.234,5,6', '1,23.4'])('reads %j as not a number', (typed) => {
-    expect(parseNumber(typed)).toBeNaN();
-  });
-});
 
 describe('OptionalMoneyInput', () => {
   function Optional({ initial, onChange }: { initial: number | null; onChange: (n: number | null) => void }) {

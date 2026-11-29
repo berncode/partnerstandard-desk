@@ -2,11 +2,12 @@
 // The steps in PartnerStandard Desk's tab row, saves that send the program as read (`base`), and the sheet's unreadable rows.
 import { BADGE_URL, CERTIFICATE_URL, levelCheck, newCompanyFacts, newProgram, WHO_INVOICES, type Program } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
+import { PAYMENT_MODELS, PRODUCT_PROGRAM_READINESS } from '@partner-desk/method';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoveProgram, SaveProgram } from './program-editor';
-import { LATER, NORTHWIND, RESELLER, rewritten, saved, showProgram, STAMP, stubOutputs } from './test-harness';
+import { CONSULTING, LATER, NORTHWIND, RESELLER, rewritten, saved, showProgram, STAMP, stubOutputs } from './test-harness';
 import { Activity } from 'react';
 import type { Step } from './steps';
 
@@ -57,6 +58,16 @@ describe('program steps', () => {
     expect(within(tabs()).getByRole('link', { name: 'Member' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabs()).getByRole('link', { name: 'Why join' })).toHaveAttribute('href', '/programs/pg_resellerdd/why');
     expect(within(tabs()).getByRole('link', { name: 'Program Sheet' })).toHaveAttribute('href', '/programs/pg_resellerdd/sheet');
+  });
+
+  it('says a reseller program’s partners follow the Channel operating model, as a link to its page', () => {
+    show('why');
+    expect(screen.getByRole('link', { name: COPY.PROGRAM_FOLLOWS_MODEL('Channel') })).toHaveAttribute('href', '/operating-models/channel');
+  });
+
+  it('says a service program’s partners follow the Service operating model', () => {
+    show('why', { program: CONSULTING });
+    expect(screen.getByRole('link', { name: COPY.PROGRAM_FOLLOWS_MODEL('Service') })).toHaveAttribute('href', '/operating-models/service');
   });
 
   it('adds the program’s name to the crumb when another program has the same type and focus', () => {
@@ -319,6 +330,16 @@ describe('program steps, from Program Designer', () => {
       expect(within(why).queryByText(COPY.PROG_NO_REASON)).not.toBeInTheDocument();
     });
 
+    it('a technology program shows what the product needs first, as an info callout above the reasons; a reseller program does not', () => {
+      const { unmount } = show('why', { program: ofType('technology', 'pg_technology') });
+      const why = card('Why partners join, besides money');
+      const line = within(why).getByText(PRODUCT_PROGRAM_READINESS);
+      expect(line.compareDocumentPosition(within(why).getByRole('button', { name: 'Add a reason' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      unmount();
+      show('why');
+      expect(screen.queryByText(PRODUCT_PROGRAM_READINESS)).not.toBeInTheDocument();
+    });
+
     it('lists the reasons with a remove button each', async () => {
       const { user, save } = show('why');
       expect(screen.getAllByRole('textbox', { name: /^Reason \d$/ }).map((t) => (t as HTMLInputElement).value)).toEqual(RESELLER.why);
@@ -385,6 +406,14 @@ describe('program steps, from Program Designer', () => {
       ]);
       expect(within(group('Selling')).getByRole('checkbox', { name: 'Deal registration' })).toBeChecked();
       expect(within(group('Selling')).getByRole('checkbox', { name: 'First in line on deal registration' })).not.toBeChecked();
+    });
+
+    it('a technology program offers the developer sandbox, ticked; a reseller program has no such box', () => {
+      const { unmount } = show('registered', { program: ofType('technology', 'pg_technology') });
+      expect(screen.getByRole('checkbox', { name: 'Developer sandbox for building and testing' })).toBeChecked();
+      unmount();
+      show('registered');
+      expect(screen.queryByRole('checkbox', { name: 'Developer sandbox for building and testing' })).not.toBeInTheDocument();
     });
 
     it('the hint leaves Preferred out when the program has one level', () => {
@@ -482,6 +511,28 @@ describe('program steps, from Program Designer', () => {
     it('a program paying no cash says so in place of the money line', () => {
       show('preferred', { program: ofType('content', 'pg_contentnwd') });
       expect(within(group('Money')).getByText('This program pays no cash.')).toBeInTheDocument();
+    });
+
+    it('Money on a technology program offers its three ways to pay, No payment picked', () => {
+      show('money', { program: ofType('technology', 'pg_technology') });
+      const paid = screen.getByRole('combobox', { name: 'Paid as' });
+      expect(within(paid).getAllByRole('option').map((o) => o.textContent)).toEqual(PAYMENT_MODELS.product.map(([, name]) => name));
+      expect(paid).toHaveDisplayValue('No payment, the integration is the value');
+    });
+
+    it('a technology program on Revenue share says revenue share in the Preferred money line and the Money dropdown; a referral program says commission', () => {
+      const tech = ofType('technology', 'pg_technology');
+      const onShare: Program = { ...tech, money: { ...tech.money, model: 'commission' } };
+      const { unmount } = show('preferred', { program: onShare });
+      expect(within(group('Money')).getByText(/^Higher revenue share: /)).toBeInTheDocument();
+      unmount();
+      const { unmount: unmount2 } = show('money', { program: onShare });
+      expect(screen.getByRole('combobox', { name: 'Revenue share' })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Commission' })).not.toBeInTheDocument();
+      unmount2();
+      const referral = ofType('referral', 'pg_referral');
+      show('money', { program: referral });
+      expect(screen.getByRole('combobox', { name: 'Commission' })).toBeInTheDocument();
     });
 
     it('Remove this level shows Add a Preferred level, which brings it back', async () => {

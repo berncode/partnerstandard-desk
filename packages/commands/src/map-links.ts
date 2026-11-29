@@ -8,6 +8,7 @@ import { can } from './access';
 import type { Actor } from './actor';
 import { type Deps, wordsOf } from './deps';
 import type { MapLink } from './directory';
+import { DAY_MS, idleFor, isEmailAddress, later, renewedExpiry, sessionEnded, touchDue, withinLimits } from './link-times';
 import { logQuietly, refused } from './shared';
 import { FORBIDDEN, fromStore, invalid, isOwner, ok, record, type CommandResult, type Failure } from './result';
 import { hashToken, isToken, newToken } from './share-tokens';
@@ -15,11 +16,6 @@ import { hashToken, isToken, newToken } from './share-tokens';
 export const MAP_LINK_IDLE_DAYS = 90;
 export const MAP_SESSION_DAYS = 30;
 export const MAP_RELINK_LIMITS = { perEmail: 5, perIp: 20, windowMs: 3_600_000 } as const;
-
-const DAY_MS = 86_400_000;
-/** A session in use is renewed, and its link's last use recorded, at most this often. */
-const TOUCH_EVERY_MS = 3_600_000;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const id = z.string().min(1).max(64);
 const shareInput = z.object({ mapId: id, personId: id }).strict();
@@ -37,14 +33,13 @@ const isMapId = (value: unknown): value is string => typeof value === 'string' &
 export const normalizeEmail = (email: string): string => email.trim().toLowerCase();
 /** What a link keeps of the address it went to. */
 export const emailHash = (email: string): string => hashToken(normalizeEmail(email));
-const later = (iso: IsoDateTime, ms: number): IsoDateTime => new Date(Date.parse(iso) + ms).toISOString();
 
 export type MapLinkState = 'active' | 'expired' | 'revoked';
 
 /** Revoked by the owner, idle for more than 90 days (from its last use, else its creation), or active. */
 export function mapLinkState(link: MapLink, now: IsoDateTime): MapLinkState {
   if (link.revokedAt) return 'revoked';
-  return Date.parse(now) - Date.parse(link.lastUsedAt ?? link.createdAt) > MAP_LINK_IDLE_DAYS * DAY_MS ? 'expired' : 'active';
+  return idleFor(link.lastUsedAt ?? link.createdAt, now, MAP_LINK_IDLE_DAYS) ? 'expired' : 'active';
 }
 
 /**
@@ -225,15 +220,14 @@ export async function resolveMapSession(deps: MapAccessDeps, sessionToken: unkno
     await end();
     return { kind: 'revoked' };
   }
-  if (state === 'expired' || Date.parse(session.expiresAt) <= Date.parse(now)) {
+  if (state === 'expired' || sessionEnded(session.expiresAt, now)) {
     await end();
     return { kind: 'expired', mapId };
   }
   // Each session renews on its own clock, and the link's use is recorded on its own; both at most hourly.
-  if (Date.parse(session.expiresAt) - Date.parse(now) < MAP_SESSION_DAYS * DAY_MS - TOUCH_EVERY_MS) {
-    await deps.mapSessions.extend(session.id, later(now, MAP_SESSION_DAYS * DAY_MS));
-  }
-  if (!link.lastUsedAt || Date.parse(now) - Date.parse(link.lastUsedAt) >= TOUCH_EVERY_MS) await deps.mapLinks.touch(link.id, now);
+  const renewed = renewedExpiry(session.expiresAt, now, MAP_SESSION_DAYS);
+  if (renewed) await deps.mapSessions.extend(session.id, renewed);
+  if (touchDue(link.lastUsedAt, now)) await deps.mapLinks.touch(link.id, now);
   return {
     kind: 'active',
     actor: { kind: 'link', userId: link.ownerUserId, linkId: link.id, mapId, personId: link.personId, side: link.side, name: '' },
@@ -279,13 +273,15 @@ export async function requestNewMapLink(
   deps: RelinkDeps, input: { mapId: unknown; email: unknown; ip: string | null },
 ): Promise<{ ok: boolean; message: string }> {
   const { email: given, mapId } = input;
-  if (typeof given !== 'string' || given.length > 254 || !EMAIL.test(normalizeEmail(given))) return { ok: false, message: COPY.MAP_RELINK_BAD_EMAIL };
+  if (!isEmailAddress(given)) return { ok: false, message: COPY.MAP_RELINK_BAD_EMAIL };
   const email = normalizeEmail(given);
   const nowMs = Date.parse(deps.clock());
   const { perEmail, perIp, windowMs } = MAP_RELINK_LIMITS;
-  const byEmail = await deps.rateLimits.hit(`map_relink:email:${hashToken(email)}`, perEmail, windowMs, nowMs);
-  const byIp = await deps.rateLimits.hit(`map_relink:ip:${hashToken(input.ip ?? 'unknown')}`, perIp, windowMs, nowMs);
-  if (!byEmail || !byIp) return { ok: false, message: COPY.MAP_RELINK_LIMITED };
+  const within = await withinLimits(deps.rateLimits, [
+    { key: `map_relink:email:${hashToken(email)}`, limit: perEmail },
+    { key: `map_relink:ip:${hashToken(input.ip ?? 'unknown')}`, limit: perIp },
+  ], windowMs, nowMs);
+  if (!within) return { ok: false, message: COPY.MAP_RELINK_LIMITED };
   const mail = deps.mail;
   if (!mail) return { ok: false, message: COPY.MAP_RELINK_NO_MAIL };
 

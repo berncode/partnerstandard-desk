@@ -28,7 +28,7 @@ export function PartnerCard({ card: { partner, hypothesisId } }: { card: MarketP
     <li className={cn('relative min-w-0 rounded-xl border border-line bg-surface p-3 hover:border-ink-3 focus-within:ring-2 focus-within:ring-brand',
       closed && 'bg-surface-2/60')}>
       {accountId === null ? <SavingName className="text-sm font-semibold">{name}</SavingName> : (
-        <Link href={partnerHref(accountId, partner.partnerType)}
+        <Link href={partnerHref(accountId, partner.partnerType, 'recruitment')}
           className="block w-full text-left text-sm font-semibold break-words outline-none after:absolute after:inset-0 after:rounded-xl">
           {name}
         </Link>

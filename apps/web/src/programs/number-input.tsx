@@ -1,47 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { parseNumber } from '@partner-desk/core';
 import { cn } from '@/ui/cn';
 import { Field } from './field';
 import { formatNumber } from './format';
-
-/** Thousands marks: groups of exactly three digits after at least one digit. */
-const grouped = (digits: string, mark: ',' | '.') =>
-  new RegExp(`^\\d+(?:\\${mark}\\d{3})+$`).test(digits) ? digits.replaceAll(mark, '') : null;
-
-/**
- * What people type, read back as a number, in English or European style. Currency signs, % and spaces are ignored.
- * With both `.` and `,` the later one is the decimal mark. With only commas, commas before groups of three digits are
- * thousands marks (1,234), else a single comma is the decimal mark (12,5). With only dots, one dot is the decimal mark
- * (1.5), several before groups of three are thousands marks (1.234.567). A leading minus is kept. Anything else is NaN.
- */
-export function parseNumber(text: string): number {
-  let s = text.replace(/CHF|[€$£%\s]/gi, '');
-  const negative = s.startsWith('-');
-  if (negative) s = s.slice(1);
-  if (!/^[\d.,]+$/.test(s)) return NaN;
-  const lastDot = s.lastIndexOf('.');
-  const lastComma = s.lastIndexOf(',');
-  let plain: string | null;
-  if (lastDot >= 0 && lastComma >= 0) {
-    const [decimal, thousands] = lastDot > lastComma ? (['.', ','] as const) : ([',', '.'] as const);
-    const at = s.lastIndexOf(decimal);
-    const whole = grouped(s.slice(0, at), thousands);
-    const fraction = s.slice(at + 1);
-    plain = whole !== null && /^\d*$/.test(fraction) ? `${whole}.${fraction}` : null;
-  } else if (lastComma >= 0 || lastDot >= 0) {
-    const mark = lastComma >= 0 ? ',' : '.';
-    const marks = s.split(mark).length - 1;
-    const thousands = (mark === ',' || marks > 1) ? grouped(s, mark) : null;
-    // A single mark not before a group of three is the decimal mark; "12," while typing reads as 12.
-    plain = thousands ?? (marks === 1 && /^\d+[.,]\d*$/.test(s) ? s.replace(mark, '.') : null);
-  } else {
-    plain = s;
-  }
-  if (plain === null) return NaN;
-  const n = Number(plain);
-  return negative ? -n : n;
-}
 
 export { formatNumber } from './format';
 
@@ -68,6 +31,11 @@ export interface NumericInputProps {
   placeholder?: string;
   /** Grayed out and not editable; the number stays shown. */
   disabled?: boolean;
+  /**
+   * Opt-in: leaving the field leaves what was typed as it is, instead of showing the number read from it. For a form that
+   * refuses the typed text (so the box and the message about it agree) while it is refused.
+   */
+  keepTyped?: boolean;
 }
 
 /** The box of a number control: sign before or unit after, right-aligned tabular figures. The sign and unit are visual: the label names the field. */
@@ -78,7 +46,7 @@ export const numericBox =
  * A number field: shows `value` with thousands separators, and while focused what is typed, read back on every
  * keystroke. Leaving the field formats it again, unless what was typed isn't a number (it stays, to be fixed).
  */
-export function NumericInput({ id, label, value, onChange, caption, error, labelHidden, describedBy, invalid, className, align = 'right', placeholder, disabled, prefix, suffix, inputMode }: NumericInputProps & {
+export function NumericInput({ id, label, value, onChange, caption, error, labelHidden, describedBy, invalid, className, align = 'right', placeholder, disabled, keepTyped, prefix, suffix, inputMode }: NumericInputProps & {
   prefix?: string; suffix?: string; inputMode: 'numeric' | 'decimal';
 }) {
   const [typed, setTyped] = useState<string | null>(null);
@@ -103,7 +71,7 @@ export function NumericInput({ id, label, value, onChange, caption, error, label
           onChange(parseNumber(event.target.value), event.target.value);
         }}
         onBlur={() => {
-          if (typed !== null && Number.isFinite(parseNumber(typed))) setTyped(null);
+          if (!keepTyped && typed !== null && Number.isFinite(parseNumber(typed))) setTyped(null);
         }}
       />
       {suffix && <span aria-hidden className="shrink-0 whitespace-nowrap pr-2.5 text-ink-3">{suffix}</span>}

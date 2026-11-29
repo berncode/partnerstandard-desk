@@ -6,14 +6,17 @@ import { Info, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/ui/button';
 import type { AttentionItem } from './market-model';
 
-/** Rows of the sheet the market page can't use, listed at the top. The sheet keeps them as they are. */
-export function NeedsAttention({ items }: { items: readonly AttentionItem[] }) {
+/**
+ * Rows of the sheet the market page can't use, listed at the top. The sheet keeps them as they are. Another screen
+ * names its own sheet in `title`.
+ */
+export function NeedsAttention({ items, title = COPY.NEEDS_ATTENTION_TITLE }: { items: readonly AttentionItem[]; title?: string }) {
   if (items.length === 0) return null;
   return (
     <div role="note" className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">
       <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <div className="min-w-0">
-        <p className="font-medium">{COPY.NEEDS_ATTENTION_TITLE}</p>
+        <p className="font-medium">{title}</p>
         <p className="mt-0.5">{COPY.NEEDS_ATTENTION_TEXT}</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           {items.map((item, index) => (

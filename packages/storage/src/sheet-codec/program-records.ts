@@ -2,7 +2,7 @@
 // Company facts (it lives in PartnerStandard Desk's company); the list rows are read one by one in program-layout.ts,
 // so one bad row is left out instead of making the whole program unreadable.
 import {
-  BENEFITS, PREF_REQ, TYPE, benefitName, type Base, type BenefitGroup, type CompanyFacts, type Currency, type Model, type OutKey,
+  BENEFITS, PREF_REQ, TYPE, benefitName, benefitsFor, type Base, type BenefitGroup, type CompanyFacts, type Currency, type Model, type OutKey,
   type Pattern, type Payout, type Program, type ProgramType, type Rules,
 } from '@partner-desk/core';
 import type { Cell } from './grid';
@@ -265,6 +265,7 @@ export const PROGRAM_PATHS: Record<string, ProgramSetting> = {
   updatedAt: 'Updated',
 };
 
+/** Every standard benefit there is, for reading: a sheet may hold any of them. */
 export const STANDARD = BENEFITS.flatMap(({ g, items }) => items.map(([k]) => ({ k, g })));
 export const STANDARD_KEYS = new Set(STANDARD.map(({ k }) => k));
 
@@ -329,7 +330,7 @@ export function programRecords(p: Program): ProgramRecords {
       Reasons: p.why.map((reason) => ({ Reason: reason })),
       Entry: p.entry.map((rule) => ({ 'What it takes': rule })),
       Benefits: [
-        ...STANDARD.map(({ k, g }) => benefit(k, g, false)),
+        ...benefitsFor(p.type).flatMap(({ g, items }) => items.map(([k]) => benefit(k, g, false))),
         ...p.own.map((o) => ({ ...benefit(o.k, o.g, true), Benefit: o.n })),
       ],
       Requirements: PREF_REQ.map(([key, label, people]) => {

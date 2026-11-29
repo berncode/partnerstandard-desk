@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorLabel, levelAtLeast, levelsWithinRole, levelWithinRole, withProposal, type Actor } from './actor';
+import { actorLabel, levelAtLeast, levelsWithinRole, levelWithinRole, ownerOf, personOf, withProposal, type Actor } from './actor';
 
 describe('actorLabel', () => {
   it('labels the owner by name', () => {
@@ -47,5 +47,20 @@ describe('an agent within its member’s role (plan 15)', () => {
     expect(levelsWithinRole(['change'], 'viewer')).toEqual([]);
     expect(levelsWithinRole(['read', 'change', 'propose'], 'partnerManager')).toEqual(['read', 'change', 'propose']);
     expect(levelsWithinRole(['read', 'change'], undefined)).toEqual(['read', 'change']);
+  });
+});
+
+describe('the person at the partner as an actor', () => {
+  const lena: Actor = {
+    kind: 'partnerPerson', userId: 'u_anna', linkId: 'pl_aaaaaaaaaaaaaaaa', companyId: 'co_test000001', accountId: 'a_lit001', personId: 'e_lena01',
+    access: ['registerDeals'], name: 'Lena Ortiz',
+  };
+  it('is labeled by name and the link', () => {
+    expect(actorLabel(lena)).toBe('Lena Ortiz (by link)');
+    expect(actorLabel({ ...lena, name: ' ' })).toBe('Someone (by link)');
+  });
+  it('acts for the owner it belongs to, and makes no files', () => {
+    expect(personOf(lena)).toBe('u_anna');
+    expect(ownerOf(lena)).toEqual({ userId: 'u_anna', displayName: '' });
   });
 });

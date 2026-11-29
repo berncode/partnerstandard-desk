@@ -21,9 +21,32 @@ export interface MapSnapshot {
 
 export type RemoteErrorCode = StoreErrorCode | 'forbidden' | 'unknown';
 
+/** A save's answer. `undoToken` is what its Undo sends back to put the MAP's date back, or null (`MapChanged`, issue 16). */
 export type RemoteResult =
-  | { ok: true; snapshot: MapSnapshot; entityId: string | null }
+  | { ok: true; snapshot: MapSnapshot; entityId: string | null; undoToken: string | null }
   | { ok: false; error: RemoteErrorCode; message: string; fieldErrors?: Record<string, string>; snapshot?: MapSnapshot };
 
-/** Applies one change wherever the MAP lives (a server action) and returns the fresh snapshot. */
-export type PlanRemote = (change: MapChange) => Promise<RemoteResult>;
+/**
+ * What an Undo sends beside its change: the token its save answered. The server takes the dates and the row's stamp it
+ * puts back from the token, never from the page (`changeMap`, issue 16 final review).
+ */
+export interface UndoInput {
+  token: string;
+}
+
+/**
+ * What a save of an activity sends beside its change: the row's "updated by" as the server last had it, with the stamp
+ * the save expects. The save's token signs it, so its Undo can put it back (`changeMap`, issue 16 final review).
+ */
+export interface SaveBefore {
+  updatedBy: string | null;
+}
+
+/** What a save sends beside its change, when it has any: an Undo's token, or an activity's updated-by. */
+export interface SaveExtra {
+  undo?: UndoInput;
+  before?: SaveBefore;
+}
+
+/** Applies one change wherever the MAP lives (a server action) and returns the fresh snapshot. A save passes its `extra` on. */
+export type PlanRemote = (change: MapChange, extra?: SaveExtra) => Promise<RemoteResult>;

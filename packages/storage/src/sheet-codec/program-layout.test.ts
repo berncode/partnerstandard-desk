@@ -1,6 +1,7 @@
 // The program layout cases: `_meta`, and list rows read one by one (a bad row is left out with an issue and never written over).
 import { describe, expect, it } from 'vitest';
-import { emptyFigures, type CompanyFacts, type Program } from '@partner-desk/core';
+import { benefitsFor, emptyFigures, newCompanyFacts, newProgram, type CompanyFacts, type Program } from '@partner-desk/core';
+import { PRODUCT_ONLY_BENEFITS } from '@partner-desk/method';
 import { northwind } from '@partner-desk/core/test-builders';
 import { SHEET_COPY } from '@partner-desk/copy';
 import type { Cell } from './grid';
@@ -216,6 +217,54 @@ describe('writing over what is there', () => {
     const after = saved(grids, next);
     expect(after['Performance bar']![1]).toEqual(grids['Performance bar']![1]);
     expect(valueOf(readProgramBook(after)).bars).toEqual(next.bars);
+  });
+});
+
+describe('the standard benefits a program writes', () => {
+  const keysOf = (grids: Grids) => filled(grids.Benefits).filter((row) => row[4] === 'No').map((row) => String(row[5]));
+  const standard = (type: Parameters<typeof benefitsFor>[0]) => benefitsFor(type).flatMap((g) => g.items.map(([k]) => k));
+  const technology = (): Program => ({ ...newProgram('technology', newCompanyFacts('co_northwind000001'), { id: 'pr_tech', companyName: 'Northwind' }), updatedAt: STAMP });
+
+  it('writes exactly the ones its type offers: a reseller program none of the five product benefits', () => {
+    expect(keysOf(programGrids())).toEqual(standard('reseller'));
+    expect(keysOf(programGrids()).some((k) => (PRODUCT_ONLY_BENEFITS as readonly string[]).includes(k))).toBe(false);
+  });
+
+  it('writes the five product benefits for a technology program, and reads it back', () => {
+    const grids = programGrids(technology());
+    expect(keysOf(grids)).toEqual(standard('technology'));
+    expect(PRODUCT_ONLY_BENEFITS.every((k) => keysOf(grids).includes(k))).toBe(true);
+    // A read lists a level's benefits in the catalog's order, as it does for every program.
+    const inCatalogOrder = (keys: string[]) => standard('technology').filter((k) => keys.includes(k));
+    const t = technology();
+    expect(valueOf(readProgramBook(grids))).toEqual({ ...t, reg: inCatalogOrder(t.reg), pref: inCatalogOrder(t.pref) });
+  });
+
+  it('reads a reseller sheet saved with the 19 of today as the same program, and a save adds no rows for the five', () => {
+    const grids = programGrids();
+    expect(valueOf(readProgramBook(grids))).toEqual(reseller());
+    const after = saved(grids, { ...reseller(), focus: 'DACH' });
+    expect(keysOf(after)).toEqual(standard('reseller'));
+  });
+
+  it('a product-only benefit typed into a reseller file reads like an unknown key: left out with an issue, and never written over', () => {
+    const grids = programGrids();
+    const dealreg = grids.Benefits!.find((row) => row[5] === 'dealreg')!;
+    const typed = [...dealreg];
+    typed[0] = 'Developer sandbox for building and testing';
+    typed[2] = 'Yes';
+    typed[4] = 'No';
+    typed[5] = 'sandbox';
+    grids.Benefits!.push(typed);
+    const read = readProgramBook(grids);
+    expect(issuesOf(read)).toEqual([{
+      tab: 'Benefits', row: grids.Benefits!.length,
+      message: `Key in Benefits row ${grids.Benefits!.length} isn't a standard benefit. Set Own to Yes for a benefit of your own.`,
+    }]);
+    expect(valueOf(read).reg).not.toContain('sandbox');
+    expect(valueOf(read).pref).not.toContain('sandbox');
+    const after = saved(grids, { ...valueOf(read), focus: 'DACH' });
+    expect(after.Benefits![grids.Benefits!.length - 1]).toEqual(typed);
   });
 });
 

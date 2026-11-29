@@ -7,7 +7,7 @@ import type { ProgramType } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import type { Db } from './client';
 import { guarded } from './guarded';
-import { businessCases, companyFacts, maps, markets, partnerBooks, programs } from './schema';
+import { businessCases, companyFacts, dealBooks, maps, markets, partnerBooks, programs } from './schema';
 
 /** SQLite reports a unique-index or primary-key violation as SQLITE_CONSTRAINT. */
 const isConstraintError = (error: unknown): boolean => {
@@ -73,6 +73,32 @@ export class TursoDirectory implements Directory {
       const [row] = await this.db.select({ fileId: partnerBooks.fileId, ownerUserId: partnerBooks.ownerUserId })
         .from(partnerBooks).where(eq(partnerBooks.companyId, companyId)).limit(1);
       return row ?? null;
+    });
+  }
+
+  async dealBook(companyId: string): Promise<{ fileId: string; ownerUserId: string } | null> {
+    return guarded('deal_books_read_failed', async () => {
+      const [row] = await this.db.select({ fileId: dealBooks.fileId, ownerUserId: dealBooks.ownerUserId })
+        .from(dealBooks).where(eq(dealBooks.companyId, companyId)).limit(1);
+      return row ?? null;
+    });
+  }
+
+  async addDealBook(entry: { companyId: string; ownerUserId: string; fileId: string }): Promise<void> {
+    try {
+      await this.db.insert(dealBooks).values({ companyId: entry.companyId, ownerUserId: entry.ownerUserId, fileId: entry.fileId, createdAt: this.now() });
+    } catch (error) {
+      if (isConstraintError(error)) throw new DuplicateEntry();
+      throw new Error('deal_books_add_failed');
+    }
+  }
+
+  async removeDealBook(entry: { companyId: string; fileId: string }): Promise<boolean> {
+    return guarded('deal_books_remove_failed', async () => {
+      const removed = await this.db.delete(dealBooks)
+        .where(and(eq(dealBooks.companyId, entry.companyId), eq(dealBooks.fileId, entry.fileId)))
+        .returning({ companyId: dealBooks.companyId });
+      return removed.length > 0;
     });
   }
 
@@ -300,6 +326,15 @@ export class TursoDirectory implements Directory {
     await guarded('maps_update_failed', () => this.db.update(maps).set({ lastChangeAt: at }).where(eq(maps.id, mapId)));
   }
 
+  /** Compare and set, in one UPDATE: the row is written only while its last progress is still `expected`. */
+  async setMapLastChangeIf(mapId: string, expected: string, at: string): Promise<boolean> {
+    return guarded('maps_update_failed', async () => {
+      const rows = await this.db.update(maps).set({ lastChangeAt: at })
+        .where(and(eq(maps.id, mapId), sql`coalesce(${maps.lastChangeAt}, ${maps.createdAt}) = ${expected}`)).returning({ id: maps.id });
+      return rows.length > 0;
+    });
+  }
+
   async mapNotifyState(mapId: string): Promise<MapNotifyState | null> {
     return guarded('maps_read_failed', async () => {
       const [row] = await this.db.select(NOTIFY_COLUMNS).from(maps).where(eq(maps.id, mapId)).limit(1);
@@ -374,7 +409,8 @@ export class TursoDirectory implements Directory {
       const facts = await this.db.select({ fileId: companyFacts.fileId }).from(companyFacts).where(eq(companyFacts.ownerUserId, userId));
       const cases = await this.db.select({ fileId: businessCases.fileId }).from(businessCases).where(eq(businessCases.ownerUserId, userId));
       const plans = await this.db.select({ fileId: maps.fileId }).from(maps).where(eq(maps.ownerUserId, userId));
-      return [...rows, ...books, ...owned, ...facts, ...cases, ...plans].map((row) => row.fileId);
+      const deals = await this.db.select({ fileId: dealBooks.fileId }).from(dealBooks).where(eq(dealBooks.ownerUserId, userId));
+      return [...rows, ...books, ...owned, ...facts, ...cases, ...plans, ...deals].map((row) => row.fileId);
     });
   }
 
@@ -390,7 +426,8 @@ export class TursoDirectory implements Directory {
       const plans = await this.db.delete(maps).where(eq(maps.ownerUserId, userId)).returning({ fileId: maps.fileId });
       const facts = await this.db.delete(companyFacts).where(eq(companyFacts.ownerUserId, userId)).returning({ fileId: companyFacts.fileId });
       const book = await this.db.delete(partnerBooks).where(eq(partnerBooks.ownerUserId, userId)).returning({ fileId: partnerBooks.fileId });
-      return { fileIds: [...gone, ...owned, ...cases, ...plans, ...facts, ...book].map((row) => row.fileId) };
+      const deals = await this.db.delete(dealBooks).where(eq(dealBooks.ownerUserId, userId)).returning({ fileId: dealBooks.fileId });
+      return { fileIds: [...gone, ...owned, ...cases, ...plans, ...facts, ...book, ...deals].map((row) => row.fileId) };
     });
   }
 }

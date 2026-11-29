@@ -47,6 +47,28 @@ function TitleSkeleton() {
   );
 }
 
+/** The outline of a table of rows. */
+function TableSkeleton() {
+  return (
+    <div aria-hidden className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="border-b border-line px-4 py-3"><Skeleton className="h-3 w-1/3" /></div>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-line px-4 py-3.5 last:border-b-0">
+          <Skeleton className="h-3.5 w-1/4" />
+          <Skeleton className="h-3 w-1/6" />
+          <Skeleton className="h-3 w-1/6" />
+          <Skeleton className="ml-auto h-3 w-16" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The rows of a list that are being read, below a title and filters the page already shows (Partners, with a filter that needs a read). */
+export function RowsLoading() {
+  return <Loading><TableSkeleton /></Loading>;
+}
+
 /** A list page (Partners): its title, the filters and a table of rows. `title` keeps the real heading in place. */
 export function ListLoading({ title }: { title?: ReactNode }) {
   // The real heading stands outside the busy region, so screen readers still read it.
@@ -58,17 +80,7 @@ export function ListLoading({ title }: { title?: ReactNode }) {
         <div aria-hidden className="flex flex-wrap gap-2">
           {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-9 w-36 rounded-lg" />)}
         </div>
-        <div aria-hidden className="overflow-hidden rounded-xl border border-line bg-surface">
-          <div className="border-b border-line px-4 py-3"><Skeleton className="h-3 w-1/3" /></div>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="flex items-center gap-4 border-b border-line px-4 py-3.5 last:border-b-0">
-              <Skeleton className="h-3.5 w-1/4" />
-              <Skeleton className="h-3 w-1/6" />
-              <Skeleton className="h-3 w-1/6" />
-              <Skeleton className="ml-auto h-3 w-16" />
-            </div>
-          ))}
-        </div>
+        <TableSkeleton />
       </Loading>
     </div>
   );

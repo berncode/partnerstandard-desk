@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketChange, PartnerChange } from '@partner-desk/core';
 import {
-  can, COMMAND_NAMES, DECISION_CHANGES, DECISION_COMMANDS, isDecision, isMarketDecision, OWNER_ONLY_COMMANDS, READ_COMMANDS, type CommandName,
+  ACCESS_NEEDED, can, COMMAND_NAMES, DECISION_CHANGES, DECISION_COMMANDS, isDecision, isMarketDecision, meets, OWNER_ONLY_COMMANDS, PARTNER_PERSON_COMMANDS,
+  READ_COMMANDS, type CommandName,
 } from './access';
-import type { WorkspaceRole } from '@partner-desk/core';
+import { PARTNER_ACCESS, type PartnerAccess, type WorkspaceRole } from '@partner-desk/core';
 import { withProposal, type Actor } from './actor';
 
 const mine = { ownerUserId: 'u1' };
@@ -20,7 +21,13 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'webhooks.turnOff', 'webhooks.turnOn', 'webhooks.resend',
   'proposals.create', 'proposals.list', 'proposals.withdraw', 'proposals.accept', 'proposals.reject', 'files.export',
   'members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.read', 'maps.notifyRead',
-  'trash.list', 'trash.restore'];
+  'trash.list', 'trash.restore', 'deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate', 'deals.setFlow',
+  'partnerAccess.read', 'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff',
+  'registrations.read', 'registrations.accept', 'registrations.decline', 'registrations.extend', 'registrations.mine', 'registrations.submit',
+  'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
+  'partnerView.reviewDeals', 'overview.read',
+  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal', 'crm.disconnect'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -30,7 +37,12 @@ const link: Actor = { kind: 'link', userId: 'u1', linkId: 'ml_1', mapId: 'map_1'
 describe('can', () => {
   it('lets the owner do everything', () => {
     const needChange: CommandName[] = ['partners.change', 'partners.import', 'partners.remove', 'markets.change'];
-    for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c))) expect(can(owner, command, mine)).toBe(true);
+    // The person at a partner's commands are theirs alone (partner access, decision 1; part 2, decision 9).
+    const theirs: CommandName[] = [
+      'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
+    ];
+    for (const command of ALL.filter((c) => !needChange.includes(c) && !PROPOSING.includes(c) && !MEMBERS.includes(c) && !theirs.includes(c))) expect(can(owner, command, mine)).toBe(true);
     expect(can(owner, 'markets.change', mine, { kind: 'updateInfo', patch: { status: 'validated' } })).toBe(true);
     expect(can(owner, 'partners.import', mine, { kind: 'add', entity: 'partner', values: { company: 'Acme' } })).toBe(true);
     expect(can(owner, 'partners.change', mine, { kind: 'markSigned', partnerId: 'p_1', signedDate: '2026-01-01' })).toBe(true);
@@ -153,6 +165,48 @@ describe('can', () => {
     expect(can(owner, 'files.export', mine)).toBe(true);
     for (const level of ['read', 'change', 'propose'] as const) expect(can(agent(level), 'files.export', mine)).toBe(false);
     expect(can(link, 'files.export', { ...mine, mapId: 'map_1' })).toBe(false);
+  });
+
+  it('lets an agent read deals at any level and change one, or set a deal-flow agreement, from level change; adding, importing, removing and starting a new file are the person’s', () => {
+    for (const command of ['deals.read', 'deals.add', 'deals.change', 'deals.import', 'deals.remove', 'deals.recreate', 'deals.setFlow'] as const) {
+      expect(can(owner, command, mine)).toBe(true);
+      expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);
+      expect(can({ ...owner, userId: 'u2' }, command, mine)).toBe(false);
+    }
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(can(agent(level), 'deals.read', mine)).toBe(true);
+      expect(can(agent(level), 'deals.change', mine)).toBe(level !== 'read');
+      expect(can(agent(level), 'deals.setFlow', mine)).toBe(level !== 'read');
+      for (const command of ['deals.add', 'deals.import', 'deals.remove', 'deals.recreate'] as const) expect(can(agent(level), command, mine)).toBe(false);
+    }
+    expect(READ_COMMANDS).toContain('deals.read');
+    expect(READ_COMMANDS).not.toContain('deals.setFlow');
+    expect(OWNER_ONLY_COMMANDS).not.toContain('deals.setFlow');
+    for (const command of ['deals.add', 'deals.import', 'deals.remove', 'deals.recreate'] as const) expect(OWNER_ONLY_COMMANDS).toContain(command);
+  });
+
+  it('lets an agent read the CRM connection’s state, and never connect, set up, match, pick, read the CRM or its candidates', () => {
+    const crmOwners = [
+      'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
+      // Writing deals to the CRM (part 2): only a person writes there, and the lookups before it ask the CRM with the key.
+      'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
+      // Disconnecting changes the connection: a person's.
+      'crm.disconnect',
+    ] as const;
+    for (const command of ['crm.status', ...crmOwners] as const) {
+      expect(can(owner, command, mine)).toBe(true);
+      expect(can(link, command, { ...mine, mapId: 'map_1' })).toBe(false);
+      expect(can({ ...owner, userId: 'u2' }, command, mine)).toBe(false);
+    }
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(can(agent(level), 'crm.status', mine)).toBe(true);
+      for (const command of crmOwners) expect(can(agent(level), command, mine)).toBe(false);
+    }
+    expect(READ_COMMANDS).toContain('crm.status');
+    for (const command of crmOwners) {
+      expect(OWNER_ONLY_COMMANDS).toContain(command);
+      expect(READ_COMMANDS).not.toContain(command);
+    }
   });
 
   it('names every command', () => {
@@ -407,11 +461,14 @@ describe('can by role on a company server (plan 15, task 3)', () => {
   const VIEWER: CommandName[] = [
     'partners.read', 'markets.read', 'markets.list', 'companyFacts.read', 'programs.list', 'programs.read', 'cases.list', 'cases.read', 'maps.list',
     'maps.read', 'reviews.list', 'reviews.read', 'week.read', 'webhooks.list', 'webhooks.deliveries', 'proposals.list', 'members.list', 'files.export',
-    'company.read', 'maps.notifyRead', 'webhooks.turnOff', 'webhooks.delete',
+    'company.read', 'maps.notifyRead', 'webhooks.turnOff', 'webhooks.delete', 'deals.read', 'partnerAccess.read', 'registrations.read',
+    'overview.read', 'crm.status',
   ];
   const ADMIN_ONLY: CommandName[] = [
     'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.rename', 'company.timezone',
     'trash.list', 'trash.restore',
+    // The CRM panel on Settings, as Storage: connecting, setting up and matching are the admin's.
+    'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
   ];
 
   it('nobody without a member manages members or invites: hosted, a test user, a link (plan 15)', () => {
@@ -461,5 +518,249 @@ describe('can by role on a company server (plan 15, task 3)', () => {
 
   it('still refuses another workspace, whatever the role', () => {
     expect(COMMAND_NAMES.filter((c) => can(as('admin'), c, mine, changeFor(c)))).toEqual([]);
+  });
+});
+
+describe('can for the person at the partner (partner access, task 5)', () => {
+  const lena: Actor = {
+    kind: 'partnerPerson', userId: 'u_anna', linkId: 'pl_aaaaaaaaaaaaaaaa', companyId: 'co_test000001', accountId: 'a_lit001', personId: 'e_lena01',
+    access: ['registerDeals'], name: 'Lena Ortiz',
+  };
+  const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
+  const ws = { ownerUserId: 'ws_aaaaaaaaaa' };
+  const NEW_OWNER_COMMANDS: CommandName[] = [
+    'partnerAccess.set', 'partnerAccess.link', 'partnerAccess.turnOff', 'registrations.accept', 'registrations.decline', 'registrations.extend',
+  ];
+  const NEW_COMMANDS: CommandName[] = [...NEW_OWNER_COMMANDS, 'partnerAccess.read', 'registrations.read', 'registrations.mine', 'registrations.submit', 'registrations.withdraw'];
+  const MINE: CommandName[] = ['registrations.mine', 'registrations.submit', 'registrations.withdraw'];
+  const agentOf = (level: 'read' | 'change' | 'propose'): Actor => ({
+    kind: 'agent', userId: 'u_anna', displayName: 'Ruth', agentName: 'Claude', level, via: { kind: 'app', clientId: 'c_claude' },
+  });
+  const memberOf = (role: WorkspaceRole, kind: 'owner' | 'agent' = 'owner'): Actor => (kind === 'owner'
+    ? { kind: 'owner', userId: 'ws_aaaaaaaaaa', displayName: 'Anna', member: { personId: 'u_anna', role } }
+    : {
+      kind: 'agent', userId: 'ws_aaaaaaaaaa', displayName: 'Anna', agentName: 'Claude', level: 'propose', via: { kind: 'app', clientId: 'c_claude' },
+      member: { personId: 'u_anna', role },
+    });
+
+  it('names the commands and who may run which', () => {
+    expect(PARTNER_PERSON_COMMANDS).toEqual([
+      'registrations.mine', 'registrations.submit', 'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews',
+      'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
+    ]);
+    expect(ACCESS_NEEDED).toEqual({
+      'registrations.mine': 'registerDeals', 'registrations.submit': 'registerDeals', 'registrations.withdraw': 'registerDeals',
+      'partnerView.read': null, 'partnerView.deals': 'sharedDeals', 'partnerView.cases': 'businessCase', 'partnerView.reviews': 'reviewSummaries',
+      'partnerView.plan': null, 'partnerView.nextStep': ['registerDeals', 'sharedDeals'], 'partnerView.reviewDeals': 'reviewSummaries',
+    });
+    for (const command of NEW_OWNER_COMMANDS) expect(OWNER_ONLY_COMMANDS).toContain(command);
+    expect(OWNER_ONLY_COMMANDS).toContain('partnerAccess.read');
+    expect(READ_COMMANDS).toContain('partnerAccess.read');
+    expect(READ_COMMANDS).toContain('registrations.read');
+    expect(OWNER_ONLY_COMMANDS).not.toContain('registrations.read');
+    for (const command of MINE) {
+      expect(READ_COMMANDS).not.toContain(command);
+      expect(OWNER_ONLY_COMMANDS).not.toContain(command);
+    }
+  });
+
+  it('lets the person register and read their own registrations, for their own company only', () => {
+    expect(can(lena, 'registrations.submit', own)).toBe(true);
+    expect(can(lena, 'registrations.mine', own)).toBe(true);
+    expect(can(lena, 'registrations.submit', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(lena, 'registrations.mine', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(lena, 'registrations.submit', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+    expect(can(lena, 'registrations.mine', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+    expect(can(lena, 'registrations.withdraw', own)).toBe(true);
+    expect(can(lena, 'registrations.withdraw', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    for (const level of ['read', 'change', 'propose'] as const) expect(can(agentOf(level), 'registrations.withdraw', own)).toBe(false);
+  });
+
+  it('fails closed without an account on the resource, also when the person has the tick', () => {
+    expect(can(lena, 'registrations.submit', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(lena, 'registrations.mine', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(lena, 'registrations.submit', { ownerUserId: 'u_anna', accountId: undefined })).toBe(false);
+    expect(can(lena, 'registrations.mine', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
+  });
+
+  it('needs the tick Register deals', () => {
+    const noTick = { ...lena, access: [] } as Actor;
+    const others = { ...lena, access: ['sharedDeals', 'businessCase', 'reviewSummaries'] } as Actor;
+    for (const command of MINE) {
+      expect(can(noTick, command, own)).toBe(false);
+      expect(can(others, command, own)).toBe(false);
+    }
+  });
+
+  it('refuses every other command, old and new, whatever the resource', () => {
+    const resources = [own, { ...own, mapId: 'map_aaaaaaaaaa' }, { ownerUserId: 'u_anna' }, { ownerUserId: 'u_anna', mapId: 'map_aaaaaaaaaa' }];
+    const everything = { ...lena, access: ['registerDeals', 'sharedDeals', 'businessCase', 'reviewSummaries'] } as Actor;
+    const others = COMMAND_NAMES.filter((c) => !PARTNER_PERSON_COMMANDS.includes(c));
+    expect(others.length).toBe(COMMAND_NAMES.length - PARTNER_PERSON_COMMANDS.length);
+    for (const actor of [lena, everything]) {
+      for (const command of others) {
+        for (const resource of resources) {
+          // Every change shape, so a command judged change by change is refused too.
+          for (const change of [undefined, { kind: 'add', entity: 'person', values: { accountId: 'a_1', name: 'Lena' } } as PartnerChange]) {
+            expect(can(actor, command, resource, change), `${command}`).toBe(false);
+          }
+        }
+      }
+    }
+    // With Register deals alone: her two, the view's menu and plan, which need a live link and no tick (part 2, decision 9),
+    // and a deal's next step, which either deal tick opens (joint pipeline, decision 12).
+    expect(COMMAND_NAMES.filter((c) => can(lena, c, own))).toEqual([...MINE, 'partnerView.read', 'partnerView.plan', 'partnerView.nextStep']);
+  });
+
+  it('refuses the person on a company server: no member role opens a command', () => {
+    expect(can(lena, 'registrations.submit', { ownerUserId: 'ws_aaaaaaaaaa', accountId: 'a_lit001' })).toBe(false);
+    const onServer = { ...lena, userId: 'ws_aaaaaaaaaa' } as Actor;
+    expect(can(onServer, 'registrations.submit', { ownerUserId: 'ws_aaaaaaaaaa', accountId: 'a_lit001' })).toBe(true);
+    for (const command of MEMBERS) expect(can(onServer, command, { ownerUserId: 'ws_aaaaaaaaaa', accountId: 'a_lit001' })).toBe(false);
+  });
+
+  it('refuses the two partner commands to the owner, a member and every agent', () => {
+    const actors: Actor[] = [
+      { ...owner, userId: 'u_anna' }, agentOf('read'), agentOf('change'), agentOf('propose'),
+      memberOf('admin'), memberOf('partnerManager'), memberOf('viewer'), memberOf('admin', 'agent'),
+    ];
+    for (const actor of actors) {
+      for (const command of MINE) {
+        expect(can(actor, command, { ownerUserId: actor.userId, accountId: 'a_lit001' }), `${actor.kind} ${command}`).toBe(false);
+        expect(can(actor, command, { ownerUserId: actor.userId })).toBe(false);
+      }
+    }
+  });
+
+  it('refuses every new command to a person with a plan link', () => {
+    const planLink: Actor = { ...link, userId: 'u_anna' };
+    for (const command of NEW_COMMANDS) {
+      expect(can(planLink, command, { ownerUserId: 'u_anna', mapId: 'map_1', accountId: 'a_lit001' }), command).toBe(false);
+      expect(can(planLink, command, { ownerUserId: 'u_anna', mapId: 'map_1' }), command).toBe(false);
+    }
+    expect(can(planLink, 'maps.read', { ownerUserId: 'u_anna', mapId: 'map_1' })).toBe(true);
+  });
+
+  it('lets the owner do the eight owner commands, and an agent only read registrations, at every level', () => {
+    for (const command of [...NEW_OWNER_COMMANDS, 'partnerAccess.read', 'registrations.read'] as const) expect(can(owner, command, mine), command).toBe(true);
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(can(agent(level), 'registrations.read', mine)).toBe(true);
+      for (const command of [...NEW_OWNER_COMMANDS, 'partnerAccess.read', ...MINE] as const) expect(can(agent(level), command, mine), `${level} ${command}`).toBe(false);
+      expect(COMMAND_NAMES.filter((c) => NEW_COMMANDS.includes(c) && can(agent(level), c, mine))).toEqual(['registrations.read']);
+    }
+  });
+
+  it('lets a company server’s partner manager and admin run all eight, and a viewer only the two reads', () => {
+    for (const role of ['admin', 'partnerManager'] as const) {
+      for (const command of [...NEW_OWNER_COMMANDS, 'partnerAccess.read', 'registrations.read'] as const) expect(can(memberOf(role), command, ws), `${role} ${command}`).toBe(true);
+    }
+    const viewer = memberOf('viewer');
+    expect(COMMAND_NAMES.filter((c) => NEW_COMMANDS.includes(c) && can(viewer, c, ws))).toEqual(['partnerAccess.read', 'registrations.read']);
+    for (const role of ['admin', 'partnerManager', 'viewer'] as const) {
+      for (const level of ['read', 'change', 'propose'] as const) {
+        const a = { ...memberOf(role, 'agent'), level } as Actor;
+        expect(COMMAND_NAMES.filter((c) => NEW_COMMANDS.includes(c) && can(a, c, ws)), `${role} ${level}`).toEqual(['registrations.read']);
+      }
+    }
+  });
+});
+
+describe('can for the view of the person at the partner (partner access, part 2)', () => {
+  const ben: Actor = {
+    kind: 'partnerPerson', userId: 'u_anna', linkId: 'pl_ben0000000000001', companyId: 'co_test000001', accountId: 'a_lit001', personId: 'e_benk01',
+    access: [], name: 'Ben Kim',
+  };
+  const own = { ownerUserId: 'u_anna', accountId: 'a_lit001' };
+  const VIEW: CommandName[] = [
+    'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep', 'partnerView.reviewDeals',
+  ];
+  const TICKED: Array<[CommandName, PartnerAccess]> = [
+    ['partnerView.deals', 'sharedDeals'], ['partnerView.cases', 'businessCase'], ['partnerView.reviews', 'reviewSummaries'],
+    ['partnerView.reviewDeals', 'reviewSummaries'],
+  ];
+
+  it('the person runs the view’s reads', () => {
+    expect(can(ben, 'partnerView.read', own)).toBe(true);
+    // The plan is not a tick: a live link and the plan link (decision 3), with no tick at all.
+    expect(can(ben, 'partnerView.plan', own)).toBe(true);
+    for (const [command, tick] of TICKED) {
+      expect(can(ben, command, own), command).toBe(false);
+      expect(can({ ...ben, access: [tick] } as Actor, command, own), command).toBe(true);
+      // Another tick does not stand in for this one.
+      const others = PARTNER_ACCESS.filter((t) => t !== tick);
+      expect(can({ ...ben, access: others } as Actor, command, own), command).toBe(false);
+    }
+    const everything = { ...ben, access: [...PARTNER_ACCESS] } as Actor;
+    for (const command of VIEW) {
+      expect(can(everything, command, { ownerUserId: 'u_anna' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_anna', accountId: '' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_anna', accountId: 'a_fab001' }), command).toBe(false);
+      expect(can(everything, command, { ownerUserId: 'u_bert', accountId: 'a_lit001' }), command).toBe(false);
+      expect(can(everything, command, own), command).toBe(true);
+    }
+  });
+
+  it('the partner’s next step needs one of the two deal ticks, for their own company', () => {
+    for (const access of [['registerDeals'], ['sharedDeals'], ['registerDeals', 'sharedDeals'], [...PARTNER_ACCESS]] as const) {
+      expect(can({ ...ben, access } as Actor, 'partnerView.nextStep', own), access.join()).toBe(true);
+    }
+    for (const access of [['businessCase', 'reviewSummaries'], ['businessCase'], []] as const) {
+      expect(can({ ...ben, access } as Actor, 'partnerView.nextStep', own), access.join()).toBe(false);
+    }
+    const both = { ...ben, access: ['registerDeals', 'sharedDeals'] } as Actor;
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
+    expect(can(both, 'partnerView.nextStep', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+  });
+
+  it('a review’s deal lines need Review summaries, as the summary they sit below, for their own company (joint pipeline, decision 9)', () => {
+    // See all shared deals is checked in the command, on the session and the link row, and answers no lines without it.
+    expect(can({ ...ben, access: ['reviewSummaries'] } as Actor, 'partnerView.reviewDeals', own)).toBe(true);
+    expect(can({ ...ben, access: ['reviewSummaries', 'sharedDeals'] } as Actor, 'partnerView.reviewDeals', own)).toBe(true);
+    expect(can({ ...ben, access: ['sharedDeals'] } as Actor, 'partnerView.reviewDeals', own)).toBe(false);
+    expect(can({ ...ben, access: [] } as Actor, 'partnerView.reviewDeals', own)).toBe(false);
+    const both = { ...ben, access: ['reviewSummaries', 'sharedDeals'] } as Actor;
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna', accountId: 'a_fab001' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_bert', accountId: 'a_lit001' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna' })).toBe(false);
+    expect(can(both, 'partnerView.reviewDeals', { ownerUserId: 'u_anna', accountId: '' })).toBe(false);
+  });
+
+  it('nobody else', () => {
+    const planLink: Actor = { ...link, userId: 'u_anna' };
+    const proposing: Actor = { ...agent('propose'), userId: 'u_anna' };
+    const actors: Actor[] = [
+      { ...owner, userId: 'u_anna' }, proposing, { ...agent('change'), userId: 'u_anna' }, { ...agent('read'), userId: 'u_anna' }, planLink,
+    ];
+    for (const actor of actors) {
+      for (const command of VIEW) {
+        for (const resource of [own, { ...own, mapId: 'map_1' }, { ownerUserId: 'u_anna' }, { ownerUserId: 'u_anna', mapId: 'map_1' }]) {
+          expect(can(actor, command, resource), `${actor.kind} ${command}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('puts none of them among the company’s reads or the owner’s commands', () => {
+    for (const command of VIEW) {
+      expect(READ_COMMANDS).not.toContain(command);
+      expect(OWNER_ONLY_COMMANDS).not.toContain(command);
+    }
+  });
+});
+
+describe('meets: what a command of the person needs on the link row', () => {
+  it('one tick, any one of several, or none', () => {
+    expect(meets(['sharedDeals'], ['registerDeals', 'sharedDeals'])).toBe(true);
+    expect(meets(['registerDeals'], ['registerDeals', 'sharedDeals'])).toBe(true);
+    expect(meets(['businessCase', 'reviewSummaries'], ['registerDeals', 'sharedDeals'])).toBe(false);
+    expect(meets([], ['registerDeals', 'sharedDeals'])).toBe(false);
+    expect(meets([], null)).toBe(true);
+    expect(meets(['businessCase'], null)).toBe(true);
+    expect(meets(['businessCase'], 'sharedDeals')).toBe(false);
+    expect(meets(['sharedDeals'], 'sharedDeals')).toBe(true);
+    // An empty list asks for a tick and names none: nothing meets it (fails closed).
+    expect(meets([...PARTNER_ACCESS], [])).toBe(false);
   });
 });

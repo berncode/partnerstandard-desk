@@ -1,4 +1,4 @@
-import type { Side, WorkspaceRole } from '@partner-desk/core';
+import type { PartnerAccess, Side, WorkspaceRole } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 
 /**
@@ -27,8 +27,19 @@ export type Actor =
    * A person with a magic link to one MAP (spec 4): a partner contact or a colleague, on one side. `userId` is the MAP's
    * owner, whose files the link reaches; `name` is the person's name in the MAP's People tab, or '' until it is read.
    */
-  | { kind: 'link'; userId: string; linkId: string; mapId: string; personId: string; side: Side; name: string };
+  | { kind: 'link'; userId: string; linkId: string; mapId: string; personId: string; side: Side; name: string }
+  /**
+   * A person at a partner, through their personal link (partner access, decision 1) [builder's call]: its own kind, not an
+   * extended `link`, which is one MAP's holder and may be one of ours. `userId` is the owner (hosted) or the workspace key
+   * (company server), whose files the commands reach; `accountId` is the one company the person belongs to; `access` is
+   * what the company ticked for them. They run `PARTNER_PERSON_COMMANDS` and nothing else.
+   */
+  | {
+    kind: 'partnerPerson'; userId: string; linkId: string; companyId: string; accountId: string; personId: string;
+    access: readonly PartnerAccess[]; name: string;
+  };
 
+export type PartnerPersonActor = Extract<Actor, { kind: 'partnerPerson' }>;
 export type AgentActor = Extract<Actor, { kind: 'agent' }>;
 export type OwnerActor = Extract<Actor, { kind: 'owner' }>;
 
@@ -41,7 +52,9 @@ export const levelAtLeast = (level: AgentLevel, floor: AgentLevel): boolean => L
  * The person behind an actor: a member's own id on a company server, else `userId`. Who did what (events) and a person's
  * own things (keys, grants, webhooks, email settings) key on it. A link holder has no account: their MAP's owner.
  */
-export const personOf = (actor: Actor): string => (actor.kind !== 'link' && actor.member ? actor.member.personId : actor.userId);
+export const personOf = (actor: Actor): string => (
+  actor.kind !== 'link' && actor.kind !== 'partnerPerson' && actor.member ? actor.member.personId : actor.userId
+);
 
 /**
  * The most an agent may do for a member of this role (spec 2026-11-07 §7.1, plan 15): a viewer's agent reads only;
@@ -68,7 +81,7 @@ export function withProposal(actor: OwnerActor, proposal: { id: string; agentNam
  */
 export function actorLabel(actor: Actor): string {
   if (actor.kind === 'agent') return `${COPY.DESK_AGENT} for ${actor.displayName}`;
-  if (actor.kind === 'link') return COPY.LINK_ACTOR(actor.name);
+  if (actor.kind === 'link' || actor.kind === 'partnerPerson') return COPY.LINK_ACTOR(actor.name);
   return actor.proposal ? COPY.ACTOR_PROPOSED_BY(actor.displayName, COPY.DESK_AGENT) : actor.displayName;
 }
 
@@ -77,5 +90,5 @@ export function actorLabel(actor: Actor): string {
  * a link never does (`can` refuses them), so their files would carry no name.
  */
 export function ownerOf(actor: Actor): { userId: string; displayName: string } {
-  return { userId: actor.userId, displayName: actor.kind === 'link' ? '' : actor.displayName };
+  return { userId: actor.userId, displayName: actor.kind === 'link' || actor.kind === 'partnerPerson' ? '' : actor.displayName };
 }

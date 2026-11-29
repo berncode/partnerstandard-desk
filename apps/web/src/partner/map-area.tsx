@@ -1,6 +1,6 @@
 'use client';
 
-// The Mutual Action Plan area of a partner type's tab (spec 5.1, 5.4), in place of the Recruitment app's MAP card. Its numbers are the Plans page's card's.
+// The Mutual Action Plan tab of a partner type (spec 5.1, 5.4), in place of the Recruitment app's MAP card. Its numbers are the Plans page's card's.
 import type { Partner, PartnerChange } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { Map as MapIcon } from 'lucide-react';
@@ -129,8 +129,9 @@ export function MapAreaProvider({ load, start, remove, signMovingDates, settled 
  * The Mutual Action Plan area (spec 5.1): the MAP's health, the current horizon and its days left, the next milestone,
  * overdue activities and Open the MAP; without one, Start the MAP from the MAP step on. The yes/no stays a person's
  * answer (spec 5.4). The old "MAP link" field and the link to the MAP app are gone (owner, 2026-10-31): the Partner
- * record and the Partners tab keep the link as it is, unshown. It shows from the MAP step on, after signing, and
- * whenever the partner type has a MAP.
+ * record and the Partners tab keep the link as it is, unshown. From the MAP step on, after signing, and whenever the
+ * partner type has a MAP, it shows the MAP or Start the MAP. Before the step MAP with no MAP, it says when the plan starts,
+ * once the read finds none (while it reads, the loading line; a failed read says why).
  */
 export function MapArea() {
   const { partner, readOnly } = usePartner();
@@ -139,7 +140,19 @@ export function MapArea() {
   const { map, start, starting } = area;
   const state = map.status === 'ready' ? map.state : null;
   const hasMap = state !== null && state.kind !== 'none';
-  if (!mayStartMap(partner) && !hasMap) return null;
+  // [builder's call] Before the step MAP, with no MAP, the section stays (it is a tab now) and says when the plan starts,
+  // where it showed nothing before. Costs if wrong: one line. That line shows only once the read finds no MAP: while it
+  // reads, the loading line, and a failed read says why (final review). [builder's call] Until a MAP is known there, the
+  // MAP question waits. Costs if wrong: the question shows a moment later.
+  if (!mayStartMap(partner) && !hasMap) {
+    return (
+      <Section title={COPY.MAP_TITLE} description={COPY.MAP_TEXT}>
+        {map.status === 'loading' && <p aria-busy="true" className="text-sm text-ink-3">{COPY.MAP_AREA_LOADING}</p>}
+        {map.status === 'failed' && <p role="alert" className="text-sm text-danger">{map.message}</p>}
+        {map.status === 'ready' && <p className="text-sm text-ink-3">{COPY.MAP_TAB_EMPTY}</p>}
+      </Section>
+    );
+  }
   const canStart = !readOnly && state?.kind === 'none';
 
   return (

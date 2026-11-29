@@ -3,12 +3,14 @@
 // @partner-desk/method. Every name of a button, tab, page or label comes from the app's own words
 // (COPY, the stage, step and view labels, and the lists the app shows), marked with ui(), so a renamed button renames itself here.
 import { COPY, copyFor } from './copy';
-import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
-import { CLOSED_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS } from './option-labels';
+import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, PARTNER_TYPE_LABELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import {
+  CLOSED_LABELS, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS,
+} from './option-labels';
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
-  '/this-week', '/partners', '/markets', '/programs', '/business-cases', '/plans', '/reviews', '/call-guide', '/company-facts', '/settings',
+  '/this-week', '/partners', '/overview', '/markets', '/programs', '/operating-models', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings',
 ] as const;
 export type GuidePage = (typeof GUIDE_PAGES)[number];
 
@@ -75,8 +77,8 @@ export const partLines = (part: GuidePart): string[] => [
 
 /** The sections, in the spec's order (section 5, 1 to 18), with Agents and the API before the questions (plan 10 built them). */
 export const GUIDE_SECTION_IDS = [
-  'the-idea', 'set-up', 'markets', 'programs', 'researched', 'discovery-call', 'qualification', 'map', 'business-cases',
-  'signing', 'closing', 'onboarding', 'reviews', 'expansion', 'exit', 'this-week', 'your-partner', 'agents', 'questions',
+  'the-idea', 'set-up', 'markets', 'programs', 'operating-models', 'overview', 'researched', 'discovery-call', 'qualification', 'map', 'business-cases',
+  'signing', 'closing', 'onboarding', 'deals', 'reviews', 'expansion', 'exit', 'this-week', 'your-partner', 'agents', 'questions',
 ] as const;
 export type GuideSectionId = (typeof GUIDE_SECTION_IDS)[number];
 
@@ -87,8 +89,20 @@ function hub(url: string | undefined): string {
 }
 
 const P = GUIDE_PLACES;
+/** The ticks of a personal link, and the menu of the person's page, as the Access panel and the page name them. */
+const A = PARTNER_ACCESS_LABELS;
+const DS = DEAL_STAGE_LABELS;
+/** The four models, and who may lead a deal stage, as their pages and the deal flow name them. */
+const M = OPERATING_MODELS;
+const L = DEAL_LEAD_LABELS;
+const V = PARTNER_VIEW_LABELS;
 const S = STAGE_LABELS;
 const T = STEP_LABELS;
+/** The words on the deal row's extend button before its days, which come from Company facts (never a fixed number here). */
+const EXTEND_BY = COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '');
+/** “Last updated by” and “(by link)”, as a deal's row words them, taken from the row's own copy. */
+const LAST_UPDATED_BY = COPY.DEAL_LAST_UPDATED_BY('').trim().replace(/\.$/, '').trim();
+const BY_LINK = COPY.LINK_ACTOR('x').replace('x ', '');
 
 export const GUIDE_INTRO =
   'PartnerStandard Desk is one place to run each partner, from the first idea to exit. Every company is a partner from the day you add it, and only its stage and step change after that.';
@@ -108,6 +122,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'You decide every move. The app gives advice before a step and offers the next move, but it never makes one for you.',
       'Your work lives in your own Google Drive, in the folder PartnerStandard / PartnerStandard Desk. Those files are the app’s database: '
         + 'work in the app, share through its links, and don’t edit, move or delete them in Drive.',
+      `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
+        + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)}, ${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}. `
+        + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
     ],
     diagram: 'account',
   },
@@ -125,11 +142,16 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Set your ${ui(COPY.SETTINGS_TIME_ZONE)} and click ${ui(COPY.SETTINGS_TIME_ZONE_SAVE)}. Reminders and digests go out at 8:00 in it.`,
       `Under ${ui(COPY.SETTINGS_EMAILS)}, choose which emails you get.`,
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
+      `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
+        + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND)}.`,
+      `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
+        + 'Paste a new key at the same address to connect again: the matches stay.',
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
       `${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
       `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name and your list of files from PartnerStandard Desk. Your spreadsheets stay in your Google Drive.`,
+      `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
     ],
   },
   {
@@ -157,12 +179,14 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'The search prompt lists your partners of this type and the market’s exclusions, so the AI leaves them out.',
       `Each partner hypothesis on ${ui(COPY.TAB_HYPOTHESES)} has its own search prompt, with its linked partners as examples, to find more companies like them.`,
       `An agent may propose new partners, or the status of the market or a partner hypothesis. A proposal of new partners waits on ${ui(COPY.TAB_PIPELINE)}: ${ui(COPY.PROPOSAL_REVIEW_COMPANIES)} opens the import preview with duplicates and exclusions marked. A status waits at the top of the market, or on its hypothesis on ${ui(COPY.TAB_HYPOTHESES)}.`,
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a market’s partners don’t sign, or reviews say a partner hypothesis doesn’t hold.`,
+      `Markets are for channel and service partners. A product, marketing or Other partner has no market, and its ${ui(COPY.MARKETS_TITLE)} says so.`,
     ],
   },
   {
     id: 'programs',
     title: COPY.NAV_PROGRAMS,
-    why: 'A program is what you offer the partners of one type: why they join, the levels and the money. Markets feed programs: when a partner from a market signs, the app proposes the program that market feeds.',
+    why: 'A program is what you offer the partners of one type: why they join, the levels and the money. Every partner type can have one except OEM, Data and Other, which are negotiated one by one. Markets feed channel and service programs: when a partner from a market signs, the app proposes the program that market feeds.',
     where: [
       { page: '/programs', trail: [COPY.NAV_PROGRAMS, COPY.NAV_ADD_PROGRAM] },
       { page: '/markets', trail: [COPY.NAV_MARKETS, P.market, COPY.TAB_MARKET_HYPOTHESIS, COPY.FEEDS_PROGRAM] },
@@ -172,15 +196,63 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `If you have a program of that type, or a market of that type with a partner hypothesis at ${ui(HYPOTHESIS_STATUS_LABELS.holds)}, choose how to start: ${ui(COPY.PROG_START_FRESH)}, a copy, or the market. If not, the program starts fresh at once.`,
       `Work through ${ui(COPY.PROG_STEP_WHY)}, ${ui(COPY.PROG_STEP_BASICS)}, the two levels and ${ui(COPY.PROG_STEP_MONEY)}. The first level is ${ui(COPY.PROG_START_LEVEL)}: every partner who signs starts there, and a higher level is up to you.`,
       `Open ${ui(COPY.PROG_SHEET_TITLE)} to see the program on one page, and ${ui(COPY.PROG_DOWNLOAD_PDF)} if you need it as a file. ${ui(COPY.PROG_PUBLIC_TITLE)} is a first draft of the program’s page for your website.`,
-      `On each market of that type, set ${ui(COPY.FEEDS_PROGRAM)} on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
+      `For a channel or service program, set ${ui(COPY.FEEDS_PROGRAM)} on each market of that type, on its ${ui(COPY.TAB_MARKET_HYPOTHESIS)} tab.`,
     ],
     appDoes: [
       'Starting from a market fills in the ideal partner from its partner hypothesis that holds, the ideal customer, the reasons to join from the value points your calls confirmed, and the focus. That market then feeds the program.',
-      'A box at the top of every program page shows how many partners are at each level and which markets feed it.',
+      'A box at the top of every program page shows how many partners are at each level, and for a channel or service program which markets feed it.',
       'When you mark a partner signed, the app proposes the program its market feeds. The partner joins at the starting level.',
       `Each program is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk. The ${ui(COPY.PROG_SHEET_TITLE)} and the public page are tabs in it.`,
+      'A technology or integration program starts with two levels by shared customers: Registered asks for a working integration, Preferred for shared customers who use it. Its partners are usually not paid.',
+      `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
     ],
     diagram: 'marketsFeedProgram',
+  },
+  {
+    // Operating models (operating-models plan, task 10). [builder's call] The hub is the MAP's page, as the brief says: the
+    // method package has no link for the operating model's own guide page in MAP_LEARN_MORE or LINKS. Costs if wrong: one link.
+    id: 'operating-models',
+    title: COPY.NAV_OPERATING_MODELS,
+    why: 'An operating model says how one kind of partner works with you: what the partnership is for, who does what, the starter plan, the scorecard and what a review asks. '
+      + `It is PartnerStandard’s method, the same in every company, and you read it on ${ui(COPY.NAV_OPERATING_MODELS)}.`,
+    hub: hub(MAP_LEARN_MORE.map),
+    where: [{ page: '/operating-models', trail: [COPY.NAV_OPERATING_MODELS] }],
+    steps: [
+      `On ${ui(COPY.NAV_OPERATING_MODELS)}, pick ${ui(M.channel.title)}, ${ui(M.service.title)}, ${ui(M.marketing.title)} or ${ui(M.product.title)}.`,
+      'Read what it is for, who does what on each side, and the starter plan by stage.',
+      'Read the scorecard’s numbers with what each counts, the question each area of a review asks, and who usually leads each deal stage.',
+    ],
+    appDoes: [
+      'A partner’s MAP offers its category’s starter activities, first milestones and exit triggers. One click adds one, and nothing is added for you. Other partners keep the starters every partner gets.',
+      'A review shows its category’s numbers first, then the deal and money numbers, and works out a share from two of them once both are filled in. A share is never typed or kept.',
+      `Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category, under the area’s title. Your answers go in the area: a note, a blocker or a commitment.`,
+      `A program says which model its partners follow. On a partner, the top of its partner type links to its model, for a reseller ${ui(COPY.OPERATING_MODEL_NAME(M.channel.title))}. You change a plan or a review on the partner, never the model.`,
+    ],
+  },
+  {
+    // The Overview (strategy overview, Task 6). The checks' limits are written out, as copy knows no core: a test in
+    // apps/web (guide-pages.test.ts) keeps them CHECK_LIMITS'.
+    id: 'overview',
+    title: 'All partners at once',
+    why: `The ${ui(COPY.NAV_OVERVIEW)} shows all your partners at once, so you see whether the program works and which rule may need a change.`,
+    hub: hub(LINKS.partnerActivation),
+    // [builder's call] The Where line starts with the page it opens, as every other one does (and the guide's test
+    // asks), so Strategy is named in the first step. Costs if wrong: "Strategy ›" before Overview, and that test.
+    where: [{ page: '/overview', trail: [COPY.NAV_OVERVIEW] }],
+    steps: [
+      `Click ${ui(COPY.NAV_STRATEGY)} at the top of the sidebar, then ${ui(COPY.NAV_OVERVIEW)}.`,
+      `Pick ${ui(COPY.OVERVIEW_PERIOD_CHOICES.quarter)}, ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-quarter'])} or ${ui(COPY.OVERVIEW_PERIOD_CHOICES['last-12-months'])}.`,
+      'Click a number to see the partners behind it.',
+      `Work through ${ui(COPY.OVERVIEW_TO_CHECK)} and decide what to change: a market’s partner hypotheses, the bar for signing, onboarding, a business case or a program.`,
+    ],
+    appDoes: [
+      `A market where 5 or more partners reached ${ui(T.qualification)} and none signed.`,
+      'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
+      'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
+      'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
+      'A check only advises. It changes nothing, and it goes away when the numbers change.',
+    ],
   },
   {
     id: 'researched',
@@ -196,7 +268,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `On ${ui(COPY.NAV_PARTNERS)}, click ${ui(COPY.ADD_PARTNER)}. Fill in the company and its ${ui(COPY.FIELD_PARTNER_TYPE)}, and pick a market if you have one. ${ui(COPY.FIELD_WHERE)} starts at ${ui(T.researched)}.`,
       `Or add it from a market: on ${ui(COPY.TAB_PIPELINE)}, click ${ui(COPY.ADD_PARTNER)}, or bring in the search prompt’s answer with ${ui(COPY.IMPORT_AI_RESULTS)}.`,
       `For a company you already work with, pick its stage under ${ui(COPY.WHERE_GROUP_WORKING)} and fill in ${ui(COPY.FIELD_SIGNED_ON)}.`,
-      `On the partner’s page, score what you can see from outside in the ${ui(COPY.DESK_TITLE)}. ${ui(FOUR_C_LABELS.commitment)} usually stays empty until you talk.`,
+      `On the partner’s ${ui(S.recruitment)} tab, score what you can see from outside in the ${ui(COPY.DESK_TITLE)}. ${ui(FOUR_C_LABELS.commitment)} usually stays empty until you talk.`,
       `To work with the same company in another way, open it and click ${ui(COPY.ADD_PARTNER_TYPE)}.`,
     ],
     appDoes: [
@@ -210,18 +282,18 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     why: 'A discovery call is for learning, not for selling. What you learn feeds the partner hypothesis, which you started before the call and keep refining.',
     where: [
       { page: '/call-guide', trail: [COPY.NAV_CALL_GUIDE] },
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.LOG_CALL] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, S.recruitment, COPY.LOG_CALL] },
     ],
     steps: [
       `Before the call, open ${ui(COPY.NAV_CALL_GUIDE)} for the six topics and the questions to ask.`,
-      `On the partner’s page, under ${ui(COPY.CALLS_TITLE)}, click ${ui(COPY.LOG_CALL)} and set the date and the kind of call.`,
+      `On the partner’s ${ui(S.recruitment)} tab, under ${ui(COPY.CALLS_TITLE)}, click ${ui(COPY.LOG_CALL)} and set the date and the kind of call.`,
       `Write what you learned under each topic. Or paste your notes into ${ui(COPY.PASTE_NOTES)} and click ${ui(COPY.SORT_INTO_TOPICS)}.`,
       `Read what landed under each topic and fix it, then click ${ui(COPY.SAVE_CALL)}.`,
       `After the first discovery call of a partner at ${ui(T.researched)}, the app offers ${ui(COPY.MOVE_TO_DISCOVERY_CALL)}. Click it, or ${ui(COPY.KEEP_IN_RESEARCHED)}.`,
       `Under ${ui(COPY.HYPOTHESIS_TITLE)}, pick the market’s hypothesis this partner matches, or click ${ui(COPY.WRITE_FROM_CALL)} for a new draft. Then ${ui(COPY.EDIT_HYPOTHESIS)} opens it on the market.`,
     ],
     appDoes: [
-      `A partner hypothesis lives in a market. If the partner is in none yet, add it with ${ui(COPY.ADD_TO_MARKET)} under ${ui(COPY.MARKETS_TITLE)}.`,
+      `A partner hypothesis lives in a market. If the partner is in none yet, add it on the ${ui(S.recruitment)} tab, under ${ui(COPY.MARKETS_TITLE)}, with ${ui(COPY.ADD_TO_MARKET)}.`,
       `${ui(COPY.WRITE_FROM_CALL)} adds a draft to the market and links it to this partner.`,
       `On the market’s ${ui(COPY.TAB_HYPOTHESES)} tab, the editor shows the call notes of the linked partners. ${ui(COPY.USE_AS_EVIDENCE)} adds a note as evidence for their side or ours.`,
     ],
@@ -232,19 +304,19 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     why: 'Qualification checks the partner against the four Cs again, with what you learned on the call. The app’s advice before a move never blocks it: you decide.',
     hub: hub(LINKS.qualifyingChannelPartnersWith4c),
     where: [
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.QUALIFICATION_TITLE] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, S.recruitment, COPY.QUALIFICATION_TITLE] },
     ],
     steps: [
       `In the stepper at the top of the partner type, click ${ui(T.qualification)}.`,
       `If none of its linked partner hypotheses is at ${ui(HYPOTHESIS_STATUS_LABELS.holds)} yet, the app advises you to finish one first. Click ${ui(COPY.GO_AHEAD_ANYWAY)} or ${ui(COPY.CANCEL)}.`,
-      `Under ${ui(COPY.QUALIFICATION_TITLE)}, score the four Cs again (${ui(FOUR_C_LABELS.customerBase)}, ${ui(FOUR_C_LABELS.credibility)}, ${ui(FOUR_C_LABELS.capability)} and ${ui(FOUR_C_LABELS.commitment)}), with a line of evidence for each.`,
+      `On the ${ui(S.recruitment)} tab, under ${ui(COPY.QUALIFICATION_TITLE)}, score the four Cs again (${ui(FOUR_C_LABELS.customerBase)}, ${ui(FOUR_C_LABELS.credibility)}, ${ui(FOUR_C_LABELS.capability)} and ${ui(FOUR_C_LABELS.commitment)}), with a line of evidence for each.`,
       `Answer the ${ui(COPY.QUESTIONS_TITLE)} if they help. They are optional.`,
       `Read the recommendation, then click ${ui(COPY.PROCEED_TO_MAP)}, or close the partner with ${ui(CLOSED_LABELS.not_now)} or ${ui(CLOSED_LABELS.no)}.`,
     ],
     appDoes: [
       'Before the move to MAP, the app checks that all four Cs are scored and that the recommendation is to go ahead. If not, it says why, and you decide.',
       `The number of active sellers is counted from ${ui(COPY.PEOPLE_TITLE)} on the partner’s page.`,
-      `An agent may propose desk check scores, also after a call, with evidence for each letter. The proposal waits in the desk check: ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_ACCEPT_SOME)} or ${ui(COPY.PROPOSAL_REJECT)}. A proposed step shows the stepper’s advice first, when it has some. The confirmed check stays yours alone.`,
+      `An agent may propose desk check scores, also after a call, with evidence for each letter. The proposal waits in the desk check, on the ${ui(S.recruitment)} tab: ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_ACCEPT_SOME)} or ${ui(COPY.PROPOSAL_REJECT)}. A proposed step shows the stepper’s advice first, when it has some. The confirmed check stays yours alone.`,
     ],
   },
   {
@@ -253,23 +325,25 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     why: 'The Mutual Action Plan is the plan both sides agree: objectives, named people, activities and dates. Agree it as early as possible, ideally before the agreement is signed.',
     hub: hub(MAP_LEARN_MORE.map),
     where: [
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.START_MAP] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.MAP_TITLE, COPY.START_MAP] },
       { page: '/plans', trail: [COPY.NAV_PLANS, P.plan, COPY.MAP_SHARE] },
     ],
     steps: [
-      `After ${ui(COPY.PROCEED_TO_MAP)}, click ${ui(COPY.START_MAP_NOW)}. Or, from the ${ui(T.map)} step on, click ${ui(COPY.START_MAP)} under ${ui(COPY.MAP_TITLE)}.`,
+      `After ${ui(COPY.PROCEED_TO_MAP)}, click ${ui(COPY.START_MAP_NOW)}. Or, from the ${ui(T.map)} step on, click ${ui(COPY.START_MAP)} on the ${ui(COPY.MAP_TITLE)} tab.`,
       `Walk through the guided steps: ${ui(COPY.GUIDED_STEP_NAMES.partner)}, ${ui(COPY.GUIDED_STEP_NAMES.objectives)}, ${ui(COPY.GUIDED_STEP_NAMES.people)}, ${ui(COPY.GUIDED_STEP_NAMES.activities)} and ${ui(COPY.GUIDED_STEP_NAMES.milestones)}.`,
       `In ${ui(COPY.GUIDED_STEP_NAMES.people)}, type each person’s name and pick their role, under your company and under the partner, and click ${ui(COPY.GUIDED_ADD)}. Name an executive sponsor on each side.`,
       `Click ${ui(COPY.GUIDED_SAVE)}.`,
       `On the MAP, under ${ui(COPY.MAP_PEOPLE)}, click ${ui(COPY.MAP_ADD_EMAIL)} for each person. Links and reminders need it.`,
       `Click ${ui(COPY.MAP_SHARE)}. Each person gets their own link and edits their side, with no account. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
-      `When both sides agree the MAP, answer ${ui(COPY.YES)} under ${ui(COPY.MAP_TITLE)} on the partner’s page.`,
+      `When both sides agree the MAP, answer ${ui(COPY.YES)} on the partner’s ${ui(COPY.MAP_TITLE)} tab.`,
     ],
     appDoes: [
       'Before signing, the MAP plans horizon 1, which starts the day the agreement is signed.',
       'If you mark a partner signed before the MAP is agreed, the app advises against it. You can still go ahead.',
       `${ui(COPY.NAV_PLANS)} in the sidebar lists every MAP, with the ones that need attention first.`,
       'Each MAP is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk.',
+      'The suggested activities, milestones and exit triggers follow the partner’s category, as its operating model lists them.',
+      `${ui(COPY.UNDO)} after a change also puts back the MAP’s health, as it was before the change.`,
     ],
   },
   {
@@ -277,11 +351,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: COPY.NAV_BUSINESS_CASES,
     why: 'A business case shows on one page what the partner earns with you and what you get, over five years. Make one before you agree terms, and share the partner’s side with them.',
     where: [
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NEW_CASE] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE] },
       { page: '/business-cases', trail: [COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE] },
     ],
     steps: [
-      `On the partner’s page, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}. Or, on ${ui(COPY.NAV_BUSINESS_CASES)}, click ${ui(COPY.NEW_CASE)}, pick the partner and its type, and click ${ui(COPY.NEW_CASE_ACTION)}.`,
+      `On the partner’s ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}. Or, on ${ui(COPY.NAV_BUSINESS_CASES)}, click ${ui(COPY.NEW_CASE)}, pick the partner and its type, and click ${ui(COPY.NEW_CASE_ACTION)}.`,
       'The case uses the program its partner type is in, or the one its market feeds. If neither says, the app asks you to pick one.',
       'On the first tab, the offer to the partner, set the products and the partner’s terms.',
       `Read ${ui(COPY.CASE_PARTNER_TAB_TITLE)} for what the partner gets, and ${ui(COPY.CASE_OURS_TAB_TITLE)} for what it is worth to you. ${ui(COPY.CASE_OURS_TAB_TITLE)} is internal.`,
@@ -312,7 +386,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     appDoes: [
       `The partner type moves to ${ui(S.onboarding)}, and on ${ui(COPY.NAV_PARTNERS)} from ${ui(VIEW_LABELS.potential)} to ${ui(VIEW_LABELS.active)}.`,
       'Horizon 1 of its MAP starts on the date signed.',
-      `The partner joins the program at its starting level. You can change its ${ui(COPY.FIELD_LEVEL)} on the partner’s page later.`,
+      `The partner joins the program at its starting level. You can change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab later.`,
       `From now on the stage moves one at a time on the stepper, back or forward, but never back to ${ui(S.recruitment)}.`,
       `${ui(COPY.UNDO_SIGNING)} takes the partner back to ${ui(S.recruitment)}, step ${ui(T.map)}, and clears the date. Calls and the MAP stay. After an exit, a signing can’t be undone.`,
       `An agent may propose signing, with the date. The proposal waits under the stepper, and ${ui(COPY.PROPOSAL_ACCEPT)} opens this same dialog with the date filled in: answer its questions and click ${ui(COPY.MARK_SIGNED)}.`,
@@ -337,6 +411,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Only a partner that hasn’t signed can be closed. A signed one ends with ${ui(COPY.MARK_EXITED)}.`,
       `Removing a partner type is different: the remove button under the stepper takes that type out of ${ui(COPY.NAV_PARTNERS)}, and with the company’s last type, the company and its contacts too. `
         + 'You choose whether its cases and MAP go to the Drive trash or stay in Drive; either way their links stop working. To stop working with a partner, close it or exit it.',
+      `Removing a partner type also removes its deals, and the dialog says how many.`,
       `An agent may propose closing, as ${ui(CLOSED_LABELS.not_now)} or ${ui(CLOSED_LABELS.no)} with its reason. The proposal waits under the stepper, and ${ui(COPY.PROPOSAL_ACCEPT)} opens the close dialog filled in: check it and click ${ui(COPY.CLOSE_PARTNER)}.`,
     ],
     diagram: 'howItEnds',
@@ -347,11 +422,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     why: 'Onboarding gets the partner ready to sell: training done, the first customer engagement, the first deal. Horizon 1 of the MAP plans it, from the day the agreement is signed.',
     hub: hub(MAP_LEARN_MORE.onboarding),
     where: [
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.OPEN_MAP] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.MAP_TITLE, COPY.OPEN_MAP] },
       { page: '/plans', trail: [COPY.NAV_PLANS, P.plan, COPY.MAP_NOTIFY] },
     ],
     steps: [
-      `On the partner type, under ${ui(COPY.MAP_TITLE)}, click ${ui(COPY.OPEN_MAP)}.`,
+      `On the partner type’s ${ui(COPY.MAP_TITLE)} tab, click ${ui(COPY.OPEN_MAP)}.`,
       `Work through its ${ui(COPY.MAP_ACTIVITIES)} with the partner. Each one has one owner and a date; update its status as it moves.`,
       `Click ${ui(COPY.MAP_NOTIFY)} to set this MAP’s emails: ${ui(COPY.MAP_NOTIFY_REMIND)}, ${ui(COPY.MAP_NOTIFY_ALERTS)} and ${ui(COPY.MAP_NOTIFY_PARTNER_DIGEST)}. Then click ${ui(COPY.SAVE)}.`,
       `On ${ui(COPY.NAV_PARTNERS)}, the ${ui(COPY.COLUMN_MAP_HEALTH)} column shows how each MAP is going and its next milestone. Click ${ui(COPY.SORT_BY_MAP_HEALTH)} to see the ones that need you first.`,
@@ -360,6 +435,49 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Horizon 1 runs the length picked when the MAP was made: 90 days, unless you picked 30, 60, 120 or 180. Until signing, you can change it at the top of the MAP.',
       'Activity owners with an email get a reminder before an activity is due, and weekly while it is overdue. You get an email when someone changes the MAP through their link.',
       `Each Monday you get one email with your MAPs’ news: done, due, overdue and blocked. Choose your emails under ${ui(COPY.SETTINGS_EMAILS)} in ${ui(COPY.NAV_SETTINGS)}.`,
+      'The suggested activities, milestones and exit triggers follow the partner’s category, as its operating model lists them.',
+    ],
+  },
+  {
+    id: 'deals',
+    title: 'Deals you work on together',
+    // [builder's call] No hub link: the method package has none for deals, and adding one is not this task's to do.
+    why: 'The deals you work on together with a partner, kept short: who the customer is, what the deal is worth and where it stands. It is a short list, not a CRM.',
+    where: [
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE] },
+      { page: '/deals', trail: [COPY.NAV_DEALS] },
+    ],
+    steps: [
+      `Open the partner type of a signed partner. On the ${ui(COPY.NAV_DEALS)} tab, under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`,
+      `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
+      `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab: ${ui(DS.registered)}, ${ui(DS.first_call)}, ${ui(DS.demo)}, ${ui(DS.negotiation)}, then ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)}. A deal may skip a stage or go back. Beside the stage, the row says since when the deal is in it, once that is known. ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} sets ${ui(COPY.DEAL_FIELD_CLOSED_ON)} to today; change it there if it was another day.`,
+      `Have the deals in a table already? Click ${ui(COPY.DEALS_PASTE)}, paste the rows or pick a file, and check the preview. Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`,
+      `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter. A row opens its partner.`,
+      // [builder's call] The step sits after the stage step: the agreement is about the stages. Costs if wrong: its place.
+      `At the top of a partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.EDIT)} and set who leads each stage: ${ui(L.us)}, ${ui(L.partner)} or ${ui(L.together)}. Closing goes with ${ui(DS.negotiation)}.`,
+      `Click ${ui(COPY.LAYOUT_BOARD)} to see the open deals by stage, one column each with how many are in it. A card opens its partner. Won and lost deals are under ${ui(COPY.LAYOUT_LIST)}.`,
+      `A person at your partner with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} registers a deal on their own page. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on top of ${ui(COPY.NAV_DEALS)}, under ${ui(COPY.REGISTRATIONS_WAITING)}.`,
+      `Open it, check the other deals and registrations with the same customer, then click ${ui(COPY.REGISTRATION_ACCEPT)} or ${ui(COPY.REGISTRATION_DECLINE)}. Declining asks for one of the three reasons in ${ui(COPY.NAV_COMPANY_FACTS)}, and you may add a line.`,
+      'Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
+        + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`,
+      // [builder's call] "while the deal is open": owner point 6 ends the protection with the deal. Costs if wrong: five words.
+      `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected, while the deal is open. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
+    ],
+    appDoes: [
+      'The list holds only the deals you work on together with a partner. It has no contacts at the customer, no chance of winning and no forecast.',
+      `Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
+      `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
+      `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
+      'PartnerStandard Desk works without a CRM. Connected to Twenty, the deals there that name a partner fill this list every 15 minutes, and what Twenty holds is read only here: change it in Twenty. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
+      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
+      // [builder's call] The plan's line names no button; the panel asks Twenty only after Look up (Task 7's review I1),
+      // so the line says to press it first. Costs if wrong: a line the owner rewords.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(CRM_NAMES.twenty)}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP(CRM_NAMES.twenty)}”, then link each to its deal in Twenty, or create it there.`,
+      `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
+      `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`,
+      `A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, and the section says who.`,
+      'A person can’t register the same customer twice while their first registration waits, or while the deal it became is still open. Once that deal is won, lost or removed, they can register it again.',
     ],
   },
   {
@@ -369,13 +487,17 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     hub: hub(MAP_LEARN_MORE.lifecycle),
     where: [
       { page: '/reviews', trail: [COPY.NAV_REVIEWS, P.review] },
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.MAP_PREPARE_REVIEW] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_REVIEWS, COPY.MAP_PREPARE_REVIEW] },
     ],
     steps: [
-      `Three weeks before a horizon ends, its review comes up. Click ${ui(COPY.MAP_PREPARE_REVIEW)} under ${ui(COPY.REVIEW_AREA_TITLE)} on the partner type, or open it from ${ui(COPY.NAV_REVIEWS)} in the sidebar.`,
+      `Three weeks before a horizon ends, its review comes up. Click ${ui(COPY.MAP_PREPARE_REVIEW)} on the ${ui(COPY.NAV_REVIEWS)} tab, under ${ui(COPY.REVIEW_AREA_TITLE)}, or open it from ${ui(COPY.NAV_REVIEWS)} in the sidebar.`,
       `Check the ${ui(COPY.REVIEW_DATE)}, then click ${ui(COPY.REVIEW_START_PREP)}. The prep fills itself from the MAP, the business case and the last review.`,
       `Under ${ui(COPY.REVIEW_AREA_RESULTS)}, fill in the ${ui(COPY.REVIEW_SCORECARD)}: what happened against the targets. Say why each activity that isn’t done isn’t.`,
+      `For the deals, the ${ui(COPY.REVIEW_SCORECARD)} offers numbers counted from your deals list. Click “Use” beside one to put it in. Nothing is filled in by itself.`,
+      `The ${ui(COPY.REVIEW_SCORECARD)} starts with the partner category’s numbers, for a channel partner ${ui(M.channel.scorecard[0]!.name)} and ${ui(M.channel.scorecard[1]!.name)}, then ${ui(M.channel.scorecard[2]!.name)}, worked out from the two. Three areas of a review (${ui(COPY.REVIEW_AREA_RESULTS)}, ${ui(COPY.REVIEW_AREA_NEXT)}, ${ui(COPY.REVIEW_AREA_BLOCKERS)}) each show one question of the category.`,
+      `In a channel review, the sellers at the partner are listed under the scorecard with what the deals list shows for each in this period. Set the ticks in People with ${ui(COPY.REVIEW_SELLERS_CHANGE)} before you use the number. A held review keeps the number, not the names.`,
       `Under ${ui(COPY.REVIEW_AREA_HYPOTHESIS)}, answer ${ui(COPY.REVIEW_ANSWER_LABELS.holds)}, ${ui(COPY.REVIEW_ANSWER_LABELS.changed)} or ${ui(COPY.REVIEW_ANSWER_LABELS.doesnt_hold)} for each partner hypothesis.`,
+      `Under ${ui(COPY.REVIEW_AREA_DEALS)}, go through the open deals by name. Change a deal’s ${ui(COPY.DEAL_FIELD_STAGE)} or ${ui(COPY.DEAL_FIELD_NEXT_STEP)} there, and it is saved on the deal. What you agree about a deal goes under ${ui(COPY.REVIEW_AREA_NEXT)} as a commitment, with the customer in its title.`,
       `Under ${ui(COPY.REVIEW_AREA_NEXT)}, click ${ui(COPY.REVIEW_ADD_COMMITMENT)} for each thing either side will do, with a side and a due date, and set the ${ui(COPY.REVIEW_TARGETS_NEXT)}.`,
       `Under ${ui(COPY.REVIEW_AREA_BLOCKERS)}, click ${ui(COPY.REVIEW_ADD_BLOCKER)} for what stands in the way. ${ui(COPY.REVIEW_MAKE_COMMITMENT)} turns one into a commitment.`,
       `Under ${ui(COPY.REVIEW_AREA_RELATIONSHIP)}, score how likely they are to recommend you and note how it is going.`,
@@ -384,8 +506,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     appDoes: [
       `Closing the review, in one step: it is marked held on the ${ui(COPY.REVIEW_HELD_ON_LABEL)} date, the next horizon starts that day, each commitment becomes an activity in the MAP, and the next review is set to the new horizon’s last day.`,
+      `${ui(COPY.REVIEW_AREA_DEALS)} lists the partner type’s open deals by stage, then the ones won or lost since the last review. “${COPY.REVIEW_DEALS_NEW}” marks a deal that wasn’t on the list at the last review, and “${COPY.REVIEW_DEALS_MOVED_FROM(DS.first_call)}” one whose stage changed since. After a review that kept no deal lines, neither shows.`,
+      'Closing keeps the deal lines as they stand, in the MAP’s file. A held review shows them as they were when the review was closed, without values. If the deals can’t be read at that moment, the review still closes and says it kept none.',
       `The first review closes onboarding, and the app offers to move the partner to ${ui(S.growth)}. Follow the offer and click ${ui(S.growth)} on the stepper. The stage never changes by itself.`,
-      `On the partner type, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held reviews and, when there is a business case, compares the results since signing with it.`,
+      `The deals list gives three numbers: ${ui(COPY.REVIEW_NUMBER_LABELS.dealsWon)} in this horizon, ${ui(COPY.REVIEW_NUMBER_LABELS.openDeals)} and ${ui(COPY.REVIEW_NUMBER_LABELS.openValue)}. A hint says how many of the won deals the partner brought. A partner with no deals on the list gets no offer.`,
+      `On the ${ui(COPY.NAV_REVIEWS)} tab, ${ui(COPY.REVIEW_AREA_TITLE)} lists the held reviews and, when there is a business case, compares the results since signing with it.`,
     ],
     diagram: 'mapOverTime',
   },
@@ -394,20 +519,20 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: S.expansion,
     why: 'Expansion grows a partnership that works: more of what you sell together, another way of working together, or new markets. Agree each step with a business case.',
     where: [
-      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NEW_CASE] },
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_BUSINESS_CASES, COPY.NEW_CASE] },
       { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, COPY.ADD_PARTNER_TYPE] },
       { page: '/markets', trail: [COPY.NAV_MARKETS, P.market, COPY.TAB_MARKET_HYPOTHESIS, COPY.FEEDS_PROGRAM] },
     ],
     steps: [
       `When you start to grow the partnership, move the stage to ${ui(S.expansion)} on the stepper.`,
-      `Make a business case for the idea: under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}.`,
+      `Make a business case for the idea: on the ${ui(COPY.NAV_BUSINESS_CASES)} tab, under ${ui(COPY.CASE_AREA_TITLE)}, click ${ui(COPY.NEW_CASE)}.`,
       `To work with the company in another way, click ${ui(COPY.ADD_PARTNER_TYPE)}, pick the type and answer ${ui(COPY.FIELD_WHERE)}. It gets its own stage, MAP and cases.`,
-      `To take the partner into another market, pick it in ${ui(COPY.ADD_TO_MARKET)} under ${ui(COPY.MARKETS_TITLE)} on the partner type, and click ${ui(COPY.ADD)}.`,
+      `To take the partner into another market, on the ${ui(S.recruitment)} tab, under ${ui(COPY.MARKETS_TITLE)}, pick it in ${ui(COPY.ADD_TO_MARKET)} and click ${ui(COPY.ADD)}.`,
       `To open a new region for the same program, make a market of that partner type and set its ${ui(COPY.FEEDS_PROGRAM)} to that program.`,
     ],
     appDoes: [
       'A box at the top of the program page shows which markets feed it and how many partners are at each level.',
-      `A partner can move up a level: change its ${ui(COPY.FIELD_LEVEL)} on the partner’s page.`,
+      `A partner can move up a level: change its ${ui(COPY.FIELD_LEVEL)} on the ${ui(COPY.PROGRAM_TITLE)} tab.`,
     ],
   },
   {
@@ -418,7 +543,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.MARK_EXITED] },
     ],
     steps: [
-      `While the exit is under way, you can move the stage to ${ui(S.exit)} on the stepper, one stage at a time.`,
+      `You can start the exit from any stage after signing: move the stage to ${ui(S.exit)} on the stepper.`,
       `Click ${ui(COPY.MARK_EXITED)}, fill in the ${ui(COPY.FIELD_EXIT_DATE)} and the ${ui(COPY.FIELD_REASON)}, and click ${ui(COPY.MARK_EXITED)}.`,
       `Wrong date or reason? Click ${ui(COPY.CORRECT_EXIT)}, change them and click ${ui(COPY.CORRECT_EXIT)}.`,
       `Open the partner’s market and, on ${ui(COPY.TAB_HYPOTHESES)}, change the partner hypothesis with what you learned.`,
@@ -438,9 +563,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS] },
     ],
     steps: [
-      `Open ${ui(COPY.NAV_THIS_WEEK)} and work down its four lists: ${ui(COPY.WEEK_REVIEWS)}, ${ui(COPY.WEEK_NEED)}, ${ui(COPY.WEEK_DUE)} and ${ui(COPY.WEEK_WAITING)}.`,
+      `Open ${ui(COPY.NAV_THIS_WEEK)} and work down its lists: ${ui(COPY.WEEK_REVIEWS)}, ${ui(COPY.WEEK_NEED)}, ${ui(COPY.WEEK_DUE)}, ${ui(COPY.WEEK_WAITING)} and, when a signed partner has gone quiet, ${ui(COPY.WEEK_QUIET)}.`,
       `Click ${ui(COPY.WEEK_MARK_DONE)} next to an activity you finished.`,
+      `Under ${ui(COPY.WEEK_QUIET)}, pick one step for each partner: ${ui(COPY.WEEK_QUIET_ADD_STEP)}, ${ui(COPY.WEEK_QUIET_SCHEDULE)} or ${ui(COPY.WEEK_QUIET_EXIT)}.`,
       `On ${ui(COPY.NAV_PARTNERS)}, switch between ${ui(VIEW_LABELS.potential)} (in Recruitment), ${ui(VIEW_LABELS.active)} (signed) and ${ui(VIEW_LABELS.closed)} (closed or exited).`,
+      `In ${ui(VIEW_LABELS.active)}, click ${ui(COPY.FILTER_NO_ACTIVITY)} to see only the partners that list shows.`,
       `Filter by partner type, market, program or stage, and switch between ${ui(COPY.LAYOUT_LIST)} and ${ui(COPY.LAYOUT_BOARD)}. In the list, ${ui(COPY.SORT_BY_MAP_HEALTH)} puts the partners that need you first.`,
     ],
     appDoes: [
@@ -448,27 +575,53 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_NEED)}: a MAP that is at risk or off track, an exit trigger to watch, or a MAP whose health changed since Monday’s email.`,
       `${ui(COPY.WEEK_DUE)}: open activities on your side or joint ones, due by Sunday or overdue.`,
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
-      `${ui(COPY.WEEK_PROPOSALS)}, first when any wait: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes, where you answer one that needs a dialog or advice. The sidebar shows how many wait beside ${ui(COPY.NAV_THIS_WEEK)}.`,
+      `${ui(COPY.WEEK_QUIET)}: a signed partner with no change to its MAP, no deal or registration and no held business review for 90 days. A partner in ${ui(S.exit)} isn’t listed. Preparing a review doesn’t count.`,
+      `${ui(COPY.WEEK_QUIET_ADD_STEP)} adds a step to the partner’s MAP, ${ui(COPY.WEEK_QUIET_SCHEDULE)} sets its next review date, and ${ui(COPY.WEEK_QUIET_EXIT)} asks you first, then moves the partner to ${ui(S.exit)}. ${ui(COPY.UNDO)} takes back the step, the date or the exit, and puts the partner back on the list.`,
+      `${ui(COPY.WEEK_REGISTRATIONS)} come first when any wait: each one with the time you promised to answer by.`,
+      `${ui(COPY.WEEK_PROPOSALS)} come next: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes. The sidebar shows how many registrations and proposals wait, beside ${ui(COPY.NAV_THIS_WEEK)}.`,
+      `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,
     ],
   },
   {
     id: 'your-partner',
     title: 'What your partner sees',
-    why: 'Your partner never needs an account. They see what you share through a link, and you decide who gets which.',
+    why: 'Your partner never needs an account. Each person gets one personal link, and you choose per person what it opens.',
     where: [
+      { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, COPY.PEOPLE_TITLE, COPY.CHANGE_PEOPLE_BUTTON, COPY.ACCESS_BUTTON] },
       { page: '/plans', trail: [COPY.NAV_PLANS, P.plan, COPY.MAP_SHARE] },
       { page: '/reviews', trail: [COPY.NAV_REVIEWS, P.review, COPY.REVIEW_SUMMARY_SEND] },
       { page: '/business-cases', trail: [COPY.NAV_BUSINESS_CASES, P.businessCase] },
     ],
     steps: [
+      `On a partner, under ${ui(COPY.PEOPLE_TITLE)}, click ${ui(COPY.CHANGE_PEOPLE_BUTTON)}, then click ${ui(COPY.ACCESS_BUTTON)} beside a person with an email.`,
+      `There are four boxes: ${ui(A.registerDeals)}, ${ui(A.sharedDeals)}, ${ui(A.businessCase)} and ${ui(A.reviewSummaries)}. Tick the ones their page should open. The first time, the ticks start from the person’s role. Then click ${ui(COPY.MAP_SEND_LINK)}, or ${ui(COPY.MAP_COPY_LINK)} to send it yourself. ${ui(COPY.MAP_SEND_LINK)} works when the app can send email. A new link replaces the one before; browsers already signed in stay signed in.`,
+      'Untick one to take it off their page at once. A link you sent for a business case or a review summary still opens for anyone who has it: stop it where you shared it.',
+      `Click ${ui(COPY.ACCESS_TURN_OFF)} to end the person’s page and their links to Mutual Action Plans. Links you sent for a business case or a review summary stay open: stop those where you shared them.`,
       `On the MAP, click ${ui(COPY.MAP_SHARE)}. Everyone in its People with an email, on either side, gets their own link. Use ${ui(COPY.MAP_COPY_LINK)}, or ${ui(COPY.MAP_SEND_LINK)} when the app can send email.`,
       `To turn one person’s link off, click ${ui(COPY.MAP_REVOKE)}, then ${ui(COPY.MAP_REMOVE_ACCESS)}.`,
       `On a held review, click ${ui(COPY.REVIEW_SUMMARY_SEND)}, check the people under ${ui(COPY.REVIEW_SUMMARY_TO)}, and check ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} only if they should see the numbers. Then click ${ui(COPY.REVIEW_SUMMARY_SEND)}.`,
       'On a business case’s last tab, share a link with the partner. There you can also stop sharing, or make a new link, which turns the old one off.',
     ],
     appDoes: [
+      'Their link email names where the person signs in: the app’s address followed by /p. When their link goes unused for 90 days, they type their work email there and get a new one. '
+        + `A link you turned off, or one whose person’s email changed, gets none that way: send them a new link under ${ui(COPY.PEOPLE_TITLE)}.`,
+      'Changing a person’s email or removing them turns their access off.',
+      'A personal link stops working when it goes unused for 90 days.',
+      'When you answer a registration, the person gets an email with your answer, if the app can send email.',
+      `Their page opens what you ticked, and a MAP when they are in its People and have a link to it. With more than one of these, it starts with a short menu, such as ${ui(V.deals)} and ${ui(V.plan)}.`,
+      `When you send a new link, the old one stops working at once, also when the new one’s email can’t be sent. Then click ${ui(COPY.MAP_COPY_LINK)} and send it yourself.`,
+      `With ${ui(A.registerDeals)}, the person registers a deal and sees ${ui(COPY.MY_REGISTRATIONS)}, only their own. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. Waiting: “You get an answer by …”, or “An answer was due …” when it is late. Declined: the reason, as a sentence, and your own line if you wrote one.`,
+      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} beside it: in ${ui(COPY.MY_REGISTRATIONS)}, or in their company’s registrations where those take its place.`,
+      `In ${ui(COPY.MY_REGISTRATIONS)}, an accepted registration shows, while the deal is open, its stage, its next step and until when it is protected. Once the deal is won or lost, it shows the day it was won or lost.`,
+      `With ${ui(A.sharedDeals)}, they see every deal you work on together with their company, each with its stage and its next step, and every registration from their company, also the ones that wait or were declined.`,
+      `Accepting a registration names the person who registered it as the deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)}. The person you named as a deal’s ${ui(COPY.DEAL_FIELD_PARTNER_OWNER)} can change its next step there with ${ui(COPY.PARTNER_NEXT_STEP_CHANGE)}, while the deal is open and your partnership runs. Nothing else there can be changed. To stop it for one person, name another owner on the deal, or untick ${ui(A.registerDeals)} and ${ui(A.sharedDeals)}.`,
+      'A person in a MAP’s People who has a link to it sees the MAP on their page too, and edits only their own side. Their MAP link opens only the MAP, as before.',
+      `With ${ui(A.businessCase)}, they see their side of each case you shared with a link. With ${ui(A.reviewSummaries)}, each summary you sent, as its link shows it. Stop sharing a case, or turn off a summary’s link, and it leaves their page. Each opens from a list, also when there is only one.`,
+      `With ${ui(A.sharedDeals)} as well, a summary on their page shows below it the review’s deal lines, as they stood when the review was closed, without values. The summary’s own link never shows them.`,
+      `With ${ui(A.sharedDeals)}, their page shows how you work deals together and who leads each open deal’s stage, in their words. They change neither. A summary sent with ${ui(COPY.REVIEW_SUMMARY_INCLUDE_SCORECARD)} shows the category’s numbers and shares; the questions and the seller list stay with you.`,
+      `A value typed as “12.000” is refused as unclear, on the registration form and in your own ${ui(COPY.DEAL_FIELD_VALUE)} field. Write it without the dot, like 12000.`,
       'The MAP link shows the whole MAP, and each person edits only their own side. It works until you revoke it, or until it goes unused for 90 days.',
-      'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. Sending again turns the earlier link off.',
+      'The summary shows what was done and what wasn’t, the commitments, the blockers and the next review. The partner hypothesis, the decisions and the relationship note stay with you. The summary itself lists no deals. Sending again turns the earlier link off.',
       'The case link shows only the partner’s side of the case, as it is now. Your side stays internal.',
       `A partner contact who owns an activity gets a reminder before it is due. The Monday copy of the MAP goes to them only if you check ${ui(COPY.MAP_NOTIFY_PARTNER_DIGEST)}.`,
     ],
@@ -525,14 +678,21 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: 'What a helper may do',
         lines: [
-          'You choose one of three levels when you connect it. People always decide: no helper can sign, close, move a stage or send anything to a partner.',
+          'You choose one of three levels when you connect it. People always decide: no helper can sign, close a partner, move a partner to another stage or send anything to a partner.',
+          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. It can never add, import or remove a deal.`,
+          `On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`,
+          `On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`,
+          'A helper reads each operating model with get_operating_model, and a partner’s deal flow with get_deal_flow, at every level. '
+            + `At ${ui(COPY.AGENT_LEVEL_CHANGE)} it sets the deal flow with set_deal_flow and one deal’s lead with update_deal. A review’s numbers must be the partner category’s: another is refused.`,
         ],
         table: {
           head: ['Level', 'It can', 'For example'],
           rows: [
-            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs and reviews.', '“Summarize where Tallis Cloud stands.”'],
-            [ui(COPY.AGENT_LEVEL_CHANGE), 'Also log calls, update MAP activities and fill in reviews.', '“Mark the webinar plan done.”'],
-            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a step or stage, closing, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
+            [ui(COPY.AGENT_LEVEL_READ), 'See your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.', '“Summarize where Tallis Cloud stands.”'],
+            [ui(COPY.AGENT_LEVEL_CHANGE), // [builder's call] "(a deal’s stage too)" says what level change adds, in the words of the allow page. Costs if wrong: one phrase, here and in AGENT_LEVEL_CHANGE_TEXT.
+            'Also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews.', '“Mark the webinar plan done.”'],
+            // [builder's call] "a partner’s" keeps a partner's step and stage apart from a deal's stage. Costs if wrong: one word.
+            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
       },
@@ -602,7 +762,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   },
   {
     question: 'Where are my files?',
-    answer: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, each market, MAP, business case and program are spreadsheets there. '
+    answer: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, your deals, each market, MAP, business case and program are spreadsheets there. '
       + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
   },
   {
@@ -806,8 +966,15 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
   [
-    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS,
-    GUIDE_PLACES,
+    copyFor(storage), STAGE_LABELS, STEP_LABELS, VIEW_LABELS, EVALUATION_LABEL, CLOSED_LABELS, MARKET_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, FOUR_C_LABELS, DEAL_STATUS_LABELS, DEAL_STAGE_LABELS, DEAL_BROUGHT_BY_LABELS,
+    GUIDE_PLACES, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS, DEAL_LEAD_LABELS,
   ].forEach(collect);
+  // The models' titles and their scorecard's names, as their page and a review show them, and each model's name, as its
+  // page's heading and the partner type's link show it.
+  for (const model of Object.values(OPERATING_MODELS)) {
+    names.add(model.title);
+    names.add(copyFor(storage).OPERATING_MODEL_NAME(model.title));
+    for (const n of model.scorecard) names.add(n.name);
+  }
   return names;
 }

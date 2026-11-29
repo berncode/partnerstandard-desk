@@ -170,4 +170,9 @@ describe('can: reviews', () => {
   it('lets the owner change them', () => {
     for (const change of reviewChanges) expect(allowed(owner, change)).toBe(true);
   });
+
+  it('a link holder may not add a review’s deal line either, as any review row', () => {
+    const line: PlanChange = { kind: 'add', entity: 'reviewDeal', values: { reviewId: 'rv_000001', dealId: 'd_000001', customer: 'Contoso' } };
+    for (const actor of [us, partner]) expect(can(actor, line, plan)).toEqual({ allowed: false, reason: 'Only the plan owner can change plan details' });
+  });
 });

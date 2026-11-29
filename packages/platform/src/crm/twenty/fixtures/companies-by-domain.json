@@ -1,0 +1,61 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "companies": [
+        {
+          "id": "85ab040d-adb8-4487-852a-d6f42f508fa5",
+          "createdAt": "2026-11-29T01:25:55.163Z",
+          "updatedAt": "2026-11-29T01:25:55.163Z",
+          "deletedAt": null,
+          "name": "Desk check partner 2 (test)",
+          "address": {
+            "addressStreet1": "",
+            "addressStreet2": "",
+            "addressCity": "",
+            "addressPostcode": "",
+            "addressState": "",
+            "addressCountry": "",
+            "addressLat": null,
+            "addressLng": null
+          },
+          "linkedinLink": {
+            "primaryLinkLabel": "",
+            "primaryLinkUrl": "",
+            "secondaryLinks": []
+          },
+          "annualRevenue": {
+            "amountMicros": null,
+            "currencyCode": null
+          },
+          "createdBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "domainName": {
+            "primaryLinkLabel": "",
+            "primaryLinkUrl": "deskcheck2-partner.example",
+            "secondaryLinks": []
+          },
+          "position": -10,
+          "accountOwnerId": null
+        }
+      ]
+    },
+    "totalCount": 1,
+    "pageInfo": {
+      "startCursor": "eyJpZCI6Ijg1YWIwNDBkLWFkYjgtNDQ4Ny04NTJhLWQ2ZjQyZjUwOGZhNSJ9",
+      "endCursor": "eyJpZCI6Ijg1YWIwNDBkLWFkYjgtNDQ4Ny04NTJhLWQ2ZjQyZjUwOGZhNSJ9",
+      "hasNextPage": false,
+      "hasPreviousPage": false
+    }
+  }
+}

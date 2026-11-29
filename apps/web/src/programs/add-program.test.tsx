@@ -43,9 +43,18 @@ describe('TypePicker', () => {
     expect(si).toHaveTextContent(TYPE_DESC['system-integrator']);
   });
 
+  it('offers Technology Partner and Integration/IPaaS Partner, with their descriptions', () => {
+    render(<TypePicker have={[]} onPick={vi.fn()} />);
+    for (const key of ['technology', 'integration'] as const) {
+      const button = screen.getByRole('button', { name: new RegExp(`^${escape(TYPE[key])}`) });
+      expect(button).toBeEnabled();
+      expect(button).toHaveTextContent(TYPE_DESC[key]);
+    }
+  });
+
   it('disables the types that have no program and says why', () => {
     render(<TypePicker have={[]} onPick={vi.fn()} />);
-    for (const key of ['oem', 'technology', 'data', 'integration'] as const) {
+    for (const key of ['oem', 'data'] as const) {
       const button = screen.getByRole('button', { name: new RegExp(`^${escape(TYPE[key])}`) });
       expect(button).toBeDisabled();
       expect(button).toHaveTextContent(OUT[key]);

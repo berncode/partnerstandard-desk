@@ -2,6 +2,7 @@
 import type { Market, Partner, PartnerBook } from '@partner-desk/core';
 import { aPartner as partner, marketInfo, marketLink, sampleBook, sampleMarket } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,8 @@ const PROGRAMS: ProgramOption[] = [
   { programId: 'pg_reseller1', label: 'Reseller', partnerType: 'reseller', title: 'Reseller' },
   { programId: 'pg_dach00001', label: 'Reseller · DACH', partnerType: 'reseller', title: 'Reseller · DACH' },
   { programId: 'pg_referral1', label: 'Referral', partnerType: 'referral', title: 'Referral' },
+  { programId: 'pg_tech000001', label: 'Technology', partnerType: 'technology', title: 'Technology' },
+  { programId: 'pg_tech000002', label: 'Technology · EU', partnerType: 'technology', title: 'Technology · EU' },
 ];
 const LEVELS: Record<string, ProgramLevels> = {
   pg_reseller1: { status: 'ready', reg: 'Member', pref: 'Gold', prefOn: true },
@@ -52,6 +55,14 @@ describe('Program and Level on a partner type', () => {
     expect(within(level()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Member', 'Gold']);
     expect(level()).toHaveValue('reg');
     expect(within(card()).getByRole('link', { name: 'Open program' })).toHaveAttribute('href', '/programs/pg_reseller1/why');
+  });
+
+  it('offers a technology partner the company’s technology programs and puts it in one at Registered', async () => {
+    const user = userEvent.setup();
+    const { dispatched } = show(<ProgramCard />, book({ partnerType: 'technology' }));
+    expect(within(program()).getAllByRole('option').map((o) => o.textContent)).toEqual(['No program', 'Technology', 'Technology · EU']);
+    await user.selectOptions(program(), 'Technology');
+    expect(dispatched[0]?.change).toEqual({ kind: 'update', entity: 'partner', id: 'p_abc123', patch: { programId: 'pg_tech000001', level: 'reg' } });
   });
 
   it('moves up at once, and asks before moving down to the starting level', async () => {
@@ -140,8 +151,18 @@ describe('Program and Level on a partner type', () => {
   });
 
   it('is left out for a partner type no program covers', () => {
-    show(<ProgramCard />, book({ partnerType: 'technology' }));
+    show(<ProgramCard />, book({ partnerType: 'data' }));
     expect(screen.queryByRole('region', { name: 'Program' })).not.toBeInTheDocument();
+  });
+
+  it('stays once shown when No program is picked on a type no program covers, offering no program to add', async () => {
+    const user = userEvent.setup();
+    show(<ProgramCard />, book({ partnerType: 'data', programId: 'pg_old000001', level: 'reg' }));
+    expect(program()).toHaveDisplayValue(COPY.PROGRAM_GONE);
+    await user.selectOptions(program(), COPY.NO_PROGRAM);
+    expect(program()).toHaveValue('');
+    expect(card()).not.toHaveTextContent(COPY.NO_PROGRAM_OF_TYPE(PARTNER_TYPE_LABELS.data));
+    expect(within(card()).queryByRole('link', { name: COPY.NAV_ADD_PROGRAM })).toBeNull();
   });
 });
 
@@ -244,8 +265,16 @@ describe('the sign dialog', () => {
     expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual(['No program', 'Reseller']);
   });
 
-  it('asks nothing about a program for a partner type no program covers', () => {
+  it('offers a technology partner the company’s technology programs and proposes none, there is no market', () => {
     show(<SignDialog open onOpenChange={() => {}} />, book({ partnerType: 'technology' }));
+    const field = screen.getByRole('combobox', { name: 'Program' });
+    expect(field).toHaveValue('');
+    expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual(['No program', 'Technology', 'Technology · EU']);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Proposed because');
+  });
+
+  it('asks nothing about a program for a partner type no program covers', () => {
+    show(<SignDialog open onOpenChange={() => {}} />, book({ partnerType: 'data' }));
     expect(screen.queryByRole('combobox', { name: 'Program' })).not.toBeInTheDocument();
   });
 });

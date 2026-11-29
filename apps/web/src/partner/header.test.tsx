@@ -29,6 +29,50 @@ describe('the header', () => {
   });
 });
 
+describe('the operating model link', () => {
+  const link = (name: string) => within(screen.getByTestId('type-header')).getByRole('link', { name });
+
+  it('a reseller’s header links to the Channel operating model, before the recommendation', () => {
+    show({ partnerType: 'reseller' });
+    const model = link('Channel operating model');
+    expect(model).toHaveAttribute('href', '/operating-models/channel');
+    const chip = screen.getByText('Worth a discovery call');
+    expect(model.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a signed technology partner, with no recommendation, links to the Product model', () => {
+    show({ partnerType: 'technology', stage: 'onboarding', step: null, signedDate: '2026-09-15' });
+    expect(screen.queryByText('Worth a discovery call')).toBeNull();
+    expect(link('Product operating model')).toHaveAttribute('href', '/operating-models/product');
+  });
+
+  it('Other has no link and, without a recommendation, no first row', () => {
+    show({ partnerType: 'other', stage: 'onboarding', step: null, signedDate: '2026-09-15' });
+    expect(within(screen.getByTestId('type-header')).queryByRole('link')).toBeNull();
+    expect(within(screen.getByTestId('type-header').firstElementChild as HTMLElement).getByRole('list', { name: 'Stage' })).toBeInTheDocument();
+  });
+
+  it('read only, the link still shows', () => {
+    renderPartner(<Header />, bookWith({ partnerType: 'reseller' }), { readOnly: true });
+    expect(link('Channel operating model')).toHaveAttribute('href', '/operating-models/channel');
+  });
+});
+
+describe('the remove slot', () => {
+  it('puts what it is given inside the header, after the end area’s buttons', () => {
+    renderPartner(<Header remove={<button type="button">Remove Reseller</button>} />, bookWith({}));
+    const header = screen.getByTestId('type-header');
+    const remove = within(header).getByRole('button', { name: 'Remove Reseller' });
+    const sign = within(header).getByRole('button', { name: 'Mark signed' });
+    expect(sign.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows nothing extra without it', () => {
+    show({});
+    expect(within(screen.getByTestId('type-header')).queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+});
+
 describe('the recommendation chip', () => {
   it('shows while recruiting, and goes once the partner is closed or signed', () => {
     const { unmount } = show({});
@@ -96,7 +140,8 @@ describe('the stage stepper', () => {
     expect(within(stages()).getByText('Signed 15 Sep 2026')).toBeInTheDocument();
     expect(within(stages()).queryByText('MAP')).toBeNull();
     expect(within(stages()).getByRole('button', { name: 'Expansion' })).toBeDisabled();
-    expect(screen.getByText("Move one stage at a time. A signed partner can't go back to recruitment.")).toBeInTheDocument();
+    expect(within(stages()).getByRole('button', { name: 'Exit' })).toBeEnabled();
+    expect(screen.getByText("Move one stage at a time, or to Exit from any stage. A signed partner can't go back to recruitment.")).toBeInTheDocument();
     await user.click(within(stages()).getByRole('button', { name: 'Growth' }));
     expect(dispatched.at(-1)?.change).toEqual({ kind: 'setStage', partnerId: 'p_abc123', to: 'growth' });
     expect(within(stages()).getByRole('button', { name: 'Onboarding' })).toBeEnabled();

@@ -92,6 +92,27 @@ describe('notesFor', () => {
   });
 });
 
+describe('a product program in a case', () => {
+  const tech = () => {
+    const facts: Partial<ReturnType<typeof northwind>> = northwind();
+    delete facts.programs;
+    return newProgram('technology', facts as unknown as CompanyFacts, { id: 'pr_t', companyName: 'Northwind Security' });
+  };
+  it('keeps the case its own Preferred rule, whatever the bar says', () => {
+    const p = tech();
+    p.bars = [{ label: 'Shared customers using the integration', value: 25, unit: '' }, ...p.bars.slice(1)];
+    expect(preferredFrom(p, 'EUR')).toEqual({ on: true, rule: 'deals', deals: 10, revenue: 0, year: 2 });
+  });
+  it('says it could not take the bars', () => {
+    expect(notesFor(tech(), 'technology')).toContain('bars');
+  });
+  it('pays nothing with No payment', () => {
+    const p = tech();
+    expect(ratesFrom(p, 'reg')).toEqual({ first: 0, renewal: 0, once: 0, servicesShare: 0 });
+    expect(ratesFrom(p, 'pref')).toEqual({ first: 0, renewal: 0, once: 0, servicesShare: 0 });
+  });
+});
+
 describe('preferredFrom', () => {
   const withBars = (bars: Program['bars'], prefOn = true) => ({ ...northwind().programs[0], bars, prefOn });
   it('takes a deals bar', () => {

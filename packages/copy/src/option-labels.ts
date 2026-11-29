@@ -7,6 +7,10 @@ export const SOURCE_LABELS = {
   research: 'Research', ai_search: 'AI search', competitor_of: 'Competitor of', existing_partner: 'Existing partner',
 } as const;
 export const PERSON_ROLE_LABELS = { contact: 'Contact', sponsor: 'Sponsor', seller: 'Seller' } as const;
+/** The ticks of a person's personal link, one label for each kind. */
+export const PARTNER_ACCESS_LABELS = {
+  registerDeals: 'Register deals', sharedDeals: 'See all shared deals', businessCase: 'Business case', reviewSummaries: 'Review summaries',
+} as const;
 export const CALL_KIND_LABELS = { discovery: 'Discovery', follow_up: 'Follow-up' } as const;
 export const CASO_ANSWER_LABELS = { yes: 'Yes', partly: 'Partly', no: 'No' } as const;
 
@@ -41,3 +45,30 @@ export const MAP_ROLE_LABELS = {
   technical_lead: 'Technical Lead', other: 'Other',
 } as const;
 export const MAP_EXIT_STATUS_LABELS = { ok: 'OK', watch: 'Watch', triggered: 'Triggered' } as const;
+
+// A deal's lists, as the Deals file writes them and a pasted table reads them. Keys are core's values, in core's order
+// (packages/core/src/deals/types.ts).
+export const DEAL_STATUS_LABELS = { open: 'Open', won: 'Won', lost: 'Lost' } as const;
+/**
+ * Where an open deal stands (owner, 2026-11-27), beside its status. [builder's call] Here with the status's labels, not
+ * in packages/method: the labels of a fixed field. Costs if wrong: one constant moved to the CC BY package.
+ */
+export const DEAL_STAGE_LABELS = { registered: 'Registered', first_call: 'First call', demo: 'Demo', negotiation: 'Negotiation' } as const;
+/** The row's six choices (core's STAGE_CHOICES, in its order): the four stages, then won or lost, in the status's words. */
+export const DEAL_STAGE_CHOICE_LABELS = { ...DEAL_STAGE_LABELS, won: DEAL_STATUS_LABELS.won, lost: DEAL_STATUS_LABELS.lost } as const;
+/** What a registration's state reads on the person's page (the Deals tab's own cells use SHEET_COPY). */
+export const REGISTRATION_STATE_LABELS = { waiting: 'Waiting for an answer', accepted: 'Accepted', declined: 'Declined' } as const;
+/** The reason of a declined registration, as a sentence: on the person's page and in the answer email, one wording. */
+export const DECLINE_REASON_LABELS = {
+  known: 'The customer is already known', details: 'Required details are missing', further: 'Another partner is further along with this customer',
+} as const;
+export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us', unset: 'Not set yet' } as const;
+/** The CRMs Desk can connect to, as a person reads their names. Only one in part 1. */
+export const CRM_NAMES = { twenty: 'Twenty' } as const;
+/**
+ * Who leads a stage of a partner type's deals (owner, point 12): the deal-flow agreement's four stages and a deal's own
+ * Who leads, in the Deals file and on screen. Keys are core's DEAL_LEADS, in its order.
+ */
+export const DEAL_LEAD_LABELS = { us: 'We lead', partner: 'Partner leads', together: 'Together' } as const;
+/** The menu of the one view at /p (spec decision 6). Keys are core's VIEW_KINDS, in its order. */
+export const PARTNER_VIEW_LABELS = { deals: 'Deals', plan: 'Mutual Action Plan', cases: 'Business case', reviews: 'Reviews' } as const;

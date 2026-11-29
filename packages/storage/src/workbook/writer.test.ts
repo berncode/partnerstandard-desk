@@ -1,17 +1,22 @@
 // The writer cases for both workbooks.
 import { describe, expect, it } from 'vitest';
-import { deleteSectionChanges, type ChangeStamp, type MapChange, type MapPlan, type MapRecord, type MarketChange, type PartnerChange } from '@partner-desk/core';
+import {
+  deleteSectionChanges, type ChangeStamp, type Deal, type MapChange, type MapPlan, type MapRecord, type MarketChange, type PartnerChange,
+} from '@partner-desk/core';
 import { NOW, sampleMarket } from '@partner-desk/core/test-builders';
 import { buildSamplePlan, buildSampleRecord } from '@partner-desk/method';
-import { decodeMap, decodeMarket, decodePartnerBook, type DecodeErrorKind } from '../sheet-codec/decode';
-import { encodeMap, encodeMarket, encodePartnerBook } from '../sheet-codec/encode';
+import { decodeDeals, decodeMap, decodeMarket, decodePartnerBook, type DecodeErrorKind } from '../sheet-codec/decode';
+import { encodeDeals, encodeMap, encodeMarket, encodePartnerBook } from '../sheet-codec/encode';
 import type { Cell, Workbook } from '../sheet-codec/grid';
-import { MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
+import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
-import { asMapVersion2, asMarketVersion1, asPartnersVersion2, asPartnersVersion3, bookWithProposals, MARKET_META, PARTNERS_META, richBook } from '../sheet-codec/test-fixtures';
+import {
+  asDealsVersion1, asMapVersion2, asMarketVersion1, asPartnersVersion2, asPartnersVersion3, bookWithProposals, MARKET_META, PARTNERS_META, richBook,
+  withoutTab,
+} from '../sheet-codec/test-fixtures';
 import { rowChecks } from '../google/row-checks';
 import { appendRows } from './append-rows';
-import { applyWrites, decodeFailure, MAP_SPEC, MARKET_SPEC, PARTNERS_SPEC, planChanges, type ChangesPlan } from './writer';
+import { applyWrites, DEALS_SPEC, decodeFailure, MAP_SPEC, MARKET_SPEC, PARTNERS_SPEC, planChanges, type ChangesPlan } from './writer';
 
 const P = PARTNERS_LAYOUT.tabs;
 const M = MARKET_LAYOUT.tabs;
@@ -553,6 +558,94 @@ describe('planChanges: an older file is upgraded on its next save', () => {
     expect(() => applyWrites(typed, result.writes)).toThrow();
     const decoded = decodeMap(applyWrites(v2, result.writes));
     expect(decoded.ok && decoded.value).toMatchObject({ upgrade: [], issues: [], value: { reviewItems: plan.reviewItems } });
+  });
+
+  it('writes a version 1 Deals file’s four headers, the Deal flow and CRM tabs’ headers and its version first, then the change, and never a row it couldn’t read', () => {
+    const DEALS = DEALS_LAYOUT.tabs.deal;
+    const FLOW = DEALS_LAYOUT.tabs.dealFlow;
+    const deal = (over: Partial<Deal>): Deal => ({
+      id: 'd_one001', partnerId: 'p_res001', customer: 'Northwind', customerWebsite: '', name: '', value: 12000, status: 'open', stage: 'demo',
+      stageSince: '2026-10-20', closedOn: null, broughtBy: 'partner', ourOwner: '', partnerOwnerId: null, nextStep: '', lead: null, crmId: null,
+      updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Anna', ...over,
+    });
+    const deals = [deal({}), deal({ id: 'd_two001', customer: 'Contoso' })];
+    const v1 = asDealsVersion1(encodeDeals({ companyId: 'co_test000001', deals, registrations: [], dealFlows: [], crm: [] }, { appUrl: 'https://desk.test/deals' }));
+    setCell(v1, DEALS, 1, 'Value', '12k');
+    const unreadable = v1[DEALS]![1]!.slice();
+    const width = v1[DEALS]![0]!.length;
+    const result = ok(planChanges(DEALS_SPEC, v1, [{ kind: 'update', id: 'd_two001', patch: { nextStep: 'Call on Monday' } }], makeStamp()));
+    const flowHeader = DEALS_LAYOUT.columns.dealFlow.map((c) => c.header);
+    const crmHeader = DEALS_LAYOUT.columns.crmRow.map((c) => c.header);
+    expect(result.writes.slice(0, 4)).toEqual([
+      {
+        op: 'update', tab: DEALS, row: 1, expectId: 'ID', idCol: 0,
+        cells: [
+          { col: width, value: 'Stage' }, { col: width + 1, value: 'In this stage since' }, { col: width + 2, value: 'Who leads' },
+          { col: width + 3, value: 'CRM ID' },
+        ],
+        expectCells: [{ col: width, value: '' }, { col: width + 1, value: '' }, { col: width + 2, value: '' }, { col: width + 3, value: '' }],
+      },
+      {
+        op: 'update', tab: FLOW, row: 1, expectId: '', idCol: 0,
+        cells: flowHeader.map((value, col) => ({ col, value })), expectCells: flowHeader.map((_, col) => ({ col, value: '' })),
+      },
+      {
+        op: 'update', tab: DEALS_LAYOUT.tabs.crmRow, row: 1, expectId: '', idCol: 0,
+        cells: crmHeader.map((value, col) => ({ col, value })), expectCells: crmHeader.map((_, col) => ({ col, value: '' })),
+      },
+      { op: 'update', tab: '_meta', row: 2, expectId: 'schemaVersion', idCol: 0, cells: [{ col: 1, value: 4 }], expectCells: [{ col: 1, value: '1' }] },
+    ]);
+    // Then the changed row only: none of the row it couldn't read, and no Stage, In this stage since, Who leads or CRM ID cell.
+    const rest = result.writes.slice(4);
+    expect(rest.map((w) => [w.op, w.tab, w.op === 'update' ? w.row : null, w.op === 'update' ? w.expectId : null])).toEqual([['update', DEALS, 3, 'd_two001']]);
+    const cols = rest.flatMap((w) => (w.op === 'update' ? w.cells.map((c) => c.col) : []));
+    expect(cols).not.toContain(width);
+    expect(cols).not.toContain(width + 1);
+    expect(cols).not.toContain(width + 2);
+    expect(cols).not.toContain(width + 3);
+    const next = applyWrites(v1, result.writes);
+    expect(next[DEALS]![1]).toEqual(unreadable);
+    expect(next[FLOW]).toEqual([flowHeader]);
+    expect(next[DEALS_LAYOUT.tabs.crmRow]).toEqual([crmHeader]);
+    expect(next['_meta']![1]).toEqual(['schemaVersion', 4]);
+    const decoded = decodeDeals(next);
+    expect(decoded.ok && decoded.value.upgrade).toEqual([]);
+    expect(decoded.ok && decoded.value.issues.map((i) => [i.tab, i.row])).toEqual([[DEALS, 2]]);
+    expect(decoded.ok && decoded.value.value.deals).toEqual([
+      { ...deals[1], stage: null, stageSince: null, nextStep: 'Call on Monday', updatedAt: NOW, updatedBy: 'Ruth' },
+    ]);
+  });
+
+  it('a plan file without the tab: its first save writes the tab’s header, then the change, and leaves _meta alone', () => {
+    const today = NOW.slice(0, 10);
+    const plan = buildSamplePlan(today) as MapPlan;
+    const DEALS_TAB = 'Review deals';
+    const header = ['ID', 'Review ID', 'Deal ID', 'Customer', 'Deal', 'Stage', 'Since', 'Next step', 'Our owner', 'Partner’s owner'];
+    const before = withoutTab(encodeMap(plan, 'co_abcdefghij', { appUrl: 'https://desk.test/plans' }), DEALS_TAB);
+    const activity = plan.activities.find((a) => a.status === 'not_started')!;
+    const record = buildSampleRecord(today) as MapRecord;
+    const change = { kind: 'update' as const, entity: 'activity' as const, id: activity.id, patch: { status: 'in_progress' }, record };
+    const result = ok(planChanges(MAP_SPEC, before, [change], makeStamp()));
+    expect(result.writes[0]).toEqual({
+      op: 'update', tab: DEALS_TAB, row: 1, expectId: '', idCol: 0, cells: header.map((value, col) => ({ col, value })),
+      expectCells: header.map((_, col) => ({ col, value: '' })),
+    });
+    // Then the change alone: the activity's row, and no `_meta` cell.
+    expect(result.writes.slice(1).map((w) => [w.op, w.tab, w.op === 'update' ? w.expectId : null])).toEqual([['update', MAP_LAYOUT.tabs.activity, activity.id]]);
+    expect(result.writes.some((w) => w.tab === '_meta')).toBe(false);
+    // The header row is checked blank before it is written, so a tab typed meanwhile is never written over.
+    const checks = rowChecks(before, result.writes).filter((c) => c.tab === DEALS_TAB);
+    expect(checks.map((c) => [c.row, c.fromCol, c.toCol])).toEqual([[1, 0, header.length - 1], [1, 0, 0]]);
+    expect(checks[0]!.matches([[]])).toBe(true);
+    expect(checks[0]!.matches([['Idea']])).toBe(false);
+
+    const next = applyWrites(before, result.writes);
+    expect(next[DEALS_TAB]).toEqual([header]);
+    expect(next['_meta']).toEqual(before['_meta']);
+    for (const tab of Object.keys(before)) if (tab !== MAP_LAYOUT.tabs.activity) expect(next[tab], tab).toEqual(before[tab]);
+    const decoded = decodeMap(next);
+    expect(decoded.ok && decoded.value).toMatchObject({ upgrade: [], issues: [] });
+    expect(decoded.ok && decoded.value.value.activities.find((a) => a.id === activity.id)).toMatchObject({ status: 'in_progress', updatedBy: 'Ruth' });
   });
 
   it('writes nothing to upgrade a file already at the current version', () => {

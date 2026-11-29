@@ -2,13 +2,13 @@
 // the Plan tab holds the partner type's id, its type, the horizon length, the later horizons and the next review.
 // Rows that can't be read are left out with an issue, as in every PartnerStandard Desk file; an issue never holds what a cell holds.
 import { describe, expect, it } from 'vitest';
-import type { MapPlan, MapReview, ReviewItem, ReviewNumber } from '@partner-desk/core';
+import type { MapPlan, MapReview, ReviewDeal, ReviewItem, ReviewNumber } from '@partner-desk/core';
 import { buildSamplePlan } from '@partner-desk/method';
 import { decodeMap } from './decode';
 import { encodeMap } from './encode';
 import type { Cell, Workbook } from './grid';
 import { formatLaterHorizons, MAP_LAYOUT, parseLaterHorizons } from './map-layout';
-import { asMapVersion2 } from './test-fixtures';
+import { asMapVersion2, withoutTab } from './test-fixtures';
 import { CURRENT_SCHEMA_VERSIONS } from './version';
 
 const TODAY = '2026-10-31';
@@ -79,9 +79,10 @@ const versionTwo = (plan: MapPlan = reviewed()): Workbook => asMapVersion2(encod
 describe('encodeMap', () => {
   const wb = encoded();
 
-  it('makes the MAP app’s tabs in its order, the three review tabs, and a version 3 _meta with the company', () => {
+  it('makes the MAP app’s tabs in its order, the four review tabs, and a version 3 _meta with the company', () => {
     expect(Object.keys(wb)).toEqual([
-      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items', '_meta',
+      'Start here', 'Plan', 'Objectives', 'Activities', 'People', 'Milestones', 'Exit Triggers', 'Reviews', 'Review numbers', 'Review items',
+      'Review deals', '_meta',
     ]);
     expect(MAP_LAYOUT.tabOrder).toEqual(Object.keys(wb));
     expect(CURRENT_SCHEMA_VERSIONS.map).toBe(3);
@@ -158,7 +159,7 @@ describe('encodeMap', () => {
       'This file is part of PartnerStandard Desk’s database. Work in PartnerStandard Desk, not here.',
       'Please don’t edit, move or delete this file by hand. If you are an admin and must change it:',
     ]);
-    expect(lines).toContain('• PartnerStandard Desk writes the Reviews, Review numbers and Review items tabs. Leave them as they are.');
+    expect(lines).toContain('• PartnerStandard Desk writes the Reviews, Review numbers, Review items and Review deals tabs. Leave them as they are.');
     expect(lines.join('\n')).not.toMatch(/Editing by hand is fine|Add your own columns/);
   });
 });
@@ -294,6 +295,24 @@ describe('decodeMap', () => {
     expect(decoded.value.reviewNumbers[0]).toEqual({ ...NUMBERS[0]!, actual: null });
     expect(decoded.issues).toEqual([{ tab: 'Review numbers', row: 2, message: 'Actual must be a number, like 12000 or 12.5, or empty' }]);
     expect(decoded.unreadable.get(NUMBERS[0]!.id)).toEqual(new Set(['actual']));
+  });
+
+  // The six numbers of the operating models are new names in the Number column, not a new format (spec, point 16).
+  // [builder's call] Here, beside decodeMap's other cases, not in decode.test.ts (the Partners and Deals workbooks').
+  // Costs if wrong: a file.
+  it('Sellers at the partner reads as sellersAtPartner, the MAP stays at version 3', () => {
+    const plan: MapPlan = {
+      // Changed on purpose (final review A2): a percent number is at most 100 now, so the second row's actual is one.
+      ...reviewed(), reviewNumbers: [{ ...NUMBERS[0]!, key: 'sellersAtPartner' }, { ...NUMBERS[1]!, key: 'deliverySatisfaction', actual: 92.5 }],
+    };
+    const wb = encoded(plan);
+    expect(wb[T.reviewNumber]!.slice(1).map((row) => row[2])).toEqual(['Sellers at the partner', 'Customer satisfaction with delivery (%)']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    expect(decodeOk(wb)).toMatchObject({ value: plan, issues: [], upgrade: [] });
+    // Typed by hand, in any case, as the other names.
+    setCell(wb, T.reviewNumber, 1, 'Number', 'sellers at the PARTNER');
+    expect(decodeOk(wb).value.reviewNumbers[0]!.key).toBe('sellersAtPartner');
+    expect(CURRENT_SCHEMA_VERSIONS.map).toBe(3);
   });
 
   it('reads numbers loosely: a number cell, decimals and a label in any case', () => {
@@ -500,6 +519,107 @@ describe('decodeMap', () => {
     const decoded = decodeOk(wb);
     expect(decoded.value.milestones[0]!.targetDate).toBe('2025-12-09');
     expect(decoded.issues).toEqual([]);
+  });
+});
+
+describe('decodeMap: the Review deals tab (added without a new format version)', () => {
+  const DEALS_TAB = 'Review deals';
+  const DEALS_HEADER = ['ID', 'Review ID', 'Deal ID', 'Customer', 'Deal', 'Stage', 'Since', 'Next step', 'Our owner', 'Partner’s owner'];
+  /** The cells a save writes into a MAP without the tab: its header row, and no version change. */
+  const DEALS_UPGRADE = DEALS_HEADER.map((value, col) => ({ tab: DEALS_TAB, row: 1, col, value, anchorCol: null }));
+  /** A held review's copy: an open deal at Demo, and a won one whose partner had no owner for it. */
+  const LINES: ReviewDeal[] = [
+    {
+      id: 'rd_sample1', reviewId: REVIEW.id, dealId: 'd_dem001', customer: 'Northwind', name: 'Rollout', stage: 'demo', since: '2026-12-03',
+      nextStep: 'Demo on Friday', ourOwner: 'Anna Keller', partnerOwner: 'Lena Ortiz',
+    },
+    {
+      id: 'rd_sample2', reviewId: REVIEW.id, dealId: 'd_won001', customer: 'Contoso', name: '', stage: 'won', since: '2026-11-10',
+      nextStep: '', ourOwner: '', partnerOwner: '',
+    },
+  ];
+  const withLines = (): MapPlan => ({ ...reviewed(), reviewDeals: LINES });
+
+  it('a new MAP has the tab after Review items, and reads its lines back', () => {
+    const wb = encoded(withLines());
+    expect(Object.keys(wb).slice(-3)).toEqual(['Review items', DEALS_TAB, '_meta']);
+    expect(header(wb, DEALS_TAB)).toEqual(DEALS_HEADER);
+    expect(wb[DEALS_TAB]![1]).toEqual(['rd_sample1', 'rv_sample1', 'd_dem001', 'Northwind', 'Rollout', 'Demo', '2026-12-03', 'Demo on Friday', 'Anna Keller', 'Lena Ortiz']);
+    expect(wb[DEALS_TAB]![2]).toEqual(['rd_sample2', 'rv_sample1', 'd_won001', 'Contoso', '', 'Won', '2026-11-10', '', '', '']);
+    expect(wb['_meta']![1]).toEqual(['schemaVersion', 3]);
+    const decoded = decodeOk(wb);
+    expect(decoded.value).toEqual(withLines());
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.upgrade).toEqual([]);
+    expect(decoded.locations.get('rd_sample2')).toEqual({ entity: 'reviewDeal', tab: DEALS_TAB, row: 3 });
+    // A plan without a review has the tab too, with its header alone.
+    expect(encoded()[DEALS_TAB]).toEqual([DEALS_HEADER]);
+  });
+
+  it('a MAP without the tab reads with no line; its upgrade is the tab’s header alone', () => {
+    const before = withoutTab(encoded(reviewed()), DEALS_TAB);
+    const decoded = decodeOk(before);
+    expect(decoded.value).toEqual({ ...reviewed(), reviewDeals: [] });
+    expect(decoded.issues).toEqual([]);
+    // No `_meta` cell: the file stays at version 3.
+    expect(decoded.upgrade).toEqual(DEALS_UPGRADE);
+    expect(decoded.columns.reviewDeal).toEqual(Object.fromEntries(MAP_LAYOUT.columns.reviewDeal.map((c, i) => [c.key, i])));
+    // A tab a save made before its header was written is empty: it gets the header too.
+    for (const empty of [[], [[]], [[''], []]]) {
+      const decodedEmpty = decodeOk({ ...before, [DEALS_TAB]: empty });
+      expect(decodedEmpty.value.reviewDeals).toEqual([]);
+      expect(decodedEmpty.upgrade).toEqual(DEALS_UPGRADE);
+    }
+    // A tab with anything in it is left alone. Without an ID column it is a tab of the person's own with the tab's name:
+    // the message asks them to rename it, as for a name in other letters, not to add a column.
+    const theirs = { ...before, [DEALS_TAB]: [['Idea', 'Who'], ['Ask Contoso about training', 'Ben Kim']] };
+    expect(decodeError(theirs)).toEqual({
+      kind: 'missing_column', tab: DEALS_TAB, message: 'Rename your tab "Review deals". PartnerStandard Desk needs that name for its "Review deals" tab.',
+    });
+  });
+
+  it('a version 2 MAP without the tab gets the version 3 cells, then the tab’s header, and _meta last', () => {
+    const v2 = withoutTab(versionTwo(), DEALS_TAB);
+    const decoded = decodeOk(v2);
+    expect(decoded.value).toEqual({ ...reviewed(), reviews: [{ ...REVIEW, summarySentTo: '' }], reviewDeals: [] });
+    expect(decoded.issues).toEqual([]);
+    expect(decoded.upgrade).toEqual([
+      { tab: T.review, row: 1, col: 12, value: 'Sent to', anchorCol: 0 },
+      { tab: T.reviewItem, row: 1, col: 3, value: 'Activity or hypothesis ID', anchorCol: 0 },
+      { tab: T.reviewItem, row: 1, col: 6, value: 'Owner', anchorCol: 0 },
+      { tab: T.reviewItem, row: 1, col: 8, value: 'Milestone', anchorCol: 0 },
+      ...DEALS_UPGRADE,
+      { tab: T.reviewItem, row: 2, col: 6, value: 'Priya Shah', anchorCol: 0 },
+      { tab: T.reviewItem, row: 2, col: 8, value: 'Day 60: First joint opportunity', anchorCol: 0 },
+      { tab: '_meta', row: 2, col: 1, value: 3, anchorCol: 0 },
+    ]);
+    // Upgraded, it reads as a version 3 file does.
+    const upgraded = structuredClone(v2);
+    for (const cell of decoded.upgrade) {
+      const grid = (upgraded[cell.tab] ??= []);
+      while (grid.length < cell.row) grid.push([]);
+      grid[cell.row - 1]![cell.col] = cell.value;
+    }
+    expect(decodeOk(upgraded)).toMatchObject({ value: decoded.value, issues: [], upgrade: [] });
+  });
+
+  it('a line whose Stage can’t be read is left out, one whose Since can’t be read kept with it empty, one whose review is gone left out', () => {
+    const third: ReviewDeal = { ...LINES[0]!, id: 'rd_sample3', dealId: 'd_neg001', customer: 'Litware', stage: 'negotiation', since: '2026-11-20' };
+    const wb = encoded({ ...withLines(), reviewDeals: [...LINES, third] });
+    setCell(wb, DEALS_TAB, 1, 'Stage', 'Maybe');
+    setCell(wb, DEALS_TAB, 2, 'Since', 'last week');
+    setCell(wb, DEALS_TAB, 3, 'Review ID', 'rv_gone01');
+    const decoded = decodeOk(wb);
+    expect(decoded.value.reviewDeals).toEqual([{ ...LINES[1]!, since: null }]);
+    expect(decoded.issues).toEqual([
+      { tab: DEALS_TAB, row: 2, message: 'Stage must be one of Registered, First call, Demo, Negotiation, Won, Lost' },
+      { tab: DEALS_TAB, row: 3, message: 'Since: use a date like 2026-10-21 (YYYY-MM-DD)' },
+      { tab: DEALS_TAB, row: 4, message: 'Review ID: no row on the "Reviews" tab has this ID, or that row can’t be read' },
+    ]);
+    expect(decoded.unreadable).toEqual(new Map([['rd_sample2', new Set(['since'])]]));
+    // Only a line read has a place the writer may address: the other two are never written.
+    expect([...decoded.locations.keys()].filter((id) => id.startsWith('rd_'))).toEqual(['rd_sample2']);
+    expect(decoded.upgrade).toEqual([]);
   });
 });
 

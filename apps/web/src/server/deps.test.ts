@@ -7,7 +7,8 @@ import { schema, SqliteWorkFiles, TursoCompanies, TursoFileLock, TursoMapEvents,
 import { createTestDb } from '@partner-desk/platform/testing';
 import { COPY } from '@partner-desk/copy';
 import {
-  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryMapStore, createMemoryMarketStore, createMemoryPartnerBookStore, createMemoryProgramStore,
+  createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
+  createMemoryPartnerBookStore, createMemoryProgramStore,
   createDatabasePartnerBookStore, createReadCache, MemoryFileLock,
 } from '@partner-desk/storage';
 import { createSheetMetaCache, GoogleClient } from '@partner-desk/storage/google';
@@ -46,7 +47,7 @@ beforeEach(async () => {
     memory: {
       partnerBooks: createMemoryPartnerBookStore(), markets: createMemoryMarketStore(),
       programs: createMemoryProgramStore(), companyFacts: createMemoryCompanyFactsStore(), cases: createMemoryCaseStore(),
-      maps: createMemoryMapStore(),
+      maps: createMemoryMapStore(), dealBooks: createMemoryDealBookStore(),
     },
     log: (event, ids) => { logged.push([event, ids]); },
     // Hosted: nothing may reach the database edition's files. Any call fails the test (plan 13, task 10).
@@ -473,6 +474,28 @@ describe('buildDeps for anyone', () => {
     await db.update(schema.webhookDeliveries).set({ attempts: 1, lastStatus: 500, nextTryAt: null, givenUpAt: '2026-11-01T09:00:00.000Z' });
     expect(await resendWebhookDelivery(deps, anna, input)).toEqual({ ok: true, value: { eventId: sent.value.eventId } });
     expect(sendSoon).toHaveBeenCalledWith(anna.userId);
+  });
+
+  it('keeps the company’s CRM connection in Turso, its key encrypted with the key that encrypts the webhook secrets', async () => {
+    const deps = buildDeps(wiring, { userId: anna.userId, storage: 'memory' });
+    const saved = await deps.crmConnections.save({ userId: anna.userId, companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-wxyz' });
+    const [row] = await db.select().from(schema.crmConnections);
+    expect(row).toMatchObject({ id: saved.id, companyId: COMPANY, keyLast4: 'wxyz' });
+    expect(row!.keyEnc).not.toContain('twenty-key');
+    const later = buildDeps(wiring, { userId: anna.userId, storage: 'google' });
+    expect(await later.crmConnections.key(saved.id)).toBe('twenty-key-wxyz');
+  });
+
+  it('reaches Twenty at the connection’s address: hosted only a public https one, a company server and WEBHOOKS_ALLOW_PRIVATE its own network too', async () => {
+    // Nothing listens on port 9 here: a call that may go out fails to connect, one that may not is refused before.
+    const local = { kind: 'twenty', baseUrl: 'http://127.0.0.1:9' } as const;
+    const hosted = buildDeps(wiring, { userId: anna.userId, storage: 'memory' }).crmFor!(local, 'twenty-key-wxyz');
+    expect(await hosted.check()).toMatchObject({ ok: false, error: 'address', message: COPY.CRM_ADDRESS });
+    expect(hosted.dealUrl('opp-1')).toBe('http://127.0.0.1:9/object/opportunity/opp-1');
+    const companyServer = buildDeps({ ...wiring, workFiles: new SqliteWorkFiles(db) }, { userId: anna.userId, storage: 'database' }).crmFor!(local, 'k');
+    expect(await companyServer.check()).toMatchObject({ ok: false, error: 'unavailable' });
+    const allowed = buildDeps({ ...wiring, webhooks: { ...wiring.webhooks, allowPrivate: true } }, { userId: anna.userId, storage: 'google' }).crmFor!(local, 'k');
+    expect(await allowed.check()).toMatchObject({ ok: false, error: 'unavailable' });
   });
 
   it('a failure to schedule the sending is logged and never fails the signing', async () => {

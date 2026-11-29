@@ -174,6 +174,15 @@ describe('createProgram', () => {
     expect(JSON.stringify(deps.events.events)).not.toContain('Halden');
   });
 
+  it('starts a technology program with No payment, and refuses data with its reason', async () => {
+    const deps = await setup();
+    const created = value(await createProgram(deps, owner, { companyId, partnerType: 'technology', from: 'fresh' }));
+    expect(created.snapshot.value).toMatchObject({ type: 'technology', name: 'Halden Technology Program', money: { model: 'none' } });
+    expect(await createProgram(deps, owner, { companyId, partnerType: 'data', from: 'fresh' })).toMatchObject({
+      ok: false, error: 'invalid', fieldErrors: { partnerType: 'Not covered: usually negotiated one by one.' },
+    });
+  });
+
   it('refuses a partner type no program covers, with its reason, and makes nothing', async () => {
     const deps = await setup();
     expect(await createProgram(deps, owner, { companyId, partnerType: 'oem', from: 'fresh' })).toMatchObject({

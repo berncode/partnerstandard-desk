@@ -13,6 +13,6 @@ export function newMapPlan(src: NewMapSource): MapPlan {
   return {
     info: { partnerId: src.partnerId, partnerType: src.partnerType, horizonDays: DEFAULT_HORIZON_DAYS, laterHorizons: [], nextReviewDate: null },
     objectives: [], activities: [], people: [], milestones: [], exitTriggers: [],
-    reviews: [], reviewNumbers: [], reviewItems: [],
+    reviews: [], reviewNumbers: [], reviewItems: [], reviewDeals: [],
   };
 }

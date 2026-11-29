@@ -28,9 +28,11 @@ const named = (label: string, name: string | undefined) => `${label} · ${name?.
 
 /**
  * Each listed program with its title. `names` holds the names read for the twins; a twin whose name couldn't be
- * read is shown by its label alone.
+ * read is shown by its label alone. Any list with an id and a label will do: the Overview's rows have no partner type.
  */
-export function withTitles(listed: readonly ListedProgram[], names: ReadonlyMap<string, string>): ProgramOption[] {
+export function withTitles<P extends Pick<ListedProgram, 'programId' | 'label'>>(
+  listed: readonly P[], names: ReadonlyMap<string, string>,
+): Array<P & { title: string }> {
   return listed.map((p) => {
     const name = names.get(p.programId);
     return { ...p, title: hasTwin(p.programId, p.label, listed) && name !== undefined ? named(p.label, name) : p.label };
