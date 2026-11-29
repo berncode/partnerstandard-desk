@@ -392,13 +392,27 @@ describe('POST /api/test-seed', () => {
     expect(made.status).toBe(200);
     const { dealId } = (await made.json()) as { dealId: string };
     const plain = (await (await post({ fixture: 'deal', partnerId, customer: 'Contoso Retail' })).json()) as { dealId: string };
+    // With a website, as the CRM e2e's deal from before the connection needs it (crm-write.spec.ts).
+    const withSite = (await (await post({ fixture: 'deal', partnerId, customer: 'Lindenhof Bakery', website: 'lindenhof.example' })).json()) as { dealId: string };
     const read = await readDeals(state.deps, anna, { companyId: COMPANY });
     if (!read.ok) throw new Error(read.message);
     expect(read.value.value.deals.find((d) => d.id === dealId)).toMatchObject({ partnerId, customer: 'Northwind', value: 12000, nextStep: 'Demo on Friday', status: 'open' });
-    expect(read.value.value.deals.find((d) => d.id === plain.dealId)).toMatchObject({ partnerId, customer: 'Contoso Retail', value: null, nextStep: '' });
+    expect(read.value.value.deals.find((d) => d.id === plain.dealId)).toMatchObject({ partnerId, customer: 'Contoso Retail', customerWebsite: '', value: null, nextStep: '' });
+    expect(read.value.value.deals.find((d) => d.id === withSite.dealId)).toMatchObject({ partnerId, customer: 'Lindenhof Bakery', customerWebsite: 'lindenhof.example' });
     expect((await post({ fixture: 'deal', customer: 'Northwind' })).status).toBe(400);
     expect((await post({ fixture: 'deal', partnerId })).status).toBe(400);
     expect((await post({ fixture: 'deal', partnerId: 'p_zzzzzzzzzz', customer: 'Northwind' })).status).toBe(500);
+  });
+
+  it('disconnects the test user’s CRM, as Settings’ Disconnect does, and with none connected does nothing (the CRM e2e’s clean-up)', async () => {
+    expect(await (await post({ fixture: 'crmDisconnect' })).json()).toEqual({ disconnected: false });
+    const saved = await state.deps.crmConnections.save({ userId: 'u_anna', companyId: COMPANY, kind: 'twenty', baseUrl: 'http://127.0.0.1:9', key: 'e2e-key-0000' });
+    const out = await post({ fixture: 'crmDisconnect' });
+    expect(out.status).toBe(200);
+    expect(await out.json()).toEqual({ disconnected: true });
+    expect(await state.deps.crmConnections.forCompany(COMPANY)).toMatchObject({ id: saved.id, status: 'off', keyLast4: '' });
+    // Off already: nothing more to do.
+    expect(await (await post({ fixture: 'crmDisconnect' })).json()).toEqual({ disconnected: true });
   });
 
   it('shares a case by a new link, as Share does, and answers its /s/ address; a second share turns the first link off (partner view e2e)', async () => {

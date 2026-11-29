@@ -1,5 +1,5 @@
 import {
-  addDeal, changeMap, changeMarket, changePartner, closeReview, createCase, createMarket, createProgram, openReview, readCase, readCompanyFacts, readPartners,
+  addDeal, changeMap, changeMarket, changePartner, closeReview, createCase, createMarket, createProgram, crmDisconnect, openReview, readCase, readCompanyFacts, readPartners,
   saveCase, saveCompanyFacts, ownerToday, readMap, saveProgram, shareCase, shareSummary, startMap,
 } from '@partner-desk/commands';
 import { addDays, type BusinessCase, EXAMPLES, type MapChange, type PartnerChange, PERSON_ROLES } from '@partner-desk/core';
@@ -40,7 +40,7 @@ const bodySchema = z.object({
    * 100 days ago, as a link nobody opened for that long. `trashMap`: throws `mapId`'s file away as if trashed by hand in
    * Drive; the MAP stays listed and can't be read. `apiKey`: makes an API key for the test user, named `name`, at
    * `level` (default Read only; also propose), as Settings will; the key comes back once. `revokeApiKey`: turns the test user's key
-   * `keyId` off, as Settings' "Turn off" will. `deal`: adds a deal for `partnerId` with `customer` (and `value`,
+   * `keyId` off, as Settings' "Turn off" will. `deal`: adds a deal for `partnerId` with `customer` (and `website`, `value`,
    * `nextStep`) through the commands, as Add deal does. `shareCase`: shares `caseId` by a new link, as Share does, and
    * answers its /s/ address (the token only the owner's screen ever holds). `sentSummary`: opens and closes the first
    * review of `mapId`, held today, then sends its summary (with the scorecard when `includeScorecard`) to the MAP's
@@ -49,19 +49,22 @@ const bodySchema = z.object({
    * program, a deal, a case and two held reviews, so its checks 1 and 3 apply and check 4 does not (`seedOverview`).
    * `quiet`: one reseller (`name`, default "Quietwater Trading") signed 120 days ago straight through the store, so no
    * `markSigned` event exists: a signed partner with nothing for 90 days (`seedQuiet`). With `quietMap`, it also has a MAP
-   * as old, with no activity. `stage` puts it in Onboarding (default) or Growth.
+   * as old, with no activity. `stage` puts it in Onboarding (default) or Growth. `crmDisconnect`: disconnects the test
+   * user's CRM through the commands, as Settings' Disconnect does; with none connected, nothing to do. A CRM e2e's clean-up:
+   * a connection left behind is read by every later run of the job, at a fake Twenty that is gone, and counts as failed.
    */
   fixture: z.enum([
     'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners', 'loseDeals',
     'caseFacts', 'caseProgram', 'exampleCase', 'contact', 'map', 'handEditMap', 'failMapDatesMove', 'ageMapLinks', 'trashMap',
-    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary', 'overview', 'quiet',
+    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary', 'overview', 'quiet', 'crmDisconnect',
   ]),
   /** With `apiKey`: what the key may do. */
   level: z.enum(['read', 'change', 'propose']).optional(),
   /** The key `revokeApiKey` turns off: one of the test user's own. */
   keyId: z.string().max(64).optional(),
-  /** With `deal`: the deal's customer, and its value and next step when given. */
+  /** With `deal`: the deal's customer, and its website, value and next step when given. */
   customer: z.string().max(200).optional(),
+  website: z.string().max(200).optional(),
   value: z.number().nonnegative().optional(),
   nextStep: z.string().max(500).optional(),
   /** The case `shareCase` shares: one of the test user's own. */
@@ -258,12 +261,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ caseId: made.value.caseId });
   }
   if (parsed.data.fixture === 'deal') {
-    const { partnerId, customer, value, nextStep } = parsed.data;
+    const { partnerId, customer, website, value, nextStep } = parsed.data;
     if (!partnerId || !customer) return new NextResponse('Name the partner type and the customer', { status: 400 });
-    const values = { partnerId, customer, ...(value !== undefined ? { value } : {}), ...(nextStep !== undefined ? { nextStep } : {}) };
+    const values = {
+      partnerId, customer, ...(website !== undefined ? { customerWebsite: website } : {}), ...(value !== undefined ? { value } : {}),
+      ...(nextStep !== undefined ? { nextStep } : {}),
+    };
     const out = await addDeal(deps, actor, { companyId, values });
     if (!out.ok) return NextResponse.json({ error: out.error }, { status: 500 });
     return NextResponse.json({ dealId: out.value.entityId });
+  }
+  if (parsed.data.fixture === 'crmDisconnect') {
+    const out = await crmDisconnect(deps, actor, { companyId });
+    // None connected (`not_found`) is as good: nothing is left for the job to read.
+    if (!out.ok && out.error !== 'not_found') return NextResponse.json({ error: out.error }, { status: 500 });
+    return NextResponse.json({ disconnected: out.ok });
   }
   if (parsed.data.fixture === 'shareCase') {
     const { caseId } = parsed.data;

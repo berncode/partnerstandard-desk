@@ -31,7 +31,12 @@ async function tick(page: Page, at: Date) {
 test.describe('connecting Twenty', () => {
   let twenty: FakeTwenty;
   test.beforeEach(async () => { twenty = await startFakeTwenty(); });
-  test.afterEach(async () => { await twenty.close(); });
+  test.afterEach(async ({ page }) => {
+    // A connection left behind is read by every later run of the job, at this fake once it is gone, and counts as failed
+    // in the other CRM spec's runs: off, as Disconnect leaves it. Before any sign-in this does nothing.
+    await page.request.post('/api/test-seed', { data: { fixture: 'crmDisconnect' } });
+    await twenty.close();
+  });
 
   test('connect, add to Twenty, match, read the deals, follow a stage, lose the key, and show a value in another currency', async ({ page }) => {
     // A signed-in owner with the sample book; Litware Group is the partner that has a company in Twenty.
