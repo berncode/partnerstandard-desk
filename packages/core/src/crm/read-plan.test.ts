@@ -129,14 +129,33 @@ describe('planCrmRead', () => {
       expect(planCrmRead(input({ book: b, partners: TWO_TYPES }))).toEqual([put('cr_new1', `type:${ACCOUNT}`)]);
     });
 
-    it('[builder’s call] stays the one a deal has, when its account gets a second partner type', () => {
+    it('stays the one a deal has, when its account gets a second partner type', () => {
       expect(planCrmRead(input({ book: book([deskDeal()]), partners: TWO_TYPES }))).toEqual([]);
     });
 
-    it('[builder’s call] is none when the account has no active partner type: a partner problem instead', () => {
-      expect(planCrmRead(input({ book: book([deskDeal()]), partners: [{ id: RESELLER, accountId: ACCOUNT, active: false }] }))).toEqual([
-        { kind: 'delete', id: 'd_aaaaaa' }, put('cr_new1', `partner:${FABRIKAM}`),
+    it('stays the one a deal has after that type ended, while the account has another active one', () => {
+      const partners = [{ id: RESELLER, accountId: ACCOUNT, active: false }, { id: REFERRAL, accountId: ACCOUNT, active: true }];
+      expect(planCrmRead(input({ book: book([deskDeal()]), partners }))).toEqual([]);
+      const won = book([deskDeal({ status: 'won', stage: null, closedOn: '2026-11-25' })]);
+      expect(planCrmRead(input({ book: won, partners, deals: [crmDeal({ stage: 'CUSTOMER', closeDate: '2026-11-25' })] }))).toEqual([]);
+    });
+
+    it('stays the one a deal has after that type ended, when the account has no active one left', () => {
+      const partners = [{ id: RESELLER, accountId: ACCOUNT, active: false }];
+      expect(planCrmRead(input({ book: book([deskDeal()]), partners }))).toEqual([]);
+      expect(planCrmRead(input({ book: book([deskDeal()]), partners, deals: [crmDeal({ amount: { value: 20000, currency: 'EUR' } })] }))).toEqual([
+        { kind: 'crmSet', id: 'd_aaaaaa', values: { ...VALUES, value: 20000 } },
       ]);
+    });
+
+    it('[builder’s call] is none for a new deal of an account with no active partner type: a partner problem instead', () => {
+      expect(planCrmRead(input({ partners: [{ id: RESELLER, accountId: ACCOUNT, active: false }] }))).toEqual([put('cr_new1', `partner:${FABRIKAM}`)]);
+    });
+
+    it('is a new row’s active type, not the ended type of a row of another account', () => {
+      const partners = [...ONE_TYPE, { id: 'p_endedx', accountId: 'a_other1', active: false }];
+      const b = book([deskDeal({ partnerId: 'p_endedx' })]);
+      expect(planCrmRead(input({ book: b, partners }))).toEqual([{ kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmSet', values: VALUES }]);
     });
 
     it('is none for a deal that names two partner companies: a problem instead', () => {

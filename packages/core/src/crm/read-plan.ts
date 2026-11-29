@@ -77,25 +77,29 @@ function planDeal(deal: CrmDeal, context: Context): DealBookChange[] {
 }
 
 /**
- * The partner type a deal goes to: the one active type of the account its partner company is matched to; with several,
- * the one picked, else the one its row already has; else a problem for a person.
+ * The partner type a deal goes to, of the account its partner company is matched to. A deal Desk already shows under
+ * one of the account's types stays there, whether that type still runs or has ended (ruling, fix round 1): its
+ * Desk-only fields and its history stay with it, and a second type or an exit changes nothing. A new row goes to the
+ * account's one active type; with several, to the one picked; else a person must say.
  */
 function partnerOf(deal: CrmDeal, rows: Deal[], context: Context): PartnerChoice {
   const companies = [...new Set(deal.partnerCompanyIds)];
   if (companies.length > 1) return { ok: false, problem: crmProblemCode('two_partners') };
   const company = companies[0]!;
   const accountId = context.companies.get(company);
-  const types = context.partners.filter((partner) => partner.accountId === accountId && partner.active).map((partner) => partner.id);
-  // [builder's call] An account with no active partner type left counts as no partner: the match points nowhere that
-  // runs. Costs if wrong: an exited partner's changed deal leaves the list, with a problem.
-  if (accountId === undefined || types.length === 0) return { ok: false, problem: crmProblemCode('partner', company) };
-  if (types.length === 1) return { ok: true, partnerId: types[0]! };
+  if (accountId === undefined) return { ok: false, problem: crmProblemCode('partner', company) };
+  const types = context.partners.filter((partner) => partner.accountId === accountId);
+  const kept = rows.find((row) => types.some((partner) => partner.id === row.partnerId));
+  if (kept !== undefined) return { ok: true, partnerId: kept.partnerId };
+
+  const active = types.filter((partner) => partner.active).map((partner) => partner.id);
+  // [builder's call] A new row of an account with no active type left counts as no partner: no type there can take it.
+  // Costs if wrong: an exited partner's new CRM deal stays off the list, with a problem.
+  if (active.length === 0) return { ok: false, problem: crmProblemCode('partner', company) };
+  if (active.length === 1) return { ok: true, partnerId: active[0]! };
   const picked = context.picks.get(deal.id);
-  if (picked !== undefined && types.includes(picked)) return { ok: true, partnerId: picked };
-  // [builder's call] A deal Desk shows under one of the types stays there when its account gets a second type: the
-  // question is for new deals. Costs if wrong: a pick the person would have made otherwise.
-  const kept = rows.find((row) => types.includes(row.partnerId));
-  return kept !== undefined ? { ok: true, partnerId: kept.partnerId } : { ok: false, problem: crmProblemCode('type', accountId) };
+  if (picked !== undefined && active.includes(picked)) return { ok: true, partnerId: picked };
+  return { ok: false, problem: crmProblemCode('type', accountId) };
 }
 
 /** What Desk shows for a CRM deal under `partnerId`, from its row as it is (null: a new row), and the problems it has. */
