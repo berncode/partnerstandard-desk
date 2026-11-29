@@ -47,11 +47,14 @@ const bodySchema = z.object({
    * partner-side people with an email, as Send summary does; no email goes out (the mail reaches everyone and keeps
    * the token), and it answers the review's id and its /r/ address. `overview`: the Overview's partners, a market, a
    * program, a deal, a case and two held reviews, so its checks 1 and 3 apply and check 4 does not (`seedOverview`).
+   * `quiet`: one reseller (`name`, default "Quietwater Trading") signed 120 days ago straight through the store, so no
+   * `markSigned` event exists: a signed partner with nothing for 90 days (`seedQuiet`). With `quietMap`, it also has a MAP
+   * as old, with no activity. `stage` puts it in Onboarding (default) or Growth.
    */
   fixture: z.enum([
     'sample', 'programs', 'handEditFacts', 'handEditProgram', 'programRowIssue', 'trashProgram', 'case', 'handRemovePartner', 'losePartners', 'loseDeals',
     'caseFacts', 'caseProgram', 'exampleCase', 'contact', 'map', 'handEditMap', 'failMapDatesMove', 'ageMapLinks', 'trashMap',
-    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary', 'overview',
+    'apiKey', 'revokeApiKey', 'deal', 'shareCase', 'sentSummary', 'overview', 'quiet',
   ]),
   /** With `apiKey`: what the key may do. */
   level: z.enum(['read', 'change', 'propose']).optional(),
@@ -65,6 +68,10 @@ const bodySchema = z.object({
   caseId: z.string().max(64).optional(),
   /** With `sentSummary`: the summary includes the scorecard. */
   includeScorecard: z.boolean().optional(),
+  /** With `quiet`: the partner also has a MAP, started and last changed 120 days ago, with no activity. */
+  quietMap: z.boolean().optional(),
+  /** With `quiet`: the stage the signed partner is in. */
+  stage: z.enum(['onboarding', 'growth']).optional(),
   /** With `map`: people on both sides with an email, and an objective and an activity each. */
   people: z.boolean().optional(),
   /** With `people` or `contact`: their addresses carry this tag (lena.ortiz+{tag}@example.com), so a test finds its own emails. */
@@ -221,6 +228,7 @@ export async function POST(request: Request) {
   const { companyId } = await companyFor(session);
   if (parsed.data.fixture === 'programs') return seedPrograms(deps, actor, companyId);
   if (parsed.data.fixture === 'overview') return seedOverview(deps, actor, companyId);
+  if (parsed.data.fixture === 'quiet') return seedQuiet(deps, actor, companyId, parsed.data.name ?? 'Quietwater Trading', parsed.data.stage ?? 'onboarding', parsed.data.quietMap === true);
   if (parsed.data.fixture === 'handEditProgram' || parsed.data.fixture === 'programRowIssue' || parsed.data.fixture === 'trashProgram') {
     const { programId } = parsed.data;
     if (!programId) return new NextResponse('Name the program', { status: 400 });
@@ -637,6 +645,44 @@ async function seedOverview(deps: SeedDeps, actor: SeedActor, companyId: string)
     mapIds.push(mapId);
   }
   return NextResponse.json({ marketId, programId, partnerIds, accountIds, mapIds, caseId, dealId });
+}
+
+/**
+ * The `quiet` fixture: one reseller signed 120 days ago, with nothing since. The signing goes straight through the store
+ * (`partnerBooks.apply`), not `changePartner`, so no `markSigned` event is recorded, as for a partner signed before Desk
+ * kept events: only the signing date speaks. With `withMap` it has a MAP too: a signed partner's plan starts on its
+ * signing date (120 days ago), and the directory's last change is set 120 days back, so the MAP counts as no progress. It gets no activity.
+ * [builder's call] The company's name and its stage are options, so a test that seeds two quiet partners, or one in
+ * Growth, can tell them apart. Costs if wrong: two optional fields of a test-only route.
+ */
+async function seedQuiet(deps: SeedDeps, actor: SeedActor, companyId: string, company: string, stage: 'onboarding' | 'growth', withMap: boolean) {
+  const fail = (error: string) => NextResponse.json({ error }, { status: 500 });
+  const today = await ownerToday(deps, actor.userId);
+  // The first read makes the (empty) book.
+  const book = await readPartners(deps, actor, { companyId });
+  if (!book.ok) return fail(book.error);
+  const entry = await deps.directory.partnerBook(companyId);
+  if (!entry) return fail('no_file');
+  const send = (change: PartnerChange) => changePartner(deps, actor, { companyId, change });
+  const account = await send({ kind: 'add', entity: 'account', values: { company, website: 'quietwater.example' } });
+  if (!account.ok || !account.value.entityId) return fail(account.ok ? 'no_id' : account.error);
+  const added = await send({ kind: 'add', entity: 'partner', values: { accountId: account.value.entityId, partnerType: 'reseller' } });
+  if (!added.ok || !added.value.entityId) return fail(added.ok ? 'no_id' : added.error);
+  const partnerId = added.value.entityId;
+  const stored: PartnerChange[] = [
+    { kind: 'markSigned', partnerId, signedDate: addDays(today, -120) },
+    ...(stage === 'growth' ? [{ kind: 'setStage', partnerId, to: 'growth' } as const] : []),
+  ];
+  for (const change of stored) {
+    const out = await deps.partnerBooks.apply({ fileId: entry.fileId }, change, { now: deps.clock(), actor: 'Test seed' });
+    if (!out.ok) return fail(out.error);
+  }
+  if (!withMap) return NextResponse.json({ accountId: account.value.entityId, partnerId });
+  const started = await startMap(deps, actor, { companyId, partnerId });
+  if (!started.ok) return fail(started.error);
+  const { mapId } = started.value;
+  await deps.directory.setMapLastChange(mapId, new Date(Date.parse(deps.clock()) - 120 * 86_400_000).toISOString());
+  return NextResponse.json({ accountId: account.value.entityId, partnerId, mapId });
 }
 
 /** Company facts with a typical customer, saved as the Company facts page saves them. */

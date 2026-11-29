@@ -421,6 +421,7 @@ describe('the guide after the Strategy overview', () => {
       'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
       'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
       'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
       'A check only advises. It changes nothing, and it goes away when the numbers change.',
     ]);
   });
@@ -441,6 +442,13 @@ describe('the guide after the Strategy overview', () => {
     expect(about('programs')).toEqual([
       `On the ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.OVERVIEW_TO_CHECK)} says when a program’s signed partners have no deal after 90 days, or its reviews fall short of their target.`,
     ]);
+  });
+
+  it('exit: the stage can move to Exit from any stage after signing, not one stage at a time', () => {
+    const body = lines('exit').join('\n');
+    expect(body).not.toContain('one stage at a time');
+    expect(body).toContain(`from any stage after signing`);
+    expect(body).toContain(ui(STAGE_LABELS.exit));
   });
 
   it('says where the waiting count shows while Strategy shows', () => {

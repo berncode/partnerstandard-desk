@@ -1,17 +1,18 @@
 // The Overview of all partners (plan strategy overview, Task 4): the inputs of `overviewOf`, gathered from the files, for
 // the Overview page and for agents (`get_overview`). It only reads: it makes no file, records no event and writes nothing.
 import {
-  inRange, joinPlan, levelNames, localTime, OVERVIEW_PERIODS, overviewOf, periodRange,
+  inRange, joinPlan, levelNames, localTime, newMapPlan, OVERVIEW_PERIODS, overviewOf, periodRange, quietPartners,
   type Currency, type DealBook, type IsoDate, type MapReview, type Overview, type OverviewMarket, type OverviewPeriod, type OverviewProgram,
-  type OverviewReview, type PartnerBook, type PeriodRange,
+  type OverviewReview, type PartnerBook, type PeriodRange, type QuietMap,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
 import { can } from './access';
 import type { Actor } from './actor';
 import type { Deps } from './deps';
-import { ownerTimeZone, recordIn, startedOn } from './map-shared';
+import { lastProgress, ownerTimeZone, recordIn, startedOn } from './map-shared';
 import { ownCompanyOnly } from './own-company';
+import { signedInDesk } from './quiet';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, type CommandResult } from './result';
 import { caseOptionsOf, pickedCase } from './reviews';
 import { factsCurrency, logQuietly } from './shared';
@@ -68,10 +69,14 @@ export const readOverview = ownCompanyOnly(async function readOverview(
 
   const { deals, dealsUnread } = await dealsOf(deps, actor, company);
   const [markets, programs] = await Promise.all([marketsOf(deps, actor, company), programsOf(deps, actor, company)]);
-  const { reviews, unreadMaps } = await reviewsOf(deps, actor, company, book, range);
+  const { reviews, unreadMaps, quietMaps } = await reviewsOf(deps, actor, company, book, range);
   const closes = await deps.events.latestByEntity(bookEntry.fileId, 'close');
   const closedOn = Object.fromEntries(Object.entries(closes).map(([partnerId, at]) => [partnerId, localTime(new Date(at), timeZone).date]));
-  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, today, period });
+  // The paper partnership watch (plan 16): the Deals file and the MAPs are the ones already read above, and the signing
+  // events are one read of the log (a database read, no Google read).
+  const quiet = quietPartners({ book, maps: quietMaps, deals, dealsUnread, signedInDesk: await signedInDesk(deps, bookEntry.fileId), today })
+    .map((line) => line.partnerId);
+  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, quiet, today, period });
   const mayRead = (facts: { ownerUserId: string }) => isOwner(actor, facts) && can(actor, 'companyFacts.read', facts);
   const dealsCurrency = deals !== null && deals.deals.length > 0 ? await factsCurrency(deps, company, mayRead) : null;
   return ok({ overview, ...namesOf(overview, book, deals), dealsCurrency });
@@ -79,7 +84,7 @@ export const readOverview = ownCompanyOnly(async function readOverview(
 
 function emptyOverview(company: string, today: string, period: OverviewPeriod): OverviewRead {
   const overview = overviewOf({
-    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, today, period,
+    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today, period,
   });
   return { overview, partners: {}, deals: {}, dealsCurrency: null };
 }
@@ -145,24 +150,39 @@ async function programsOf(deps: Deps, actor: Actor, company: string): Promise<Ov
  * burst of reads for one with many markets]. A MAP whose partner type is gone
  * from Partners, or whose partner was never signed, is not read. One that can't be read is counted in `unreadMaps`.
  * The cases the reviews held in the period check against are read once each, side by side (`caseCurrencies`).
+ * The MAPs of signed partners not in Exit also go to the paper partnership watch as `quietMaps`: the plan and its progress
+ * date, from the read already made. [builder's call] A listed MAP of such a partner that is not read (gone from the
+ * directory, or the read failed) goes in `unreadable`, with the record's facts alone as This week builds one, so its partner
+ * is left out of the watch, never counted as having no MAP. Costs if wrong: a partner whose MAP file is briefly down is
+ * missing from the check that day, and comes back when the file reads again.
  */
 async function reviewsOf(
   deps: Deps, actor: Actor, company: string, book: PartnerBook, range: PeriodRange,
-): Promise<{ reviews: OverviewReview[]; unreadMaps: number }> {
+): Promise<{ reviews: OverviewReview[]; unreadMaps: number; quietMaps: QuietMap[] }> {
   let unreadMaps = 0;
+  const quietMaps: QuietMap[] = [];
   const held: Array<{ review: Omit<OverviewReview, 'currency' | 'caseUnread'>; caseId: string | null }> = [];
   for (const listed of (await deps.directory.maps(company)).filter((m) => isOwner(actor, m))) {
     const found = recordIn(book, listed);
     if (!found || found.record.signedDate === null) continue;
+    // A running partnership's MAP that can't be read is `unreadable` for the watch: the record's facts alone, as This week builds it.
+    const watched = found.record.stage !== 'exit';
+    const unreadable = () => {
+      if (!watched) return;
+      const plan = joinPlan(newMapPlan({ partnerId: listed.partnerId, partnerType: listed.partnerType, contacts: [] }), found.record, startedOn(listed));
+      quietMaps.push({ mapId: listed.mapId, partnerId: listed.partnerId, plan, lastProgressAt: lastProgress(listed), unreadable: true });
+    };
     const entry = await deps.directory.map(listed.mapId);
-    if (!entry) continue;
+    if (!entry) { unreadable(); continue; }
     const read = await deps.maps.read({ fileId: entry.fileId });
     if (!read.ok) {
       unreadMaps += 1;
       failed(deps, entry.fileId, read.error);
+      unreadable();
       continue;
     }
     const plan = joinPlan(read.snapshot.value, found.record, startedOn(entry));
+    if (watched) quietMaps.push({ mapId: listed.mapId, partnerId: listed.partnerId, plan, lastProgressAt: lastProgress(listed), unreadable: false });
     const heldHere = plan.reviews.filter((r): r is MapReview & { heldOn: IsoDate } => r.state === 'held' && r.heldOn !== null);
     // Decided by the controller (decision 12, "as its scorecard shows them"): a held review's case is the one its own page
     // uses (`pickedCase`): its pick, else the newest shared case, else the newest; none when the partnership has no case.
@@ -188,7 +208,7 @@ async function reviewsOf(
     const currency = currencies.get(caseId) ?? null;
     return { ...review, currency, caseUnread: currency === null };
   });
-  return { reviews, unreadMaps };
+  return { reviews, unreadMaps, quietMaps };
 }
 
 /**
@@ -236,6 +256,7 @@ function namesOf(overview: Overview, book: PartnerBook, deals: DealBook | null):
       case 'hypothesisDoesntHold': addRefs(check.reviews); break;
       case 'signedNoDeal': add(check.signed90); add(check.withDeal); break;
       case 'belowTarget': addRefs(check.below); addRefs(check.of); break;
+      case 'noActivity': add(check.partners); break;
       default: {
         // Exhaustive: a check added later must name its partners here, or the screen shows them unnamed.
         const unknown: never = check;

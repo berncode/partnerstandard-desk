@@ -76,12 +76,15 @@ export function latestActivityUpdate(plan: Plan): IsoDate | null {
 }
 
 /** Progress = plan start, the last app event, or the last "Last updated" stamp in the sheet, whichever is latest. */
-export function daysWithoutProgress(plan: Plan, today: IsoDate, lastEventAt: IsoDate | IsoDateTime | null): number {
+export function progressOn(plan: Plan, lastEventAt: IsoDate | IsoDateTime | null): IsoDate {
   const dates = [plan.info.startDate, lastEventAt?.slice(0, 10), latestActivityUpdate(plan)].filter(
     (d): d is string => Boolean(d),
   );
-  const latest = dates.reduce((a, b) => (b > a ? b : a));
-  return Math.max(0, daysBetween(latest, today));
+  return dates.reduce((a, b) => (b > a ? b : a));
+}
+
+export function daysWithoutProgress(plan: Plan, today: IsoDate, lastEventAt: IsoDate | IsoDateTime | null): number {
+  return Math.max(0, daysBetween(progressOn(plan, lastEventAt), today));
 }
 
 export function computeHealth(input: { plan: Plan; today: IsoDate; lastEventAt: IsoDate | IsoDateTime | null }): HealthResult {

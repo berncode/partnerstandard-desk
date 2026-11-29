@@ -88,6 +88,46 @@ describe('OverviewView', () => {
     expect(within(region('Plan against result')).getByRole('button', { name: 'reviews held in the last 12 months: 6' })).toBeInTheDocument();
   });
 
+  describe('the check for partners with no activity for 90 days', () => {
+    const quiet = () => build({ rows: [signed('q1', 'Contoso'), signed('q2', 'Fabrikam'), signed('q3', 'Litware')], quiet: ['p_q1', 'p_q2'] });
+
+    it('shows its row after the four: what Desk sees, what to check, the number and the link to Partners', async () => {
+      render(<OverviewView read={quiet()} />);
+      const checks = within(region('To check'));
+      expect(checks.getByText('2 partners with no activity for 90 days')).toBeInTheDocument();
+      expect(checks.getByText('Pick one step for each on This week.')).toBeInTheDocument();
+      const [row] = checks.getAllByRole('listitem');
+      const count = within(row!).getByRole('button', { name: '2 partners' });
+      expect(count).toHaveAccessibleDescription('2 partners with no activity for 90 days');
+      const link = within(row!).getByRole('link', { name: 'Open Partners' });
+      expect(link).toHaveAttribute('href', '/partners?view=active&activity=none');
+      expect(link).toHaveAttribute('href', partnersAddress({ view: 'active', activity: 'none' }));
+    });
+
+    it('opens the two partners behind its number', async () => {
+      const user = userEvent.setup();
+      render(<OverviewView read={quiet()} />);
+      const [row] = within(region('To check')).getAllByRole('listitem');
+      await user.click(within(row!).getByRole('button', { name: '2 partners' }));
+      expect(within(row!).getByRole('link', { name: /Contoso/ })).toBeInTheDocument();
+      expect(within(row!).getByRole('link', { name: /Fabrikam/ })).toBeInTheDocument();
+      expect(within(row!).queryByRole('link', { name: /Litware/ })).not.toBeInTheDocument();
+    });
+
+    it('comes after the four checks', () => {
+      render(<OverviewView read={withChecks('quarter', '2026-10-15', ['p_s1', 'p_s2'])} />);
+      expect(within(region('To check')).getAllByRole('listitem').map((li) => within(li).getByRole('button').getAttribute('aria-label'))).toEqual([
+        '6 partners', '2 reviews', '5 partners', '3 reviews', '2 partners',
+      ]);
+    });
+
+    it('shows To check for a company with no market and no program', () => {
+      render(<OverviewView read={quiet()} />);
+      expect(screen.getByRole('heading', { name: 'To check' })).toBeInTheDocument();
+      expect(within(region('To check')).queryByText('Nothing to check right now.')).not.toBeInTheDocument();
+    });
+  });
+
   it('hides To check without markets and programs, and says when nothing is to check', () => {
     const { unmount } = render(<OverviewView read={build({ rows: [company('c1', 'Contoso')] })} />);
     expect(screen.queryByRole('heading', { name: 'To check' })).not.toBeInTheDocument();

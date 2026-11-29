@@ -122,7 +122,7 @@ test('after signing a stage moves one back or forward, never back to Recruitment
   await expect(tab(page, 'Reseller')).toHaveAttribute('aria-selected', 'true');
   await expect(stages(page).getByRole('button', { name: 'Recruitment' })).toHaveCount(0);
   await expect(stages(page).getByRole('button', { name: 'Expansion' })).toBeDisabled();
-  await expect(page.getByText("Move one stage at a time. A signed partner can't go back to recruitment.")).toBeVisible();
+  await expect(page.getByText("Move one stage at a time, or to Exit from any stage. A signed partner can't go back to recruitment.")).toBeVisible();
 
   await stages(page).getByRole('button', { name: 'Growth' }).click();
   await expect(current(stages(page))).toContainText('Growth');
@@ -325,6 +325,28 @@ test('one company shows one header, one contacts list and a tab per partner type
   await saved;
   await expect(tab(page, 'Referral Partner')).toHaveAttribute('aria-selected', 'true');
   await expect(current(steps(page))).toHaveText('Discovery call');
+});
+
+test('a partner in Onboarding moves straight to Exit on the stepper, and Undo puts it back in Onboarding', async ({ page }) => {
+  const ids = await openPartner(page, 'tailspin');
+  await page.waitForLoadState('networkidle');
+  await expect(current(stages(page))).toContainText('Onboarding');
+  // Exit is not the next stage from Onboarding, and it is still offered: any signed stage may start the exit.
+  await expect(stages(page).getByRole('button', { name: 'Exit' })).toBeEnabled();
+  const toExit = actionAnswer(page, '"to":"exit"');
+  await stages(page).getByRole('button', { name: 'Exit' }).click();
+  await expect(current(stages(page))).toContainText('Exit');
+  await expect(page.getByText('The exit is under way. Use Mark exited when it’s done.')).toBeVisible();
+  await toExit;
+
+  // Undo brings it back to Onboarding, as the toast of the move offers.
+  const back = actionAnswer(page, '"to":"onboarding"');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await back;
+  await expect(current(stages(page))).toContainText('Onboarding');
+  await page.goto(`/partners/${ids.accountIds[SAMPLE.tailspin]}`);
+  await page.waitForLoadState('networkidle');
+  await expect(current(stages(page))).toContainText('Onboarding');
 });
 
 test('Undo signing on a Growth partner goes back to Recruitment, step MAP', async ({ page }) => {

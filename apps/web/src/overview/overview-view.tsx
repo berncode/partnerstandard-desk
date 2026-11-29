@@ -35,14 +35,15 @@ function nothingYet({ overview, partners }: OverviewRead): boolean {
 }
 
 /**
- * The Overview's blocks. "To check" shows once the company has a market or a program, since the checks are about them
+ * The Overview's blocks. "To check" shows once the company has a market or a program, since the checks are about them,
+ * or when the check for partners with no activity is there (it is about the partners, not a market)
  * (decision 16). Each number that opens a short list keeps it open until it is clicked again, the page is left, or
  * the period changes: a new period starts the blocks again, every list shut.
  */
 export function OverviewView({ read }: { read: OverviewRead }) {
   const { overview } = read;
   const titles = programTitles(overview);
-  const checks = overview.markets.length > 0 || overview.programs.some((p) => p.programId !== null);
+  const checks = overview.markets.length > 0 || overview.programs.some((p) => p.programId !== null) || overview.checks.some((c) => c.kind === 'noActivity');
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {nothingYet(read) && (

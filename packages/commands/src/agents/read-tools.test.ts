@@ -432,6 +432,37 @@ describe('the read tools', () => {
     expect(AGENT_TOOLS.find((t) => t.name === 'this_week')!.description).toMatch(/registrations/);
   });
 
+  /** Two partners: one signed 120 days ago straight through the store (quiet), one signed through changePartner today. */
+  async function withQuiet() {
+    const { deps, ctx } = await setup();
+    const quiet = await addPartner(deps, anna, ANNA_CO, 'Quiet Co');
+    const busy = await addPartner(deps, anna, ANNA_CO, 'Busy Co');
+    await partnerChange(deps, anna, ANNA_CO, { kind: 'markSigned', partnerId: busy.partnerId, signedDate: '2026-06-30' });
+    const book = (await deps.directory.partnerBook(ANNA_CO))!;
+    const signed = await deps.partnerBooks.apply({ fileId: book.fileId }, { kind: 'markSigned', partnerId: quiet.partnerId, signedDate: '2026-06-30' }, { now: '2026-06-30T08:00:00.000Z', actor: 'Hand' });
+    if (!signed.ok) throw new Error('setup');
+    return { deps, ctx, quiet, busy };
+  }
+
+  it('this_week answers the quiet partners, and says so in its description', async () => {
+    const { ctx, quiet } = await withQuiet();
+    const week = value(await runTool(ctx, 'this_week', {})) as { quiet: Array<{ partnerId: string }> };
+    expect(week.quiet.map((q) => q.partnerId)).toEqual([quiet.partnerId]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'this_week')!.description).toMatch(/quiet/);
+  });
+
+  it('list_partners with quiet: true lists only the quiet partner, and without it all rows, with no extra read', async () => {
+    const { deps, ctx, quiet } = await withQuiet();
+    type Page = { items: PartnerRow[] };
+    const dealsRead = vi.spyOn(deps.dealBooks, 'read');
+    const all = value(await runTool(ctx, 'list_partners', {})) as Page;
+    expect(all.items).toHaveLength(2);
+    expect(dealsRead).not.toHaveBeenCalled();
+    const only = value(await runTool(ctx, 'list_partners', { quiet: true })) as Page;
+    expect(only.items.map((r) => r.partnerId)).toEqual([quiet.partnerId]);
+    expect(AGENT_TOOLS.find((t) => t.name === 'list_partners')!.description).toMatch(/quiet/);
+  });
+
   it('list_deals answers an empty list for a company without deals, and never Ben\'s deals to Anna', async () => {
     const { deps, ctx } = await setup();
     expect(value(await runTool(ctx, 'list_deals', {}))).toEqual({ items: [], nextCursor: null });

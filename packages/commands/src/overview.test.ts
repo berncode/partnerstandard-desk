@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HypothesisAnswer, MapChange, ScoreKey } from '@partner-desk/core';
+import { OVERVIEW_PERIODS, type HypothesisAnswer, type MapChange, type ScoreKey } from '@partner-desk/core';
 import { can } from './access';
 import type { Actor } from './actor';
 import { createCase, shareCase } from './cases';
@@ -7,6 +7,7 @@ import { addDeal } from './deals';
 import { changeMap, startMap } from './maps';
 import { archiveMarket, changeMarket, createMarket } from './markets';
 import { readOverview } from './overview';
+import { readQuietPartners } from './quiet';
 import { changePartner, readPartners } from './partners';
 import { createProgram, readCompanyFacts, saveCompanyFacts } from './programs';
 import { closeReview, openReview } from './reviews';
@@ -405,6 +406,92 @@ describe('readOverview', () => {
     expect(read.deals[dealIds[0]!]).toEqual({ customer: 'Kestrel Bakery', name: 'SECRET rollout', partnerId: signed.partnerId, value: 900 });
     expect(read.deals[dealIds[2]!]).toEqual({ customer: 'Old Mill', name: '', partnerId: signed.partnerId, value: null });
     for (const d of Object.values(read.deals)) expect(read.partners[d.partnerId]).toBeDefined();
+  });
+
+  describe('the partners with no activity for 90 days', () => {
+    /** Signed 120 days before TEST_NOW straight through the store: no event, so the signing date alone counts. */
+    async function signedLongAgo(deps: TestDeps, partnerId: string) {
+      const book = (await deps.directory.partnerBook(companyId))!;
+      const done = await deps.partnerBooks.apply({ fileId: book.fileId }, { kind: 'markSigned', partnerId, signedDate: '2026-06-30' }, { now: '2026-06-30T08:00:00.000Z', actor: 'Hand' });
+      if (!done.ok) throw new Error('setup');
+    }
+
+    it('holds the id and the name of a partner type signed 120 days ago with no MAP', async () => {
+      const deps = await setup();
+      const quiet = await addPartner(deps, 'Contoso');
+      await signedLongAgo(deps, quiet.partnerId);
+      const recent = await addPartner(deps, 'Northwind');
+      await partnerChange(deps, { kind: 'markSigned', partnerId: recent.partnerId, signedDate: '2026-10-20' });
+
+      const read = value(await readOverview(deps, owner, { companyId }));
+
+      expect(read.overview.checks).toEqual([{ kind: 'noActivity', partners: [quiet.partnerId] }]);
+      expect(read.partners[quiet.partnerId]).toMatchObject({ company: 'Contoso' });
+    });
+
+    it('holds as of today, whatever the period', async () => {
+      const deps = await setup();
+      const quiet = await addPartner(deps, 'Contoso');
+      await signedLongAgo(deps, quiet.partnerId);
+      for (const period of OVERVIEW_PERIODS) {
+        expect(value(await readOverview(deps, owner, { companyId, period })).overview.checks).toEqual([{ kind: 'noActivity', partners: [quiet.partnerId] }]);
+      }
+    });
+
+    it('leaves out a partner whose MAP cannot be read, or is gone from the directory', async () => {
+      const deps = await setup();
+      const unread = await withMap(deps, 'Contoso', { signed: false });
+      const gone = await withMap(deps, 'Northwind', { signed: false });
+      await signedLongAgo(deps, unread.partnerId);
+      await signedLongAgo(deps, gone.partnerId);
+      const file = await mapFile(deps, unread.mapId);
+      const read = deps.maps.read.bind(deps.maps);
+      vi.spyOn(deps.maps, 'read').mockImplementation(async (ref) => (ref.fileId === file ? FAILED : read(ref)));
+      const directoryMap = deps.directory.map.bind(deps.directory);
+      vi.spyOn(deps.directory, 'map').mockImplementation(async (id) => (id === gone.mapId ? null : directoryMap(id)));
+
+      expect(value(await readOverview(deps, owner, { companyId })).overview.checks).toEqual([]);
+    });
+
+    it('leaves out a partner signed 120 days ago whose MAP reads and was started today', async () => {
+      const deps = await setup();
+      const moving = await withMap(deps, 'Contoso', { signed: false });
+      await signedLongAgo(deps, moving.partnerId);
+
+      expect(value(await readOverview(deps, owner, { companyId })).overview.checks).toEqual([]);
+    });
+
+    it('counts the same partners as the list its link opens, on a mix of no MAP, a MAP that reads, a failed MAP and a MAP gone', async () => {
+      const deps = await setup();
+      const none = await addPartner(deps, 'Alpha');
+      const reads = await withMap(deps, 'Beta', { signed: false });
+      const failed = await withMap(deps, 'Gamma', { signed: false });
+      const gone = await withMap(deps, 'Delta', { signed: false });
+      for (const p of [none, reads, failed, gone]) await signedLongAgo(deps, p.partnerId);
+      const file = await mapFile(deps, failed.mapId);
+      const read = deps.maps.read.bind(deps.maps);
+      vi.spyOn(deps.maps, 'read').mockImplementation(async (ref) => (ref.fileId === file ? FAILED : read(ref)));
+      const directoryMap = deps.directory.map.bind(deps.directory);
+      vi.spyOn(deps.directory, 'map').mockImplementation(async (id) => (id === gone.mapId ? null : directoryMap(id)));
+
+      const overview = value(await readOverview(deps, owner, { companyId })).overview;
+      const list = value(await readQuietPartners(deps, owner, { companyId })).map((l) => l.partnerId);
+
+      expect(list).toEqual([none.partnerId]);
+      expect(overview.checks).toEqual([{ kind: 'noActivity', partners: list }]);
+    });
+
+    it('leaves everyone out when the Deals file cannot be read', async () => {
+      const deps = await setup();
+      const quiet = await addPartner(deps, 'Contoso');
+      await signedLongAgo(deps, quiet.partnerId);
+      value(await addDeal(deps, owner, { companyId, values: { partnerId: quiet.partnerId, customer: 'Fourth Coffee' } }));
+      const fileId = (await deps.directory.dealBook(companyId))!.fileId;
+      const read = deps.dealBooks.read.bind(deps.dealBooks);
+      vi.spyOn(deps.dealBooks, 'read').mockImplementation(async (ref) => (ref.fileId === fileId ? FAILED : read(ref)));
+
+      expect(value(await readOverview(deps, owner, { companyId })).overview.checks).toEqual([]);
+    });
   });
 
   it('lets a viewer and an agent at every level read it, and nobody at a partner', async () => {

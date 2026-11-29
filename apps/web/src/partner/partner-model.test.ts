@@ -1,4 +1,5 @@
 import type { Hypothesis } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
 import { aPartner as partner, anAccount, call, marketLink, sampleBook, sampleMarket } from '@partner-desk/core/test-builders';
 import { describe, expect, it } from 'vitest';
 import {
@@ -136,7 +137,7 @@ describe('stageBoxes', () => {
     ]);
   });
 
-  it('after signing, the neighbors can be chosen, never Recruitment', () => {
+  it('after signing, the neighbors and Exit can be chosen, never Recruitment', () => {
     const growth = { ...signed, stage: 'growth' as const };
     const boxes = stageBoxes(growth, false);
     expect(boxes.map((b) => [b.stage, b.state, b.movable, b.blocked])).toEqual([
@@ -144,8 +145,9 @@ describe('stageBoxes', () => {
       ['onboarding', 'done', true, null],
       ['growth', 'current', false, null],
       ['expansion', 'later', true, null],
-      ['exit', 'later', true, 'Move one stage at a time.'],
+      ['exit', 'later', true, null],
     ]);
+    expect(stageBoxes(signed, false).find((b) => b.stage === 'expansion')?.blocked).toBe('Move one stage at a time.');
     expect(stageBoxes(signed, false).find((b) => b.stage === 'onboarding')?.state).toBe('current');
   });
 
@@ -190,7 +192,7 @@ describe('stepperHint', () => {
   it('says in words why the disabled steps and stages are disabled', () => {
     expect(stepperHint(partner(), false)).toBe('Move one step at a time. Mark signed moves a partner to Onboarding.');
     expect(stepperHint(partner({ closed: 'no' }), false)).toBe('Reopen this partner before you move it.');
-    expect(stepperHint(signed, false)).toBe("Move one stage at a time. A signed partner can't go back to recruitment.");
+    expect(stepperHint(signed, false)).toBe(`${COPY.STAGE_MOVES_HINT} ${COPY.NO_BACK_TO_RECRUITMENT}`);
     expect(stepperHint({ ...signed, exitedDate: '2026-10-21', stage: 'exit' }, false)).toBeNull();
     expect(stepperHint(partner(), true)).toBeNull();
   });

@@ -248,6 +248,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
       'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
       'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
+      `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
       'A check only advises. It changes nothing, and it goes away when the numbers change.',
     ],
   },
@@ -532,7 +533,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.MARK_EXITED] },
     ],
     steps: [
-      `While the exit is under way, you can move the stage to ${ui(S.exit)} on the stepper, one stage at a time.`,
+      `You can start the exit from any stage after signing: move the stage to ${ui(S.exit)} on the stepper.`,
       `Click ${ui(COPY.MARK_EXITED)}, fill in the ${ui(COPY.FIELD_EXIT_DATE)} and the ${ui(COPY.FIELD_REASON)}, and click ${ui(COPY.MARK_EXITED)}.`,
       `Wrong date or reason? Click ${ui(COPY.CORRECT_EXIT)}, change them and click ${ui(COPY.CORRECT_EXIT)}.`,
       `Open the partner’s market and, on ${ui(COPY.TAB_HYPOTHESES)}, change the partner hypothesis with what you learned.`,
@@ -552,9 +553,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS] },
     ],
     steps: [
-      `Open ${ui(COPY.NAV_THIS_WEEK)} and work down its four lists: ${ui(COPY.WEEK_REVIEWS)}, ${ui(COPY.WEEK_NEED)}, ${ui(COPY.WEEK_DUE)} and ${ui(COPY.WEEK_WAITING)}.`,
+      `Open ${ui(COPY.NAV_THIS_WEEK)} and work down its lists: ${ui(COPY.WEEK_REVIEWS)}, ${ui(COPY.WEEK_NEED)}, ${ui(COPY.WEEK_DUE)}, ${ui(COPY.WEEK_WAITING)} and, when a signed partner has gone quiet, ${ui(COPY.WEEK_QUIET)}.`,
       `Click ${ui(COPY.WEEK_MARK_DONE)} next to an activity you finished.`,
+      `Under ${ui(COPY.WEEK_QUIET)}, pick one step for each partner: ${ui(COPY.WEEK_QUIET_ADD_STEP)}, ${ui(COPY.WEEK_QUIET_SCHEDULE)} or ${ui(COPY.WEEK_QUIET_EXIT)}.`,
       `On ${ui(COPY.NAV_PARTNERS)}, switch between ${ui(VIEW_LABELS.potential)} (in Recruitment), ${ui(VIEW_LABELS.active)} (signed) and ${ui(VIEW_LABELS.closed)} (closed or exited).`,
+      `In ${ui(VIEW_LABELS.active)}, click ${ui(COPY.FILTER_NO_ACTIVITY)} to see only the partners that list shows.`,
       `Filter by partner type, market, program or stage, and switch between ${ui(COPY.LAYOUT_LIST)} and ${ui(COPY.LAYOUT_BOARD)}. In the list, ${ui(COPY.SORT_BY_MAP_HEALTH)} puts the partners that need you first.`,
     ],
     appDoes: [
@@ -562,6 +565,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_NEED)}: a MAP that is at risk or off track, an exit trigger to watch, or a MAP whose health changed since Monday’s email.`,
       `${ui(COPY.WEEK_DUE)}: open activities on your side or joint ones, due by Sunday or overdue.`,
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
+      `${ui(COPY.WEEK_QUIET)}: a signed partner with no change to its MAP, no deal or registration and no held business review for 90 days. A partner in ${ui(S.exit)} isn’t listed. Preparing a review doesn’t count.`,
+      `${ui(COPY.WEEK_QUIET_ADD_STEP)} adds a step to the partner’s MAP, ${ui(COPY.WEEK_QUIET_SCHEDULE)} sets its next review date, and ${ui(COPY.WEEK_QUIET_EXIT)} asks you first, then moves the partner to ${ui(S.exit)}. ${ui(COPY.UNDO)} on the first two takes back the step or the date, and the partner stays off the list, since its MAP changed. ${ui(COPY.UNDO)} on the exit puts the partner back in its stage and on the list.`,
       `${ui(COPY.WEEK_REGISTRATIONS)} come first when any wait: each one with the time you promised to answer by.`,
       `${ui(COPY.WEEK_PROPOSALS)} come next: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes. The sidebar shows how many registrations and proposals wait, beside ${ui(COPY.NAV_THIS_WEEK)}.`,
       `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,
