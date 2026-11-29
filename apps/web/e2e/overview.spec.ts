@@ -196,3 +196,29 @@ test('a phone shows the switch in the panel and the Overview with no sideways sc
     expect(box.x + box.width, scrolled).toBeLessThanOrEqual(width);
   }
 });
+
+test('To check counts a signed partner with no activity for 90 days as its fifth check, and its link opens Partners with the filter on', async ({ page }) => {
+  await signIn(page, 'Overview Quiet');
+  await seed(page);
+  // The overview's three program partners were signed in the app today (their signing events are new), so only this one is quiet.
+  const quiet = await page.request.post('/api/test-seed', { data: { fixture: 'quiet' } });
+  expect(quiet.ok(), await quiet.text()).toBe(true);
+  await open(page, '/overview');
+
+  // Checks 1 and 3 first, then the fifth, with the one partner behind its number.
+  const rows = block(page, COPY.OVERVIEW_TO_CHECK).getByRole('listitem');
+  await expect(rows.first()).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  const row = rows.filter({ hasText: COPY.OVERVIEW_CHECK_QUIET(1) });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(COPY.OVERVIEW_CHECK_QUIET_TODO);
+  await row.getByRole('button', { name: COPY.OVERVIEW_CHECK_PARTNERS(1) }).click();
+  await expect(row.getByRole('link', { name: 'Quietwater Trading as reseller' })).toBeVisible();
+
+  await row.getByRole('link', { name: COPY.OVERVIEW_CHECK_OPEN(COPY.NAV_PARTNERS) }).click();
+  await expect(page).toHaveURL(/\/partners\?view=active&activity=none$/);
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('button', { name: COPY.FILTER_NO_ACTIVITY })).toHaveAttribute('aria-pressed', 'true');
+  await expect(main(page).getByTestId('partner-row')).toHaveCount(1);
+  await expect(main(page).getByTestId('partner-row').first()).toContainText('Quietwater Trading');
+});

@@ -22,7 +22,7 @@ function bookOf(list: Array<ReturnType<typeof p>>, over: Record<string, unknown>
 }
 function input(over: Partial<OverviewInput> = {}): OverviewInput {
   return {
-    book: bookOf([]), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0,
+    book: bookOf([]), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [],
     today: TODAY, period: 'quarter', ...over,
   };
 }

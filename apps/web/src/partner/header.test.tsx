@@ -140,7 +140,8 @@ describe('the stage stepper', () => {
     expect(within(stages()).getByText('Signed 15 Sep 2026')).toBeInTheDocument();
     expect(within(stages()).queryByText('MAP')).toBeNull();
     expect(within(stages()).getByRole('button', { name: 'Expansion' })).toBeDisabled();
-    expect(screen.getByText("Move one stage at a time. A signed partner can't go back to recruitment.")).toBeInTheDocument();
+    expect(within(stages()).getByRole('button', { name: 'Exit' })).toBeEnabled();
+    expect(screen.getByText("Move one stage at a time, or to Exit from any stage. A signed partner can't go back to recruitment.")).toBeInTheDocument();
     await user.click(within(stages()).getByRole('button', { name: 'Growth' }));
     expect(dispatched.at(-1)?.change).toEqual({ kind: 'setStage', partnerId: 'p_abc123', to: 'growth' });
     expect(within(stages()).getByRole('button', { name: 'Onboarding' })).toBeEnabled();

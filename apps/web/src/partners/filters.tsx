@@ -63,7 +63,8 @@ export function ViewTabs({ view, counts, onChange, children }: {
 
 /**
  * Partner type, market, program (once the company has one), stage (the stage choices are the view's own) and MAP
- * health (once a partner type has a MAP, with the order by it), and the list and board switch.
+ * health (once a partner type has a MAP, with the order by it), the filter for no activity for 90 days (Active only),
+ * and the list and board switch.
  */
 export function FilterBar({ query, markets, programs = [], programsListed = true, mapHealth = false, onChange }: {
   query: PartnerQuery; markets: readonly MarketOption[]; programs?: readonly ProgramOption[];
@@ -116,6 +117,14 @@ export function FilterBar({ query, markets, programs = [], programsListed = true
             </button>
           )}
         </>
+      )}
+      {query.view === 'active' && (
+        // [builder's call] One choice, so a button that is pressed while it is on (as the order by MAP health is), not a select
+        // with an "all" option that would need words of its own. Costs if wrong: a select and one more line of copy.
+        <button type="button" aria-pressed={query.activity === 'none'} onClick={() => onChange({ activity: query.activity === 'none' ? null : 'none' })}
+          className="h-8 rounded-lg border border-line px-3 text-sm font-medium text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-strong">
+          {COPY.FILTER_NO_ACTIVITY}
+        </button>
       )}
       {hasBoard(query.view) && <LayoutSwitch layout={query.layout} onChange={(layout) => onChange({ layout })} />}
     </div>

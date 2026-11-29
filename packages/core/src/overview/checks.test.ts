@@ -19,7 +19,7 @@ function input(partners: Array<ReturnType<typeof p>>, over: Partial<OverviewInpu
       accounts: partners.map((x) => x.account), partners: partners.map((x) => x.partner), people: [], calls: [], qualifications: [],
       marketLinks: links.map(([n, marketId, hypothesisId], i) => marketLink({ id: `ml_${i}`, partnerId: `p_${n}`, marketId, hypothesisId: hypothesisId ?? null })),
     }),
-    deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, today: TODAY, period: 'quarter', ...over,
+    deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', ...over,
   };
 }
 const market = (id: string, hyp: OverviewMarket['hypotheses'] = null): OverviewMarket => ({ marketId: id, displayName: id.toUpperCase(), hypotheses: hyp });
@@ -37,6 +37,22 @@ const deal = (partnerId: string): Deal => ({
 const dealBook = (deals: Deal[]) => ({ companyId: 'co_abcdefghij', deals, registrations: [], dealFlows: [] });
 const run = (i: OverviewInput) => overviewChecks(i, overviewNumbers(i));
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+describe('check 5: partners with no activity', () => {
+  const two = [p(1), p(2)];
+  it('fires after the four for the partner ids it is given', () => {
+    const i = input([...two, ...range(3, 7).map((n) => p(n, { step: 'qualification' }))], { markets: [market('m_1')], quiet: ['p_1', 'p_2'] },
+      range(3, 7).map((n) => [n, 'm_1'] as [number, string]));
+    expect(run(i).map((c) => c.kind)).toEqual(['marketNoSigned', 'noActivity']);
+    expect(run(i)[1]).toEqual({ kind: 'noActivity', partners: ['p_1', 'p_2'] });
+  });
+  it('fires with no market or program', () => {
+    expect(run(input(two, { quiet: ['p_1', 'p_2'] }))).toEqual([{ kind: 'noActivity', partners: ['p_1', 'p_2'] }]);
+  });
+  it('does not fire for an empty list', () => {
+    expect(run(input(two, { quiet: [] }))).toEqual([]);
+  });
+});
 
 describe('check 1: a market where none signed', () => {
   const reached = (n: number, over: Partial<Partner> = {}) => range(1, n).map((i) => p(i, { step: 'qualification', ...over }));
@@ -186,7 +202,7 @@ describe('order and join', () => {
       deals: dealBook([deal('p_6')]),
       reviews: [review(1, 1, no), review(2, 1, no), ...range(6, 8).map((n) => review(n, 1, { numbers: won(5, 1) })), ...range(9, 11).map((n) => review(n, 1, { numbers: won(5, 1) }))],
     }, links);
-    const kinds = run(i).map((c) => `${c.kind}:${'marketId' in c ? c.marketId : c.programId}`);
+    const kinds = run(i).map((c) => `${c.kind}:${'marketId' in c ? c.marketId : 'programId' in c ? c.programId : ''}`);
     expect(kinds).toEqual([
       'marketNoSigned:m_b', 'marketNoSigned:m_a', 'hypothesisDoesntHold:m_b', 'hypothesisDoesntHold:m_a', 'signedNoDeal:pg_b', 'signedNoDeal:pg_a',
       'belowTarget:pg_b', 'belowTarget:pg_a',

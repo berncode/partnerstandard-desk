@@ -1,6 +1,6 @@
 import {
   changePartner, hashToken, listCases, listMaps, listPrograms, ownerToday, readCase, readCaseSources, readCompanyFacts, readDeals, readMap, readMarket,
-  readOverview, readPartners, readProgram, refreshProgramOutputs, type Actor,
+  readOverview, readPartners, readProgram, readQuietPartners, refreshProgramOutputs, type Actor,
 } from '@partner-desk/commands';
 import { addDays, simulateCase, viewOf, type PartnerBook } from '@partner-desk/core';
 import { SHEET_COPY } from '@partner-desk/copy';
@@ -232,6 +232,47 @@ describe('POST /api/test-seed', () => {
         { programId: body.programIds[1], label: 'Reseller · DACH', partnerType: 'reseller' },
       ],
     });
+  });
+
+  it('quiet: one reseller signed 120 days ago straight through the store, with no signing event and no MAP, listed as quiet (paper partnership e2e)', async () => {
+    const response = await post({ fixture: 'quiet' });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['accountId', 'partnerId']);
+    const today = await ownerToday(state.deps, 'u_anna');
+    const read = await readPartners(state.deps, anna, { companyId: COMPANY });
+    if (!read.ok) throw new Error(read.message);
+    expect(read.value.value.partners).toEqual([expect.objectContaining({
+      id: body.partnerId, accountId: body.accountId, partnerType: 'reseller', stage: 'onboarding', signedDate: addDays(today, -120), exitedDate: null,
+    })]);
+    // Signed through the store: the app recorded no `markSigned` for it, so the signing date alone counts.
+    const file = await state.deps.directory.partnerBook(COMPANY);
+    expect(await state.deps.events.latestByEntity(file!.fileId, 'markSigned')).toEqual({});
+    expect(await state.deps.directory.maps(COMPANY)).toEqual([]);
+    const quiet = await readQuietPartners(state.deps, anna, { companyId: COMPANY });
+    if (!quiet.ok) throw new Error(quiet.message);
+    expect(quiet.value.map((l) => [l.partnerId, l.mapId])).toEqual([[body.partnerId, null]]);
+  });
+
+  it('quiet with a MAP and a stage: the MAP is 120 days old too, with no activity, and the partner stays quiet; the company can be named', async () => {
+    const response = await post({ fixture: 'quiet', quietMap: true, stage: 'growth', name: 'Quietwater Trading' });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { accountId: string; partnerId: string; mapId: string };
+    expect(Object.keys(body).sort()).toEqual(['accountId', 'mapId', 'partnerId']);
+    const today = await ownerToday(state.deps, 'u_anna');
+    const read = await readPartners(state.deps, anna, { companyId: COMPANY });
+    if (!read.ok) throw new Error(read.message);
+    expect(read.value.value.accounts.map((a) => a.company)).toEqual(['Quietwater Trading']);
+    expect(read.value.value.partners).toEqual([expect.objectContaining({ stage: 'growth', signedDate: addDays(today, -120) })]);
+    const entry = (await state.deps.directory.maps(COMPANY)).find((m) => m.mapId === body.mapId);
+    expect(entry?.lastChangeAt?.slice(0, 10)).toBe(addDays(today, -120));
+    const map = await readMap(state.deps, anna, { mapId: body.mapId });
+    if (!map.ok) throw new Error(map.message);
+    expect(map.value.value.activities).toEqual([]);
+    expect(map.value.info.startDate).toBe(addDays(today, -120));
+    const quiet = await readQuietPartners(state.deps, anna, { companyId: COMPANY });
+    if (!quiet.ok) throw new Error(quiet.message);
+    expect(quiet.value.map((l) => [l.partnerId, l.mapId])).toEqual([[body.partnerId, body.mapId]]);
   });
 
   it('makes the Overview’s market, program, deal, case and two held reviews: checks 1 and 3 apply, not 4 (overview e2e)', async () => {

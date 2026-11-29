@@ -1,7 +1,7 @@
 // The read tools (spec 5.1): each runs one read command with the agent's own company, and answers what it returns.
 import {
   DEAL_STATUSES, type Deal, type DealBook, dealFlowOf, type DealLines, leadsOf, shownLead, type ShownLead, OVERVIEW_PERIODS, PROPOSAL_STATUSES, REGISTRATION_STATES, type ClosedAs, type Health, type IsoDate, type IsoDateTime,
-  type PartnerBook, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
+  type PartnerBook, QUIET_DAYS, type ProposalKind, type ProposalStatus, sortDeals, withShownStage, type ThisWeek,
 } from '@partner-desk/core';
 import { OPERATING_MODELS, PARTNER_CATEGORIES, PARTNER_TYPES, partnerTypesIn, STAGES, type PartnerType, type RecruitmentStep, type Stage } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
@@ -17,6 +17,7 @@ import { readRegistrations } from '../registrations';
 import { readOverview, type OverviewRead } from '../overview';
 import { ok, type CommandResult } from '../result';
 import { listReviews, readReview, type ReviewDeals, type ReviewLine, type ReviewRead } from '../reviews';
+import { readQuietPartners } from '../quiet';
 import { readThisWeek, type WeekRegistration } from '../this-week';
 import type { AgentContext } from './context';
 import { page } from './paging';
@@ -209,7 +210,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'this_week', title: 'This week', level: 'read', rest: { method: 'GET', path: '/this-week' },
     description: 'What needs the partner manager this week: business reviews coming up, partnerships that need attention, '
-      + 'MAP activities due, and partners waiting in recruitment. Each item has its mapId or partnerId for get_map or list_partners. '
+      + 'MAP activities due, and partners waiting in recruitment. quiet lists the signed partners with no activity for '
+      + `${QUIET_DAYS} days (nothing in their MAP, deals or reviews, and signed that long ago). Each item has its mapId or partnerId for get_map or list_partners. `
       + 'proposalsWaiting counts the proposals, from all agents, that wait for the person. '
       + 'registrations lists the deal registrations that wait for the company\'s answer (registrationId, partnerId, customer, '
       + 'answerBy, late), the earliest answer first; a person answers them in PartnerStandard Desk.',
@@ -220,8 +222,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       const waiting = await countProposals(ctx.deps, ctx.actor);
       if (!waiting.ok) return waiting;
       // The person's proposal cards are the screen's; an agent reads its own through list_proposals.
-      const { reviews, needYou, due, waiting: inRecruitment, registrations } = week.value;
-      return ok({ reviews, needYou, due, waiting: inRecruitment, registrations, proposalsWaiting: waiting.value.total });
+      const { reviews, needYou, due, waiting: inRecruitment, quiet, registrations } = week.value;
+      return ok({ reviews, needYou, due, waiting: inRecruitment, quiet, registrations, proposalsWaiting: waiting.value.total });
     },
   }),
   // [builder's call] The wording of which numbers are lists of ids (the counts a person opens) and which are plain
@@ -236,7 +238,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'partner hypothesis doesn\'t hold, signed partners without a deal after 90 days, reviews below their target). period: '
       + 'quarter (default), last-quarter or last-12-months. Each count a person can open is a list of partner, review or deal '
       + 'ids, and partners and deals name them; a market\'s counts, the deal values, the reviews\' targets and actuals, '
-      + 'waiting and unread are plain numbers. A check advises; a person decides what to change.',
+      + 'waiting and unread are plain numbers. A check advises; a person decides what to change. The check noActivity lists the '
+      + `signed partners with no activity for ${QUIET_DAYS} days (partner ids), as of today, whatever the period.`,
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),
@@ -244,21 +247,31 @@ export const READ_TOOLS: readonly AgentTool[] = [
   tool({
     name: 'list_partners', title: 'List partners', level: 'read', rest: { method: 'GET', path: '/partners' },
     description: 'The partners, one row per partner type of a company: accountId, partnerId, name, partner type, stage, step, '
-      + 'MAP health and next date. Filter by stage, partnerType or marketId. Paged: pass nextCursor as cursor. '
+      + 'MAP health and next date. Filter by stage, partnerType or marketId, or pass quiet: true for the signed partners with no activity for '
+      + `${QUIET_DAYS} days. Paged: pass nextCursor as cursor. `
       + 'Use get_partner with the accountId for the details.',
     input: z.object({
-      stage: z.enum(STAGES).optional(), partnerType: z.enum(PARTNER_TYPES).optional(), marketId: id.optional(), ...paging,
+      stage: z.enum(STAGES).optional(), partnerType: z.enum(PARTNER_TYPES).optional(), marketId: id.optional(),
+      quiet: z.boolean().optional(), ...paging,
     }).strict(),
     run: async (ctx, input) => {
       const read = await readPartners(ctx.deps, ctx.actor, companyOnly(ctx));
       if (!read.ok) return read;
       const book = read.value.value;
+      // Only a call with quiet: true reads the MAPs, the Deals file and the signing events; without it nothing extra is read.
+      let quietIds: Set<string> | null = null;
+      if (input.quiet === true) {
+        const quiet = await readQuietPartners(ctx.deps, ctx.actor, companyOnly(ctx));
+        if (!quiet.ok) return quiet;
+        quietIds = new Set(quiet.value.map((q) => q.partnerId));
+      }
       const inMarket = input.marketId === undefined
         ? null
         : new Set(book.marketLinks.filter((l) => l.marketId === input.marketId).map((l) => l.partnerId));
       const rows = toRows(book).filter((r) => (input.stage === undefined || r.stage === input.stage)
         && (input.partnerType === undefined || r.partnerType === input.partnerType)
-        && (inMarket === null || inMarket.has(r.partnerId)));
+        && (inMarket === null || inMarket.has(r.partnerId))
+        && (quietIds === null || quietIds.has(r.partnerId)));
       return ok(page(rows, input.cursor, input.limit ?? PAGE_SIZE));
     },
   }),

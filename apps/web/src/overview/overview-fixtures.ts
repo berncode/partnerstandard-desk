@@ -33,7 +33,7 @@ export function build({ rows = [], links = [], ...over }: { rows?: Row[]; links?
     accounts: rows.map((r) => r.account), partners: rows.map((r) => r.partner), people: [], calls: [], qualifications: [], marketLinks: links,
   });
   const input: OverviewInput = {
-    book, deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, today: TODAY, period: 'quarter', ...over,
+    book, deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', ...over,
   };
   return {
     overview: overviewOf(input),
@@ -57,7 +57,7 @@ export const program = (programId: string, displayName: string, name: string, le
  * hypothesis doesn't hold (2); seven resellers of Reseller · DACH signed in January, two with a deal (3); four of their
  * reviews in the period with a deals won target, three below it (4).
  */
-export function withChecks(period: OverviewPeriod = 'quarter', heldOn = '2026-10-15'): OverviewRead {
+export function withChecks(period: OverviewPeriod = 'quarter', heldOn = '2026-10-15', quiet: string[] = []): OverviewRead {
   const reached = [1, 2, 3, 4, 5, 6].map((n) => company(`q${n}`, `Contoso ${n}`, { step: 'qualification' }));
   const doubters = [7, 8].map((n) => company(`h${n}`, `Fabrikam ${n}`));
   const sellers = [1, 2, 3, 4, 5, 6, 7].map((n) => signed(`s${n}`, `Litware ${n}`, { programId: 'pg_1' }));
@@ -71,7 +71,7 @@ export function withChecks(period: OverviewPeriod = 'quarter', heldOn = '2026-10
     ...sellers.slice(0, 4).map((r, i) => review(r.partner.id, heldOn, { numbers: won(4, i === 0 ? 5 : 2) })),
   ];
   return build({
-    rows: [...reached, ...doubters, ...sellers], links, markets: [DACH], programs: [PROGRAM], reviews, period,
+    rows: [...reached, ...doubters, ...sellers], links, markets: [DACH], programs: [PROGRAM], reviews, period, quiet,
     deals: dealBook([deal('d_1', 'p_s1'), deal('d_2', 'p_s2')]),
   });
 }

@@ -4,7 +4,7 @@ import type { Deps } from './deps';
 import * as commands from './index';
 import {
   changePartner, createCase, createMarket, createProgram, importPartners, listCases, listMapIds, listMaps, listMarkets, listPrograms,
-  listReviews, readCompanyFacts, readPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
+  listReviews, readCompanyFacts, readPartners, readQuietPartners, readThisWeek, recreatePartnerBook, removePartnerType, saveCompanyFacts, startMap, createProposal, withdrawProposal,
   acceptProposal, rejectProposal, readDeals, addDeal, changeDeal, removeDeal, importDeals, recreateDealBook, setDealFlow,
   readOverview,
 } from './index';
@@ -65,6 +65,7 @@ const COMPANY_COMMANDS: Array<[string, Command, Record<string, unknown>]> = [
   ['startMap', startMap, { partnerId: 'p_1' }],
   ['listReviews', listReviews, {}],
   ['readThisWeek', readThisWeek, {}],
+  ['readQuietPartners', readQuietPartners, {}],
   ['createProposal', createProposal, { proposal: { kind: 'stage', partnerId: 'p_1', expectedUpdatedAt: null, to: 'discovery_call', reason: 'Fits' } }],
   ['withdrawProposal', withdrawProposal, { proposalId: 'prp_aaaaaaaaaa' }],
   ['acceptProposal', acceptProposal, { proposalId: 'prp_aaaaaaaaaa' }],

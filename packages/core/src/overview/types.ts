@@ -50,6 +50,8 @@ export interface OverviewInput {
   /** The owner's date of each partner's newest close event, by partner id. */
   closedOn: Readonly<Record<string, IsoDate>>;
   unreadMaps: number;
+  /** The signed partners with no activity for 90 days (`quietPartners`), by partner id, in its order. */
+  quiet: string[];
   today: IsoDate;
   period: OverviewPeriod;
 }
