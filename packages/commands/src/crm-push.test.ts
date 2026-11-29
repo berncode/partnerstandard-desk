@@ -299,6 +299,28 @@ describe('acceptRegistration with Twenty connected', () => {
     expect(book.registrations.find((r) => r.id === id)).toMatchObject({ state: 'accepted', dealId: onList });
   });
 
+  it('Link to a deal a seller cleared in Twenty earlier gives it back its Desk id: the earlier registration and its next step stay after a read (F2)', async () => {
+    const w = await world();
+    const deskId = await deskIdOf(w, 'opp-lit');
+    const first = await lenasNorthwind(w);
+    expect(value(await accept(w, first, { mode: 'link', crmDealId: 'opp-lit' })).dealId).toBe(deskId);
+    value(await changeDeal(w.deps, owner, { companyId, id: deskId, patch: { nextStep: 'Book the demo' } }));
+    // A seller clears the partner in Twenty: the next read takes the deal off the list.
+    await w.crm.update('opp-lit', { partnerCompanyIds: [] });
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).deals.some((d) => d.crmId === 'opp-lit')).toBe(false);
+
+    // Lena registers it again, and it is linked to that Twenty deal: Desk sets the partner there again.
+    const second = await register(w, w.litReseller, w.lena, { customer: 'Northwind', customerWebsite: 'northwind.example', name: 'Expansion' });
+    expect(value(await accept(w, second, { mode: 'link', crmDealId: 'opp-lit' })).dealId).toBe(deskId);
+    expect(value(await w.crm.deal('opp-lit'))!.partnerCompanyIds).toEqual(['crm-lit']);
+    value(await crmSync(w.deps, owner, { companyId, full: true }));
+    const book = await bookOf(w);
+    expect(book.deals.filter((d) => d.crmId === 'opp-lit')).toEqual([expect.objectContaining({ id: deskId, partnerId: w.litReseller, nextStep: 'Book the demo' })]);
+    expect(book.registrations.filter((r) => r.state === 'accepted').map((r) => r.dealId)).toEqual([deskId, deskId]);
+    expect(book.crm.filter((r) => r.crmId === 'opp-lit' && (r.kind === 'kept' || r.kind === 'problem'))).toEqual([]);
+  });
+
   it('when the Deals file refuses after Create (answered in another tab), the new Twenty deal goes to the trash and the answer is the conflict', async () => {
     const w = await world();
     const id = await lenasNorthwind(w);

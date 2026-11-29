@@ -1,12 +1,12 @@
 // The read plan: what one read of the CRM changes in the Deals file. Pure: the commands read the CRM, the Partners file
 // and the Deals file, then write these changes in one go. A deal Desk already shows as the CRM says plans nothing, so a
 // quiet read writes nothing.
-import { z } from 'zod';
 import type { CrmDealValues, CrmKeptFields, DealBookChange } from '../deals/changes';
 import type { CrmDeskStage, CrmRow, CrmRowKind } from '../deals/crm-rows';
-import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_OWNER_MAX, DEAL_WEBSITE_MAX, dealSchema } from '../deals/schemas';
+import { keptDesk, keptOf } from '../deals/kept';
+import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_OWNER_MAX, DEAL_WEBSITE_MAX } from '../deals/schemas';
 import { openStage } from '../deals/stages';
-import { DEAL_STAGES, type Deal, type DealBook, type DealStage, type DealStatus } from '../deals/types';
+import type { Deal, DealBook, DealStage, DealStatus } from '../deals/types';
 import { newId } from '../ids';
 import { isValidIsoDate } from '../maps/dates';
 import type { IsoDate } from '../partners/types';
@@ -92,45 +92,23 @@ const forget = (held: Held): DealBookChange[] => [
 ];
 
 /**
- * What a `kept` row holds (final review, A1), as JSON in its `desk`: the deal's Desk id, its partner type, its Desk-only
- * fields, and the open stage its lead was set for (a lead holds for its stage only).
- */
-const keptSchema = dealSchema.pick({ id: true, partnerId: true, broughtBy: true, lead: true, partnerOwnerId: true, nextStep: true })
-  .extend({ leadStage: z.enum(DEAL_STAGES).nullable() });
-type Kept = z.infer<typeof keptSchema>;
-
-/** A deal's Desk id and Desk-only fields, as a kept row holds them; the keys always in this order. */
-function keptDesk(row: Deal): string {
-  const kept: Kept = {
-    id: row.id, partnerId: row.partnerId, broughtBy: row.broughtBy, lead: row.lead, leadStage: openStage(row), partnerOwnerId: row.partnerOwnerId,
-    nextStep: row.nextStep,
-  };
-  return JSON.stringify(kept);
-}
-
-/** A kept row's fields, or null when they can't be read (a hand edit): the deal then starts fresh. */
-function keptOf(row: CrmRow): Kept | null {
-  try {
-    const out = keptSchema.safeParse(JSON.parse(row.desk));
-    return out.success ? out.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * A deal that can't be placed leaves the list (A1, replacing Task 4's ruling): its Desk id and Desk-only fields go on
- * the CRM tab first, as a `kept` row (the first of its rows, a second typed by hand being a copy), so they come back
- * when it is placed again under the same partner type. A deal with no row here keeps the kept row it has.
+ * Desk rows of a deal leave the list (A1, replacing Task 4's ruling): the Desk id and Desk-only fields of each go on the
+ * CRM tab first, as a `kept` row of its partner type (the first row of each type, a second typed by hand being a copy),
+ * so they come back when the deal is placed again under that type. The kept row a type has is written over, and a second
+ * one of that type (a copy) goes; the kept rows of other partner types stay (ruling F2), and so do those that can't be
+ * read, for the next placing to drop. A deal with no row here keeps the kept rows it has.
  */
 function park(deal: Pick<CrmDeal, 'id' | 'name'>, rows: Deal[], kept: CrmRow[], context: Context): DealBookChange[] {
-  const first = rows[0];
-  if (first === undefined) return [];
-  const id = kept[0]?.id ?? context.makeId('crmRow');
-  return [
-    { kind: 'crmPut', row: { id, kind: 'kept', crmId: deal.id, crmName: deal.name, desk: keptDesk(first) } },
-    ...kept.slice(1).map(dropRow), ...rows.map(deleteRow),
-  ];
+  const changes: DealBookChange[] = [];
+  const types = new Set<string>();
+  for (const row of rows) {
+    if (types.has(row.partnerId)) continue;
+    types.add(row.partnerId);
+    const own = kept.filter((k) => keptOf(k)?.partnerId === row.partnerId);
+    const id = own[0]?.id ?? context.makeId('crmRow');
+    changes.push({ kind: 'crmPut', row: { id, kind: 'kept', crmId: deal.id, crmName: deal.name, desk: keptDesk(row) } }, ...own.slice(1).map(dropRow));
+  }
+  return [...changes, ...rows.map(deleteRow)];
 }
 
 /**
@@ -160,16 +138,22 @@ function planDeal(deal: CrmDeal, context: Context): DealBookChange[] {
   const partner = partnerOf(deal, rows, context);
   if (!partner.ok) return [...park(deal, rows, kept, context), ...planProblems(deal, [partner.problem, ...offList()], problems, context)];
 
-  // A row under another partner type goes; the deal comes in for this one with Desk-only fields of its own, or those it
-  // had under this type before it left the list. On the list, it has no kept row.
+  // A row under another partner type leaves the list, kept for the deal's return under that type (ruling F2), and a
+  // second row of this type (a copy) goes; the deal comes in for this one with Desk-only fields of its own, or those it
+  // had under this type before it left the list. On the list under a type, it has no kept row of that type; kept rows
+  // that can't be read go too.
   const current = rows.find((row) => row.partnerId === partner.partnerId) ?? null;
-  const changes = rows.filter((row) => row !== current).map(deleteRow);
+  const others = rows.filter((row) => row !== current);
+  const changes = [
+    ...park(deal, others.filter((row) => row.partnerId !== partner.partnerId), kept, context),
+    ...others.filter((row) => row.partnerId === partner.partnerId).map(deleteRow),
+  ];
   const { values, wanted } = valuesOf(deal, partner.partnerId, current, context);
   if (current === null) {
     const restore = restoreOf(kept, partner.partnerId, values);
     changes.push(restore === null ? { kind: 'crmSet', values } : { kind: 'crmSet', values, restore });
   } else if (!shows(current, values)) changes.push({ kind: 'crmSet', id: current.id, values });
-  changes.push(...kept.map(dropRow));
+  changes.push(...kept.filter((row) => (keptOf(row)?.partnerId ?? partner.partnerId) === partner.partnerId).map(dropRow));
   return [...changes, ...planProblems(deal, [...wanted, ...protectionCodes(held, [partner.partnerId], context)], problems, context)];
 }
 

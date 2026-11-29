@@ -11,6 +11,7 @@ import { dayLabel } from '../shared/day';
 import { idSchema, isoDateSchema, toFieldErrors, updatedAtSchema, updatedBySchema } from '../shared/schemas';
 import type { ChangeStamp } from '../shared/stamp';
 import { domainOf } from '../website';
+import { keptFor } from './kept';
 import { earlierRegistration } from './registration-views';
 import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_WEBSITE_MAX, dealSchema } from './schemas';
 import type { Deal, DealBook } from './types';
@@ -60,8 +61,9 @@ export type RegistrationChange =
   | { kind: 'register'; values: Record<string, unknown>; registeredOn: IsoDate; answerHours: number }
   /**
    * Accepts a waiting registration and adds its deal, which shows the CRM deal `crmId` when one is given (Desk made it,
-   * or linked it, in the CRM just now). With `ontoDealId` it adds none: the registration is accepted onto that deal of
-   * the list, the CRM deal it was linked to. Never both.
+   * or linked it, in the CRM just now; one off the list gets back what its kept row holds for the registration's partner
+   * type). With `ontoDealId` it adds none: the registration is accepted onto that deal of the list, the CRM deal it was
+   * linked to. Never both.
    */
   | {
     kind: 'accept'; id: string; expectedUpdatedAt: IsoDateTime | null; today: IsoDate; protectDays: number; partnerOwnerId: string | null;
@@ -191,19 +193,32 @@ export function applyRegistrationChange(book: DealBook, change: RegistrationChan
       // command looked, so it is refused and asked again (the deal then reads as on the list). One CRM deal is never two
       // rows. Costs if wrong: none known.
       if (change.crmId !== undefined && book.deals.some((deal) => deal.crmId === change.crmId)) return CONFLICT;
+      // A CRM deal off the list under the registration's partner type (a seller cleared its partner there earlier, ruling
+      // F2) comes back as it would on a read: its Desk id (unless another deal has it now) and Desk-only fields from its
+      // kept row, which goes, so an earlier registration of it still names it. As onto a deal of the list: the partner
+      // brought it when nobody had said, and the accept's person owns it at the partner when nobody did. [builder's
+      // call] Its lead only when it was set at Registered, the stage the deal starts at here. Costs if wrong: a lead set
+      // at a later stage is lost.
+      const back = change.crmId === undefined ? null : keptFor(book.crm, change.crmId, current.partnerId);
+      const fields = back?.fields;
       // [builder's call] The deal starts at the first stage since the accept's own day (`today`, the company's), not the
       // stamp's UTC day. Costs if wrong: a day off around midnight.
       const dealRow: Record<string, unknown> = {
-        id: (stamp.newId ?? newId)('deal'), partnerId: current.partnerId, customer: current.customer, customerWebsite: current.customerWebsite,
+        id: fields !== undefined && !book.deals.some((deal) => deal.id === fields.id) ? fields.id : (stamp.newId ?? newId)('deal'),
+        partnerId: current.partnerId, customer: current.customer, customerWebsite: current.customerWebsite,
         name: current.name, value: current.value, status: 'open', stage: 'registered', stageSince: change.today, closedOn: null,
-        broughtBy: 'partner', ourOwner: '', partnerOwnerId: change.partnerOwnerId, nextStep: '', lead: null, crmId: change.crmId ?? null,
+        broughtBy: fields === undefined || fields.broughtBy === 'unset' ? 'partner' : fields.broughtBy, ourOwner: '',
+        partnerOwnerId: fields?.partnerOwnerId ?? change.partnerOwnerId, nextStep: fields?.nextStep ?? '',
+        lead: fields?.leadStage === 'registered' ? fields.lead : null, crmId: change.crmId ?? null,
         updatedAt: stamp.now, updatedBy: stamp.actor,
       };
       const dealResult = dealSchema.safeParse(dealRow);
       if (!dealResult.success) return invalid(COPY.FIX_FIELDS, toFieldErrors(dealResult.error));
       const deal = dealResult.data;
       const out = write(book, index, acceptedWith(deal.id), [...book.deals, deal]);
-      return out.ok ? { ...out, entityId: deal.id } : out;
+      if (!out.ok) return out;
+      const crm = back === null ? out.value.crm : out.value.crm.filter((row) => row.id !== back.row.id);
+      return { ...out, value: { ...out.value, crm }, entityId: deal.id };
     }
 
     case 'decline': {

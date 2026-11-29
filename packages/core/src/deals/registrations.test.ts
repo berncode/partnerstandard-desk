@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COPY } from '@partner-desk/copy';
 import { dayLabel } from '../shared/day';
 import { applyDealChange, applyDealChanges, type DealChange } from './changes';
+import type { CrmRow } from './crm-rows';
 import type { Registration, RegistrationChange } from './registrations';
 import type { Deal, DealBook } from './types';
 
@@ -221,6 +222,38 @@ describe('accept with a CRM', () => {
     expect(deal).toMatchObject({ crmId: 'opp-1', broughtBy: 'partner', stage: 'registered', status: 'open', partnerOwnerId: 'e_lena01' });
     expect(out.value.registrations[0]).toMatchObject({ state: 'accepted', dealId: deal.id, protectedUntil: '2027-02-25' });
     expect(out.entityId).toBe(deal.id);
+  });
+
+  it('gives a CRM deal off the list the Desk id and Desk-only fields its kept row holds for the registration’s type (ruling F2)', () => {
+    const { book, reg } = waiting();
+    const kept = (over: Record<string, unknown> = {}): CrmRow => ({
+      id: 'cr_kept1', kind: 'kept', crmId: 'opp-1', crmName: 'Warehouse rollout', updatedAt: '2026-11-20T10:00:00.000Z', updatedBy: 'From Twenty',
+      desk: JSON.stringify({
+        id: 'd_aaaaaa', partnerId: 'p_res001', broughtBy: 'unset', lead: 'us', leadStage: 'registered', partnerOwnerId: null, nextStep: 'Send the offer', ...over,
+      }),
+    });
+    const out = accept({ ...book, crm: [kept()] }, reg, { crmId: 'opp-1' });
+    if (!out.ok) throw new Error(out.message);
+    // Its old Desk id, so an earlier registration of it and its next step stay; the accept's partner and person as for any.
+    expect(out.value.deals).toEqual([expect.objectContaining({
+      id: 'd_aaaaaa', crmId: 'opp-1', partnerId: 'p_res001', broughtBy: 'partner', partnerOwnerId: 'e_lena01', nextStep: 'Send the offer', lead: 'us',
+      stage: 'registered', status: 'open',
+    })]);
+    expect(out.value.registrations[0]).toMatchObject({ state: 'accepted', dealId: 'd_aaaaaa' });
+    expect(out.entityId).toBe('d_aaaaaa');
+    // On the list again, it has no kept row of that type.
+    expect(out.value.crm).toEqual([]);
+    // Who brought it and its partner's owner, when it had them; a lead only at the stage it was set for.
+    const ours = accept({ ...book, crm: [kept({ broughtBy: 'us', partnerOwnerId: 'e_benk01', leadStage: 'demo' })] }, reg, { crmId: 'opp-1' });
+    expect(ours.ok && ours.value.deals[0]).toMatchObject({ id: 'd_aaaaaa', broughtBy: 'us', partnerOwnerId: 'e_benk01', lead: null });
+    // A kept row of another partner type stays, and the deal starts fresh; so it does when its old id is taken.
+    const other = accept({ ...book, crm: [kept({ partnerId: 'p_ref001' })] }, reg, { crmId: 'opp-1' });
+    expect(other.ok && other.value.deals[0]).toMatchObject({ broughtBy: 'partner', nextStep: '', lead: null });
+    expect(other.ok && other.value.deals[0]!.id).not.toBe('d_aaaaaa');
+    expect(other.ok && other.value.crm).toEqual([kept({ partnerId: 'p_ref001' })]);
+    const taken = { ...book, deals: [{ ...ON_LIST, crmId: null }], crm: [kept()] };
+    const fresh = accept(taken, reg, { crmId: 'opp-1' });
+    expect(fresh.ok && fresh.value.deals.map((d) => [d.id === 'd_aaaaaa', d.crmId, d.nextStep])).toEqual([[true, null, 'Send the offer'], [false, 'opp-1', 'Send the offer']]);
   });
 
   it('[builder’s call] refuses a new deal with a CRM id a deal on the list has already: one CRM deal is never two rows', () => {
