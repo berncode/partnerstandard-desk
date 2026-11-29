@@ -69,7 +69,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     if (!before || busy.has(before.id)) return { ok: false, message: COPY.GONE };
     // What core's rules refuse is said before anything is sent, as on the deal's row: a next step keeps its text in its
     // box and says why there.
-    const checked = checkDealPatch(before, patch);
+    const checked = checkDealPatch(before, patch, section.crmOff);
     if (!checked.ok) return checked;
     const id = before.id;
     setBusy((all) => new Set(all).add(id));
@@ -117,7 +117,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     const { day } = dealLineTexts(line);
     // A deal from the CRM: its stage is the CRM's, so it shows as text with where it changes, never a control that core
     // always refuses (final review, C4). Its next step is Desk's, and stays a control.
-    const held = deals.find((d) => d.id === line.dealId)?.crmId != null;
+    const held = section.kind === 'live' && !section.crmOff && deals.find((d) => d.id === line.dealId)?.crmId != null;
     const stageLabel = STAGE_OPTIONS.find(([choice]) => choice === line.stage)?.[1] ?? '';
     // Two columns only where the line is wide enough for the Stage control and its "since" side by side in one of them:
     // the line's own width, not the window's, as the sidebar takes its share from a tablet up [builder's call: costs if

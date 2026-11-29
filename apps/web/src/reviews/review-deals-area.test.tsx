@@ -35,9 +35,9 @@ const KEPT_BEFORE: ReviewDeal = {
   nextStep: '', ourOwner: '', partnerOwner: '',
 };
 
-function liveOf(deals: Deal[]): ReviewDeals {
+function liveOf(deals: Deal[], crmOff = false): ReviewDeals {
   const input = { deals, partnerId: PARTNER, from: '2026-09-01', partnerOwners: { e_lena01: 'Lena Ortiz' }, previous: [KEPT_BEFORE] };
-  return { kind: 'live', lines: liveDealLines(input), ...input };
+  return { kind: 'live', lines: liveDealLines(input), crmOff, ...input };
 }
 const readOf = (deals: ReviewDeals): ReviewRead => reviewRead(makeMapPlan({ reviews: [makeReview({ id: 'rv_1', horizon: 2, state: 'prep' })] }), undefined, { deals });
 
@@ -112,6 +112,15 @@ describe('the region Deals', () => {
     await user.clear(box);
     await user.type(box, 'Call{Enter}');
     expect(change).toHaveBeenCalledWith({ id: 'd_north1', patch: { nextStep: 'Call' }, expectedUpdatedAt: NORTHWIND.updatedAt });
+  });
+
+  it('with no CRM connected, a deal that came from Twenty has its Stage control again, and a stage picked is sent', async () => {
+    const fromCrm = { ...NORTHWIND, crmId: 'opp-1' };
+    const { change, user } = setup({ deals: liveOf([TAILSPIN, fromCrm, FOURTH], true), change: async () => answerOf([TAILSPIN, { ...fromCrm, stage: 'negotiation' }, FOURTH]) });
+    const north = line('Northwind');
+    expect(within(north).queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    await user.selectOptions(within(north).getByRole('combobox', { name: 'Stage' }), 'negotiation');
+    expect(change).toHaveBeenCalledWith({ id: 'd_north1', patch: { status: 'open', stage: 'negotiation' }, expectedUpdatedAt: NORTHWIND.updatedAt });
   });
 
   it('a stage picked saves through changeDeal with the deal’s updatedAt; the line waits, then shows the saved deal, and focus comes back to its Stage', async () => {

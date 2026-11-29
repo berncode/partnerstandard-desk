@@ -82,8 +82,8 @@ const STALE = new Set(['conflict', 'not_found']);
  * on), for the screen to show until the server answers (final review C5). [builder's call] That deal keeps its Updated
  * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
-export function checkDealPatch(deal: Deal, patch: DealPatch): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
-  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch }, { now: new Date().toISOString(), actor: 'check' });
+export function checkDealPatch(deal: Deal, patch: DealPatch, crmOff = false): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch, ...(crmOff ? { crmOff: true as const } : {}) }, { now: new Date().toISOString(), actor: 'check' });
   if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
@@ -191,9 +191,11 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
 
   /** A field changed: on screen at once, then saved after the saves before it. */
   const update = (id: string, patch: DealPatch): CommitOutcome => {
-    const before = list?.status === 'ready' ? list.deals.find((d) => d.id === id) : undefined;
+    const ready = list?.status === 'ready' ? list : null;
+    const before = ready?.deals.find((d) => d.id === id);
     if (!before) return { ok: false, message: COPY.GONE };
-    const checked = checkDealPatch(before, patch);
+    // Without a connected CRM a deal from it is changed as a Desk deal (as the command does), so core's check says the same.
+    const checked = checkDealPatch(before, patch, !ready?.crm);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
     // On screen as core makes it, not the patch laid over the deal, so a stage move never shows the old lead as changed.

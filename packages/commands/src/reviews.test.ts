@@ -1088,6 +1088,18 @@ describe('the section Deals', () => {
     return (read.deals as unknown as { lines: { open: Array<Record<string, unknown>>; closed: Array<Record<string, unknown>> } }).lines;
   };
 
+  it('a prep says whether a CRM is connected, by the same test as the deals commands: none, off and not matched read as not connected', async () => {
+    const { deps, m } = await withLines();
+    const crmOff = async () => (value(await openReview(deps, owner, { mapId: m.mapId })).deals as unknown as { crmOff: boolean }).crmOff;
+    expect(await crmOff()).toBe(true);
+    const connection = await deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    expect(await crmOff()).toBe(true);
+    await deps.crmConnections.markMatched(connection.id, TEST_NOW);
+    expect(await crmOff()).toBe(false);
+    await deps.crmConnections.disconnect(connection.id);
+    expect(await crmOff()).toBe(true);
+  });
+
   it('a prep lists this partner type\'s open deals by stage and those won or lost since the horizon\'s start, without values', async () => {
     const { deps, m } = await withLines();
     const read = value(await openReview(deps, owner, { mapId: m.mapId }));

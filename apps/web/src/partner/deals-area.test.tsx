@@ -67,7 +67,7 @@ function server(start: Deal[] = [], currency: 'EUR' | null = 'EUR', registration
       const out = write({ kind: 'add', values });
       return out.ok ? { ...out, entityId: out.entityId! } : out;
     }),
-    change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input })),
+    change: vi.fn(async (input: { id: string; patch: Record<string, unknown>; expectedUpdatedAt?: string | null }) => write({ kind: 'update', ...input, ...(crm.current ? {} : { crmOff: true as const }) })),
     remove: vi.fn(async ({ id }: { id: string }) => write({ kind: 'delete', id })),
     setFlow: vi.fn(async (input: { partnerId: string; leads: DealFlowLeads; expectedUpdatedAt: string | null }) => write({ kind: 'setFlow', ...input })),
     importDeals: vi.fn(async ({ changes }: { partnerId: string; changes: DealChange[] }) => {
@@ -374,6 +374,19 @@ describe('DealsArea: the deals', () => {
     expect(s.change).not.toHaveBeenCalled();
     await user.tab();
     await waitFor(() => expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ patch: { value: 12000 } })));
+  });
+
+  it('with no CRM connected (disconnected), the value of a deal that came from one can be changed, and the change is sent', async () => {
+    const s = server([deal({ crmId: 'crm-1', value: 5000 })]);
+    const user = userEvent.setup();
+    renderPartner(ui(s), signed);
+    const row = await rowOf('Northwind');
+    const box = within(row).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE });
+    await user.clear(box);
+    await user.type(box, '9,000');
+    await user.tab();
+    expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    await waitFor(() => expect(s.change).toHaveBeenCalledWith(expect.objectContaining({ patch: { value: 9000 } })));
   });
 
   it('after a refused value, the field shows the last saved value again and the refusal’s message', async () => {
