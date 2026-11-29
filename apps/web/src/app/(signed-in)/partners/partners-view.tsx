@@ -36,19 +36,21 @@ type QuietRead = { ok: true; ids: ReadonlySet<string> } | { ok: false; error: st
  * The partners with no activity for 90 days while the address asks for them: read once each time the filter turns on,
  * and dropped when it turns off, so turning it on again reads again. `null` is "reading": the page then shows its loading
  * line, never every partner. [builder's call] An action that throws is shown as Google not answering. Costs if wrong: the
- * line says "Google Sheets isn't responding" for a failure that was not Google's.
+ * line says Google Sheets (or the database) isn't responding for a failure that was neither's.
  */
-function useQuietPartners(on: boolean, quiet: PartnerQuietAction): QuietRead | null {
+function useQuietPartners(on: boolean, quiet: PartnerQuietAction, storage: StorageKind): QuietRead | null {
   const [read, setRead] = useState<QuietRead | null>(null);
   useEffect(() => {
     if (!on) return undefined;
     let live = true;
+    // The catch comes last, so a throw while mapping the answer also lands in the failure, never a page that loads forever.
     quiet().then(
       (out): QuietRead => (out.ok ? { ok: true, ids: new Set(out.ids) } : { ok: false, error: out.error, message: out.message }),
-      (): QuietRead => ({ ok: false, error: 'unavailable', message: COPY.UNAVAILABLE_MESSAGE }),
+    ).catch(
+      (): QuietRead => ({ ok: false, error: 'unavailable', message: storage === 'database' ? COPY.DB_UNAVAILABLE_MESSAGE : COPY.UNAVAILABLE_MESSAGE }),
     ).then((answer) => { if (live) setRead(answer); });
     return () => { live = false; setRead(null); };
-  }, [on, quiet]);
+  }, [on, quiet, storage]);
   return on ? read : null;
 }
 
@@ -84,7 +86,7 @@ export function PartnersView({ initial, markets, programs, programsListed, mapPa
   const canAdd = !editor.readOnly;
   const maps: MapsListed = useMemo(() => new Set(mapPartnerIds), [mapPartnerIds]);
   const filtered = query.activity === 'none';
-  const quietRead = useQuietPartners(filtered, quiet);
+  const quietRead = useQuietPartners(filtered, quiet, storage);
   // While the read is on its way, or failed, no partner shows: never all of them under a filter that hides most.
   const list = partnersFor(book, query, maps).filter((p) => !filtered || (quietRead?.ok === true && quietRead.ids.has(p.id)));
   const showHealth = showsMapHealth(book, query, maps);

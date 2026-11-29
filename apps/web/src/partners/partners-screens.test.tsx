@@ -279,7 +279,7 @@ describe('the filter for no activity for 90 days', () => {
     people: [], calls: [], qualifications: [], marketLinks: [],
   });
   const quiet = vi.fn();
-  const show = (search: string, props: { storage?: 'google' | 'memory' } = {}) => {
+  const show = (search: string, props: { storage?: 'google' | 'memory' | 'database' } = {}) => {
     window.history.replaceState(null, '', `/partners${search}`);
     const view = () => (
       <PartnersView initial={{ value: active, issues: [] }} markets={markets} programs={[]} programsListed actor="Anna" today="2026-11-29"
@@ -334,6 +334,19 @@ describe('the filter for no activity for 90 days', () => {
     expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
     unmount();
     quiet.mockRejectedValueOnce(new Error('network'));
+    show('?view=active&activity=none');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Google Sheets isn’t responding right now. Try again in a moment.');
+  });
+
+  it('says the database is not answering when a read throws on a company server', async () => {
+    quiet.mockRejectedValueOnce(new Error('db down'));
+    show('?view=active&activity=none', { storage: 'database' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The database isn’t answering right now. Try again in a moment.');
+    expect(names()).toEqual([]);
+  });
+
+  it('shows the failure, never a page that loads forever, when the answer cannot be read', async () => {
+    quiet.mockResolvedValueOnce({ ok: true, ids: 5 });
     show('?view=active&activity=none');
     expect(await screen.findByRole('alert')).toHaveTextContent('Google Sheets isn’t responding right now. Try again in a moment.');
   });
