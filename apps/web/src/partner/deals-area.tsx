@@ -15,6 +15,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CrmFreshness, type ReadCrm } from '@/deals/crm-freshness';
 import type { DealsCrm } from '@/deals/crm-info';
+import { CrmProblems, problemsOfDeals } from '@/deals/crm-problems';
 import { DealRow, type DealPatch } from '@/deals/deal-row';
 import { DealsFileGone, type RecreateDeals } from '@/deals/deals-file-gone';
 import type { ExtendRegistration } from '@/deals/deals-page';
@@ -70,6 +71,8 @@ const dealsTabIssues = (issues: readonly RowIssue[] = []) =>
 const FAILED: RemoteFailure = { ok: false, error: 'unavailable', message: COPY.ACTION_FAILED };
 /** Stands in for the CRM read where the page gives none: never called, as nothing may read then. */
 const NO_READ: ReadCrm = async () => FAILED;
+/** The tab lists no partner type pick, so this is never called. */
+const NO_PICK = async () => FAILED;
 /** A refusal that means the list on screen is out of date: it is read again. */
 const STALE = new Set(['conflict', 'not_found']);
 
@@ -335,6 +338,13 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
           {list.crm && (
             <div className="mb-3">
               <CrmFreshness crm={list.crm} canRead={!locked && crmRead !== undefined} read={crmRead ?? NO_READ} onRead={reload} />
+            </div>
+          )}
+          {/* The problems of this partner type's own deals; the ones that need a partner matched or picked are on the Deals page. */}
+          {list.crm && (
+            <div className="mb-3">
+              <CrmProblems crm={{ ...list.crm, problems: problemsOfDeals(list.crm.problems, list.deals) }} deals={list.deals} partners={[]} canPick={false}
+                pick={NO_PICK} onPicked={reload} />
             </div>
           )}
           {adding && !locked && (

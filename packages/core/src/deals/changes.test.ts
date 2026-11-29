@@ -102,6 +102,16 @@ describe('applyDealChange', () => {
       .toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
   });
 
+  it('refuses to delete a deal from the CRM, and a CRM removal takes it; one that Desk made itself is not its to take', () => {
+    const fromCrm = book(deal({ crmId: 'opp-1' }));
+    expect(applyDealChange(fromCrm, { kind: 'delete', id: 'd_aaaaaa' }, stamp()))
+      .toEqual({ ok: false, error: 'invalid', message: 'Remove it in Twenty, or clear its partner there.' });
+    const out = applyDealChange(fromCrm, { kind: 'crmRemove', id: 'd_aaaaaa' }, stamp());
+    expect(out.ok && out.value.deals).toEqual([]);
+    expect(applyDealChange(book(deal()), { kind: 'crmRemove', id: 'd_aaaaaa' }, stamp())).toMatchObject({ ok: false, error: 'invalid' });
+    expect(applyDealChange(fromCrm, { kind: 'crmRemove', id: 'd_zzzzzz' }, stamp())).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
   it('deletes a deal', () => {
     const out = ok(book(deal(), deal({ id: 'd_bbbbbb' })), { kind: 'delete', id: 'd_aaaaaa' });
     expect(out.value.deals.map((d) => d.id)).toEqual(['d_bbbbbb']);
@@ -428,7 +438,7 @@ describe('a deal from a CRM', () => {
     const out = applyDealChange(book(deal({ crmId: 'opp-1' })), { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }, stamp());
     expect(out).toEqual({ ok: false, error: 'conflict', message: 'Updated elsewhere since you opened it' });
     // Gone first in the same batch, as a read moves a deal to another partner type: then it is added again.
-    const moved = applyDealChanges(book(deal({ crmId: 'opp-1' })), [{ kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }], stamp());
+    const moved = applyDealChanges(book(deal({ crmId: 'opp-1' })), [{ kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmSet', values: crmValues({ crmId: 'opp-1' }) }], stamp());
     expect(moved.ok && moved.value.deals.map((d) => d.crmId)).toEqual(['opp-1']);
   });
 

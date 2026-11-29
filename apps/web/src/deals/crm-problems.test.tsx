@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CrmProblem } from '@partner-desk/core';
+import type { CrmProblem, DealBroughtBy } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -10,27 +10,60 @@ import type { DealPartner } from './deals-page';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
-const { CrmProblems } = await import('./crm-problems');
+const { CrmProblems, problemsOfDeals } = await import('./crm-problems');
 
 const LIT_RES: DealPartner = { id: 'p_lit001', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'reseller' };
 const LIT_REF: DealPartner = { id: 'p_lit002', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'referral', active: false };
 const LIT_TECH: DealPartner = { id: 'p_lit003', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'technology' };
 const OTHER: DealPartner = { id: 'p_fab001', accountId: 'a_fab001', company: 'Fabrikam', partnerType: 'reseller' };
-const DEALS = [{ id: 'd_old001', customer: 'Northwind', name: 'Support plan' }, { id: 'd_old002', customer: 'Contoso', name: '' }];
+const DEALS: Array<{ id: string; customer: string; name: string; broughtBy: DealBroughtBy; partnerId: string }> = [
+  { id: 'd_old001', customer: 'Northwind', name: 'Support plan', broughtBy: 'partner', partnerId: 'p_lit001' },
+  { id: 'd_old002', customer: 'Contoso', name: '', broughtBy: 'us', partnerId: 'p_fab001' },
+];
 
 const problem = (kind: CrmProblem['kind'], detail = '', dealName = 'Rollout', crmDealId = 'crm-1'): CrmProblem => ({ crmDealId, dealName, kind, detail });
 const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}): Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'> => ({ name: 'Twenty', problems, stageLabels });
 
-function show(problems: CrmProblem[], over: { stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void } = {}) {
+function show(problems: CrmProblem[], over: { deals?: typeof DEALS; stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void } = {}) {
   const pick = over.pick ?? vi.fn(async () => ({ ok: true as const }));
   const onPicked = over.onPicked ?? vi.fn();
-  render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
+  render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
     pick={pick as never} onPicked={onPicked} />);
   return { pick, onPicked, user: userEvent.setup() };
 }
 
 beforeEach(() => {
   toast.error.mockClear();
+});
+
+describe('CrmProblems: a deal nobody has said who brought', () => {
+  const unset = [{ ...DEALS[0]!, broughtBy: 'unset' as const }, { ...DEALS[1]!, id: 'd_old003', broughtBy: 'unset' as const, partnerId: 'p_nobody' }];
+
+  it('is a problem with no CRM row, linked to that partner’s Deals tab', () => {
+    show([], { deals: unset });
+    expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
+    const row = screen.getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Support plan')).closest('li')!;
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/partners/a_lit001?type=reseller&tab=deals');
+    // A deal of a partner this page doesn't know is still asked about, without a link.
+    const other = screen.getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Contoso')).closest('li')!;
+    expect(within(other).queryByRole('link')).toBeNull();
+  });
+
+  it('is none for a deal that says who brought it', () => {
+    show([]);
+    expect(screen.queryByText(/Who brought/)).toBeNull();
+  });
+});
+
+describe('problemsOfDeals', () => {
+  it('keeps the problems of the given deals: stage and currency by CRM id, same by the Desk deal', () => {
+    const own = [{ id: 'd_1', crmId: 'c-1' }, { id: 'd_2', crmId: null }];
+    const all = [
+      problem('stage', 'X', 'A', 'c-1'), problem('currency', 'USD', 'B', 'c-2'), problem('same', 'd_2', 'C', 'c-3'), problem('same', 'd_9', 'D', 'c-4'),
+      problem('partner', 'y', 'E', 'c-1'), problem('type', 'a', 'F', 'c-1'),
+    ];
+    expect(problemsOfDeals(all, own).map((p) => p.dealName)).toEqual(['A', 'C']);
+  });
 });
 
 describe('CrmProblems', () => {

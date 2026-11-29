@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { RemoteOutcome } from '@/editor/remote';
 import { PillSelect } from '@/maps/pieces';
+import { partnerHref } from '@/partner/partner-model';
 import type { DealsCrm } from './crm-info';
 import type { DealPartner } from './deals-page';
 
@@ -19,10 +20,21 @@ export type PickType = (input: { crmDealId: string; partnerId: string }) => Prom
 const SETTINGS = '/settings#crm';
 const linkClass = 'font-medium text-ink-2 underline underline-offset-2';
 
+/**
+ * The problems that belong to `deals`: a stage or currency problem by the deal's CRM id, a "same deal" by the Desk deal it
+ * may repeat. The others (a partner or partner type not placed, two partners) have no deal here yet.
+ */
+export function problemsOfDeals(problems: readonly CrmProblem[], deals: ReadonlyArray<Pick<Deal, 'id' | 'crmId'>>): CrmProblem[] {
+  return problems.filter((p) => {
+    if (p.kind === 'stage' || p.kind === 'currency') return deals.some((d) => d.crmId === p.crmDealId);
+    return p.kind === 'same' && deals.some((d) => d.id === p.detail);
+  });
+}
+
 export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
   crm: Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'>;
   /** The Desk deals: a `same` problem names the one it may repeat. */
-  deals: ReadonlyArray<Pick<Deal, 'id' | 'customer' | 'name'>>;
+  deals: ReadonlyArray<Pick<Deal, 'id' | 'customer' | 'name' | 'broughtBy' | 'partnerId'>>;
   partners: readonly DealPartner[];
   /** False for a viewer: the question shows, with no pick. */
   canPick: boolean;
@@ -84,10 +96,20 @@ export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
     }
   };
 
-  const rows = crm.problems.flatMap((p) => {
-    const shown = row(p);
-    return shown ? [{ key: `${p.crmDealId}|${p.kind}|${p.detail}`, ...shown }] : [];
-  });
+  const rows = [
+    ...crm.problems.flatMap((p) => {
+      const shown = row(p);
+      return shown ? [{ key: `${p.crmDealId}|${p.kind}|${p.detail}`, ...shown }] : [];
+    }),
+    // A deal nobody has said who brought is a problem until someone picks it in Desk; it needs no row of the CRM tab.
+    ...deals.filter((d) => d.broughtBy === 'unset').map((d) => {
+      const partner = partners.find((x) => x.id === d.partnerId);
+      return {
+        key: `unset|${d.id}`, text: COPY.CRM_PROBLEM_BROUGHT_BY(d.name || d.customer),
+        action: partner ? <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className={linkClass}>{partner.company}</Link> : undefined,
+      };
+    }),
+  ];
   if (rows.length === 0) return null;
   return (
     <section aria-label={COPY.CRM_PROBLEMS_TITLE(crm.name)} className="grid gap-1.5">

@@ -30,7 +30,9 @@ export type DealChange =
    * owner); with one it overwrites only what the CRM holds and keeps the deal's Desk-only fields. The stage and its day
    * are taken as the CRM says; no rule of `update` applies.
    */
-  | { kind: 'crmSet'; id?: string; values: CrmDealValues };
+  | { kind: 'crmSet'; id?: string; values: CrmDealValues }
+  /** The CRM sync removes a deal that left the CRM (its partner cleared, or deleted there): only a deal with a CRM ID. */
+  | { kind: 'crmRemove'; id: string };
 
 /**
  * The fields of a deal a connected CRM holds: Desk shows them and the sync writes them, a screen never changes them
@@ -97,6 +99,9 @@ const DEFAULTS = {
  * CRM a deal came from. Costs if wrong: the second CRM's task gives the change a name.
  */
 const CRM_HELD_REFUSAL = COPY.CRM_HELD(CRM_NAMES.twenty);
+const CRM_REMOVE_REFUSAL: ApplyFailure = { ok: false, error: 'invalid', message: COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty) };
+/** `crmRemove` of a deal Desk made itself: only a person removes that. */
+const CRM_REMOVE_ONLY: ApplyFailure = { ok: false, error: 'invalid', message: COPY.FIX_FIELDS };
 /** A CRM-held field of a deal from the CRM, named in a patch: refused at the first such field. */
 const crmHeldBlock = (patch: Record<string, unknown>): ApplyFailure | null => {
   const field = CRM_HELD_FIELDS.find((key) => key in patch);
@@ -195,7 +200,17 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
     }
 
     case 'delete': {
-      if (!book.deals.some((deal) => deal.id === change.id)) return GONE;
+      const found = book.deals.find((deal) => deal.id === change.id);
+      if (!found) return GONE;
+      // A deal from the CRM is removed there, or by clearing its partner there; a read removes it here (`crmRemove`).
+      if (found.crmId !== null) return CRM_REMOVE_REFUSAL;
+      return { ok: true, value: { ...book, deals: book.deals.filter((deal) => deal.id !== change.id) }, entityId: null };
+    }
+
+    case 'crmRemove': {
+      const found = book.deals.find((deal) => deal.id === change.id);
+      if (!found) return GONE;
+      if (found.crmId === null) return CRM_REMOVE_ONLY;
       return { ok: true, value: { ...book, deals: book.deals.filter((deal) => deal.id !== change.id) }, entityId: null };
     }
 

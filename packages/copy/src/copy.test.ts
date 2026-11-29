@@ -72,6 +72,11 @@ describe('the app’s words', () => {
     expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
   });
 
+  it('says where a deal from the CRM is removed, and asks who brought a deal', () => {
+    expect(COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty)).toBe('Remove it in Twenty, or clear its partner there.');
+    expect(COPY.CRM_PROBLEM_BROUGHT_BY('Rollout')).toBe('Who brought Rollout? Set it on the deal.');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');

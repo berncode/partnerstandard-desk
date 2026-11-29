@@ -689,6 +689,28 @@ describe('DealsPage with a connected CRM', () => {
     expect(screen.getByText('Stages and values come from Twenty, last read 1 Dec, 10:00.')).toBeInTheDocument();
   });
 
+  it('marks each row: a link to the deal in Twenty, or that it is only here; and offers no Remove on a deal from Twenty', () => {
+    setup({
+      crm: CRM, crmActions: actions(), known: [partners[1]!],
+      deals: [deal({ id: 'd_crm001', customer: 'Contoso', crmId: 'crm 1' }), deal({ id: 'd_here01', customer: 'Tailspin', partnerId: SOUTH })],
+    });
+    const [crmRow, hereRow] = rows();
+    expect(within(crmRow!).getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm%201');
+    expect(within(crmRow!).queryByRole('button', { name: COPY.REMOVE })).toBeNull();
+    expect(within(hereRow!).getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+  });
+
+  it('has no mark on a row without a CRM', () => {
+    setup();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
+  });
+
+  it('lists a deal nobody has said who brought as a problem, linked to its partner’s Deals tab', () => {
+    setup({ crm: CRM, crmActions: actions(), deals: [deal({ customer: 'Contoso', broughtBy: 'unset' })] });
+    const line = screen.getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Contoso')).closest('li')!;
+    expect(within(line).getByRole('link')).toHaveAttribute('href', '/partners/a_north?type=reseller&tab=deals');
+  });
+
   it('shows the lines with no Read now to a viewer, and reads nothing', () => {
     const crmActions = actions();
     setup({ crm: { ...CRM, lastReadAt: null }, crmActions, viewer: true });

@@ -212,7 +212,7 @@ function dealIdsOf(changes: DealBookChange[], entityIds: Array<string | null>): 
     if (change.kind === 'crmSet') {
       const id = change.id ?? entityIds[index];
       if (id) ids.add(id);
-    } else if (change.kind === 'delete') {
+    } else if (change.kind === 'delete' || change.kind === 'crmRemove') {
       ids.add(change.id);
     }
   });

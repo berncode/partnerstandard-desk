@@ -55,7 +55,7 @@ export function planCrmRead(input: CrmReadInput): DealBookChange[] {
   return changes;
 }
 
-const deleteRow = (row: Deal): DealBookChange => ({ kind: 'delete', id: row.id });
+const deleteRow = (row: Deal): DealBookChange => ({ kind: 'crmRemove', id: row.id });
 const dropRow = (row: CrmRow): DealBookChange => ({ kind: 'crmDrop', id: row.id });
 
 function planDeal(deal: CrmDeal, context: Context): DealBookChange[] {

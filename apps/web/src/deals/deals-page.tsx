@@ -16,7 +16,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { dealValue, RegistrationLine } from '@/deals/deal-row';
+import { CrmMark, dealValue, RegistrationLine } from '@/deals/deal-row';
 import { CrmFreshness, type ReadCrm } from '@/deals/crm-freshness';
 import type { DealsCrm } from '@/deals/crm-info';
 import { CrmProblems, type PickType } from '@/deals/crm-problems';
@@ -304,7 +304,10 @@ export function DealsPage({
                   {partner && <p className="text-xs text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>}
                 </div>
                 <div className="min-w-0">
-                  <p className="break-words">{deal.customer}</p>
+                  <div className="flex items-start gap-2">
+                    <p className="min-w-0 break-words">{deal.customer}</p>
+                    {crm && <CrmMark deal={deal} crm={{ name: crm.name, openUrl: crm.openUrl }} />}
+                  </div>
                   {deal.name && <p className="text-xs text-ink-3 break-words">{deal.name}</p>}
                 </div>
                 <div className="flex items-center gap-2 sm:justify-end">
@@ -313,7 +316,7 @@ export function DealsPage({
                 </div>
                 <div className="flex min-w-0 items-start gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
-                  {!partner && partnersComplete && !viewer && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
+                  {!partner && partnersComplete && !viewer && deal.crmId === null && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
                 {registration && <div className="sm:col-span-full"><RegistrationLine registration={registration} /></div>}
               </li>

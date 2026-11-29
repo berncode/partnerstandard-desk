@@ -103,7 +103,7 @@ export function RegistrationLine({ registration: { by, on, protection, extendDay
 }
 
 /** Beside a deal's customer while a CRM is connected: a link to the deal there, or that it isn't there yet. */
-function CrmMark({ deal, crm }: { deal: Deal; crm: NonNullable<DealRowProps['crm']> }) {
+export function CrmMark({ deal, crm }: { deal: Deal; crm: NonNullable<DealRowProps['crm']> }) {
   return deal.crmId === null
     ? <span className="shrink-0 pt-0.5 text-xs text-ink-3">{COPY.CRM_NOT_IN(crm.name)}</span>
     : (
@@ -218,7 +218,8 @@ export function DealRow({ deal, currency, people, readOnly = false, errors = {},
           {errors.customer && <p className="mt-0.5 text-xs text-danger">{errors.customer}</p>}
         </div>
         {crm && <CrmMark deal={deal} crm={crm} />}
-        <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>
+        {/* A deal from the CRM is removed there, or by clearing its partner there. */}
+        {deal.crmId === null && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={onRemove}>{COPY.REMOVE}</Button>}
       </div>
       {held && <p className="text-xs text-ink-3">{COPY.CRM_HELD(crm.name)}</p>}
       {registration && <RegistrationLine registration={registration} />}

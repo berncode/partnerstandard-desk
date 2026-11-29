@@ -90,6 +90,10 @@ export const COPY = {
   DEAL_IMPORT_TOO_MANY: (max: number) => `That is more than ${max} deals. Paste fewer and try again.`,
   /** A field the CRM holds, on a deal that comes from it. */
   CRM_HELD: (crm: string) => `Change this in ${crm}.`,
+  /** A deal from the CRM can't be removed here. */
+  CRM_REMOVE_THERE: (crm: string) => `Remove it in ${crm}, or clear its partner there.`,
+  /** A deal whose brought by is Not set yet is a problem until someone picks it in Desk. */
+  CRM_PROBLEM_BROUGHT_BY: (deal: string) => `Who brought ${deal}? Set it on the deal.`,
   /** A connected CRM older than PartnerStandard Desk supports. `version` as the CRM gives it, without a leading v. */
   CRM_OLD_VERSION: (crm: string, version: string) => `This ${crm} is version ${version}. PartnerStandard Desk needs 2.50 or newer.`,
   /** The CRM refused the key (it was revoked, mistyped, or may not do what is needed). */

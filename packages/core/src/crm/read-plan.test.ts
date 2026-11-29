@@ -81,13 +81,13 @@ describe('planCrmRead', () => {
 
     it('goes with its problems when its partner is cleared', () => {
       expect(planCrmRead(input({ book: withProblems(), deals: [crmDeal({ partnerCompanyIds: [] })] }))).toEqual([
-        { kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
+        { kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
     });
 
     it('goes with its problems when it is moved to the CRM’s trash', () => {
       expect(planCrmRead(input({ book: withProblems(), deals: [crmDeal({ deletedAt: '2026-11-28T10:00:00.000Z' })] }))).toEqual([
-        { kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
+        { kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
     });
 
@@ -97,7 +97,7 @@ describe('planCrmRead', () => {
         [problemRow('cr_prob1', 'two_partners', 'opp-gone'), problemRow('cr_prob2', 'two_partners', 'opp-2')],
       );
       expect(planCrmRead(input({ book: b, deals: [], allPartnerDealIds: ['opp-1', 'opp-2'] }))).toEqual([
-        { kind: 'delete', id: 'd_gone01' }, { kind: 'crmDrop', id: 'cr_prob1' },
+        { kind: 'crmRemove', id: 'd_gone01' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
       // A deal read in this pass is judged by what was read.
       expect(planCrmRead(input({ book: book([deskDeal()]), allPartnerDealIds: [] }))).toEqual([]);
@@ -107,7 +107,7 @@ describe('planCrmRead', () => {
   describe('the partner a deal goes to', () => {
     it('is none for a partner company with no match: a problem instead', () => {
       expect(planCrmRead(input({ book: book([deskDeal()]), deals: [crmDeal({ partnerCompanyIds: ['company-other'] })] }))).toEqual([
-        { kind: 'delete', id: 'd_aaaaaa' }, put('cr_new1', 'partner:company-other'),
+        { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new1', 'partner:company-other'),
       ]);
     });
 
@@ -155,12 +155,12 @@ describe('planCrmRead', () => {
     it('is a new row’s active type, not the ended type of a row of another account', () => {
       const partners = [...ONE_TYPE, { id: 'p_endedx', accountId: 'a_other1', active: false }];
       const b = book([deskDeal({ partnerId: 'p_endedx' })]);
-      expect(planCrmRead(input({ book: b, partners }))).toEqual([{ kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmSet', values: VALUES }]);
+      expect(planCrmRead(input({ book: b, partners }))).toEqual([{ kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmSet', values: VALUES }]);
     });
 
     it('is none for a deal that names two partner companies: a problem instead', () => {
       expect(planCrmRead(input({ book: book([deskDeal()]), deals: [crmDeal({ partnerCompanyIds: [FABRIKAM, 'company-other'] })] }))).toEqual([
-        { kind: 'delete', id: 'd_aaaaaa' }, put('cr_new1', 'two_partners'),
+        { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new1', 'two_partners'),
       ]);
     });
 
@@ -168,7 +168,7 @@ describe('planCrmRead', () => {
       const partners = [...ONE_TYPE, { id: 'p_contos', accountId: 'a_contos', active: true }];
       const b = book([deskDeal()], [crmRow('cr_match2', 'partner', 'company-contoso', 'a_contos')]);
       const changes = planCrmRead(input({ book: b, partners, deals: [crmDeal({ partnerCompanyIds: ['company-contoso'] })] }));
-      expect(changes).toEqual([{ kind: 'delete', id: 'd_aaaaaa' }, { kind: 'crmSet', values: { ...VALUES, partnerId: 'p_contos' } }]);
+      expect(changes).toEqual([{ kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmSet', values: { ...VALUES, partnerId: 'p_contos' } }]);
       const applied = applyDealChanges(b, changes, { now: NOW, actor: 'From Twenty', newId: () => 'd_bbbbbb' });
       expect(applied.ok && applied.value.deals).toEqual([expect.objectContaining({
         id: 'd_bbbbbb', partnerId: 'p_contos', crmId: 'opp-1', broughtBy: 'unset', nextStep: '', partnerOwnerId: null, lead: null,

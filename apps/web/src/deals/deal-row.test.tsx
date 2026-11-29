@@ -3,7 +3,7 @@ import type { Deal, Protection } from '@partner-desk/core';
 import { registrationOfRow } from './registration-of-deal';
 import { registration as registrationRow } from './registration-fixtures';
 import { COPY } from '@partner-desk/copy';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DealRow, type DealRowProps } from './deal-row';
@@ -349,6 +349,15 @@ describe('DealRow: a deal from a connected CRM', () => {
     expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
     expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
+  });
+
+  it('offers no Remove on a deal from the CRM, and keeps it on a deal only here', () => {
+    const removed = vi.fn();
+    row({ deal: FROM_CRM, crm: CRM, onRemove: removed });
+    expect(screen.queryByRole('button', { name: COPY.REMOVE })).toBeNull();
+    cleanup();
+    row({ crm: CRM, onRemove: removed });
+    expect(screen.getByRole('button', { name: COPY.REMOVE })).toBeInTheDocument();
   });
 
   it('says nothing of a CRM when none is connected', () => {

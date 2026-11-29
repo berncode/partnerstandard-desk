@@ -888,6 +888,28 @@ describe('DealsArea with a connected CRM', () => {
     expect(within(northwind).getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
   });
 
+  it('lists the problems of this partner type’s own deals, and leaves out those of other deals', async () => {
+    const s = server([
+      deal({ id: 'd_crm001', customer: 'Fabrikam', crmId: 'crm-1' }), deal({ id: 'd_crm002', customer: 'Tailspin', crmId: 'crm-2', broughtBy: 'unset' }),
+      deal({ id: 'd_here01', customer: 'Northwind', name: 'Support plan' }),
+    ]);
+    s.crm.current = {
+      ...CRM,
+      problems: [
+        { crmDealId: 'crm-1', dealName: 'Fabrikam rollout', kind: 'stage', detail: 'HAGGLE' }, { crmDealId: 'crm-1', dealName: 'Fabrikam rollout', kind: 'currency', detail: 'USD' },
+        { crmDealId: 'crm-8', dealName: 'Elsewhere', kind: 'currency', detail: 'USD' }, { crmDealId: 'crm-9', dealName: 'Support again', kind: 'same', detail: 'd_here01' },
+        { crmDealId: 'crm-7', dealName: 'Unplaced', kind: 'partner', detail: 'x' },
+      ],
+    };
+    renderPartner(ui(s, vi.fn(), read()), signed);
+    const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
+    expect(await within(region).findByText(COPY.CRM_PROBLEM_STAGE('Fabrikam rollout', 'HAGGLE'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY('Fabrikam rollout', 'USD'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_SAME('Support again', 'Support plan'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Tailspin'))).toBeInTheDocument();
+    expect(within(region).queryByText(/Elsewhere|Unplaced/)).toBeNull();
+  });
+
   it('reads the CRM when the last read is old, then reads the deals again', async () => {
     const s = server([deal()]);
     s.crm.current = { ...CRM, lastReadAt: '2026-11-27T08:00:00.000Z' };
