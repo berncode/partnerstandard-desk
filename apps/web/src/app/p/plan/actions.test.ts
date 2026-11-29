@@ -41,10 +41,15 @@ beforeEach(() => {
 describe('planInViewChange', () => {
   it('saves through the command, for the session’s person, with the input as sent', async () => {
     state.change.mockResolvedValue({
-      ok: true, value: { snapshot: { value: snapshot.value, issues: [] }, entityId: 'a_1', record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then', info: {} },
+      ok: true,
+      value: {
+        snapshot: { value: snapshot.value, issues: [] }, entityId: 'a_1', record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then',
+        replacedProgressAt: 'before', info: {},
+      },
     });
     expect(await planInViewChange({ mapId: MAP, change })).toEqual({
       ok: true, entityId: 'a_1', snapshot: { value: snapshot.value, issues: [], record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then' },
+      replacedProgressAt: 'before',
     });
     expect(state.change).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP, change });
   });

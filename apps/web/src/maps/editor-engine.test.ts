@@ -237,7 +237,7 @@ describe('editor engine: a new horizon’s milestones', () => {
       info: { ...initial.value.info, laterHorizons: [{ startDate: TODAY, horizonDays: 30 }] },
       milestones: [{ id: 'm_server', name: 'Horizon 2: Business review', targetDate: '2026-11-14', criteria: '', achievedDate: null }],
     });
-    calls[0]!.resolve({ ok: true, snapshot: server, entityId: null });
+    calls[0]!.resolve({ ok: true, snapshot: server, entityId: null, replacedProgressAt: initial.lastProgressAt });
     await settle();
     expect(calls).toHaveLength(2);
     expect(calls[1]!.change).toEqual({ kind: 'add', entity: 'activity', values: { title: 'Prepare the business review', milestoneId: 'm_server' } });

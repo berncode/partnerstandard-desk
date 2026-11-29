@@ -32,7 +32,19 @@ const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
 const listInput = z.object({ companyId, partnerId: id.optional() }).strict();
 const mapInput = z.object({ mapId: id }).strict();
 const startInput = z.object({ companyId, partnerId: id }).strict();
-const changeInput = z.object({ mapId: id, change: z.unknown() }).strict();
+/**
+ * What a page sends with the Undo of one of its saves (issue 16, decision 2): the MAP's last progress that save wrote
+ * (its answer's `lastProgressAt`), the one it replaced (`replacedProgressAt`), never later, and for an activity update
+ * the row's stamp before the save. Dates as the server writes them. [builder's call] A name of at most 500 characters,
+ * more than any stamp holds. Costs if wrong: a longer one refuses the Undo as invalid.
+ */
+const undoInput = z.object({
+  wrote: z.iso.datetime(),
+  restore: z.iso.datetime(),
+  row: z.object({ updatedAt: z.iso.datetime().nullable(), updatedBy: z.string().max(500).nullable() }).strict().optional(),
+}).strict().refine((undo) => Date.parse(undo.restore) <= Date.parse(undo.wrote));
+const changeInput = z.object({ mapId: id, change: z.unknown(), undo: undoInput.optional() }).strict();
+type UndoInput = z.infer<typeof undoInput>;
 /** A row of the guided steps: its fields are checked as an add's values. People and milestones carry the draft's id. */
 const draftRow = z.record(z.string(), z.unknown());
 const keyedRow = z.object({ id }).catchall(z.unknown());
@@ -301,9 +313,39 @@ export interface MapChanged {
   startedOn: IsoDate;
   /**
    * The MAP's last progress after this change (ruling R6): the change's time, unless it changed only review rows, which
-   * aren't MAP progress (owner, 2026-11-01).
+   * aren't MAP progress (owner, 2026-11-01), or it is an Undo that put back the date its save replaced (issue 16).
    */
   lastProgressAt: IsoDateTime;
+  /**
+   * The MAP's last progress as it was before this change: what an Undo of it puts back (issue 16, decision 1). For a
+   * change that isn't progress it is `lastProgressAt`.
+   */
+  replacedProgressAt: IsoDateTime;
+}
+
+/**
+ * The date an Undo puts back as the MAP's last progress (issue 16, decision 3), or null when it puts none back and
+ * counts as a save now, as any change does. Only while the MAP's last progress, as read before the write, is still the
+ * one the save being undone wrote: a save since by anyone (another tab, a colleague, the partner, an agent) really
+ * happened. Agents have no Undo (owner, 2026-11-29), and a change to a review moves no date at all.
+ * [builder's call] Nor for a new horizon, which has no Undo on any page (`inverseOf`), nor for a date before the MAP was
+ * started, which it never had. Costs if wrong: such an Undo counts as a save now; no page sends one.
+ */
+function progressPutBack(actor: Actor, entry: MapEntry, change: MapChange, undo: UndoInput | undefined): IsoDateTime | null {
+  if (!undo || actor.kind === 'agent' || change.kind === 'startHorizon' || !isMapProgress(change)) return null;
+  if (lastProgress(entry) !== undo.wrote) return null;
+  return Date.parse(undo.restore) < Date.parse(entry.createdAt) ? null : undo.restore;
+}
+
+/**
+ * The stamp an Undo puts back on the activity it updates (decision 4), only when its date goes back too and the change
+ * expects the row as the save wrote it: the store's check on `expectedUpdatedAt` then holds the write to that row.
+ * [builder's call] "As the save wrote it" is the save's own time (`undo.wrote`), so an Undo sent for another row puts
+ * no stamp back there. Costs if wrong: that row keeps the Undo's own stamp; the pages always send the save's.
+ */
+function rowPutBack(change: MapChange, undo: UndoInput | undefined, putBack: boolean): MapFileChange['restoreRow'] {
+  if (!putBack || !undo?.row || change.kind !== 'update' || change.entity !== 'activity') return undefined;
+  return change.expectedUpdatedAt === undo.wrote ? undo.row : undefined;
 }
 
 /**
@@ -311,7 +353,8 @@ export interface MapChanged {
  * link changes only their own side, never plan info, a horizon or a delete (Review Focus 1), and after the partner
  * type's exit only reads (spec 5.3). For them the change is checked against the MAP as read now, and an activity
  * update must find the row as it was checked. After a good write the health and next milestone go onto the partner
- * type's row, best effort.
+ * type's row, best effort. With `undo`, the change is a page's Undo of one of its saves: it may put back what that save
+ * replaced (`progressPutBack`, `rowPutBack`). No agent tool sends one.
  */
 export async function changeMap(
   deps: Deps, actor: Actor, input: unknown,
@@ -352,7 +395,14 @@ export async function changeMap(
     if (!decision.allowed) return { ok: false, error: 'forbidden', message: decision.reason };
   }
 
-  const fileChange = { ...checked, record: facts.record, validate: mapValidationFor(mapActor) } as MapFileChange;
+  // An Undo of a save puts back what that save replaced, when nothing was saved since (issue 16): the MAP's date, and
+  // the activity's stamp.
+  const replaced = lastProgress(entry);
+  const putBack = progressPutBack(actor, entry, change, parsed.data.undo);
+  const restoreRow = rowPutBack(change, parsed.data.undo, putBack !== null);
+  const fileChange = {
+    ...checked, record: facts.record, validate: mapValidationFor(mapActor), ...(restoreRow ? { restoreRow } : {}),
+  } as MapFileChange;
   const now = deps.clock();
   const out = await deps.maps.apply({ fileId: entry.fileId }, fileChange, { now, actor: actorLabel(acting) });
   if (!out.ok) return fromStore(out);
@@ -360,12 +410,12 @@ export async function changeMap(
   await record(deps, acting, 'maps.change', entry.fileId, eventIds(acting, touched ? [mapId, touched] : [mapId]));
   if (acting.kind === 'link' && touched) await noteLinkChange(deps, mapId, acting, change, touched, now);
   // A review's prep isn't MAP progress (owner, 2026-11-01): the MAP's last change stays where it was.
-  const progressAt = isMapProgress(change) ? now : lastProgress(entry);
-  if (isMapProgress(change)) await noteChange(deps, mapId, now);
+  const progressAt = isMapProgress(change) ? putBack ?? now : replaced;
+  if (isMapProgress(change)) await noteChange(deps, mapId, progressAt);
   await writeSummary(deps, acting, { mapId, entry, read: facts }, out.snapshot.value, progressAt);
   return ok({
     snapshot: linkView(acting, out.snapshot), entityId: out.entityId, info: planInfoFor(out.snapshot.value.info, facts.record, startedOn(entry)),
-    record: facts.record, startedOn: startedOn(entry), lastProgressAt: progressAt,
+    record: facts.record, startedOn: startedOn(entry), lastProgressAt: progressAt, replacedProgressAt: replaced,
   });
 }
 

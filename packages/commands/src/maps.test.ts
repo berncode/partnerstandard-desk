@@ -3,7 +3,7 @@ import { mapSummary, type MapChange, type MapPlan, type PartnerBook } from '@par
 import { COPY } from '@partner-desk/copy';
 import type { Actor } from './actor';
 import { openMapLink, resolveMapSession, shareMap } from './map-links';
-import { changeMap, deleteMap, fillMap, listMapIds, listMaps, readMap, saveTimeZone, shiftMapDates, startMap } from './maps';
+import { changeMap, deleteMap, fillMap, listMapIds, listMaps, readMap, saveTimeZone, shiftMapDates, startMap, type MapChanged } from './maps';
 import { listCases } from './cases';
 import { changePartner, readPartners, recreatePartnerBook, removePartnerType } from './partners';
 import { readCompanyFacts } from './programs';
@@ -1117,6 +1117,242 @@ describe('the MAP’s last change: one "last progress" for every reader (ruling 
     const fresh = mapSummary(read.value, read.record, read.plannedStart, '2026-10-20', read.lastProgressAt);
     expect(row).toMatchObject({ mapHealth: 'on_track' });
     expect(fresh.health).toBe(row!.mapHealth);
+  });
+});
+
+describe('an Undo of a save puts back the dates the save replaced (issue 16, decisions 1 to 4)', () => {
+  const AUG1 = '2026-08-01T09:00:00.000Z';
+  const LATER = '2026-10-29T10:00:00.000Z';
+
+  /** `withMap`, all of it saved on 1 August: the MAP's last change and every row's stamp are that day's. Now is TEST_NOW. */
+  async function augustMap() {
+    const deps = await setup();
+    deps.clock = () => AUG1;
+    const m = await withMap(deps);
+    deps.clock = () => TEST_NOW;
+    return { deps, m };
+  }
+  const lastChangeAt = async (deps: TestDeps, mapId: string) => (await deps.directory.map(mapId))!.lastChangeAt;
+  const activityIn = async (deps: TestDeps, mapId: string, id: string) => (await stored(deps, mapId)).activities.find((a) => a.id === id)!;
+  /** What the page sends back with the Undo of `saved`: the date it wrote and the one it replaced. */
+  const undoOf = (saved: MapChanged) => ({ wrote: saved.lastProgressAt, restore: saved.replacedProgressAt });
+  const addWebinar = async (deps: TestDeps, mapId: string) =>
+    value(await change(deps, owner, mapId, { kind: 'add', entity: 'activity', values: { title: 'Joint webinar', side: 'joint' } }));
+  const deleteOf = (id: string | null): MapChange => ({ kind: 'delete', entity: 'activity', id: id! });
+
+  it('a save answers the date it replaced; its Undo puts that date back for every reader, and is recorded as a change', async () => {
+    const { deps, m } = await augustMap();
+    expect(await lastChangeAt(deps, m.mapId)).toBe(AUG1);
+    const saved = await addWebinar(deps, m.mapId);
+    expect(saved).toMatchObject({ replacedProgressAt: AUG1, lastProgressAt: TEST_NOW });
+    expect(await lastChangeAt(deps, m.mapId)).toBe(TEST_NOW);
+
+    const undone = value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(undone).toMatchObject({ lastProgressAt: AUG1, replacedProgressAt: TEST_NOW });
+    expect(undone.snapshot.value.activities.map((a) => a.id)).not.toContain(saved.entityId);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(AUG1);
+    expect(value(await readMap(deps, owner, { mapId: m.mapId })).lastProgressAt).toBe(AUG1);
+    expect(value(await listMaps(deps, owner, { companyId }))[0]!.lastProgressAt).toBe(AUG1);
+    expect(deps.events.events.filter((e) => e.command === 'maps.change').map((e) => e.entityIds))
+      .toEqual([[m.mapId, saved.entityId], [m.mapId, saved.entityId]]);
+  });
+
+  it('two saves in a row, then the Undo of the second: the date goes back to what the first wrote, no further', async () => {
+    const { deps, m } = await augustMap();
+    const first = await addWebinar(deps, m.mapId);
+    deps.clock = () => LATER;
+    const second = await addWebinar(deps, m.mapId);
+    expect(second).toMatchObject({ replacedProgressAt: TEST_NOW, lastProgressAt: LATER });
+    value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(second.entityId), undo: undoOf(second) }));
+    expect(await lastChangeAt(deps, m.mapId)).toBe(first.lastProgressAt);
+  });
+
+  it('the partner row’s health follows the date put back: Off track again, as the MAP was before the save', async () => {
+    const { deps, m } = await augustMap();
+    const saved = await addWebinar(deps, m.mapId);
+    expect(await partnerRow(deps, m.partnerId)).toMatchObject({ mapHealth: 'on_track' });
+    value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(await partnerRow(deps, m.partnerId)).toMatchObject({ mapHealth: 'off_track' });
+  });
+
+  it('someone saved since: the Undo takes the change back, and the date stays at the newest save (Review Focus 1)', async () => {
+    const { deps, m } = await augustMap();
+    const saved = await addWebinar(deps, m.mapId);
+    deps.clock = () => LATER;
+    const { actor } = await linkActor(deps, m.mapId, m.lena);
+    value(await change(deps, actor, m.mapId, { kind: 'update', entity: 'objective', id: m.theirs, patch: { successMeasure: 'Two deals' } }));
+    const undone = value(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(undone.snapshot.value.activities.map((a) => a.id)).not.toContain(saved.entityId);
+    expect(undone.lastProgressAt).toBe(LATER);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
+  });
+
+  it('Mark done, then its Undo with the row: the activity has its old stamp again, and the MAP its 1 August', async () => {
+    const { deps, m } = await augustMap();
+    // Its last stamp is an agent's, so the name put back is told apart from the person who undoes.
+    deps.clock = () => AUG1;
+    value(await change(deps, agent('change'), m.mapId, { kind: 'update', entity: 'activity', id: m.usActivity, patch: { note: 'Venue booked' } }));
+    deps.clock = () => TEST_NOW;
+    const before = await activityIn(deps, m.mapId, m.usActivity);
+    expect(before).toMatchObject({ status: 'not_started', updatedAt: AUG1, updatedBy: 'Desk Agent for Ruth' });
+    const done = value(await change(deps, owner, m.mapId, {
+      kind: 'update', entity: 'activity', id: m.usActivity, patch: { status: 'done' }, expectedUpdatedAt: before.updatedAt,
+    }));
+    expect(await activityIn(deps, m.mapId, m.usActivity)).toMatchObject({ status: 'done', updatedAt: TEST_NOW, updatedBy: 'Ruth' });
+
+    deps.clock = () => LATER;
+    const back = value(await changeMap(deps, owner, {
+      mapId: m.mapId,
+      change: { kind: 'update', entity: 'activity', id: m.usActivity, patch: { status: before.status, completedDate: before.completedDate }, expectedUpdatedAt: TEST_NOW },
+      undo: { ...undoOf(done), row: { updatedAt: before.updatedAt, updatedBy: before.updatedBy } },
+    }));
+    expect(await activityIn(deps, m.mapId, m.usActivity)).toEqual(before);
+    expect(back.lastProgressAt).toBe(AUG1);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(AUG1);
+  });
+
+  it('puts a row’s stamp back only for the row as the save stamped it; the MAP’s date goes back all the same', async () => {
+    const { deps, m } = await augustMap();
+    const markDone = async (id: string) => value(await change(deps, owner, m.mapId, {
+      kind: 'update', entity: 'activity', id, patch: { status: 'done' }, expectedUpdatedAt: AUG1,
+    }));
+    const row = { updatedAt: AUG1, updatedBy: 'Lena Ortiz' };
+    // Sent without the stamp it expects: the row is stamped now, by who undoes.
+    const done = await markDone(m.usActivity);
+    deps.clock = () => LATER;
+    const plain = value(await changeMap(deps, owner, {
+      mapId: m.mapId, change: { kind: 'update', entity: 'activity', id: m.usActivity, patch: { status: 'not_started' } }, undo: { ...undoOf(done), row },
+    }));
+    expect(plain.lastProgressAt).toBe(AUG1);
+    expect(await activityIn(deps, m.mapId, m.usActivity)).toMatchObject({ status: 'not_started', updatedAt: LATER, updatedBy: 'Ruth' });
+    // [builder's call] Sent for another row than the one the save stamped, with that row's own stamp: stamped now too.
+    deps.clock = () => TEST_NOW;
+    const again = await markDone(m.joint);
+    deps.clock = () => LATER;
+    const other = value(await changeMap(deps, owner, {
+      mapId: m.mapId, change: { kind: 'update', entity: 'activity', id: m.partnerActivity, patch: { note: 'Moved' }, expectedUpdatedAt: AUG1 },
+      undo: { ...undoOf(again), row },
+    }));
+    expect(other.lastProgressAt).toBe(AUG1);
+    expect(await activityIn(deps, m.mapId, m.partnerActivity)).toMatchObject({ note: 'Moved', updatedAt: LATER, updatedBy: 'Ruth' });
+  });
+
+  it('refuses an undo whose restore is later than what the save wrote, or one malformed, and writes nothing (Review Focus 4)', async () => {
+    const { deps, m } = await augustMap();
+    const saved = await addWebinar(deps, m.mapId);
+    const before = await stored(deps, m.mapId);
+    for (const undo of [
+      { wrote: AUG1, restore: TEST_NOW },
+      { wrote: TEST_NOW, restore: 'yesterday' },
+      { wrote: TEST_NOW },
+      { wrote: TEST_NOW, restore: AUG1, by: 'Ruth' },
+      { wrote: TEST_NOW, restore: AUG1, row: { updatedAt: 'last week', updatedBy: 'Ruth' } },
+      { wrote: TEST_NOW, restore: AUG1, row: { updatedAt: AUG1 } },
+    ]) {
+      expect(await changeMap(deps, owner, { mapId: m.mapId, change: deleteOf(saved.entityId), undo }), JSON.stringify(undo))
+        .toMatchObject({ ok: false, error: 'invalid' });
+    }
+    expect(await stored(deps, m.mapId)).toEqual(before);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(TEST_NOW);
+  });
+
+  it('restores nothing for an undo whose date the MAP never had: the Undo counts as a save now (Review Focus 4)', async () => {
+    const { deps, m } = await augustMap();
+    deps.clock = () => LATER;
+    // Not what the MAP's last save wrote.
+    const first = await addWebinar(deps, m.mapId);
+    deps.clock = () => '2026-10-30T10:00:00.000Z';
+    const out = value(await changeMap(deps, owner, {
+      mapId: m.mapId, change: deleteOf(first.entityId), undo: { wrote: '2026-10-27T10:00:00.000Z', restore: AUG1 },
+    }));
+    expect(out.lastProgressAt).toBe('2026-10-30T10:00:00.000Z');
+    expect(await lastChangeAt(deps, m.mapId)).toBe('2026-10-30T10:00:00.000Z');
+    // [builder's call] A date before the MAP was started.
+    const second = await addWebinar(deps, m.mapId);
+    deps.clock = () => '2026-10-31T10:00:00.000Z';
+    value(await changeMap(deps, owner, {
+      mapId: m.mapId, change: deleteOf(second.entityId), undo: { wrote: second.lastProgressAt, restore: '2026-07-31T09:00:00.000Z' },
+    }));
+    expect(await lastChangeAt(deps, m.mapId)).toBe('2026-10-31T10:00:00.000Z');
+  });
+
+  it('an undo with a change to a review moves no date: a review’s prep is never progress (Review Focus 5)', async () => {
+    const { deps, m } = await augustMap();
+    value(await changePartner(deps, owner, { companyId, change: { kind: 'markSigned', partnerId: m.partnerId, signedDate: '2026-08-15' } }));
+    const { review } = value(await openReview(deps, owner, { mapId: m.mapId }));
+    const item = value(await change(deps, owner, m.mapId, {
+      kind: 'add', entity: 'reviewItem', values: { reviewId: review!.id, kind: 'blocker', title: 'Pricing', side: 'us' },
+    })).entityId!;
+    const lastSave = '2026-10-20T09:00:00.000Z';
+    await deps.directory.setMapLastChange(m.mapId, lastSave);
+    const out = value(await changeMap(deps, owner, {
+      mapId: m.mapId, change: { kind: 'update', entity: 'reviewItem', id: item, patch: { note: 'Ask finance' } }, undo: { wrote: lastSave, restore: AUG1 },
+    }));
+    expect(out).toMatchObject({ lastProgressAt: lastSave, replacedProgressAt: lastSave });
+    expect(await lastChangeAt(deps, m.mapId)).toBe(lastSave);
+  });
+
+  it('a new horizon has no Undo: an undo sent with one is ignored, and the horizon counts as progress now (Review Focus 5)', async () => {
+    const { deps, m } = await augustMap();
+    value(await changePartner(deps, owner, { companyId, change: { kind: 'markSigned', partnerId: m.partnerId, signedDate: '2026-08-15' } }));
+    const saved = value(await change(deps, owner, m.mapId, { kind: 'update', entity: 'milestone', id: m.milestone, patch: { criteria: 'A deal' } }));
+    deps.clock = () => LATER;
+    const out = value(await changeMap(deps, owner, {
+      mapId: m.mapId,
+      change: { kind: 'startHorizon', expectedStartDate: saved.info.startDate, expectedHorizon: 0, startDate: '2026-10-29', horizonDays: 60, milestones: [] },
+      undo: undoOf(saved),
+    }));
+    expect(out.lastProgressAt).toBe(LATER);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
+  });
+
+  it('a new MAP (no last change yet): its first save answers the day it was started, and its Undo makes that its progress again (Review Focus 3)', async () => {
+    const deps = await setup();
+    const partnerId = await addPartnerType(deps);
+    deps.clock = () => AUG1;
+    const { mapId } = value(await startMap(deps, owner, { companyId, partnerId }));
+    expect(await deps.directory.map(mapId)).toMatchObject({ createdAt: AUG1, lastChangeAt: null });
+    deps.clock = () => TEST_NOW;
+    const saved = await addWebinar(deps, mapId);
+    expect(saved).toMatchObject({ replacedProgressAt: AUG1, lastProgressAt: TEST_NOW });
+    const undone = value(await changeMap(deps, owner, { mapId, change: deleteOf(saved.entityId), undo: undoOf(saved) }));
+    expect(undone.lastProgressAt).toBe(AUG1);
+    expect(value(await readMap(deps, owner, { mapId })).lastProgressAt).toBe(AUG1);
+  });
+
+  it('a person with a link puts the dates back in their own MAP, as the owner does (Review Focus 4)', async () => {
+    const { deps, m } = await augustMap();
+    const { actor } = await linkActor(deps, m.mapId, m.lena);
+    const before = await activityIn(deps, m.mapId, m.partnerActivity);
+    const done = value(await change(deps, actor, m.mapId, {
+      kind: 'update', entity: 'activity', id: m.partnerActivity, patch: { status: 'done' }, expectedUpdatedAt: before.updatedAt,
+    }));
+    expect(await activityIn(deps, m.mapId, m.partnerActivity)).toMatchObject({ updatedAt: TEST_NOW, updatedBy: 'Lena Ortiz (by link)' });
+    const back = value(await changeMap(deps, actor, {
+      mapId: m.mapId,
+      change: { kind: 'update', entity: 'activity', id: m.partnerActivity, patch: { status: before.status }, expectedUpdatedAt: TEST_NOW },
+      undo: { ...undoOf(done), row: { updatedAt: before.updatedAt, updatedBy: before.updatedBy } },
+    }));
+    expect(await activityIn(deps, m.mapId, m.partnerActivity)).toEqual(before);
+    expect(back.lastProgressAt).toBe(AUG1);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(AUG1);
+  });
+
+  it('an agent has no Undo (owner, 2026-11-29): an undo it sends is ignored, and its change counts as a save now', async () => {
+    const { deps, m } = await augustMap();
+    const marked = value(await change(deps, agent('change'), m.mapId, {
+      kind: 'update', entity: 'activity', id: m.usActivity, patch: { status: 'done' }, expectedUpdatedAt: AUG1,
+    }));
+    expect(marked).toMatchObject({ replacedProgressAt: AUG1, lastProgressAt: TEST_NOW });
+    deps.clock = () => LATER;
+    const back = value(await changeMap(deps, agent('change'), {
+      mapId: m.mapId,
+      change: { kind: 'update', entity: 'activity', id: m.usActivity, patch: { status: 'not_started' }, expectedUpdatedAt: TEST_NOW },
+      undo: { ...undoOf(marked), row: { updatedAt: AUG1, updatedBy: 'Ruth' } },
+    }));
+    expect(back.lastProgressAt).toBe(LATER);
+    expect(await lastChangeAt(deps, m.mapId)).toBe(LATER);
+    expect(await activityIn(deps, m.mapId, m.usActivity)).toMatchObject({ status: 'not_started', updatedAt: LATER, updatedBy: 'Desk Agent for Ruth' });
   });
 });
 

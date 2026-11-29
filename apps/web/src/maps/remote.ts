@@ -21,8 +21,9 @@ export interface MapSnapshot {
 
 export type RemoteErrorCode = StoreErrorCode | 'forbidden' | 'unknown';
 
+/** A save's answer. `replacedProgressAt` is the MAP's last progress before the save: what its Undo puts back (issue 16). */
 export type RemoteResult =
-  | { ok: true; snapshot: MapSnapshot; entityId: string | null }
+  | { ok: true; snapshot: MapSnapshot; entityId: string | null; replacedProgressAt: IsoDateTime }
   | { ok: false; error: RemoteErrorCode; message: string; fieldErrors?: Record<string, string>; snapshot?: MapSnapshot };
 
 /** Applies one change wherever the MAP lives (a server action) and returns the fresh snapshot. */

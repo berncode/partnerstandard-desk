@@ -93,11 +93,12 @@ export async function mapFill(input: unknown): Promise<RemoteOutcome<{ mapId: st
 /** Failures a fresh read can't help with: the same account, outage or full Drive stands in the way. */
 const NO_FRESH_READ = new Set<StoreErrorCode | 'forbidden'>(['auth', 'unavailable', 'quota']);
 
-const changeInput = z.object({ mapId: z.unknown(), change: z.unknown() }).strict();
+const changeInput = z.object({ mapId: z.unknown(), change: z.unknown(), undo: z.unknown().optional() }).strict();
 
 /**
  * One change from the MAP page (the MAP app's applyPlanChange): the MAP as its file holds it now, or why not. A refused
- * change comes back with the MAP read again, so the page shows the latest version (the MAP app's conflict prompt).
+ * change comes back with the MAP read again, so the page shows the latest version (the MAP app's conflict prompt). The
+ * Undo of a save sends `undo` with its inverse, and the command checks it (`changeMap`, issue 16).
  */
 export async function mapChange(input: unknown): Promise<RemoteResult> {
   return asOwner(async ({ deps, actor }): Promise<RemoteResult> => {
@@ -105,8 +106,8 @@ export async function mapChange(input: unknown): Promise<RemoteResult> {
     if (!parsed.success) return refused(invalid());
     const out = await changeMap(deps, actor, parsed.data);
     if (out.ok) {
-      const { snapshot, entityId, record, startedOn, lastProgressAt } = out.value;
-      return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId };
+      const { snapshot, entityId, record, startedOn, lastProgressAt, replacedProgressAt } = out.value;
+      return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, replacedProgressAt };
     }
     const fresh = NO_FRESH_READ.has(out.error) ? null : await readMap(deps, actor, { mapId: parsed.data.mapId });
     return { ...refused(out), ...(fresh?.ok ? { snapshot: snapshotOf(fresh.value) } : {}) };

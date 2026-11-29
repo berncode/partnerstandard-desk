@@ -11,7 +11,7 @@ import { snapshotOf, type RemoteResult } from '@/maps/remote';
 import { isMapId, mapCookieName } from '@/server/map-session';
 import { currentLinkHolder, mapAccessDeps, pauseMapForAuth } from '@/server/runtime';
 
-const changeInput = z.object({ mapId: z.string().refine(isMapId), change: z.unknown() }).strict();
+const changeInput = z.object({ mapId: z.string().refine(isMapId), change: z.unknown(), undo: z.unknown().optional() }).strict();
 
 /** Refusals the person can act on, in the MAP's own words. Anything else is about the owner's files: never shown. */
 const SHOWN = new Set<string>(['conflict', 'forbidden', 'invalid', 'not_found']);
@@ -23,9 +23,9 @@ async function endHere(id: string, sessionToken: string): Promise<void> {
 }
 
 /**
- * One change from the link holder's MAP page, through the same command as the owner's (one way in). Refused or in
- * conflict, it comes back with the MAP read again, as the owner's page does. A MAP that is gone for them (deleted, its
- * partner type removed, its owner gone) ends the session.
+ * One change from the link holder's MAP page, through the same command as the owner's (one way in), with an Undo's
+ * `undo` as the owner's page sends it. Refused or in conflict, it comes back with the MAP read again, as the owner's
+ * page does. A MAP that is gone for them (deleted, its partner type removed, its owner gone) ends the session.
  */
 export async function mapLinkChange(input: unknown): Promise<RemoteResult> {
   const parsed = changeInput.safeParse(input);
@@ -36,8 +36,8 @@ export async function mapLinkChange(input: unknown): Promise<RemoteResult> {
   }
   const out = await changeMap(holder.deps, holder.actor, parsed.data);
   if (out.ok) {
-    const { snapshot, entityId, record, startedOn, lastProgressAt } = out.value;
-    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId };
+    const { snapshot, entityId, record, startedOn, lastProgressAt, replacedProgressAt } = out.value;
+    return { ok: true, snapshot: { ...snapshot, record, startedOn, lastProgressAt }, entityId, replacedProgressAt };
   }
   if (out.error === 'file_not_found') {
     await endHere(parsed.data.mapId, holder.sessionToken);
