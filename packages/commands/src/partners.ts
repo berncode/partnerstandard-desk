@@ -294,7 +294,9 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
   // takes the registrations.
   if (dealBook && deals?.ok && deals.ids.length + deals.registrationIds.length > 0) {
     const changes = [
-      ...deals.ids.map((dealId) => ({ kind: 'delete' as const, id: dealId })),
+      // A deal from the CRM is taken off the list by the CRM's own change: it stays in the CRM, and a later read shows the
+      // problem "partner not matched" until someone clears the partner there.
+      ...deals.ids.map((dealId) => (deals.crmIds.has(dealId) ? { kind: 'crmRemove' as const, id: dealId } : { kind: 'delete' as const, id: dealId })),
       ...deals.registrationIds.map((registrationId) => ({ kind: 'deleteRegistration' as const, id: registrationId })),
     ];
     const gone = await deps.dealBooks.applyMany({ fileId: dealBook.fileId }, changes, { now: deps.clock(), actor: actorLabel(actor) });
@@ -308,13 +310,14 @@ export const removePartnerType = ownCompanyOnly(async function removePartnerType
  * The ids of the deals and the registrations of one partner type in the Deals file as it is now: none when the file is gone, else the store's
  * refusal when it can't be read.
  */
-async function dealsOf(deps: Deps, fileId: string, partnerId: string): Promise<{ ok: true; ids: string[]; registrationIds: string[] } | Failure> {
+async function dealsOf(deps: Deps, fileId: string, partnerId: string): Promise<{ ok: true; ids: string[]; crmIds: Set<string>; registrationIds: string[] } | Failure> {
   const read = await deps.dealBooks.read({ fileId });
-  if (!read.ok) return read.error === 'file_not_found' ? { ok: true, ids: [], registrationIds: [] } : fromStore(read);
+  if (!read.ok) return read.error === 'file_not_found' ? { ok: true, ids: [], crmIds: new Set(), registrationIds: [] } : fromStore(read);
   const book = read.snapshot.value;
   return {
     ok: true,
     ids: book.deals.filter((d) => d.partnerId === partnerId).map((d) => d.id),
+    crmIds: new Set(book.deals.filter((d) => d.partnerId === partnerId && d.crmId !== null).map((d) => d.id)),
     registrationIds: book.registrations.filter((r) => r.partnerId === partnerId).map((r) => r.id),
   };
 }

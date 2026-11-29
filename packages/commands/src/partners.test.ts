@@ -1234,6 +1234,22 @@ describe('removePartnerType with registrations', () => {
     expect(w.deps.events.events[1]).toMatchObject({ fileId: w.fileId, entityIds: [w.dealId, ...w.mine] });
   });
 
+  it('takes a deal from Twenty off the list with the others, registrations as before, and answers ok', async () => {
+    const w = await world();
+    const crmDeal = await w.deps.dealBooks.apply({ fileId: w.fileId }, {
+      kind: 'crmSet', values: {
+        partnerId: w.partnerId, crmId: 'opp-1', customer: 'Fabrikam', customerWebsite: '', name: 'Rollout', value: null, status: 'open', stage: 'registered',
+        stageSince: '2026-11-27', closedOn: null, ourOwner: '',
+      },
+    }, { now: TEST_NOW, actor: 'From Twenty' });
+    expect(crmDeal.ok).toBe(true);
+    w.deps.events.events.length = 0;
+    expect((await removePartnerType(w.deps, owner, { companyId, partnerId: w.partnerId, expected: [w.partnerId] })).ok).toBe(true);
+    const after = await book(w);
+    expect(after.deals).toEqual([]);
+    expect(after.registrations.map((r) => r.id)).toEqual([w.kept]);
+  });
+
   it('a registration alone, with no deal, still goes', async () => {
     const w = await world();
     const deleted = await w.deps.dealBooks.apply({ fileId: w.fileId }, { kind: 'delete', id: w.dealId }, { now: TEST_NOW, actor: 'Ruth' });
