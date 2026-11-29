@@ -39,7 +39,10 @@ describe('the guide’s paper partnership watch', () => {
     for (const name of [COPY.WEEK_QUIET, COPY.WEEK_QUIET_ADD_STEP, COPY.WEEK_QUIET_SCHEDULE, COPY.WEEK_QUIET_EXIT, COPY.FILTER_NO_ACTIVITY]) {
       expect(all).toContain(`**${name}**`);
     }
-    expect(all).toContain(`${QUIET_DAYS} days`);
+    // The rule's own line, not the whole section: the filter's name ("No activity for 90 days") has the number too.
+    const rule = text.appDoes.find((line) => line.startsWith(`**${COPY.WEEK_QUIET}**`));
+    expect(rule).toBeDefined();
+    expect(rule!.replaceAll(`**${COPY.WEEK_QUIET}**`, '')).toContain(`${QUIET_DAYS} days`);
     expect(all).not.toContain('four lists');
   });
 });
