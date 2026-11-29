@@ -1,0 +1,37 @@
+{
+  "status": 201,
+  "body": {
+    "data": {
+      "createOpportunity": {
+        "id": "74f50301-acfe-4e5f-a842-cc352bb7bbb7",
+        "createdAt": "2026-11-29T01:25:43.619Z",
+        "updatedAt": "2026-11-29T01:25:43.619Z",
+        "deletedAt": null,
+        "name": "Desk check deal one (test)",
+        "amount": {
+          "amountMicros": 12000000000,
+          "currencyCode": "EUR"
+        },
+        "closeDate": null,
+        "createdBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "updatedBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "position": 0,
+        "companyId": null,
+        "pointOfContactId": null,
+        "ownerId": null,
+        "partnerId": null,
+        "stage": "NEW"
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "status": 400,
+  "body": {
+    "statusCode": 400,
+    "error": "BadRequestException",
+    "messages": [
+      "A duplicate entry was detected: unique constraint company.IDX_UNIQUE_2a32339058d0b6910b0834ddf81 was violated"
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "appVersion": "v2.50.1",
+  "serverUrl": "https://crm.example.com",
+  "frontDomain": "crm.example.com"
+}

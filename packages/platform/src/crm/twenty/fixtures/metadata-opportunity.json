@@ -1,0 +1,223 @@
+{
+  "note": "GET /rest/metadata/objects returns { data: Object[], pageInfo, totalCount }; each object has fields[]. Only the opportunity object is kept here.",
+  "object": {
+    "id": "4a52d8b4-92cb-4d0b-bd55-eccb3388233e",
+    "nameSingular": "opportunity",
+    "fields": [
+      {
+        "id": "23261c37-9a24-4146-b910-9992c30c45b1",
+        "name": "createdAt",
+        "type": "DATE_TIME",
+        "label": "Creation date",
+        "settings": {
+          "displayFormat": "RELATIVE"
+        }
+      },
+      {
+        "id": "5818db29-a2de-4150-a7c8-b253a73c329e",
+        "name": "updatedAt",
+        "type": "DATE_TIME",
+        "label": "Last update",
+        "settings": {
+          "displayFormat": "RELATIVE"
+        }
+      },
+      {
+        "id": "3da81292-4dd2-4306-9d62-68724bcb9b58",
+        "name": "deletedAt",
+        "type": "DATE_TIME",
+        "label": "Deleted at",
+        "settings": {
+          "displayFormat": "RELATIVE"
+        }
+      },
+      {
+        "id": "491587bc-6de4-407f-978a-0fca28661665",
+        "name": "name",
+        "type": "TEXT",
+        "label": "Name"
+      },
+      {
+        "id": "89b6a61e-0243-4414-ad2e-ed35238b81ac",
+        "name": "amount",
+        "type": "CURRENCY",
+        "label": "Amount"
+      },
+      {
+        "id": "d9d4a263-5a6a-4200-8ccb-ea269bcfd953",
+        "name": "closeDate",
+        "type": "DATE_TIME",
+        "label": "Close date"
+      },
+      {
+        "id": "69f376d7-85bb-459f-a1f7-bd5a59b29fb4",
+        "name": "createdBy",
+        "type": "ACTOR",
+        "label": "Created by"
+      },
+      {
+        "id": "b768b69d-aa8c-4e4b-a5be-563f41178ec1",
+        "name": "updatedBy",
+        "type": "ACTOR",
+        "label": "Updated by"
+      },
+      {
+        "id": "413edd6f-a993-4b14-8275-1dcc7d3e31e7",
+        "name": "position",
+        "type": "POSITION",
+        "label": "Position"
+      },
+      {
+        "id": "97eccfb7-b2c3-4efc-89a0-13216f6912b8",
+        "name": "id",
+        "type": "UUID",
+        "label": "ID"
+      },
+      {
+        "id": "56497a59-ad5f-46ce-a9e9-e6f75053f470",
+        "name": "attachments",
+        "type": "RELATION",
+        "label": "Attachments",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "2fde000f-3fb0-4fd8-bcee-e16d76fa3f9f",
+        "name": "company",
+        "type": "RELATION",
+        "label": "Company",
+        "settings": {
+          "onDelete": "SET_NULL",
+          "relationType": "MANY_TO_ONE",
+          "joinColumnName": "companyId"
+        }
+      },
+      {
+        "id": "9eb3bc59-96f9-4ac5-bcc4-f61080f16ec8",
+        "name": "pointOfContact",
+        "type": "RELATION",
+        "label": "Point of Contact",
+        "settings": {
+          "onDelete": "SET_NULL",
+          "relationType": "MANY_TO_ONE",
+          "joinColumnName": "pointOfContactId"
+        }
+      },
+      {
+        "id": "f615d342-28f6-47b4-a0e7-b2fb99e21dab",
+        "name": "noteTargets",
+        "type": "RELATION",
+        "label": "Notes",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "650eda91-a4be-47a7-a86d-4414c20257ea",
+        "name": "timelineActivities",
+        "type": "RELATION",
+        "label": "Timeline Activities",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "0bb73d6a-62cb-403a-9158-6c9c9e30f362",
+        "name": "owner",
+        "type": "RELATION",
+        "label": "Owner",
+        "settings": {
+          "onDelete": "SET_NULL",
+          "relationType": "MANY_TO_ONE",
+          "joinColumnName": "ownerId"
+        }
+      },
+      {
+        "id": "63d77dfe-e5a3-4039-a02f-a1e360dfc120",
+        "name": "taskTargets",
+        "type": "RELATION",
+        "label": "Tasks",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "24f3f705-6797-4fee-86a7-397b89420731",
+        "name": "searchVector",
+        "type": "TS_VECTOR",
+        "label": "Search vector"
+      },
+      {
+        "id": "9c9e2469-3161-4c8e-a965-88a6b8283570",
+        "name": "calendarEventTargets",
+        "type": "RELATION",
+        "label": "Calendar events",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "ba2d6fed-7cde-487a-ac65-79d0ba6afea2",
+        "name": "messageThreadTargets",
+        "type": "RELATION",
+        "label": "Emails",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "1c61e1dd-d0f5-42ab-b6c1-7e2a65168a88",
+        "name": "agentChatThreadTargets",
+        "type": "RELATION",
+        "label": "Chats",
+        "settings": {
+          "relationType": "ONE_TO_MANY"
+        }
+      },
+      {
+        "id": "132bc1d5-063e-4fcd-a610-94c6df74b6f3",
+        "name": "stage",
+        "type": "SELECT",
+        "label": "Stage",
+        "options": [
+          {
+            "id": "20202020-8e01-4afd-9c39-d2063097587a",
+            "color": "red",
+            "label": "New",
+            "value": "NEW",
+            "position": 0
+          },
+          {
+            "id": "20202020-e685-4671-ac32-26d304dacb6e",
+            "color": "purple",
+            "label": "Screening",
+            "value": "SCREENING",
+            "position": 1
+          },
+          {
+            "id": "20202020-dde9-4acc-b5ca-f6531a8ecb4a",
+            "color": "sky",
+            "label": "Meeting",
+            "value": "MEETING",
+            "position": 2
+          },
+          {
+            "id": "20202020-696e-4f6b-91bc-f413e9b2f654",
+            "color": "turquoise",
+            "label": "Proposal",
+            "value": "PROPOSAL",
+            "position": 3
+          },
+          {
+            "id": "20202020-0bb5-4a6f-a8b2-774bbad21104",
+            "color": "yellow",
+            "label": "Customer",
+            "value": "CUSTOMER",
+            "position": 4
+          }
+        ]
+      }
+    ]
+  }
+}
