@@ -164,7 +164,9 @@ function needLines(maps: WeekMap[], today: IsoDate, quietPartnerIds: Set<string>
         } else out.push({ kind: 'health', health, reason });
       }
     }
-    if (health !== 'empty' && m.digestHealth !== null && m.digestHealth !== health) {
+    // A quiet partner shows once, on the quiet list: its change of health drops out too (ruling R2) [builder's call; costs if wrong:
+    // a partner whose health changed shows no "changed since Monday" line while it is quiet].
+    if (!quietPartnerIds.has(m.partnerId) && health !== 'empty' && m.digestHealth !== null && m.digestHealth !== health) {
       out.push({ kind: 'healthChanged', from: m.digestHealth, to: health });
     }
     if (out.length > 0) lines.push({ ...base, reasons: out, rank: HEALTH_RANK[health] ?? 2 });

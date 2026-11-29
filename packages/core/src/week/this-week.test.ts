@@ -223,6 +223,15 @@ describe('thisWeek: the quiet partners', () => {
     expect(out.needYou).toEqual([]);
   });
 
+  it('drops the healthChanged reason of a quiet partner, and shows it for the same MAP when it is not quiet', () => {
+    const map = weekMap({ ...stalledMap(), digestHealth: 'on_track' });
+    const notQuiet = run([map], sampleBook({ partners: [] })).needYou.flatMap((n) => n.reasons);
+    expect(notQuiet.some((r) => r.kind === 'healthChanged')).toBe(true);
+    const out = run([map], book());
+    expect(out.quiet).toHaveLength(1);
+    expect(out.needYou).toEqual([]);
+  });
+
   it('keeps an overdue activity of the same MAP under need you, without its stalled reason', () => {
     const plan = { activities: [makeActivity({ id: 'a_old', side: 'partner', dueDate: null, updatedAt: null }), makeActivity({ id: 'a_late', side: 'us', dueDate: '2026-10-20', updatedAt: null })] };
     const out = run([stalledMap(plan)], book());
