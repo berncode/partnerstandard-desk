@@ -7,6 +7,7 @@ import { addDeal } from './deals';
 import { changeMap, startMap } from './maps';
 import { archiveMarket, changeMarket, createMarket } from './markets';
 import { readOverview } from './overview';
+import { readQuietPartners } from './quiet';
 import { changePartner, readPartners } from './partners';
 import { createProgram, readCompanyFacts, saveCompanyFacts } from './programs';
 import { closeReview, openReview } from './reviews';
@@ -450,6 +451,34 @@ describe('readOverview', () => {
       vi.spyOn(deps.directory, 'map').mockImplementation(async (id) => (id === gone.mapId ? null : directoryMap(id)));
 
       expect(value(await readOverview(deps, owner, { companyId })).overview.checks).toEqual([]);
+    });
+
+    it('leaves out a partner signed 120 days ago whose MAP reads and was started today', async () => {
+      const deps = await setup();
+      const moving = await withMap(deps, 'Contoso', { signed: false });
+      await signedLongAgo(deps, moving.partnerId);
+
+      expect(value(await readOverview(deps, owner, { companyId })).overview.checks).toEqual([]);
+    });
+
+    it('counts the same partners as the list its link opens, on a mix of no MAP, a MAP that reads, a failed MAP and a MAP gone', async () => {
+      const deps = await setup();
+      const none = await addPartner(deps, 'Alpha');
+      const reads = await withMap(deps, 'Beta', { signed: false });
+      const failed = await withMap(deps, 'Gamma', { signed: false });
+      const gone = await withMap(deps, 'Delta', { signed: false });
+      for (const p of [none, reads, failed, gone]) await signedLongAgo(deps, p.partnerId);
+      const file = await mapFile(deps, failed.mapId);
+      const read = deps.maps.read.bind(deps.maps);
+      vi.spyOn(deps.maps, 'read').mockImplementation(async (ref) => (ref.fileId === file ? FAILED : read(ref)));
+      const directoryMap = deps.directory.map.bind(deps.directory);
+      vi.spyOn(deps.directory, 'map').mockImplementation(async (id) => (id === gone.mapId ? null : directoryMap(id)));
+
+      const overview = value(await readOverview(deps, owner, { companyId })).overview;
+      const list = value(await readQuietPartners(deps, owner, { companyId })).map((l) => l.partnerId);
+
+      expect(list).toEqual([none.partnerId]);
+      expect(overview.checks).toEqual([{ kind: 'noActivity', partners: list }]);
     });
 
     it('leaves everyone out when the Deals file cannot be read', async () => {
