@@ -65,6 +65,22 @@ describe('applyChange: update', () => {
     expect(result.plan.activities[0]!.completedDate).toBeNull();
   });
 
+  it('an Undo’s update puts back the stamp the row had before the save (restoreRow), not now and the actor', () => {
+    const restoreRow = { updatedAt: '2026-08-01T09:00:00.000Z', updatedBy: 'Ruth' };
+    const result = ok(applyChange(base, {
+      kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'in_progress' }, expectedUpdatedAt: '2026-10-01T09:00:00.000Z',
+    }, { ...stamp, restoreRow }));
+    expect(result.plan.activities[0]).toMatchObject({ status: 'in_progress', completedDate: null, ...restoreRow });
+  });
+
+  it('restoreRow leaves the completed date to the patch, as any update, and is for an update only', () => {
+    const restoreRow = { updatedAt: null, updatedBy: null };
+    const done = ok(applyChange(base, { kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'done' } }, { ...stamp, restoreRow }));
+    expect(done.plan.activities[0]).toMatchObject({ status: 'done', completedDate: '2026-10-16', updatedAt: null, updatedBy: null });
+    const added = ok(applyChange(base, { kind: 'add', entity: 'activity', values: { title: 'Joint webinar' } }, { ...stamp, restoreRow }));
+    expect(added.plan.activities.at(-1)).toMatchObject({ updatedAt: NOW, updatedBy: 'Anna Keller' });
+  });
+
   it('rejects a stale edit as a conflict', () => {
     const result = applyChange(base, {
       kind: 'update', entity: 'activity', id: 'a_one001', patch: { note: 'x' }, expectedUpdatedAt: '2026-09-01T00:00:00.000Z',

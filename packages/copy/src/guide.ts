@@ -341,6 +341,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.NAV_PLANS)} in the sidebar lists every MAP, with the ones that need attention first.`,
       'Each MAP is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk.',
       'The suggested activities, milestones and exit triggers follow the partner’s category, as its operating model lists them.',
+      `${ui(COPY.UNDO)} after a change also puts back the MAP’s health, as it was before the change.`,
     ],
   },
   {
@@ -566,7 +567,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.WEEK_DUE)}: open activities on your side or joint ones, due by Sunday or overdue.`,
       `${ui(COPY.WEEK_WAITING)}: a partner whose step hasn’t moved for 14 days, or one at ${ui(T.map)} whose MAP isn’t agreed yet.`,
       `${ui(COPY.WEEK_QUIET)}: a signed partner with no change to its MAP, no deal or registration and no held business review for 90 days. A partner in ${ui(S.exit)} isn’t listed. Preparing a review doesn’t count.`,
-      `${ui(COPY.WEEK_QUIET_ADD_STEP)} adds a step to the partner’s MAP, ${ui(COPY.WEEK_QUIET_SCHEDULE)} sets its next review date, and ${ui(COPY.WEEK_QUIET_EXIT)} asks you first, then moves the partner to ${ui(S.exit)}. ${ui(COPY.UNDO)} on the first two takes back the step or the date, and the partner stays off the list, since its MAP changed. ${ui(COPY.UNDO)} on the exit puts the partner back in its stage and on the list.`,
+      `${ui(COPY.WEEK_QUIET_ADD_STEP)} adds a step to the partner’s MAP, ${ui(COPY.WEEK_QUIET_SCHEDULE)} sets its next review date, and ${ui(COPY.WEEK_QUIET_EXIT)} asks you first, then moves the partner to ${ui(S.exit)}. ${ui(COPY.UNDO)} takes back the step, the date or the exit, and puts the partner back on the list.`,
       `${ui(COPY.WEEK_REGISTRATIONS)} come first when any wait: each one with the time you promised to answer by.`,
       `${ui(COPY.WEEK_PROPOSALS)} come next: each proposal your agents made, with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_REJECT)} and ${ui(COPY.PROPOSAL_SHOW)}. ${ui(COPY.PROPOSAL_SHOW)} opens the page it changes. The sidebar shows how many registrations and proposals wait, beside ${ui(COPY.NAV_THIS_WEEK)}.`,
       `While you are in ${ui(COPY.NAV_STRATEGY)}, the number of what waits for you shows on ${ui(COPY.NAV_OPERATIONS)} at the top of the sidebar.`,

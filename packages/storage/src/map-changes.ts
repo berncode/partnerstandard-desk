@@ -7,12 +7,16 @@ import type { MapFileChange } from './types';
 type Refusal = { ok: false; error: 'not_found' | 'invalid' | 'conflict'; message: string; fieldErrors?: Record<string, string> };
 export type MapBatchOutcome = { ok: true; value: MapPlan; entityIds: Array<string | null> } | (Refusal & { valid: number });
 
-/** The MAP app's stamp for a PartnerStandard Desk stamp. Its row ids are the MAP app's (`newMapEntityId`), or the add's `newId`. */
+/**
+ * The MAP app's stamp for a PartnerStandard Desk stamp. Its row ids are the MAP app's (`newMapEntityId`), or the add's
+ * `newId`; an Undo's update carries the row stamp it puts back (`restoreRow`).
+ */
 const mapStamp = (stamp: ChangeStamp, change: MapFileChange): MapChangeStamp => {
-  const { newId } = change;
+  const { newId, restoreRow } = change;
   return {
     now: stamp.now, actorName: stamp.actor, ...(change.validate === undefined ? {} : { validate: change.validate }),
     ...(change.kind === 'add' && newId !== undefined ? { newId: () => newId } : {}),
+    ...(change.kind === 'update' && restoreRow !== undefined ? { restoreRow } : {}),
   };
 };
 

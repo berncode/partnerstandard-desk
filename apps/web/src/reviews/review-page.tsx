@@ -149,10 +149,10 @@ function PrepPage({
 }: ReviewPageProps & { reviewId: string }) {
   const router = useRouter();
   const remote = useCallback<PlanRemote>(
-    (change) => new Promise<RemoteResult>((resolve, reject) => {
+    (change, extra) => new Promise<RemoteResult>((resolve, reject) => {
       startTransition(async () => {
         try {
-          resolve(await actions.change({ mapId, change }));
+          resolve(await actions.change({ mapId, change, ...extra }));
         } catch (error) {
           reject(error);
         }

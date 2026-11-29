@@ -17,7 +17,8 @@ import { FORBIDDEN, invalid, ok, type Failure } from './result';
 
 const mapId = z.string().regex(/^map_[0-9a-z]{10}$/);
 const readInput = z.object({ mapId }).strict();
-const changeInput = z.object({ mapId, change: z.unknown() }).strict();
+/** The change, and with the Undo of a save the dates `changeMap` checks (issue 16), as the plan link's page sends them. */
+const changeInput = z.object({ mapId, change: z.unknown(), undo: z.unknown().optional() }).strict();
 
 /** The plan as the view shows it: what `readMap` answers the plan link, and who the person is in its People. */
 export interface PlanInView {

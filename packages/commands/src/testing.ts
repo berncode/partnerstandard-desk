@@ -20,6 +20,7 @@ import type { CommandEvent, EventSink } from './events';
 import { appMaker, makerKey, sameMaker, sameTarget, type ProposalEntry, type ProposalIndex } from './proposal-index';
 import type { MemberRefusal, Workspace, WorkspaceInvite, WorkspaceMember } from './workspace';
 import type { ResendOutcome, TargetCheck, WebhookDelivery, WebhookInfo, WebhookStore, WebhookSubscription } from './webhooks';
+import { undoTokenKey } from './undo-tokens';
 
 export const TEST_NOW = '2026-10-28T10:00:00.000Z';
 
@@ -177,6 +178,12 @@ export function createMemoryDirectory(): MemoryDirectory {
     async setMapLastChange(mapId, at) {
       const entry = maps.get(mapId);
       if (entry) entry.lastChangeAt = at;
+    },
+    async setMapLastChangeIf(mapId, expected, at) {
+      const entry = maps.get(mapId);
+      if (!entry || (entry.lastChangeAt ?? entry.createdAt) !== expected) return false;
+      entry.lastChangeAt = at;
+      return true;
     },
     async mapNotifyState(mapId) {
       const entry = maps.get(mapId);
@@ -948,6 +955,7 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     // A fake CRM, set here on purpose: without `crmFor` the commands answer that the CRM can't be reached (A4).
     crmFor: () => createFakeCrm(),
     clock: () => TEST_NOW,
+    undoKey: undoTokenKey('test-secret-of-at-least-32-characters'),
     log: () => {},
     ids: { event: () => `ev_${++n}` },
   };

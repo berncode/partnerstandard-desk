@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { COPY } from '@partner-desk/copy';
+import { COPY, MAP_HEALTH_LABELS } from '@partner-desk/copy';
 import { openPartnerTab, PARTNER_TAB_NAMES } from './partner-tabs';
 import { actionAnswer } from './saves';
 import { byEdition } from './edition';
@@ -380,6 +380,35 @@ async function markSigned(page: Page, accountId: string, date: string, move: boo
   await expect(dialog).toBeHidden();
   await signed;
 }
+
+test('Undo of a save leaves the MAP’s health as it was: an Off track MAP shows Off track again after a reload', async ({ page }) => {
+  await page.goto('/api/test-auth?name=Plan+Undo+Health&next=/partners');
+  // A MAP last changed and started 120 days ago, with a milestone and no activity: Off track (an empty MAP has no health).
+  const { mapId } = await seed<{ accountId: string; mapId: string }>(page, { fixture: 'quiet', quietMap: true, quietMilestone: true });
+  await page.goto(mapPath(mapId));
+  await page.waitForLoadState('networkidle');
+  await expect(main(page)).toContainText(MAP_HEALTH_LABELS.off_track);
+
+  await unscheduled(page).getByRole('button', { name: 'Add activity' }).click();
+  await unscheduled(page).getByRole('textbox', { name: 'Add activity' }).fill('Joint webinar');
+  const saved = actionAnswer(page, '"Joint webinar"');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(activityRow(page, 'Joint webinar')).toBeVisible();
+  await saved;
+
+  // Undo: the save's own signed token puts the MAP's last change back. The test goes on once the Undo's own answer is in:
+  // its request is the delete of the step.
+  const undone = actionAnswer(page, '"delete"');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await undone;
+  await expect(activityRow(page, 'Joint webinar')).toHaveCount(0);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(activityRow(page, 'Joint webinar')).toHaveCount(0);
+  await expect(main(page)).toContainText(MAP_HEALTH_LABELS.off_track);
+});
 
 test('the MAP page: objectives on both sides, people, an activity with an owner and a due date, a milestone, one-click status and filters', async ({ page }) => {
   const { partnerIds } = await signInWithSample(page, 'Plan Editor');

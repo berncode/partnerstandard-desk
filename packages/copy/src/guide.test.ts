@@ -457,6 +457,16 @@ describe('the guide after the Strategy overview', () => {
     );
   });
 
+  it('This week says Undo takes back the step, the date or the exit and puts the partner back on the list', () => {
+    const line = section('this-week').appDoes.find((l) => l.startsWith(ui(COPY.WEEK_QUIET_ADD_STEP)));
+    expect(line).toContain(`${ui(COPY.UNDO)} takes back the step, the date or the exit, and puts the partner back on the list.`);
+    expect(line).not.toContain('stays off the list');
+  });
+
+  it('the MAP says Undo after a change also puts back its health', () => {
+    expect(section('map').appDoes).toContain(`${ui(COPY.UNDO)} after a change also puts back the MAP’s health, as it was before the change.`);
+  });
+
   it('tells agents they read the Overview, as they read deals and registrations', () => {
     const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
     expect(may.lines).toContain(`On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`);

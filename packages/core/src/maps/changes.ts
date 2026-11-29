@@ -95,6 +95,12 @@ export interface MapChangeStamp {
    * (`mapValidationFor` in access.ts), never by client input.
    */
   validate?: 'row' | 'patch';
+  /**
+   * An Undo of a save to an activity (issue 16, decision 4): an update puts back the stamp the row had before that save,
+   * in place of `now` and the actor. The completed date still follows the patch. Set by the server (`changeMap`) only
+   * once it checked that nothing was saved in the MAP since; never by client input.
+   */
+  restoreRow?: { updatedAt: IsoDateTime | null; updatedBy: string | null };
 }
 
 type Failure = { ok: false; error: 'not_found' | 'invalid' | 'conflict'; message: string; fieldErrors?: Record<string, string> };
@@ -148,8 +154,10 @@ function stampReview(row: Record<string, unknown>, stamp: MapChangeStamp): Recor
   return { ...row, updatedAt: stamp.now, updatedBy: stamp.actorName };
 }
 
-function stampActivity(row: Record<string, unknown>, stamp: MapChangeStamp): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...row, updatedAt: stamp.now, updatedBy: stamp.actorName };
+/** Stamps an activity now, by the actor; with `restore` (an Undo's update, `MapChangeStamp.restoreRow`), with that stamp. */
+function stampActivity(row: Record<string, unknown>, stamp: MapChangeStamp, restore?: MapChangeStamp['restoreRow']): Record<string, unknown> {
+  const { updatedAt, updatedBy } = restore ?? { updatedAt: stamp.now, updatedBy: stamp.actorName };
+  const next: Record<string, unknown> = { ...row, updatedAt, updatedBy };
   if (next.status !== 'done') next.completedDate = null;
   else if (!next.completedDate) next.completedDate = toIsoDate(stamp.now);
   return next;
@@ -304,7 +312,7 @@ export function applyChange(plan: Plan, change: JoinedChange, stamp: MapChangeSt
         return { ok: false, error: 'conflict', message: COPY.CONFLICT };
       }
       let row: Record<string, unknown> = { ...current, ...stripManaged(change.patch), id: current.id };
-      if (change.entity === 'activity') row = stampActivity(row, stamp);
+      if (change.entity === 'activity') row = stampActivity(row, stamp, stamp.restoreRow);
       if (change.entity === 'review') row = stampReview(row, stamp);
       const parsed = stamp.validate === 'patch'
         ? parsePatched(change.entity, row, Object.keys(stripManaged(change.patch)))

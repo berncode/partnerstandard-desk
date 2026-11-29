@@ -41,15 +41,33 @@ beforeEach(() => {
 describe('planInViewChange', () => {
   it('saves through the command, for the session’s person, with the input as sent', async () => {
     state.change.mockResolvedValue({
-      ok: true, value: { snapshot: { value: snapshot.value, issues: [] }, entityId: 'a_1', record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then', info: {} },
+      ok: true,
+      value: {
+        snapshot: { value: snapshot.value, issues: [] }, entityId: 'a_1', record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then',
+        undoToken: 'signed', info: {},
+      },
     });
     expect(await planInViewChange({ mapId: MAP, change })).toEqual({
       ok: true, entityId: 'a_1', snapshot: { value: snapshot.value, issues: [], record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'then' },
+      undoToken: 'signed',
     });
     expect(state.change).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP, change });
   });
 
-  it('refuses anything but a MAP id and a change, before any read', async () => {
+  it('passes an Undo’s token on to the command as sent, which checks it (issue 16)', async () => {
+    state.change.mockResolvedValue({
+      ok: true,
+      value: {
+        snapshot: { value: snapshot.value, issues: [] }, entityId: null, record: snapshot.record, startedOn: '2026-09-01', lastProgressAt: 'before',
+        undoToken: null, info: {},
+      },
+    });
+    const undo = { token: 'signed', row: { updatedAt: null, updatedBy: null } };
+    expect(await planInViewChange({ mapId: MAP, change, undo })).toMatchObject({ ok: true, undoToken: null, snapshot: { lastProgressAt: 'before' } });
+    expect(state.change).toHaveBeenCalledWith({ marker: 'deps' }, active.actor, { mapId: MAP, change, undo });
+  });
+
+  it('refuses anything but a MAP id, a change and an Undo, before any read', async () => {
     for (const input of [{ mapId: 'nope', change }, { mapId: MAP, change, side: 'us' }, null]) {
       expect(await planInViewChange(input)).toMatchObject({ ok: false, error: 'invalid' });
     }
