@@ -252,7 +252,9 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).not.toContain('never this list');
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
-    expect(body).not.toContain('read only');
+    // “Read only” belongs to what Twenty holds, and to nothing about what the partner sees.
+    expect(body.match(/read only/g)).toHaveLength(1);
+    expect(body).toContain('what Twenty holds is read only here: change it in Twenty.');
   });
 
   it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
