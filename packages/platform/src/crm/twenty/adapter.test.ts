@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
-import type { CrmAdapter, CrmCursor, CrmDeal } from '@partner-desk/core';
+import type { CrmAdapter, CrmCursor, CrmDeal, CrmResult } from '@partner-desk/core';
 import { runCrmContract } from '@partner-desk/core/crm-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTwentyAdapter, CRM_CALL_TIMEOUT_MS, type TwentyOptions } from './adapter';
@@ -23,13 +23,13 @@ const adapterOn = (fake: FakeTwenty, over: Partial<TwentyOptions> = {}): CrmAdap
 runCrmContract('twenty', async () => {
   const fake = await twenty();
   return { crm: adapterOn(fake), seed: fake.seed };
-});
+}, { writes: true });
 
 // Twenty's own pages smaller than Desk's: every list is read over several of them.
 runCrmContract('twenty, two records a page', async () => {
   const fake = await twenty({ maxPageSize: 2 });
   return { crm: adapterOn(fake), seed: fake.seed };
-});
+}, { writes: true });
 
 const NORTHWIND = { id: 'company-northwind', name: 'Northwind Traders', website: 'northwind.example' };
 const aDeal = (id: string, updatedAt: string, over: Partial<CrmDeal> = {}): CrmDeal => ({
@@ -51,6 +51,12 @@ async function readAll(crm: CrmAdapter, cursor: CrmCursor | null, limit: number)
 }
 
 const calls = (fake: FakeTwenty, path: string, method = 'GET') => fake.requests.filter((r) => r.path === path && r.method === method);
+
+const FABRIKAM = { id: 'company-fabrikam', name: 'Fabrikam', website: 'fabrikam.example' };
+const must = <T>(out: CrmResult<T>): T => {
+  if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+  return out.value;
+};
 
 describe('the Twenty adapter', () => {
   it('refuses a Twenty older than 2.50 with its version, and takes 2.50.0 and later, with a v or without', async () => {
@@ -78,6 +84,9 @@ describe('the Twenty adapter', () => {
     const answers = [
       await crm.check(), await crm.inspect(), await crm.setUp({ partnerLink: true, lostStage: true }), await crm.changedSince(null, 10),
       await crm.partnerDealIds(), await crm.findCompanies({ website: 'northwind.example', name: 'Northwind' }),
+      await crm.dealsAt(NORTHWIND.id), await crm.createCompany({ name: 'Litware', website: 'litware.example' }),
+      await crm.createDeal({ name: 'Rollout', companyId: NORTHWIND.id, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null }),
+      await crm.setPartner('deal-a', null), await crm.trashDeal('deal-a'),
     ];
     expect(answers).toEqual(answers.map(() => refused));
     expect(JSON.stringify(answers)).not.toContain(wrong);
@@ -610,5 +619,154 @@ describe('the Twenty adapter', () => {
     expect(api.requests.map((r) => r.path)).toEqual(['/rest/opportunities']);
     expect(crm.dealUrl('74f50301-acfe-4e5f-a842-cc352bb7bbb7')).toBe(`${app.url}/object/opportunity/74f50301-acfe-4e5f-a842-cc352bb7bbb7`);
     expect(crm.kind).toBe('twenty');
+  });
+});
+
+describe('the Twenty adapter’s writes', () => {
+  const unreachable = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
+  const notFound = { ...unreachable, error: 'not_found' };
+
+  it('creates a company with its bare domain, and with none for no website; a website a company in the trash has is a conflict', async () => {
+    const fake = await twenty();
+    const crm = adapterOn(fake);
+    const made = must(await crm.createCompany({ name: 'Litware', website: 'litware.example' }));
+    expect(made).toEqual({ id: expect.any(String), name: 'Litware', website: 'litware.example' });
+    expect(must(await crm.createCompany({ name: 'No site', website: '' }))).toEqual({ id: expect.any(String), name: 'No site', website: '' });
+    expect(calls(fake, '/rest/companies', 'POST').map((r) => r.body)).toEqual([
+      { name: 'Litware', domainName: { primaryLinkUrl: 'litware.example' } }, { name: 'No site' },
+    ]);
+    // In Twenty's trash, no search finds it, and its website stays taken (live check).
+    fake.trashCompany(made.id);
+    expect(await crm.findCompanies({ website: 'litware.example', name: '' })).toEqual({ ok: true, value: [] });
+    expect(await crm.createCompany({ name: 'Litware again', website: 'litware.example' }))
+      .toEqual({ ok: false, error: 'conflict', message: COPY.CRM_IN_TRASH('Twenty', 'litware.example') });
+    // Another refusal is no conflict.
+    fake.failNext('/rest/companies', 400);
+    expect(await crm.createCompany({ name: 'Contoso', website: 'contoso.example' })).toEqual({ ...unreachable, error: 'invalid' });
+  });
+
+  it('creates a deal with its amount in whole micros, and gives it with its customer and partner read back', async () => {
+    const fake = await twenty();
+    await fake.seed.company(NORTHWIND);
+    await fake.seed.company(FABRIKAM);
+    fake.addPartnerRelation();
+    const crm = adapterOn(fake);
+    const made = must(await crm.createDeal({
+      name: 'Warehouse rollout', companyId: NORTHWIND.id, partnerCompanyId: FABRIKAM.id, stage: 'MEETING', amount: { value: 1.2345678, currency: 'EUR' },
+    }));
+    expect(made).toEqual({
+      id: expect.any(String), name: 'Warehouse rollout', company: NORTHWIND, partnerCompanyIds: [FABRIKAM.id], stage: 'MEETING', stageChangedAt: null,
+      amount: { value: 1.234568, currency: 'EUR' }, closeDate: null, ownerName: '', updatedAt: expect.any(String), deletedAt: null,
+    });
+    must(await crm.createDeal({ name: 'Bare', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null }));
+    // Nothing else: no owner, no close date; no customer and no amount when there is none.
+    expect(calls(fake, '/rest/opportunities', 'POST').map((r) => r.body)).toEqual([
+      { name: 'Warehouse rollout', stage: 'MEETING', companyId: NORTHWIND.id, partnerId: FABRIKAM.id, amount: { amountMicros: 1234568, currencyCode: 'EUR' } },
+      { name: 'Bare', stage: 'NEW', partnerId: FABRIKAM.id },
+    ]);
+    // One read back each, with depth=1, and no stage history: a new deal hasn't moved stage.
+    expect(calls(fake, `/rest/opportunities/${made.id}`).map((r) => r.query)).toEqual([{ depth: '1' }]);
+    expect(calls(fake, '/rest/timelineActivities')).toEqual([]);
+  });
+
+  it('a deal Twenty took is given though reading it back fails, so Desk can still move it to the trash', async () => {
+    const fake = await twenty();
+    await fake.seed.company(NORTHWIND);
+    await fake.seed.company(FABRIKAM);
+    fake.addPartnerRelation();
+    const crm = adapterOn(fake);
+    fake.failNext('/rest/opportunities/', 503);
+    const made = must(await crm.createDeal({ name: 'Rollout', companyId: NORTHWIND.id, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null }));
+    expect(made).toMatchObject({ name: 'Rollout', company: { id: NORTHWIND.id }, partnerCompanyIds: [FABRIKAM.id], stage: 'NEW', deletedAt: null });
+    expect(await crm.trashDeal(made.id)).toEqual({ ok: true, value: null });
+    expect(await crm.deal(made.id)).toEqual({ ok: true, value: null });
+  });
+
+  it('a refused deal is the refusal: the key, Twenty down, a request it refuses', async () => {
+    const fake = await twenty();
+    await fake.seed.company(FABRIKAM);
+    fake.addPartnerRelation();
+    const crm = adapterOn(fake);
+    const input = { name: 'Rollout', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null };
+    for (const [status, error] of [[401, 'auth'], [403, 'forbidden'], [503, 'unavailable'], [400, 'invalid']] as const) {
+      fake.failNext('/rest/opportunities', status);
+      expect({ status, out: await crm.createDeal(input) }).toEqual({ status, out: expect.objectContaining({ ok: false, error }) });
+    }
+  });
+
+  it('sets and clears a deal’s partner with its id or null; a 403 is forbidden and changes nothing', async () => {
+    const fake = await twenty();
+    await fake.seed.company(FABRIKAM);
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const crm = adapterOn(fake);
+    expect(must(await crm.setPartner('deal-a', null))).toMatchObject({ id: 'deal-a', partnerCompanyIds: [], deletedAt: null });
+    fake.failNext('/rest/opportunities/deal-a', 403);
+    expect(await crm.setPartner('deal-a', FABRIKAM.id)).toEqual({ ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(must(await crm.deal('deal-a'))).toMatchObject({ partnerCompanyIds: [] });
+    expect(must(await crm.setPartner('deal-a', FABRIKAM.id))).toMatchObject({ partnerCompanyIds: [FABRIKAM.id] });
+    expect(calls(fake, '/rest/opportunities/deal-a', 'PATCH').map((r) => r.body)).toEqual([{ partnerId: null }, { partnerId: FABRIKAM.id }, { partnerId: FABRIKAM.id }]);
+    // A change of partner is no change of stage.
+    expect(must(await crm.deal('deal-a'))).toMatchObject({ stageChangedAt: null });
+  });
+
+  it('moves a deal to Twenty’s trash, never deletes it for good: every DELETE asks soft_delete=true, a missing deal is not found', async () => {
+    const fake = await twenty();
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const crm = adapterOn(fake);
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+    expect(await crm.trashDeal('deal-missing')).toEqual(notFound);
+    expect(await crm.trashDeal('deal-a')).toEqual(notFound);
+    const deletes = fake.requests.filter((r) => r.method === 'DELETE');
+    expect(deletes.map((r) => [r.path, r.query, r.body])).toEqual([
+      ['/rest/opportunities/deal-a', { soft_delete: 'true' }, null], ['/rest/opportunities/deal-missing', { soft_delete: 'true' }, null],
+      ['/rest/opportunities/deal-a', { soft_delete: 'true' }, null],
+    ]);
+    // In the trash, not gone.
+    expect(await readAll(crm, null, 10)).toEqual([expect.objectContaining({ id: 'deal-a', deletedAt: expect.any(String) })]);
+    fake.failNext('/rest/opportunities/deal-b', 403);
+    await fake.seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+    expect(await crm.trashDeal('deal-b')).toEqual({ ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(await crm.deal('deal-b')).toMatchObject({ ok: true, value: { id: 'deal-b' } });
+  });
+
+  it('lists a company’s deals with their partner’s name, its stage date left unknown: one call a page, no history', async () => {
+    const fake = await twenty();
+    await fake.seed.company(FABRIKAM);
+    const deal = aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', stageChangedAt: '2026-10-20T08:00:00.000Z' });
+    await fake.seed.putDeal(deal);
+    const crm = adapterOn(fake);
+    expect(await crm.dealsAt(NORTHWIND.id)).toEqual({ ok: true, value: [{ ...deal, stageChangedAt: null, partnerName: 'Fabrikam' }] });
+    expect(calls(fake, '/rest/opportunities').map((r) => r.query)).toEqual([
+      { filter: 'companyId[eq]:"company-northwind"', depth: '1', order_by: 'updatedAt[DescNullsLast]', limit: '20' },
+    ]);
+    expect(calls(fake, '/rest/timelineActivities')).toEqual([]);
+  });
+
+  it('an id Twenty can’t have is not found, with no call', async () => {
+    const fake = await twenty();
+    const crm = adapterOn(fake);
+    for (const id of ['', 'deal/../x', 'deal p', 'deal?x=1', 'company"]']) {
+      expect({ id, out: await crm.dealsAt(id) }).toEqual({ id, out: notFound });
+      expect({ id, out: await crm.setPartner(id, null) }).toEqual({ id, out: notFound });
+      expect({ id, out: await crm.setPartner('deal-a', id) }).toEqual({ id, out: notFound });
+      expect({ id, out: await crm.trashDeal(id) }).toEqual({ id, out: notFound });
+      expect({ id, out: await crm.createDeal({ name: 'X', companyId: id, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null }) }).toEqual({ id, out: notFound });
+      expect({ id, out: await crm.createDeal({ name: 'X', companyId: null, partnerCompanyId: id, stage: 'NEW', amount: null }) }).toEqual({ id, out: notFound });
+    }
+    expect(fake.requests).toEqual([]);
+  });
+
+  it('past its deadline a write asks Twenty nothing', async () => {
+    const fake = await twenty();
+    await fake.seed.company(NORTHWIND);
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const crm = adapterOn(fake);
+    const past = { until: 1_000, now: () => 1_001 };
+    expect(await crm.dealsAt(NORTHWIND.id, past)).toEqual(unreachable);
+    expect(await crm.createCompany({ name: 'Litware', website: 'litware.example' }, past)).toEqual(unreachable);
+    expect(await crm.createDeal({ name: 'X', companyId: NORTHWIND.id, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null }, past)).toEqual(unreachable);
+    expect(await crm.setPartner('deal-a', null, past)).toEqual(unreachable);
+    expect(await crm.trashDeal('deal-a', past)).toEqual(unreachable);
+    expect(fake.requests).toEqual([]);
   });
 });

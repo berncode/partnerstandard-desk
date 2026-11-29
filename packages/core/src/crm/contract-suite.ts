@@ -274,4 +274,15 @@ function runWrites(make: () => Promise<{ crm: CrmAdapter; seed: CrmSeeder }>): v
     expect(deals.map((deal) => deal.partnerName)).toEqual(['', 'Fabrikam']);
     expect(must(await crm.dealsAt('company-unknown'))).toEqual([]);
   });
+
+  it('lists 20 of a company’s deals at most: the 20 last changed, the last first', async () => {
+    const { crm, seed } = await make();
+    const ids = Array.from({ length: 25 }, (_, i) => `deal-${String(i).padStart(2, '0')}`);
+    // Seeded out of order (7 steps round 25 reach each once), so the order comes from the CRM.
+    for (let k = 0; k < ids.length; k += 1) {
+      const i = (k * 7) % ids.length;
+      await seed.putDeal(aDeal(ids[i]!, `2026-11-01T09:${String(i).padStart(2, '0')}:00.000Z`));
+    }
+    expect(must(await crm.dealsAt(NORTHWIND.id)).map((deal) => deal.id)).toEqual(ids.slice(5).reverse());
+  });
 }

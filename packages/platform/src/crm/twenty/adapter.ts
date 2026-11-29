@@ -3,10 +3,10 @@
 // addresses. The key goes only with the /rest calls, never into an answer or a message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
-  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmError, type CrmFailure,
-  type CrmResult, type CrmSetup, type CrmStage,
+  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError,
+  type CrmFailure, type CrmResult, type CrmSetup, type CrmStage,
 } from '@partner-desk/core';
-import { crmRequest, type CrmResponse } from '../request';
+import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
 
 export interface TwentyOptions {
   /** The address the person typed: where they open Twenty. On Twenty's cloud, its client-config names the API's address. */
@@ -52,6 +52,8 @@ const SEARCH_MAX = 20;
 const ID_PAGES = 100;
 /** The newest entries of a deal's history read for its last stage change [builder's call]. */
 const HISTORY = 50;
+/** A company's deals at most (the contract). */
+const DEALS_AT_MAX = 20;
 
 /**
  * What Desk writes into the customer's Twenty, as the owner approved it (design point 11): the field Partner on
@@ -73,7 +75,8 @@ const time = (value: string): number => Date.parse(value);
 const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
 const fail = (error: CrmError, message: string): CrmFailure => ({ ok: false, error, message });
 const unreachable = (): CrmFailure => fail('unavailable', COPY.CRM_UNREACHABLE(NAME));
-const unavailable = unreachable;
+/** No such thing, as a 404 is (failureOf). */
+const notFound = (): CrmFailure => fail('not_found', COPY.CRM_UNREACHABLE(NAME));
 const withoutSlash = (address: string) => address.trim().replace(/\/+$/, '');
 
 /** What is left of a read's deadline, in milliseconds on its own clock; Infinity for a call without one. */
@@ -92,6 +95,16 @@ function failureOf(res: CrmResponse): CrmFailure {
 }
 
 const succeeded = (res: CrmResponse): boolean => res.status >= 200 && res.status < 300;
+
+/**
+ * Twenty refused a new company because another has its website, one in the trash too (create-company-duplicate-domain.json:
+ * a 400 whose message says "duplicate entry").
+ */
+function duplicateEntry(res: CrmResponse): boolean {
+  if (res.status !== 400 || !('json' in res)) return false;
+  const messages = asJson(res.json)?.messages;
+  return Array.isArray(messages) && messages.some((m) => typeof m === 'string' && /duplicate entry/i.test(m));
+}
 
 /** "v2.50.1" and "2.50.1" are 2.50.1 (Ruling K); false for anything that isn't a version. */
 function atLeastOldest(version: string): boolean {
@@ -114,6 +127,9 @@ function pageOf(json: unknown, plural: string): { records: Json[]; endCursor: st
   const info = asJson(body?.pageInfo);
   return { records: records.map(asJson).filter((r): r is Json => r !== null), endCursor: text(info?.endCursor), hasNextPage: info?.hasNextPage === true };
 }
+
+/** The record a create or a change answered (`{ data: { createCompany | createOpportunity | updateOpportunity } }`), or null. */
+const written = (json: unknown, name: string): Json | null => asJson(asJson(asJson(json)?.data)?.[name]);
 
 const companyOf = (record: Json): CrmCompany | null => {
   const id = field(record.id);
@@ -222,7 +238,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   let config: Promise<CrmResult<{ version: string; api: string }>> | null = null;
 
   /** One call; never longer than what is left of its read's deadline, so no call waits past it. */
-  const send = (url: string, method: 'GET' | 'POST' | 'PATCH', init: { key: boolean; body?: unknown; maxBytes?: number; left?: Left }) => crmRequest(url, {
+  const send = (url: string, method: CrmMethod, init: { key: boolean; body?: unknown; maxBytes?: number; left?: Left }) => crmRequest(url, {
     method, headers: init.key ? { authorization: `Bearer ${options.key}` } : {}, ...(init.body === undefined ? {} : { body: init.body }),
     timeoutMs: Math.max(1, Math.min(timeoutMs, (init.left ?? NO_DEADLINE)())), allowPrivate: options.allowPrivate, maxBytes: init.maxBytes ?? MAX_BYTES,
     ...(options.resolve ? { resolve: options.resolve } : {}),
@@ -273,7 +289,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
    * read's deadline (`left`), before either call, `unavailable` without asking.
    */
   async function restRaw(
-    method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE,
+    method: CrmMethod, path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE,
   ): Promise<CrmResult<CrmResponse>> {
     if (left() <= 0) return unreachable();
     const cfg = await ready(left);
@@ -282,7 +298,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     return ok(await send(`${cfg.value.api}${path}`, method, { key: true, left, ...(body === undefined ? {} : { body }), ...(maxBytes ? { maxBytes } : {}) }));
   }
 
-  async function rest(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE): Promise<CrmResult<unknown>> {
+  async function rest(method: CrmMethod, path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE): Promise<CrmResult<unknown>> {
     const out = await restRaw(method, path, body, maxBytes, left);
     if (!out.ok) return out;
     return succeeded(out.value) && 'json' in out.value ? ok(out.value.json) : failureOf(out.value);
@@ -371,6 +387,22 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       filter: `targetOpportunityId[eq]:"${id}"`, order_by: 'happensAt[DescNullsLast]', limit: String(HISTORY),
     })}`, undefined, undefined, left);
     return out.ok ? ok(stageChangeOf(out.value)) : out;
+  }
+
+  /**
+   * One deal by its id (one Twenty can have, `ID`), with its company, partner and owner (depth=1), its stage date left
+   * unknown. `GET /rest/opportunities/{id}` answers `{ data: { opportunity } }`, and 404 for a deal in the trash too (live
+   * check): null.
+   */
+  async function dealById(id: string, left: Left): Promise<CrmResult<CrmDeal | null>> {
+    const out = await restRaw('GET', `/rest/opportunities/${encodeURIComponent(id)}?${query({ depth: '1' })}`, undefined, undefined, left);
+    if (!out.ok) return out;
+    if (out.value.status === 404) return ok(null);
+    if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
+    const record = asJson(asJson(asJson(out.value.json)?.data)?.opportunity);
+    const deal = record === null ? null : dealOf(record);
+    if (deal === null || deal.id !== id) return unreachable();
+    return ok(deal.deletedAt === null ? deal : null);
   }
 
   return {
@@ -545,18 +577,12 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return ok({ deals: page, next: more && last ? { updatedAt: last.updatedAt, id: last.id } : null });
     },
 
-    // `GET /rest/opportunities/{id}` answers `{ data: { opportunity } }`, and 404 for a deal in the trash too (live check).
     async deal(id, deadline) {
       if (!ID.test(id)) return ok(null);
       const left = leftOf(deadline);
-      const out = await restRaw('GET', `/rest/opportunities/${encodeURIComponent(id)}?${query({ depth: '1' })}`, undefined, undefined, left);
-      if (!out.ok) return out;
-      if (out.value.status === 404) return ok(null);
-      if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
-      const record = asJson(asJson(asJson(out.value.json)?.data)?.opportunity);
-      const deal = record === null ? null : dealOf(record);
-      if (deal === null || deal.id !== id) return unreachable();
-      if (deal.deletedAt !== null) return ok(null);
+      const out = await dealById(id, left);
+      if (!out.ok || out.value === null) return out;
+      const deal = out.value;
       // Its stage date as a list's deal gets it: only for a deal that names a partner, and best effort (the deadline too).
       if (deal.partnerCompanyIds.length > 0) {
         const history = await stageChangedAtOf(deal.id, left);
@@ -595,12 +621,107 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return unreachable();
     },
 
-    // The writes: Task 4 of the writing plan builds them.
-    dealsAt: async () => unavailable(),
-    createCompany: async () => unavailable(),
-    createDeal: async () => unavailable(),
-    setPartner: async () => unavailable(),
-    trashDeal: async () => unavailable(),
+    // The writes, and the read of a company's deals they go with. Every id Desk sends is one Twenty can have (`ID`), else
+    // `not_found` without a call.
+
+    /**
+     * One page as a rule; a Twenty whose pages are smaller is asked for the next, until there are 20. Each deal's stage
+     * date is left unknown [builder's call]: its history would cost a call a deal, 20 more, and no caller shows it. Costs
+     * if wrong: a call per deal, when one needs it.
+     */
+    async dealsAt(companyId, deadline) {
+      if (!ID.test(companyId)) return notFound();
+      const left = leftOf(deadline);
+      const found: CrmDealAt[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < DEALS_AT_MAX && found.length < DEALS_AT_MAX; page += 1) {
+        // Assumed until the part 2 live check: this list answers as list-page1.json does, and `partner` (depth=1) is
+        // the related company with its `name`, as in opportunity-depth1.json.
+        const out = await rest('GET', `/rest/opportunities?${query({
+          filter: `companyId[eq]:"${companyId}"`, depth: '1', order_by: 'updatedAt[DescNullsLast]', limit: String(DEALS_AT_MAX - found.length),
+          starting_after: after,
+        })}`, undefined, undefined, left);
+        if (!out.ok) return out;
+        const list = pageOf(out.value, 'opportunities');
+        if (list === null) return unreachable();
+        for (const record of list.records) {
+          const deal = dealOf(record);
+          if (deal === null || deal.deletedAt !== null || deal.company?.id !== companyId || found.some((other) => other.id === deal.id)) continue;
+          found.push({ ...deal, partnerName: deal.partnerCompanyIds.length === 0 ? '' : field(asJson(record.partner)?.name) ?? '' });
+        }
+        if (!list.hasNextPage || list.endCursor === null) break;
+        after = list.endCursor;
+      }
+      return ok(found.sort((a, b) => compare(b, a)).slice(0, DEALS_AT_MAX));
+    },
+
+    // Twenty keeps a website without its scheme or `www.` (live check); a company with none is sent without one.
+    async createCompany({ name, website }, deadline) {
+      const domain = domainOf(website);
+      // Assumed until the part 2 live check: a company sent without `domainName` is made with none, and several such can be.
+      const body = { name, ...(domain === null ? {} : { domainName: { primaryLinkUrl: domain } }) };
+      const out = await restRaw('POST', '/rest/companies', body, undefined, leftOf(deadline));
+      if (!out.ok) return out;
+      // Its website is taken, by a company in the trash as a rule: the caller looked for a live one first.
+      if (domain !== null && duplicateEntry(out.value)) return fail('conflict', COPY.CRM_IN_TRASH(NAME, domain));
+      if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
+      const record = written(out.value.json, 'createCompany');
+      const company = record === null ? null : companyOf(record);
+      return company === null ? unreachable() : ok(company);
+    },
+
+    /**
+     * Only what Desk names (the plan): the name, the stage, the customer, the partner and the amount in whole micros;
+     * no owner, no close date. Then read back once (depth=1) for the customer's and the partner's names: should that
+     * read fail, the deal Twenty answered is given (its company by id), so the caller can still move it to the trash.
+     */
+    async createDeal(input, deadline) {
+      if ((input.companyId !== null && !ID.test(input.companyId)) || !ID.test(input.partnerCompanyId)) return notFound();
+      const left = leftOf(deadline);
+      // Assumed until the part 2 live check: a deal sent without `companyId` or `amount` is made with none.
+      const out = await restRaw('POST', '/rest/opportunities', {
+        name: input.name, stage: input.stage, ...(input.companyId === null ? {} : { companyId: input.companyId }), partnerId: input.partnerCompanyId,
+        ...(input.amount === null ? {} : { amount: { amountMicros: Math.round(input.amount.value * 1_000_000), currencyCode: input.amount.currency } }),
+      }, undefined, left);
+      if (!out.ok) return out;
+      if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
+      const record = written(out.value.json, 'createOpportunity');
+      // Twenty took it, but gave no deal Desk can read: as a call whose answer never came.
+      const made = record === null ? null : dealOf(record);
+      if (made === null || !ID.test(made.id)) return unreachable();
+      // A new deal hasn't moved stage: its history has only its creation (timeline.json), so no call for it.
+      const back = await dealById(made.id, left);
+      return ok(back.ok && back.value !== null ? back.value : made);
+    },
+
+    /**
+     * The deal as Twenty answers the change: its company by id only, its stage date unknown [builder's call]; the
+     * caller reads it again when it needs more. Costs if wrong: a call more for a caller that shows the company's name.
+     */
+    async setPartner(dealId, partnerCompanyId, deadline) {
+      if (!ID.test(dealId) || (partnerCompanyId !== null && !ID.test(partnerCompanyId))) return notFound();
+      // Assumed until the part 2 live check: `{ partnerId: null }` clears the partner and answers as any change does
+      // (update-opportunity.json); a change of a deal Twenty doesn't have, or has in the trash, is a 404.
+      const out = await rest('PATCH', `/rest/opportunities/${encodeURIComponent(dealId)}`, { partnerId: partnerCompanyId }, undefined, leftOf(deadline));
+      if (!out.ok) return out;
+      const record = written(out.value, 'updateOpportunity');
+      const deal = record === null ? null : dealOf(record);
+      if (deal === null || deal.id !== dealId) return unreachable();
+      return deal.deletedAt === null ? ok(deal) : notFound();
+    },
+
+    /**
+     * Only ever to Twenty's trash: without `soft_delete=true` Twenty deletes a deal for good (live check), and Desk never
+     * does. Only the answer's status is read.
+     */
+    async trashDeal(dealId, deadline) {
+      if (!ID.test(dealId)) return notFound();
+      // Assumed until the part 2 live check: a soft delete answers 2xx (its body is never read), and 404 for a deal
+      // Twenty doesn't have or has in the trash already.
+      const out = await restRaw('DELETE', `/rest/opportunities/${encodeURIComponent(dealId)}?soft_delete=true`, undefined, undefined, leftOf(deadline));
+      if (!out.ok) return out;
+      return succeeded(out.value) ? ok(null) : failureOf(out.value);
+    },
 
     dealUrl: (id) => `${typed}/object/opportunity/${encodeURIComponent(id)}`,
   };

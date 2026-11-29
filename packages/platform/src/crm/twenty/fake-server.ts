@@ -5,9 +5,12 @@
 //
 // As the live server did: a list leaves out deals in the trash unless its filter asks for `deletedAt[is]:NOT_NULL`;
 // lists are paged by an opaque cursor (`starting_after`); `depth=1` adds the company, the partner and the owner; a wrong
-// key is a 401 on every /rest call; a second field named partner is a 400 METADATA_VALIDATION_ERROR (NOT_AVAILABLE).
-// Stricter than Twenty where that catches a mistake: an unknown filter, order or field is a 400, and a stage change
-// that leaves out an existing option is refused.
+// key is a 401 on every /rest call; a second field named partner is a 400 METADATA_VALIDATION_ERROR (NOT_AVAILABLE); a
+// company's website is unique, the trash included (a 400 "duplicate entry"); a create, a change and a soft delete move
+// the deal's `updatedAt`.
+// Stricter than Twenty where that catches a mistake: an unknown filter, order or field is a 400, a stage change that
+// leaves out an existing option is refused, a deal or company sent with a field Desk never sends is refused, and a
+// DELETE without `soft_delete=true` (Twenty's delete for good) is refused.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -75,6 +78,8 @@ export interface FakeTwenty {
   addField(field: FakeTwentyField): void;
   /** Adds the partner relation as Desk's setup makes it, as a second tab would. */
   addPartnerRelation(): void;
+  /** Moves a company to the trash, as a person would in Twenty: no list finds it, and its website stays taken. */
+  trashCompany(id: string): void;
   /** The next request whose path starts with `path`, after `skip` of them, answers `status` instead. Once. */
   failNext(path: string, status: number, skip?: number): void;
   /** Orders a deal within its millisecond, as Twenty's finer clock does (its `updatedAt` shows milliseconds only). */
@@ -354,6 +359,8 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
   };
   const badRequest = (message: string) => ({ statusCode: 400, error: 'BadRequestException', messages: [message] });
   const forbidden = { statusCode: 403, error: 'FORBIDDEN', messages: ['Permission denied'] };
+  /** As Twenty answers a deal it doesn't have, or has in the trash (live check: the status). The body is the fake's. */
+  const recordNotFound = { statusCode: 404, error: 'NotFoundException', messages: ['Record not found'] };
 
   function answer(req: IncomingMessage, raw: string, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://fake-twenty');
@@ -394,17 +401,21 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
         const fields = ['id', 'name', 'stage', 'updatedAt', 'deletedAt', 'companyId', ...(hasPartnerRelation() ? ['partnerId'] : [])];
         return send(res, 200, list('opportunities', rows, url.searchParams, fields, ['updatedAt', 'createdAt', 'id']));
       }
+      if (method === 'POST' && url.pathname === '/rest/opportunities') return createOpportunity(res, asJson(body));
       const one = /^\/rest\/opportunities\/([^/]+)$/.exec(url.pathname);
       if (method === 'GET' && one) {
         const o = opportunities.get(decodeURIComponent(one[1]!));
-        // As Twenty answers (live check): 404 for a deal it doesn't have, and for one in the trash. The body is the fake's.
-        if (!o || o.deletedAt !== null) return send(res, 404, { statusCode: 404, error: 'NotFoundException', messages: ['Record not found'] });
+        // As Twenty answers (live check): 404 for a deal it doesn't have, and for one in the trash.
+        if (!o || o.deletedAt !== null) return send(res, 404, recordNotFound);
         return send(res, 200, { data: { opportunity: opportunityJson(o, Number(url.searchParams.get('depth') ?? 0)) } });
       }
+      if (method === 'PATCH' && one) return patchOpportunity(res, decodeURIComponent(one[1]!), asJson(body));
+      if (method === 'DELETE' && one) return deleteOpportunity(res, decodeURIComponent(one[1]!), url.searchParams);
       if (method === 'GET' && url.pathname === '/rest/companies') {
         const rows = [...companies.values()].map((c) => ({ json: companyJson(c), sub: 0 }));
         return send(res, 200, list('companies', rows, url.searchParams, ['id', 'name', 'domainName.primaryLinkUrl', 'updatedAt', 'deletedAt'], ['updatedAt', 'id']));
       }
+      if (method === 'POST' && url.pathname === '/rest/companies') return createCompany(res, asJson(body));
       if (method === 'GET' && url.pathname === '/rest/timelineActivities') {
         const rows = activities.map((a) => ({ json: activityJson(a), sub: 0 }));
         return send(res, 200, list('timelineActivities', rows, url.searchParams, ['targetOpportunityId', 'happensAt'], ['happensAt', 'id']));
@@ -443,6 +454,82 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
       id: typeof s!.id === 'string' ? s!.id : randomUUID(), color: s!.color as string, label: s!.label as string, value: s!.value as string, position: s!.position as number,
     }));
     return send(res, 200, fieldAnswer(field, OPPORTUNITY_OBJECT_ID));
+  }
+
+  /** `POST /rest/companies`, answered as create-company.json; a website taken, the trash included, as the live server refused it. */
+  function createCompany(res: ServerResponse, body: Json | null) {
+    const domain = asJson(body?.domainName);
+    const fits = body !== null && typeof body.name === 'string' && Object.keys(body).every((k) => k === 'name' || k === 'domainName')
+      && (body.domainName === undefined || (domain !== null && typeof domain.primaryLinkUrl === 'string'));
+    if (!fits) return send(res, 400, badRequest('The fake Twenty makes a company of a name and a website only.'));
+    const url = stored(domain === null ? '' : domain.primaryLinkUrl as string);
+    if (url !== '' && [...companies.values()].some((c) => c.url === url)) return send(res, 400, fixture('create-company-duplicate-domain').body);
+    const at = tick();
+    const company: Company = { id: randomUUID(), name: body.name as string, url, createdAt: at, updatedAt: at, deletedAt: null };
+    companies.set(company.id, company);
+    return send(res, 201, { data: { createCompany: companyJson(company) } });
+  }
+
+  /** Why Twenty would refuse a deal's fields, or null; stricter, any field but `keys` is refused too. */
+  function refusedDeal(body: Json | null, keys: readonly string[]): string | null {
+    if (body === null || Object.keys(body).some((k) => !keys.includes(k))) return `The fake Twenty takes only ${keys.join(', ')} here.`;
+    if ('name' in body && typeof body.name !== 'string') return 'Invalid name';
+    if ('stage' in body && !stageOptions().some((s) => s.value === body.stage)) return 'Invalid stage';
+    const known = (id: unknown) => typeof id === 'string' && companies.has(id);
+    if ('companyId' in body && body.companyId !== null && !known(body.companyId)) return 'Unknown company';
+    if ('partnerId' in body && (!hasPartnerRelation() || (body.partnerId !== null && !known(body.partnerId)))) return 'Unknown partner';
+    const amount = asJson(body.amount);
+    if ('amount' in body && (amount === null || !Number.isInteger(amount.amountMicros) || typeof amount.currencyCode !== 'string')) return 'Invalid amount';
+    return null;
+  }
+  const stageOptions = () => opportunityFields.find((f) => f.name === 'stage')?.options ?? [];
+
+  /** `POST /rest/opportunities`, answered as create-opportunity.json; its history starts with its creation (timeline.json). */
+  function createOpportunity(res: ServerResponse, body: Json | null) {
+    const problem = typeof body?.name !== 'string' || typeof body.stage !== 'string' ? 'A deal needs a name and a stage.'
+      : refusedDeal(body, ['name', 'stage', 'companyId', 'partnerId', 'amount']);
+    if (problem !== null) return send(res, 400, badRequest(problem));
+    const amount = asJson(body!.amount);
+    const at = tick();
+    const o: Opportunity = {
+      id: randomUUID(), name: body!.name as string, companyId: (body!.companyId as string | null | undefined) ?? null,
+      partnerId: (body!.partnerId as string | null | undefined) ?? null, ownerId: null, stage: body!.stage as string,
+      amountMicros: (amount?.amountMicros as number | undefined) ?? null, currencyCode: (amount?.currencyCode as string | undefined) ?? null,
+      closeDate: null, createdAt: at, updatedAt: at, deletedAt: null, sub: 0,
+    };
+    opportunities.set(o.id, o);
+    activities.push({ id: randomUUID(), opportunityId: o.id, happensAt: at, properties: {}, created: true });
+    return send(res, 201, { data: { createOpportunity: opportunityJson(o, 0) } });
+  }
+
+  /** `PATCH /rest/opportunities/{id}` of the partner, answered as update-opportunity.json, and noted in the history as Twenty does. */
+  function patchOpportunity(res: ServerResponse, id: string, body: Json | null) {
+    const o = opportunities.get(id);
+    // Assumed until the part 2 live check: a change of a deal Twenty doesn't have, or has in the trash, is a 404.
+    if (!o || o.deletedAt !== null) return send(res, 404, recordNotFound);
+    const problem = body !== null && !('partnerId' in body) ? 'Nothing to change' : refusedDeal(body, ['partnerId']);
+    if (problem !== null) return send(res, 400, badRequest(problem));
+    const before = o.partnerId;
+    // Assumed until the part 2 live check: `partnerId: null` clears the partner, and the answer is as any change's.
+    o.partnerId = body!.partnerId as string | null;
+    o.updatedAt = tick();
+    const diff = { partner: { after: { id: o.partnerId }, before: { id: before } } };
+    activities.push({ id: randomUUID(), opportunityId: id, happensAt: o.updatedAt, properties: { diff }, created: false });
+    return send(res, 200, { data: { updateOpportunity: opportunityJson(o, 0) } });
+  }
+
+  /** `DELETE /rest/opportunities/{id}?soft_delete=true`: to the trash, its `updatedAt` moved (live check). */
+  function deleteOpportunity(res: ServerResponse, id: string, query: URLSearchParams) {
+    // Without it Twenty deletes for good (live check); Desk never does, so the fake refuses it.
+    if (query.get('soft_delete') !== 'true') return send(res, 400, badRequest('The fake Twenty never deletes a deal for good.'));
+    const o = opportunities.get(id);
+    // Assumed until the part 2 live check: a soft delete of a deal Twenty doesn't have, or has in the trash already, is a 404.
+    if (!o || o.deletedAt !== null) return send(res, 404, recordNotFound);
+    const at = tick();
+    o.updatedAt = at;
+    o.deletedAt = at;
+    // Assumed until the part 2 live check: a soft delete answers 200 with the deal's id.
+    return send(res, 200, { data: { deleteOpportunity: { id } } });
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -574,6 +661,11 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     },
     addPartnerRelation() {
       addPartnerRelation();
+    },
+    trashCompany(id) {
+      const company = companies.get(id);
+      if (!company) throw new Error(`The fake Twenty has no company ${id}.`);
+      company.deletedAt = tick();
     },
     failNext(path, status, skip = 0) {
       failures.push({ path, status, skip });

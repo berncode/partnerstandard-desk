@@ -9,8 +9,10 @@ import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { isIP } from 'node:net';
 import { isPrivateAddress, resolveAll } from '../webhooks/target';
 
+export type CrmMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
 export interface CrmRequestOptions {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: CrmMethod;
   headers: Record<string, string>;
   /** Sent as JSON. */
   body?: unknown;

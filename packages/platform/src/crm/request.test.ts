@@ -51,6 +51,15 @@ describe('crmRequest', () => {
     ]);
   });
 
+  it('sends a DELETE with its query and no body', async () => {
+    const { port, seen } = await server(json(200, { data: { deleteOpportunity: { id: 'o_1' } } }));
+    expect(await crmRequest(`http://127.0.0.1:${port}/rest/opportunities/o_1?soft_delete=true`, { ...base, method: 'DELETE', allowPrivate: true }))
+      .toEqual({ status: 200, json: { data: { deleteOpportunity: { id: 'o_1' } } } });
+    expect(seen).toEqual([expect.objectContaining({ method: 'DELETE', url: '/rest/opportunities/o_1?soft_delete=true', body: '' })]);
+    expect(seen[0]!.headers).toMatchObject({ authorization: 'Bearer pd-test-key' });
+    expect(seen[0]!.headers['content-type']).toBeUndefined();
+  });
+
   it('refuses a private address unless allowed: in the address, behind a name, or over plain http, before any connection', async () => {
     const { port, seen } = await server(json(200, {}));
     const refused = { status: 0, reason: 'address' };
