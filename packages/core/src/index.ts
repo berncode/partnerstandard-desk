@@ -25,6 +25,7 @@ export * from './markets/copy';
 export * from './markets/derived';
 export * from './markets/change-log';
 export * from './deals';
+export * from './crm';
 export * from './shared/parse-number';
 export * from './shared/day';
 export * from './import/parse-table';
