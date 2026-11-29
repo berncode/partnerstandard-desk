@@ -29,7 +29,7 @@ describe('the CRM tab', () => {
   it('refuses an unknown kind', () => {
     const out = applyDealChange(book(), { kind: 'crmPut', row: { ...row, kind: 'colour' as never } }, stamp());
     expect(out).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { kind: expect.any(String) } });
-    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem']);
+    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept']);
     expect(crmRowSchema.safeParse({ ...row, updatedAt: null, updatedBy: 'x' }).success).toBe(true);
   });
 

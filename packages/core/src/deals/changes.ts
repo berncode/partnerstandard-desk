@@ -27,10 +27,11 @@ export type DealChange =
   | { kind: 'setNextStep'; id: string; nextStep: string; expectedNextStep: string; partnerOwnerId: string; partnerIds: readonly string[] }
   /**
    * The CRM sync sets a deal: without an `id` it adds one (brought by not set yet, no next step, no lead, no partner
-   * owner); with one it overwrites only what the CRM holds and keeps the deal's Desk-only fields. The stage and its day
-   * are taken as the CRM says; no rule of `update` applies.
+   * owner), or, with `restore`, gives a deal back the Desk id and Desk-only fields it had before it left the list; with
+   * an `id` it overwrites only what the CRM holds and keeps the deal's Desk-only fields. The stage and its day are taken
+   * as the CRM says; of `update`'s rules only the lead's applies: a lead holds for the stage it was set at.
    */
-  | { kind: 'crmSet'; id?: string; values: CrmDealValues }
+  | { kind: 'crmSet'; id?: string; values: CrmDealValues; restore?: CrmKeptFields }
   /** The CRM sync removes a deal that left the CRM (its partner cleared, or deleted there): only a deal with a CRM ID. */
   | { kind: 'crmRemove'; id: string };
 
@@ -44,6 +45,12 @@ export const CRM_HELD_FIELDS = ['customer', 'customerWebsite', 'name', 'value', 
 export type CrmDealValues = Pick<
   Deal, 'partnerId' | 'crmId' | 'customer' | 'customerWebsite' | 'name' | 'value' | 'status' | 'stage' | 'stageSince' | 'closedOn' | 'ourOwner'
 >;
+
+/**
+ * What a CRM deal gets back when it returns to the list under the partner type it had (a `kept` row, read-plan.ts):
+ * its Desk id, unless another deal has it now, and its Desk-only fields, the lead already judged for its stage.
+ */
+export type CrmKeptFields = Pick<Deal, 'id' | 'broughtBy' | 'lead' | 'partnerOwnerId' | 'nextStep'>;
 
 /** Why the partner's owner may not change a deal's next step: it isn't theirs, or it is won or lost. */
 export type PartnerNextStepBlock = 'notYours' | 'closed';
@@ -148,16 +155,22 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
         // The conflict check of a read: a deal the file already shows for this CRM deal was added by another read since
         // this one read the file. Refused, so the reader reads the file again; one CRM deal is never two rows.
         if (values.crmId !== null && book.deals.some((deal) => deal.crmId === values.crmId)) return CONFLICT;
-        const id = (stamp.newId ?? newId)('deal');
+        const back = change.restore;
+        // Its old Desk id when no other deal has it now, so a held review's line and an event still point to it.
+        const id = back !== undefined && !book.deals.some((deal) => deal.id === back.id) ? back.id : (stamp.newId ?? newId)('deal');
         return write(book, -1, {
-          ...DEFAULTS, ...values, id, broughtBy: 'unset', nextStep: '', lead: null, partnerOwnerId: null, updatedAt: stamp.now, updatedBy: stamp.actor,
+          ...DEFAULTS, ...values, id, broughtBy: back?.broughtBy ?? 'unset', nextStep: back?.nextStep ?? '',
+          lead: values.status === 'open' ? back?.lead ?? null : null, partnerOwnerId: back?.partnerOwnerId ?? null, updatedAt: stamp.now, updatedBy: stamp.actor,
         });
       }
       const index = book.deals.findIndex((deal) => deal.id === change.id);
       if (index === -1) return GONE;
       const current = book.deals[index]!;
-      // The deal stays with its partner type; every other value is the CRM's.
-      return write(book, index, { ...current, ...omitKeys(values, ['partnerId']), id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor });
+      // The deal stays with its partner type; every other value is the CRM's. Its lead follows the rule of an update: a
+      // move, Won, Lost or reopening in the CRM clears the lead set for the stage it had (final review, A3).
+      const row: Record<string, unknown> = { ...current, ...omitKeys(values, ['partnerId']), id: current.id, updatedAt: stamp.now, updatedBy: stamp.actor };
+      row.lead = leadFor(current, row, {});
+      return write(book, index, row);
     }
 
     case 'add': {

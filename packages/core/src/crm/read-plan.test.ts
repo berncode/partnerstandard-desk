@@ -71,6 +71,24 @@ const put = (id: string, desk: string, crmId = 'opp-1', crmName = 'Warehouse rol
   kind: 'crmPut', row: { id, kind: 'problem', crmId, crmName, desk },
 });
 
+/** What a `kept` row holds of `deskDeal()`: its Desk id, its partner type and its Desk-only fields. */
+const KEPT: { id: string; partnerId: string; broughtBy: string; lead: string | null; leadStage: string | null; partnerOwnerId: string | null; nextStep: string } = {
+  id: 'd_aaaaaa', partnerId: RESELLER, broughtBy: 'partner', lead: null, leadStage: 'demo', partnerOwnerId: 'e_abc123', nextStep: 'Send the offer',
+};
+const keep = (id: string, over: Partial<typeof KEPT> = {}, crmId = 'opp-1', crmName = 'Warehouse rollout'): DealBookChange => ({
+  kind: 'crmPut', row: { id, kind: 'kept', crmId, crmName, desk: JSON.stringify({ ...KEPT, ...over }) },
+});
+const keptRow = (id: string, over: Partial<typeof KEPT> = {}, crmId = 'opp-1') => crmRow(id, 'kept', crmId, JSON.stringify({ ...KEPT, ...over }), 'Warehouse rollout');
+/** What a deal gets back from `KEPT`. */
+const BACK = { id: 'd_aaaaaa', broughtBy: 'partner', lead: null, partnerOwnerId: 'e_abc123', nextStep: 'Send the offer' } as const;
+
+/** Applies `changes` to `b`, as the commands write them; a new deal gets `d_newone`. */
+function applied(b: DealBook, changes: DealBookChange[]): DealBook {
+  const out = applyDealChanges(b, changes, { now: NOW, actor: 'From Twenty', newId: (kind) => (kind === 'deal' ? 'd_newone' : 'cr_newone') });
+  if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+  return out.value;
+}
+
 describe('planCrmRead', () => {
   it('adds a deal that names a known partner, with what the CRM holds', () => {
     expect(planCrmRead(input())).toEqual([{ kind: 'crmSet', values: VALUES }]);
@@ -79,35 +97,100 @@ describe('planCrmRead', () => {
   describe('a deal that leaves the list', () => {
     const withProblems = () => book([deskDeal()], [problemRow('cr_prob1', 'currency:USD'), crmRow('cr_pick1', 'pick', 'opp-1', RESELLER)]);
 
-    it('goes with its problems when its partner is cleared', () => {
+    it('goes with its problems when its partner is cleared, its Desk id and Desk-only fields kept on the CRM tab', () => {
       expect(planCrmRead(input({ book: withProblems(), deals: [crmDeal({ partnerCompanyIds: [] })] }))).toEqual([
-        { kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
+        keep('cr_new1'), { kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
     });
 
-    it('goes with its problems when it is moved to the CRM’s trash', () => {
+    it('comes back with its Desk id and Desk-only fields when the partner is set again under the same partner type', () => {
+      const lead = deskDeal({ lead: 'together' });
+      const left = applied(book([lead]), planCrmRead(input({ book: book([lead]), deals: [crmDeal({ partnerCompanyIds: [] })] })));
+      expect(left.deals).toEqual([]);
+      expect(left.crm.filter((row) => row.kind === 'kept')).toHaveLength(1);
+      // Read again while it still has no partner: nothing more.
+      expect(planCrmRead(input({ book: left, deals: [crmDeal({ partnerCompanyIds: [] })] }))).toEqual([]);
+
+      const changes = planCrmRead(input({ book: left }));
+      expect(changes).toEqual([
+        { kind: 'crmSet', values: VALUES, restore: { ...BACK, lead: 'together' } }, { kind: 'crmDrop', id: 'cr_new1' },
+      ]);
+      const back = applied(left, changes);
+      expect(back.deals).toEqual([expect.objectContaining({
+        id: 'd_aaaaaa', crmId: 'opp-1', broughtBy: 'partner', lead: 'together', partnerOwnerId: 'e_abc123', nextStep: 'Send the offer',
+      })]);
+      expect(back.crm.some((row) => row.kind === 'kept')).toBe(false);
+      expect(planCrmRead(input({ book: back }))).toEqual([]);
+    });
+
+    it('is kept, too, when it can’t be placed: a partner with no match, two partners, no partner type that runs, or none picked', () => {
+      const cases: Array<[Partial<CrmReadInput>, string]> = [
+        [{ deals: [crmDeal({ partnerCompanyIds: ['company-other'] })] }, 'partner:company-other'],
+        [{ deals: [crmDeal({ partnerCompanyIds: [FABRIKAM, 'company-other'] })] }, 'two_partners'],
+        [{ partners: [{ id: 'p_endedx', accountId: ACCOUNT, active: false }, { id: 'p_other1', accountId: 'a_other1', active: true }], book: book([deskDeal({ partnerId: 'p_other1' })]) }, `partner:${FABRIKAM}`],
+        [{ partners: [...TWO_TYPES, { id: 'p_other1', accountId: 'a_other1', active: true }], book: book([deskDeal({ partnerId: 'p_other1' })]) }, `type:${ACCOUNT}`],
+      ];
+      for (const [over, code] of cases) {
+        const parked = over.book?.deals[0]?.partnerId ?? RESELLER;
+        expect(planCrmRead(input({ book: book([deskDeal()]), ...over })), code).toEqual([
+          keep('cr_new1', { partnerId: parked }), { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new2', code),
+        ]);
+      }
+    });
+
+    it('starts fresh when it comes back under another partner type, and its kept row goes', () => {
+      const b = book([], [keptRow('cr_kept1', { partnerId: REFERRAL })]);
+      expect(planCrmRead(input({ book: b }))).toEqual([{ kind: 'crmSet', values: VALUES }, { kind: 'crmDrop', id: 'cr_kept1' }]);
+    });
+
+    it('gets its lead back only at the stage it was set for', () => {
+      const b = book([], [keptRow('cr_kept1', { lead: 'us', leadStage: 'first_call' })]);
+      expect(planCrmRead(input({ book: b, deals: [crmDeal({ stage: 'SCREENING' })] }))[0]).toMatchObject({ restore: { ...BACK, lead: 'us' } });
+      expect(planCrmRead(input({ book: b }))[0]).toMatchObject({ restore: { ...BACK, lead: null } });
+      expect(planCrmRead(input({ book: b, deals: [crmDeal({ stage: 'CUSTOMER' })] }))[0]).toMatchObject({ restore: { ...BACK, lead: null } });
+    });
+
+    it('takes a new Desk id when its old one is taken, and starts fresh from a kept row it can’t read', () => {
+      const taken = applied(book([deskDeal({ id: 'd_aaaaaa', crmId: null })], [keptRow('cr_kept1')]), planCrmRead(input({ book: book([deskDeal({ id: 'd_aaaaaa', crmId: null })], [keptRow('cr_kept1')]) })));
+      expect(taken.deals.map((d) => [d.id, d.crmId, d.nextStep])).toEqual([['d_aaaaaa', null, 'Send the offer'], ['d_newone', 'opp-1', 'Send the offer']]);
+      const unreadable = book([], [crmRow('cr_kept1', 'kept', 'opp-1', '{"id":"d_aaaaaa"')]);
+      expect(planCrmRead(input({ book: unreadable }))).toEqual([{ kind: 'crmSet', values: VALUES }, { kind: 'crmDrop', id: 'cr_kept1' }]);
+    });
+
+    it('goes with its problems and its kept row when it is moved to the CRM’s trash', () => {
       expect(planCrmRead(input({ book: withProblems(), deals: [crmDeal({ deletedAt: '2026-11-28T10:00:00.000Z' })] }))).toEqual([
         { kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
+      const parked = book([], [keptRow('cr_kept1')]);
+      expect(planCrmRead(input({ book: parked, deals: [crmDeal({ deletedAt: '2026-11-28T10:00:00.000Z' })] }))).toEqual([{ kind: 'crmDrop', id: 'cr_kept1' }]);
     });
 
-    it('goes with its problems on a full pass when the CRM no longer lists it; the rest stays', () => {
+    it('goes with its problems on a full pass when the CRM no longer lists it, kept unless the CRM said it is gone; the rest stays', () => {
       const b = book(
         [deskDeal(), deskDeal({ id: 'd_gone01', crmId: 'opp-gone' }), deskDeal({ id: 'd_listed', crmId: 'opp-2' }), deskDeal({ id: 'd_own001', crmId: null })],
         [problemRow('cr_prob1', 'two_partners', 'opp-gone'), problemRow('cr_prob2', 'two_partners', 'opp-2')],
       );
       expect(planCrmRead(input({ book: b, deals: [], allPartnerDealIds: ['opp-1', 'opp-2'] }))).toEqual([
+        keep('cr_new1', { id: 'd_gone01' }, 'opp-gone'), { kind: 'crmRemove', id: 'd_gone01' }, { kind: 'crmDrop', id: 'cr_prob1' },
+      ]);
+      expect(planCrmRead(input({ book: b, deals: [], allPartnerDealIds: ['opp-1', 'opp-2'], goneDealIds: ['opp-gone'] }))).toEqual([
         { kind: 'crmRemove', id: 'd_gone01' }, { kind: 'crmDrop', id: 'cr_prob1' },
       ]);
       // A deal read in this pass is judged by what was read.
       expect(planCrmRead(input({ book: book([deskDeal()]), allPartnerDealIds: [] }))).toEqual([]);
     });
+
+    it('drops a kept row on a full pass only when the CRM said the deal is gone', () => {
+      const b = book([], [keptRow('cr_kept1'), keptRow('cr_kept2', {}, 'opp-gone')]);
+      expect(planCrmRead(input({ book: b, deals: [], allPartnerDealIds: [] }))).toEqual([]);
+      expect(planCrmRead(input({ book: b, deals: [], allPartnerDealIds: [], goneDealIds: ['opp-gone'] }))).toEqual([{ kind: 'crmDrop', id: 'cr_kept2' }]);
+    });
   });
 
   describe('the partner a deal goes to', () => {
-    it('is none for a partner company with no match: a problem instead', () => {
+    it('is none for a partner company with no match: a problem instead, its Desk-only fields kept', () => {
       expect(planCrmRead(input({ book: book([deskDeal()]), deals: [crmDeal({ partnerCompanyIds: ['company-other'] })] }))).toEqual([
-        { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new1', 'partner:company-other'),
+        keep('cr_new1'), { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new2', 'partner:company-other'),
       ]);
     });
 
@@ -148,6 +231,17 @@ describe('planCrmRead', () => {
       ]);
     });
 
+    it('stays the one a deal has when the read can’t see that partner type (its Partners row unreadable): only the CRM’s values change', () => {
+      const unseen = book([deskDeal({ partnerId: 'p_unseen' })]);
+      // The account's other type runs, and the account has none the read can see: the row stays where it is either way.
+      for (const partners of [ONE_TYPE, TWO_TYPES, []]) {
+        expect(planCrmRead(input({ book: unseen, partners })), JSON.stringify(partners)).toEqual([]);
+        expect(planCrmRead(input({ book: unseen, partners, deals: [crmDeal({ amount: { value: 20000, currency: 'EUR' } })] }))).toEqual([
+          { kind: 'crmSet', id: 'd_aaaaaa', values: { ...VALUES, partnerId: 'p_unseen', value: 20000 } },
+        ]);
+      }
+    });
+
     it('[builder’s call] is none for a new deal of an account with no active partner type: a partner problem instead', () => {
       expect(planCrmRead(input({ partners: [{ id: RESELLER, accountId: ACCOUNT, active: false }] }))).toEqual([put('cr_new1', `partner:${FABRIKAM}`)]);
     });
@@ -158,9 +252,9 @@ describe('planCrmRead', () => {
       expect(planCrmRead(input({ book: b, partners }))).toEqual([{ kind: 'crmRemove', id: 'd_aaaaaa' }, { kind: 'crmSet', values: VALUES }]);
     });
 
-    it('is none for a deal that names two partner companies: a problem instead', () => {
+    it('is none for a deal that names two partner companies: a problem instead, its Desk-only fields kept', () => {
       expect(planCrmRead(input({ book: book([deskDeal()]), deals: [crmDeal({ partnerCompanyIds: [FABRIKAM, 'company-other'] })] }))).toEqual([
-        { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new1', 'two_partners'),
+        keep('cr_new1'), { kind: 'crmRemove', id: 'd_aaaaaa' }, put('cr_new2', 'two_partners'),
       ]);
     });
 

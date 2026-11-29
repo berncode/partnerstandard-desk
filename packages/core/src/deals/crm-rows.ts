@@ -8,14 +8,16 @@ import type { ChangeStamp } from '../shared/stamp';
 import type { IsoDateTime } from '../partners/types';
 import type { DealBook, DealStage } from './types';
 
-export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem'] as const;
+/** Older files have no `kept` row (final review, A1): it came after the first three kinds and `problem`. */
+export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem', 'kept'] as const;
 export type CrmRowKind = (typeof CRM_ROW_KINDS)[number];
 /** What a CRM stage means in Desk: one of the four open stages, or the end of the deal. */
 export type CrmDeskStage = DealStage | 'won' | 'lost';
 
 /**
  * One row of the CRM tab. `desk` by kind: stage, a `CrmDeskStage`; partner, a Desk account id; pick, a Desk partner id
- * (a Partners row); problem, a problem code.
+ * (a Partners row); problem, a problem code; kept, a CRM deal's Desk id and Desk-only fields while it is off the list
+ * (JSON, read-plan.ts), given back when it comes back under the same partner type.
  */
 export interface CrmRow {
   /** 'cr_' + 6 characters. */

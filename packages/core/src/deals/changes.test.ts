@@ -416,12 +416,30 @@ describe('a deal from a CRM', () => {
   });
 
   it('a crmSet on an existing deal keeps its Desk-only fields', () => {
-    const existing = deal({ crmId: 'opp-1', nextStep: 'Call', broughtBy: 'us', lead: 'us', partnerOwnerId: 'e_abc123', value: 1, stage: 'registered' });
+    const existing = deal({ crmId: 'opp-1', nextStep: 'Call', broughtBy: 'us', lead: 'us', partnerOwnerId: 'e_abc123', value: 1, stage: 'demo' });
     const out = applyDealChange(book(existing), { kind: 'crmSet', id: 'd_aaaaaa', values: crmValues({ value: 9000, stage: 'demo', customer: 'Northwind Ltd' }) }, stamp());
     expect(out.ok && out.value.deals[0]).toMatchObject({
       id: 'd_aaaaaa', nextStep: 'Call', broughtBy: 'us', lead: 'us', partnerOwnerId: 'e_abc123', value: 9000, stage: 'demo', customer: 'Northwind Ltd',
       updatedAt: NOW,
     });
+  });
+
+  it('a crmSet clears the lead set for a stage once the CRM moves the deal on, closes it, or opens it again', () => {
+    const at = (current: Partial<Deal>, values: Partial<CrmDealValues>) => {
+      const out = applyDealChange(book(deal({ crmId: 'opp-1', lead: 'us', ...current })), { kind: 'crmSet', id: 'd_aaaaaa', values: crmValues(values) }, stamp());
+      return out.ok ? out.value.deals[0]!.lead : out;
+    };
+    // A move to another stage: the deal follows the agreement again.
+    expect(at({ stage: 'registered' }, { stage: 'demo' })).toBeNull();
+    // Won or lost: a closed deal shows no lead.
+    expect(at({ stage: 'demo' }, { status: 'won', stage: null, closedOn: '2026-11-25' })).toBeNull();
+    expect(at({ stage: 'demo' }, { status: 'lost', stage: null, closedOn: '2026-11-25' })).toBeNull();
+    // Opened again in the CRM: a lead kept on a won row by hand doesn't come back.
+    expect(at({ status: 'won', stage: null, closedOn: '2026-11-25' }, { stage: 'demo' })).toBeNull();
+    // The same stage: the lead stays.
+    expect(at({ stage: 'demo' }, { stage: 'demo', value: 9000 })).toBe('us');
+    // A deal at no stage shows Registered, so Registered is no move.
+    expect(at({ stage: null }, { stage: 'registered' })).toBe('us');
   });
 
   it('a crmSet that moves the stage sets stageSince from the values, not from the stamp', () => {

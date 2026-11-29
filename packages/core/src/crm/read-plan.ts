@@ -1,10 +1,12 @@
 // The read plan: what one read of the CRM changes in the Deals file. Pure: the commands read the CRM, the Partners file
 // and the Deals file, then write these changes in one go. A deal Desk already shows as the CRM says plans nothing, so a
 // quiet read writes nothing.
-import type { CrmDealValues, DealBookChange } from '../deals/changes';
+import { z } from 'zod';
+import type { CrmDealValues, CrmKeptFields, DealBookChange } from '../deals/changes';
 import type { CrmDeskStage, CrmRow } from '../deals/crm-rows';
-import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_OWNER_MAX, DEAL_WEBSITE_MAX } from '../deals/schemas';
-import type { Deal, DealBook, DealStage, DealStatus } from '../deals/types';
+import { DEAL_CUSTOMER_MAX, DEAL_NAME_MAX, DEAL_OWNER_MAX, DEAL_WEBSITE_MAX, dealSchema } from '../deals/schemas';
+import { openStage } from '../deals/stages';
+import { DEAL_STAGES, type Deal, type DealBook, type DealStage, type DealStatus } from '../deals/types';
 import { newId } from '../ids';
 import { isValidIsoDate } from '../maps/dates';
 import type { IsoDate } from '../partners/types';
@@ -24,8 +26,16 @@ export interface CrmReadInput {
   /** The company's currency, from Company facts. */
   currency: string;
   today: IsoDate;
-  /** On a full pass, every deal the CRM has with a partner: a Desk deal from the CRM that is missing from it is gone. */
+  /**
+   * On a full pass, every deal the CRM has with a partner: a Desk deal from the CRM that is missing from it leaves the
+   * list, kept (`kept` row) as a deal that can't be placed is, unless the CRM said it is gone (`goneDealIds`).
+   */
   allPartnerDealIds?: string[];
+  /**
+   * On a full pass, CRM deals not listed there that the CRM said it no longer has (asked one by one, in the trash too):
+   * their Desk rows leave the list for good, and their kept rows go.
+   */
+  goneDealIds?: string[];
   /** Makes the ids of new CRM rows, as a stamp's does; core's own by default. Every call must give a new id. */
   newId?: ChangeStamp['newId'];
 }
@@ -51,36 +61,103 @@ export function planCrmRead(input: CrmReadInput): DealBookChange[] {
   const read = new Map<string, CrmDeal>();
   for (const deal of input.deals) read.set(deal.id, deal);
   const changes = [...read.values()].flatMap((deal) => planDeal(deal, context));
-  if (input.allPartnerDealIds !== undefined) changes.push(...planGone(input.book, new Set(input.allPartnerDealIds), read));
+  if (input.allPartnerDealIds !== undefined) {
+    changes.push(...planGone(context, new Set(input.allPartnerDealIds), new Set(input.goneDealIds ?? []), read));
+  }
   return changes;
 }
 
 const deleteRow = (row: Deal): DealBookChange => ({ kind: 'crmRemove', id: row.id });
 const dropRow = (row: CrmRow): DealBookChange => ({ kind: 'crmDrop', id: row.id });
 
+/**
+ * What a `kept` row holds (final review, A1), as JSON in its `desk`: the deal's Desk id, its partner type, its Desk-only
+ * fields, and the open stage its lead was set for (a lead holds for its stage only).
+ */
+const keptSchema = dealSchema.pick({ id: true, partnerId: true, broughtBy: true, lead: true, partnerOwnerId: true, nextStep: true })
+  .extend({ leadStage: z.enum(DEAL_STAGES).nullable() });
+type Kept = z.infer<typeof keptSchema>;
+
+/** A deal's Desk id and Desk-only fields, as a kept row holds them; the keys always in this order. */
+function keptDesk(row: Deal): string {
+  const kept: Kept = {
+    id: row.id, partnerId: row.partnerId, broughtBy: row.broughtBy, lead: row.lead, leadStage: openStage(row), partnerOwnerId: row.partnerOwnerId,
+    nextStep: row.nextStep,
+  };
+  return JSON.stringify(kept);
+}
+
+/** A kept row's fields, or null when they can't be read (a hand edit): the deal then starts fresh. */
+function keptOf(row: CrmRow): Kept | null {
+  try {
+    const out = keptSchema.safeParse(JSON.parse(row.desk));
+    return out.success ? out.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A deal that can't be placed leaves the list (A1, replacing Task 4's ruling): its Desk id and Desk-only fields go on
+ * the CRM tab first, as a `kept` row (the first of its rows, a second typed by hand being a copy), so they come back
+ * when it is placed again under the same partner type. A deal with no row here keeps the kept row it has.
+ */
+function park(deal: Pick<CrmDeal, 'id' | 'name'>, rows: Deal[], kept: CrmRow[], context: Context): DealBookChange[] {
+  const first = rows[0];
+  if (first === undefined) return [];
+  const id = kept[0]?.id ?? context.makeId('crmRow');
+  return [
+    { kind: 'crmPut', row: { id, kind: 'kept', crmId: deal.id, crmName: deal.name, desk: keptDesk(first) } },
+    ...kept.slice(1).map(dropRow), ...rows.map(deleteRow),
+  ];
+}
+
+/**
+ * What a deal coming back under `partnerId` gets from its kept row: the Desk id and Desk-only fields it had under that
+ * partner type, its lead only at the stage it was set for. None from a row of another partner type (a move to another
+ * partner starts fresh, as the design says), or one that can't be read.
+ */
+function restoreOf(kept: CrmRow[], partnerId: string, values: CrmDealValues): CrmKeptFields | null {
+  for (const row of kept) {
+    const fields = keptOf(row);
+    if (fields === null || fields.partnerId !== partnerId) continue;
+    const lead = fields.lead !== null && fields.leadStage !== null && openStage(values) === fields.leadStage ? fields.lead : null;
+    return { id: fields.id, broughtBy: fields.broughtBy, lead, partnerOwnerId: fields.partnerOwnerId, nextStep: fields.nextStep };
+  }
+  return null;
+}
+
 function planDeal(deal: CrmDeal, context: Context): DealBookChange[] {
   const rows = context.book.deals.filter((row) => row.crmId === deal.id);
   const problems = context.book.crm.filter((row) => row.kind === 'problem' && row.crmId === deal.id);
-  // No partner, or in the CRM's trash: the deal leaves the list with its problems. A pick stays, for when it comes back.
-  if (deal.deletedAt !== null || deal.partnerCompanyIds.length === 0) return [...rows.map(deleteRow), ...problems.map(dropRow)];
+  const kept = context.book.crm.filter((row) => row.kind === 'kept' && row.crmId === deal.id);
+  // In the CRM's trash: the deal leaves the list with its problems and its kept row. A pick stays, for when it comes back.
+  if (deal.deletedAt !== null) return [...rows.map(deleteRow), ...problems.map(dropRow), ...kept.map(dropRow)];
+  // No partner: it leaves the list with its problems, its Desk-only fields kept.
+  if (deal.partnerCompanyIds.length === 0) return [...park(deal, rows, kept, context), ...problems.map(dropRow)];
 
   const partner = partnerOf(deal, rows, context);
-  if (!partner.ok) return [...rows.map(deleteRow), ...planProblems(deal, [partner.problem], problems, context)];
+  if (!partner.ok) return [...park(deal, rows, kept, context), ...planProblems(deal, [partner.problem], problems, context)];
 
-  // A row under another partner type goes; the deal comes in for this one with Desk-only fields of its own.
+  // A row under another partner type goes; the deal comes in for this one with Desk-only fields of its own, or those it
+  // had under this type before it left the list. On the list, it has no kept row.
   const current = rows.find((row) => row.partnerId === partner.partnerId) ?? null;
   const changes = rows.filter((row) => row !== current).map(deleteRow);
   const { values, wanted } = valuesOf(deal, partner.partnerId, current, context);
-  if (current === null) changes.push({ kind: 'crmSet', values });
-  else if (!shows(current, values)) changes.push({ kind: 'crmSet', id: current.id, values });
+  if (current === null) {
+    const restore = restoreOf(kept, partner.partnerId, values);
+    changes.push(restore === null ? { kind: 'crmSet', values } : { kind: 'crmSet', values, restore });
+  } else if (!shows(current, values)) changes.push({ kind: 'crmSet', id: current.id, values });
+  changes.push(...kept.map(dropRow));
   return [...changes, ...planProblems(deal, wanted, problems, context)];
 }
 
 /**
  * The partner type a deal goes to, of the account its partner company is matched to. A deal Desk already shows under
  * one of the account's types stays there, whether that type still runs or has ended (ruling, fix round 1): its
- * Desk-only fields and its history stay with it, and a second type or an exit changes nothing. A new row goes to the
- * account's one active type; with several, to the one picked; else a person must say.
+ * Desk-only fields and its history stay with it, and a second type or an exit changes nothing. So does one under a
+ * partner type the read can't see (A2). A new row goes to the account's one active type; with several, to the one
+ * picked; else a person must say.
  */
 function partnerOf(deal: CrmDeal, rows: Deal[], context: Context): PartnerChoice {
   const companies = [...new Set(deal.partnerCompanyIds)];
@@ -91,6 +168,10 @@ function partnerOf(deal: CrmDeal, rows: Deal[], context: Context): PartnerChoice
   const types = context.partners.filter((partner) => partner.accountId === accountId);
   const kept = rows.find((row) => types.some((partner) => partner.id === row.partnerId));
   if (kept !== undefined) return { ok: true, partnerId: kept.partnerId };
+  // A row under a partner type the read can't see (its Partners row couldn't be read) keeps it (final review, A2): a
+  // stray edit in the Partners file never moves or removes a deal in the Deals file. Only its CRM-held values change.
+  const unseen = rows.find((row) => !context.partners.some((partner) => partner.id === row.partnerId));
+  if (unseen !== undefined) return { ok: true, partnerId: unseen.partnerId };
 
   const active = types.filter((partner) => partner.active).map((partner) => partner.id);
   // [builder's call] A new row of an account with no active type left counts as no partner: no type there can take it.
@@ -183,13 +264,25 @@ function planProblems(deal: CrmDeal, wanted: string[], rows: CrmRow[], context: 
   return changes;
 }
 
-/** On a full pass: the Desk deals and problems of CRM deals the CRM no longer lists with a partner, unless read just now. */
-function planGone(book: DealBook, listed: Set<string>, read: Map<string, CrmDeal>): DealBookChange[] {
-  const gone = (crmId: string) => !listed.has(crmId) && !read.has(crmId);
-  return [
-    ...book.deals.filter((row) => row.crmId !== null && gone(row.crmId)).map(deleteRow),
-    ...book.crm.filter((row) => row.kind === 'problem' && gone(row.crmId)).map(dropRow),
-  ];
+/**
+ * On a full pass: the Desk deals and problems of CRM deals the CRM no longer lists with a partner, unless read just now.
+ * Such a deal's Desk-only fields are kept, as a deal's whose partner was cleared, unless the CRM said the deal is gone
+ * (`gone`); then they go, and so does a kept row of a deal that is gone.
+ */
+function planGone(context: Context, listed: Set<string>, gone: Set<string>, read: Map<string, CrmDeal>): DealBookChange[] {
+  const { book } = context;
+  const unlisted = (crmId: string) => !listed.has(crmId) && !read.has(crmId);
+  const changes: DealBookChange[] = [];
+  const left = new Map<string, Deal[]>();
+  for (const row of book.deals) if (row.crmId !== null && unlisted(row.crmId)) left.set(row.crmId, [...(left.get(row.crmId) ?? []), row]);
+  for (const [crmId, rows] of left) {
+    const kept = book.crm.filter((row) => row.kind === 'kept' && row.crmId === crmId);
+    if (gone.has(crmId)) changes.push(...rows.map(deleteRow));
+    else changes.push(...park({ id: crmId, name: kept[0]?.crmName ?? rows[0]!.name }, rows, kept, context));
+  }
+  changes.push(...book.crm.filter((row) => row.kind === 'problem' && unlisted(row.crmId)).map(dropRow));
+  changes.push(...book.crm.filter((row) => row.kind === 'kept' && unlisted(row.crmId) && gone.has(row.crmId)).map(dropRow));
+  return changes;
 }
 
 /** The row already shows these values: the partner type aside, which a row keeps. */
