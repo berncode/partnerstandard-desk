@@ -12,13 +12,14 @@
 import type { CustomerMatches } from '@partner-desk/commands';
 import {
   dayLabel, registrationConflicts, DECLINE_REASONS, REGISTRATION_NOTE_MAX,
-  type Currency, type Deal, type DealBook, type DeclineReason, type Registration, type RegistrationRules,
+  type CrmKind, type Currency, type Deal, type DealBook, type DeclineReason, type Registration, type RegistrationRules,
 } from '@partner-desk/core';
 import { COPY, DEAL_STATUS_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import type { Snapshot } from '@partner-desk/storage';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { crmUnreachable } from '@/deals/crm-info';
 import { dealValue } from '@/deals/deal-row';
 import type { DealPartner } from '@/deals/deals-page';
 import { registeredBy, type DealPerson } from '@/deals/registration-rows';
@@ -118,8 +119,8 @@ export function RegistrationAnswer({
   onConflict: () => void;
   /** Where focus goes once the dialog is gone (the dialog's own `onCloseAutoFocus`): `preventDefault` to place it. */
   onCloseAutoFocus?: (event: Event) => void;
-  /** Given while a CRM is connected (and matched): its name, and the lookup of what it has at the customer. */
-  crm?: { name: string; matches: LoadMatches };
+  /** Given while a CRM is connected (and matched): which CRM, its name, and the lookup of what it has at the customer. */
+  crm?: { kind: CrmKind; name: string; matches: LoadMatches };
 }) {
   const [reason, setReason] = useState<DeclineReason | null>(null);
   const [note, setNote] = useState('');
@@ -135,7 +136,8 @@ export function RegistrationAnswer({
 
   // Asked once the answer opens, by a person who may answer: a viewer's page asks the CRM nothing.
   const lookup = crm && canAnswer ? crm.matches : null;
-  const crmName = crm?.name ?? '';
+  // The CRM couldn't be reached, in its own words: Twenty at its address, HubSpot by name (no address is typed for it).
+  const unreachable = crm ? crmUnreachable(crm.kind) : '';
   const { customerWebsite: website, partnerId } = registration;
   useEffect(() => {
     if (!lookup) return;
@@ -143,7 +145,7 @@ export function RegistrationAnswer({
     // [builder's call] A refusal says why in the command's words (a refused key, a CRM too slow); a call that throws says
     // the CRM couldn't be reached. Costs if wrong: one line where the brief names CRM_UNREACHABLE for every failure.
     lookup({ website, partnerId })
-      .catch((): RemoteOutcome<never> => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crmName) }))
+      .catch((): RemoteOutcome<never> => ({ ok: false, error: 'unavailable', message: unreachable }))
       .then((out) => {
         if (!live) return;
         if (!out.ok) return setFound({ status: 'failed', message: out.message });
@@ -153,7 +155,7 @@ export function RegistrationAnswer({
         if (!matches.deals.some(linkable)) setPick({ mode: 'create' });
       });
     return () => { live = false; };
-  }, [lookup, website, partnerId, crmName]);
+  }, [lookup, website, partnerId, unreachable]);
   // While connected, Accept waits for the matches and the person's pick.
   const acceptOff = crm !== undefined && (found.status !== 'ready' || pick === null);
 

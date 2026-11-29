@@ -8,7 +8,7 @@ import {
   applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, dealFlowOf, leadsOf, openStage, sharedDealsViewers, sortDeals, type Currency, type Deal,
   type DealBook, type DealFlow, type DealFlowLeads, type Registration, type RegistrationRules,
 } from '@partner-desk/core';
-import { COPY, SHEET_COPY } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -384,7 +384,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       <ConfirmDialog open={removing !== null && askedInCrm === null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
       {connected && (
-        <RemoveCrmDeal deal={removing && askedInCrm !== null ? removing : null} crm={connected.name} made={askedInCrm !== null && connected.made.includes(askedInCrm)}
+        <RemoveCrmDeal deal={removing && askedInCrm !== null ? removing : null} crm={connected.name} bin={CRM_BIN_WORDS[connected.kind]}
+          made={askedInCrm !== null && connected.made.includes(askedInCrm)}
           busy={busy} onAnswer={(inCrm) => void confirmRemove(inCrm)} onCancel={() => setRemoving(null)} />
       )}
     </Section>

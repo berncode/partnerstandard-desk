@@ -23,15 +23,17 @@ const DEALS: Array<{ id: string; customer: string; name: string; broughtBy: Deal
 ];
 
 const problem = (kind: CrmProblem['kind'], detail = '', dealName = 'Rollout', crmDealId = 'crm-1'): CrmProblem => ({ crmDealId, dealName, kind, detail });
-const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}): Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'> => ({ name: 'Twenty', problems, stageLabels });
+const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}, kind: DealsCrm['kind'] = 'twenty'): Pick<DealsCrm, 'kind' | 'name' | 'problems' | 'stageLabels'> => ({
+  kind, name: CRM_NAMES[kind], problems, stageLabels,
+});
 
 function show(problems: CrmProblem[], over: {
   deals?: typeof DEALS; stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void;
-  registrations?: Registration[]; today?: string;
+  registrations?: Registration[]; today?: string; kind?: DealsCrm['kind'];
 } = {}) {
   const pick = over.pick ?? vi.fn(async () => ({ ok: true as const }));
   const onPicked = over.onPicked ?? vi.fn();
-  render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
+  render(<CrmProblems crm={crm(problems, over.stageLabels, over.kind)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
     pick={pick as never} onPicked={onPicked} registrations={over.registrations ?? []} today={over.today ?? '2026-12-01'} />);
   return { pick, onPicked, user: userEvent.setup() };
 }
@@ -94,6 +96,16 @@ describe('CrmProblems', () => {
   it('names a stage by its value when the CRM tab has no label for it', () => {
     show([problem('stage', 'DISQUALIFIED')]);
     expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout', 'DISQUALIFIED'))).toBeInTheDocument();
+  });
+
+  it('names a HubSpot stage by its label from the CRM tab, and never by HubSpot’s value for it', () => {
+    // A ticked pipeline's stage has its label on the CRM tab; one of a pipeline that isn't ticked, or added since, has none.
+    show([problem('stage', '9001:11', 'Rollout A', 'c1'), problem('stage', '9002:21', 'Rollout B', 'c2')], { kind: 'hubspot', stageLabels: { '9001:11': 'Renewal due' } });
+    expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('HubSpot') })).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Renewal due'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.HUBSPOT_PROBLEM_STAGE('Rollout B'))).toBeInTheDocument();
+    expect(screen.queryByText(/9001|9002/)).toBeNull();
+    expect(screen.getAllByRole('link', { name: COPY.CRM_MATCH_STAGES })).toHaveLength(2);
   });
 
   it('names the same deal by its customer when it has no name, and leaves out one that is gone', () => {

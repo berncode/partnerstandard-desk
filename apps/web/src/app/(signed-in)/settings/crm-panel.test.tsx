@@ -40,7 +40,9 @@ const found = (over: Partial<{ partners: unknown[]; more: boolean; partnerLink: 
   ]) as never,
   more: over.more ?? false,
 });
-const connection = (over: Partial<{ status: 'active' | 'needs_key' | 'off'; matched: boolean }> = {}) => ({ baseUrl: ADDRESS, keyLast4: 'wxyz', status: 'active' as const, matched: false, ...over });
+const connection = (over: Partial<{ status: 'active' | 'needs_key' | 'off'; matched: boolean }> = {}) => ({
+  kind: 'twenty' as const, baseUrl: ADDRESS, keyLast4: 'wxyz', status: 'active' as const, matched: false, ...over,
+});
 const selected = (name: string) => (screen.getByLabelText(name) as HTMLSelectElement).selectedOptions[0]?.textContent;
 
 async function fillAndConnect(user: ReturnType<typeof userEvent.setup>) {
@@ -62,7 +64,34 @@ describe('CrmPanel', () => {
     expect(screen.getByLabelText(COPY.CRM_KEY_LABEL).getAttribute('type')).toBe('password');
     expect(screen.getByText(COPY.CRM_ADDRESS_HINT)).toBeTruthy();
     expect(screen.getByText(COPY.CRM_KEY_HINT)).toBeTruthy();
-    expect((screen.getByLabelText(COPY.CRM_KIND_LABEL) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Twenty');
+    // Your CRM: Twenty and HubSpot, a radio pair, Twenty first and picked.
+    const kinds = within(screen.getByRole('group', { name: COPY.CRM_KIND_LABEL })).getAllByRole('radio') as HTMLInputElement[];
+    expect(kinds.map((r) => [r.labels?.[0]?.textContent, r.checked])).toEqual([['Twenty', true], ['HubSpot', false]]);
+  });
+
+  it('says HubSpot on the matched view, with its home as a link, and Twenty for a Twenty connection', async () => {
+    const home = 'https://app-eu1.hubspot.com/contacts/1234567';
+    sync.mockResolvedValue({ ok: true, changed: 0, more: false });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={{ kind: 'hubspot', baseUrl: home, keyLast4: 'h987', status: 'active', matched: true }} />);
+    expect(screen.getByText(COPY.CRM_CONNECTED('HubSpot'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: home }).getAttribute('href')).toBe(home);
+    expect(screen.getByText(COPY.CRM_KEY_SHOWN('h987'))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
+    expect(await screen.findByText(COPY.CRM_READ_DONE)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('HubSpot'))).toBeTruthy();
+    expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('HubSpot'))).toBeTruthy();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
+    cleanup();
+
+    render(<CrmPanel admin connection={connection({ matched: true })} />);
+    expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    // Twenty's address stays a line of text, as before.
+    expect(screen.getByText(ADDRESS)).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(/HubSpot/)).toBeNull();
   });
 
   it('the form refuses an empty address and asks nothing', async () => {
@@ -447,6 +476,23 @@ describe('CrmPanel', () => {
       cleanup();
       render(<CrmPanel admin connection={null} />);
       expect(screen.queryByRole('button', { name: COPY.CRM_DISCONNECT })).toBeNull();
+    });
+
+    it('the other CRM picked on the form: the lines and Disconnect still name the connection’s, and Connect is a first one', async () => {
+      const user = userEvent.setup();
+      render(<CrmPanel admin connection={connection({ status: 'off', matched: true })} />);
+      await user.click(screen.getByRole('radio', { name: 'HubSpot' }));
+      expect(screen.getByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
+      expect(screen.getByRole('button', { name: COPY.CRM_CONNECT })).toBeTruthy();
+      expect(screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL)).toBeTruthy();
+      await user.click(screen.getByRole('radio', { name: 'Twenty' }));
+      expect(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN })).toBeTruthy();
+      cleanup();
+
+      render(<CrmPanel admin connection={connection({ status: 'needs_key', matched: true })} />);
+      await user.click(screen.getByRole('radio', { name: 'HubSpot' }));
+      await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+      expect(within(await screen.findByRole('dialog')).getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
     });
 
     it('a disconnected connection opens on the form with the address filled; a key at the same address returns to the summary', async () => {

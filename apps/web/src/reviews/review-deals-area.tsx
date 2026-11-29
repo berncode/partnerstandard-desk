@@ -117,7 +117,9 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     const { day } = dealLineTexts(line);
     // A deal from the CRM: its stage is the CRM's, so it shows as text with where it changes, never a control that core
     // always refuses (final review, C4). Its next step is Desk's, and stays a control.
-    const held = section.kind === 'live' && !section.crmOff && deals.find((d) => d.id === line.dealId)?.crmId != null;
+    // A deal the connected CRM holds: its stage changes there, by the CRM's name.
+    const heldIn = section.kind === 'live' && section.crmKind !== null && deals.find((d) => d.id === line.dealId)?.crmId != null ? CRM_NAMES[section.crmKind] : null;
+    const held = heldIn !== null;
     const stageLabel = STAGE_OPTIONS.find(([choice]) => choice === line.stage)?.[1] ?? '';
     // Two columns only where the line is wide enough for the Stage control and its "since" side by side in one of them:
     // the line's own width, not the window's, as the sidebar takes its share from a tablet up [builder's call: costs if
@@ -138,7 +140,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
                 )}
                 {day !== null && <span className="text-xs text-ink-3">{day}</span>}
               </div>
-              {held && <p className="mt-0.5 text-xs text-ink-3">{COPY.CRM_HELD(CRM_NAMES.twenty)}</p>}
+              {heldIn !== null && <p className="mt-0.5 text-xs text-ink-3">{COPY.CRM_HELD(heldIn)}</p>}
             </Pair>
             <Pair label={COPY.DEAL_FIELD_NEXT_STEP} error={error.nextStep}>
               <div data-focus="nextStep">

@@ -32,7 +32,7 @@ export function problemsOfDeals(problems: readonly CrmProblem[], deals: Readonly
 }
 
 export function CrmProblems({ crm, deals, partners, registrations, today, canPick, pick, onPicked }: {
-  crm: Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'>;
+  crm: Pick<DealsCrm, 'kind' | 'name' | 'problems' | 'stageLabels'>;
   /** The Desk deals: a `same` problem names the one it may repeat. */
   deals: ReadonlyArray<Pick<Deal, 'id' | 'customer' | 'name' | 'broughtBy' | 'partnerId'>>;
   partners: readonly DealPartner[];
@@ -68,11 +68,15 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
 
   const row = (p: CrmProblem): { text: string; action?: ReactNode } | null => {
     switch (p.kind) {
-      case 'stage':
+      case 'stage': {
+        // The stage by its name on the CRM tab. Without one, Twenty's value reads as a name; HubSpot's is its own id for
+        // the stage (a pipeline not ticked, or a stage added since): never shown.
+        const label = crm.stageLabels[p.detail];
         return {
-          text: COPY.CRM_PROBLEM_STAGE(p.dealName, crm.stageLabels[p.detail] ?? p.detail),
+          text: label === undefined && crm.kind === 'hubspot' ? COPY.HUBSPOT_PROBLEM_STAGE(p.dealName) : COPY.CRM_PROBLEM_STAGE(p.dealName, label ?? p.detail),
           action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_STAGES}</Link>,
         };
+      }
       case 'currency':
         return { text: COPY.CRM_PROBLEM_CURRENCY(crm.name, p.dealName, p.detail) };
       case 'partner':

@@ -855,7 +855,7 @@ describe('DealsArea: who can see the list', () => {
 describe('DealsArea with a connected CRM', () => {
   const NOW = '2026-11-27T09:30:00.000Z';
   const CRM: DealsCrm = {
-    name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
+    kind: 'twenty', name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
     stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
   };
   const read = () => vi.fn(async () => ({ ok: true as const, changed: 0, more: false }));
@@ -977,6 +977,17 @@ describe('DealsArea with a connected CRM', () => {
       expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'delete' });
       expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a deal from HubSpot: the question names HubSpot and its recycling bin', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = { ...CRM, kind: 'hubspot', name: CRM_NAMES.hubspot, openUrl: 'https://app-eu1.hubspot.com/contacts/1234567/record/0-3/{id}' };
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH('HubSpot', CRM_BIN_WORDS.hubspot));
+      expect(dialog).not.toHaveTextContent(/Twenty|trash/);
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('HubSpot') }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'delete' });
     });
 
     it('Keep sends keep', async () => {

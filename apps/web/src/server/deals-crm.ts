@@ -15,7 +15,7 @@ export async function dealsCrm(deps: Deps, actor: Actor, companyId: string, book
     // Disconnected: the list is as without a CRM, editable again with its last values.
     if (c.status === 'off') return null;
     return {
-      name: CRM_NAMES[c.kind], status: c.status, matched: c.matched, lastReadAt: c.lastReadAt, openUrl: c.openUrl, problems: status.value.problems,
+      kind: c.kind, name: CRM_NAMES[c.kind], status: c.status, matched: c.matched, lastReadAt: c.lastReadAt, openUrl: c.openUrl, problems: status.value.problems,
       stageLabels: stageLabelsOf(book.crm), timeZone: await ownerTimeZone(deps, actor.userId), made: madeOf(book.crm),
     };
   } catch {

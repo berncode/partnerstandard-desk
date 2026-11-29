@@ -631,7 +631,7 @@ describe('the stage as the pill, and the board', () => {
 describe('DealsPage with a connected CRM', () => {
   const NOW = '2026-12-01T09:00:00.000Z';
   const CRM: DealsCrm = {
-    name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-12-01T08:59:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
+    kind: 'twenty', name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-12-01T08:59:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
     stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
   };
   const actions = () => ({
@@ -813,6 +813,25 @@ describe('DealsPage with a connected CRM', () => {
       expect(crmActions.matches).toHaveBeenCalledWith({ website: 'northwind.example', partnerId: NORTH });
       await user.click(within(dialog).getByRole('button', { name: COPY.REGISTRATION_ACCEPT }));
       await waitFor(() => expect(accept).toHaveBeenCalledWith({ id: 'dr_a00001', expectedUpdatedAt: '2026-11-27T09:30:00.000Z', crm: { mode: 'create' } }));
+    });
+
+    it('with HubSpot connected, the page and the answer name HubSpot, and a lookup that throws says so in HubSpot’s words', async () => {
+      const crmActions = { ...actions(), matches: vi.fn(async () => { throw new Error('network'); }) };
+      const hub: DealsCrm = {
+        ...CRM, kind: 'hubspot', name: 'HubSpot', openUrl: 'https://app-eu1.hubspot.com/contacts/1234567/record/0-3/{id}',
+        problems: [{ crmDealId: 'hub-9', dealName: 'Gull renewal', kind: 'stage', detail: '9002:21' }],
+      };
+      at('registration=dr_a00001');
+      setup({ crm: hub, crmActions, registrations: [waiting], deals: [deal({ id: 'd_crm001', customer: 'Contoso', crmId: '4711' }), deal({ id: 'd_here01', customer: 'Tailspin' })] });
+      const dialog = await screen.findByRole('dialog', { name: COPY.REGISTRATION_ANSWER_TITLE('Northwind') });
+      expect(await within(dialog).findByText(COPY.HUBSPOT_UNREACHABLE)).toBeInTheDocument();
+      expect(screen.getByText('Stages and values come from HubSpot, last read 1 Dec, 09:59.')).toBeInTheDocument();
+      // Behind the answer (a modal dialog), the page names HubSpot too.
+      expect(screen.getByRole('link', { name: COPY.CRM_OPEN('HubSpot'), hidden: true })).toHaveAttribute('href', 'https://app-eu1.hubspot.com/contacts/1234567/record/0-3/4711');
+      expect(screen.getByRole('region', { name: COPY.EARLIER_TITLE('HubSpot'), hidden: true })).toBeInTheDocument();
+      // A stage of a pipeline that isn't ticked: no name on the CRM tab, and never HubSpot's own id for it.
+      expect(screen.getByText(COPY.HUBSPOT_PROBLEM_STAGE('Gull renewal'))).toBeInTheDocument();
+      expect(screen.queryByText(/Twenty|9002/)).toBeNull();
     });
 
     it('before the match it is as without a CRM: the pipeline line, and nothing asked of Twenty', async () => {

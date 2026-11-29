@@ -70,7 +70,7 @@ const DEAL = {
 };
 const liveDeals = (): ReviewRead['deals'] => {
   const input = { deals: [DEAL], partnerId: 'p_abc123', from: '2026-09-01', partnerOwners: {}, previous: [] };
-  return { kind: 'live', lines: liveDealLines(input), crmOff: false, ...input };
+  return { kind: 'live', lines: liveDealLines(input), crmOff: false, crmKind: 'twenty', ...input };
 };
 
 describe('the section Deals on the page', () => {

@@ -57,7 +57,7 @@ export interface CustomerMatches {
   companies: CrmCompany[];
   /**
    * Their open deals (none at a stage matched to won or lost), last changed first: the stage as the CRM tab names it
-   * (else the CRM's value), the owner there, and the partner it names: none, this partner type's account (the company
+   * (else the CRM's value; for a CRM with pipelines, whose value is its own ids, none), the owner there, and the partner it names: none, this partner type's account (the company
    * matched to it, with its Desk deal's id when it is on the list) or another, by its name.
    */
   deals: {
@@ -161,7 +161,8 @@ async function matchesAt(
   const deals = at.deals.filter((deal) => !['won', 'lost'].includes(stages.get(deal.stage) ?? '')).map((deal): CustomerDeal => {
     const on = partnerOn(book, deal, accountId);
     return {
-      id: deal.id, name: deal.name, stageLabel: labels.get(deal.stage) || deal.stage, ownerName: deal.ownerName,
+      // A stage of a pipeline that isn't ticked has no row: HubSpot's value for it is ids, never shown.
+      id: deal.id, name: deal.name, stageLabel: labels.get(deal.stage) || (pipelineOf(deal.stage) === null ? deal.stage : ''), ownerName: deal.ownerName,
       partner: on.kind === 'other' ? { kind: 'other', name: otherName(book, deal, deal.partnerName) } : on,
     };
   });

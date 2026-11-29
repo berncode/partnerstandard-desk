@@ -13,7 +13,7 @@ vi.mock('@/server/runtime', () => ({
   actorFor: (session: OwnerSession): Actor => ({ kind: 'owner', userId: session.owner.userId, displayName: session.owner.displayName }),
 }));
 
-const { crmSyncAction } = await import('./crm-actions');
+const { crmConnectAction, crmSyncAction } = await import('./crm-actions');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const session: OwnerSession = { owner: { userId: 'u_anna', displayName: 'Anna' }, email: 'anna@example.test', storage: 'memory', personId: 'u_anna', member: null };
@@ -29,6 +29,24 @@ async function partner(company: string): Promise<void> {
 beforeEach(() => {
   state.session = session;
   state.deps = makeTestDeps({ companies: { u_anna: COMPANY } });
+});
+
+describe('crmConnectAction', () => {
+  it('answers where a HubSpot account opens, which no one typed, for the summary; Twenty’s answer is as before', async () => {
+    await readPartners(state.deps, anna, { companyId: COMPANY });
+    expect(await crmConnectAction({ kind: 'hubspot', key: 'pat-eu1-key-1234' })).toEqual({
+      ok: true, setup: expect.objectContaining({ partnerLink: 'missing' }), matched: false, home: 'https://app.hubspot.com/contacts/1234567',
+    });
+    state.deps = makeTestDeps({ companies: { u_anna: COMPANY } });
+    await readPartners(state.deps, anna, { companyId: COMPANY });
+    expect(await crmConnectAction({ kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' })).toEqual({
+      ok: true, setup: expect.objectContaining({ partnerLink: 'missing' }), matched: false,
+    });
+    // A refused key answers as the command does, with nothing more.
+    expect(await crmConnectAction({ kind: 'hubspot', key: ' ' })).toEqual({
+      ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot'), fieldErrors: { key: COPY.CRM_KEY_REFUSED('HubSpot') },
+    });
+  });
 });
 
 describe('crmSyncAction', () => {

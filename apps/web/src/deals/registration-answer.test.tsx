@@ -212,7 +212,7 @@ describe('RegistrationAnswer while Twenty is connected', () => {
 
   function connected(answer: () => Promise<Awaited<ReturnType<NonNullable<Props['crm']>['matches']>>>, over: Partial<Props> = {}) {
     const matches = vi.fn(answer);
-    return { matches, ...setup({ crm: { name: 'Twenty', matches }, ...over }) };
+    return { matches, ...setup({ crm: { kind: 'twenty', name: 'Twenty', matches }, ...over }) };
   }
   const radios = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: COPY.REGISTRATION_ACCEPT_HOW })).getAllByRole('radio') as HTMLInputElement[];
   const acceptButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: COPY.REGISTRATION_ACCEPT });
@@ -321,6 +321,15 @@ describe('RegistrationAnswer while Twenty is connected', () => {
   it('a lookup that throws says Twenty can’t be reached, and Accept stays off', async () => {
     const { dialog } = connected(async () => { throw new Error('network'); });
     expect(await within(dialog).findByText(COPY.CRM_UNREACHABLE('Twenty'))).toBeInTheDocument();
+    expect(acceptButton(dialog)).toBeDisabled();
+  });
+
+  it('with HubSpot: a lookup that throws says HubSpot can’t be reached, in its own words (no address is typed for it)', async () => {
+    const matches = vi.fn(async () => { throw new Error('network'); });
+    const { dialog } = setup({ crm: { kind: 'hubspot', name: 'HubSpot', matches } });
+    expect(await within(dialog).findByText(COPY.HUBSPOT_UNREACHABLE)).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: COPY.REGISTRATION_CRM_TITLE('HubSpot') })).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/Twenty|at this address/);
     expect(acceptButton(dialog)).toBeDisabled();
   });
 

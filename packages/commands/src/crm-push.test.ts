@@ -766,6 +766,18 @@ describe('HubSpot: Create and Link', () => {
     expect(partnerRows(await bookOf(w))).toContainEqual([gull.account, 'Gull Supplies', gull.account]);
   });
 
+  it('names a HubSpot deal’s stage as the CRM tab has it, and none for a stage of a pipeline that isn’t ticked: never HubSpot’s own id', async () => {
+    const w = await hubWorld({
+      seed: { companies: [NORTHWIND], deals: [
+        crmDeal('hub-sales', { name: 'Northwind rollout', company: NORTHWIND, stage: 'default:qualifiedtobuy', updatedAt: at(1) }),
+        crmDeal('hub-renew', { name: 'Northwind renewal', company: NORTHWIND, stage: 'p2:p2open', ownerName: '', updatedAt: at(2) }),
+      ] },
+      pipelines: [{ crmId: 'default', crmName: 'Sales Pipeline', forNew: true }],
+    });
+    const out = value(await crmCustomerMatches(w.deps, owner, { companyId, website: 'northwind.example', partnerId: w.litReseller }));
+    expect(out.deals.map((d) => [d.id, d.stageLabel, d.ownerName])).toEqual([['hub-renew', '', ''], ['hub-sales', 'Qualified To Buy', 'Ruth Meyer']]);
+  });
+
   it('a choice update HubSpot refuses is a refused key, and nothing is written there or in Desk', async () => {
     const w = await hubWorld();
     const gull = await gullOf(w);
