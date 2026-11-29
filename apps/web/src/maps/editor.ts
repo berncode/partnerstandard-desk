@@ -1,7 +1,7 @@
 // The confirmed snapshot is the MAP as its file holds it, and a change is applied with core's `applyMapChange`, which
 // joins in the partner record's facts (spec 5.3). There is no `signAgreement` here: signing is the partner page's.
 import { applyMapChange, normalizeName, type EntityKind, type IsoDateTime, type MapChange, type MapPlan } from '@partner-desk/core';
-import type { MapSnapshot, UndoInput } from './remote';
+import type { MapSnapshot, SaveBefore, UndoInput } from './remote';
 
 export interface QueueItem {
   seq: number;
@@ -325,6 +325,17 @@ export function prepareForSend(state: EditorState, item: QueueItem): MapChange {
     if (seen) sent = { ...sent, expected: seen };
   }
   return sent;
+}
+
+/**
+ * What a save of an activity sends beside it (issue 16, final review): the row's "updated by" as the confirmed plan holds
+ * it, the server's, never the browser's own stamp. Only when that row's stamp is the one the save expects, so the two go
+ * together; the save's token then signs them for its Undo. Nothing for any other change.
+ */
+export function beforeFor(state: EditorState, sent: MapChange): SaveBefore | undefined {
+  if (!isActivityUpdate(sent) || sent.expectedUpdatedAt === undefined) return undefined;
+  const row = state.confirmed.value.activities.find((a) => a.id === sent.id);
+  return row && row.updatedAt === sent.expectedUpdatedAt ? { updatedBy: row.updatedBy } : undefined;
 }
 
 export function saveStateOf(state: EditorState): 'saved' | 'saving' | 'failed' {

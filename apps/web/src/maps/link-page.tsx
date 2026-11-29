@@ -33,10 +33,11 @@ export function LinkMapPage({ mapId, initial, today, actor, ownerName, ourName, 
 }) {
   const change = inView?.change;
   const remote = useCallback<PlanRemote>(
-    (sent, undo) => new Promise<RemoteResult>((resolve, reject) => {
+    // A link holder's save sends no updated-by (`extra.before`): the server reads the row it changes (`changeMap`).
+    (sent, extra) => new Promise<RemoteResult>((resolve, reject) => {
       startTransition(async () => {
         try {
-          resolve(await (change ?? mapLinkChange)({ mapId, change: sent, ...(undo ? { undo } : {}) }));
+          resolve(await (change ?? mapLinkChange)({ mapId, change: sent, ...(extra?.undo ? { undo: extra.undo } : {}) }));
         } catch (error) {
           reject(error);
         }

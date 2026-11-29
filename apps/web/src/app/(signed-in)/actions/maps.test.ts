@@ -255,6 +255,29 @@ describe('mapChange and mapShiftDates: the MAP page', () => {
     expect(read.ok && read.value.lastProgressAt).toBe(createdAt);
   });
 
+  it('passes the row’s updated-by on with a save of an activity, so its Undo puts the row’s stamp back (issue 16, final review)', async () => {
+    const { mapId } = await started();
+    state.deps.clock = () => '2026-10-29T09:00:00.000Z';
+    const added = await mapChange({ mapId, change: { kind: 'add', entity: 'activity', values: { title: 'Kickoff', side: 'joint' } } });
+    if (!added.ok) throw new Error(added.message);
+    const before = added.snapshot.value.activities.find((a) => a.id === added.entityId)!;
+    state.deps.clock = () => '2026-10-29T10:00:00.000Z';
+    const done = await mapChange({
+      mapId, change: { kind: 'update', entity: 'activity', id: before.id, patch: { status: 'done' }, expectedUpdatedAt: before.updatedAt },
+      before: { updatedBy: before.updatedBy },
+    });
+    if (!done.ok) throw new Error(done.message);
+    state.deps.clock = () => '2026-10-29T10:01:00.000Z';
+    const back = await mapChange({
+      mapId,
+      change: { kind: 'update', entity: 'activity', id: before.id, patch: { status: 'not_started', completedDate: null }, expectedUpdatedAt: '2026-10-29T10:00:00.000Z' },
+      undo: { token: done.undoToken },
+    });
+    if (!back.ok) throw new Error(back.message);
+    expect(back.snapshot.value.activities.find((a) => a.id === before.id)).toEqual(before);
+    expect(back.snapshot.lastProgressAt).toBe('2026-10-29T09:00:00.000Z');
+  });
+
   it('answers a conflict with the MAP read again, so the page shows the latest version', async () => {
     const { mapId } = await started();
     const added = await mapChange({ mapId, change: { kind: 'add', entity: 'activity', values: { title: 'Kickoff', side: 'joint' } } });

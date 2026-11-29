@@ -172,7 +172,9 @@ describe('Activities', () => {
     const target = row('Register the first joint opportunity');
     await user.click(within(target).getByRole('button', { name: 'Status: Not started. Change to In progress' }));
     expect(within(target).getByRole('button', { name: 'Status: In progress. Change to Done' })).toBeInTheDocument();
-    await waitFor(() => expect(remote).toHaveBeenCalledWith(expect.objectContaining({ kind: 'update', id: 'a_sample7', patch: { status: 'in_progress' } })));
+    await waitFor(() => expect(remote).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'update', id: 'a_sample7', patch: { status: 'in_progress' } }), { before: { updatedBy: 'Anna Keller' } },
+    ));
     expect(notify.undo).toHaveBeenCalledWith('Marked in progress', expect.any(Function));
   });
 
@@ -201,12 +203,12 @@ describe('Activities', () => {
     const plan = makeMapPlan({ people: [makePerson({ id: 'p_anna', name: 'Anna Keller' })], activities: [makeActivity({ id: 'a_1', title: 'Kickoff', updatedAt: '2026-10-01T09:00:00.000Z' })] });
     const { remote, user } = renderWorkspace(plan);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Owner of Kickoff' }), 'p_anna');
-    await waitFor(() => expect(remote).toHaveBeenCalledWith(expect.objectContaining({ id: 'a_1', patch: { ownerId: 'p_anna' } })));
+    await waitFor(() => expect(remote).toHaveBeenCalledWith(expect.objectContaining({ id: 'a_1', patch: { ownerId: 'p_anna' } }), { before: { updatedBy: null } }));
     await user.click(screen.getByRole('button', { name: 'Due date: No date' }));
     const input = screen.getByLabelText('Due date');
     await user.type(input, '2026-11-20');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(remote).toHaveBeenCalledWith(expect.objectContaining({ id: 'a_1', patch: { dueDate: '2026-11-20' } })));
+    await waitFor(() => expect(remote).toHaveBeenCalledWith(expect.objectContaining({ id: 'a_1', patch: { dueDate: '2026-11-20' } }), { before: { updatedBy: 'Anna Keller' } }));
     expect(screen.getByRole('button', { name: 'Due date: 20 Nov' })).toBeInTheDocument();
   });
 

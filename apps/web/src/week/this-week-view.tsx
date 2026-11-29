@@ -17,7 +17,7 @@ import { useViewer } from '@/storage-context';
 import { formatMapDate } from '@/maps/format';
 import { sonnerNotify } from '@/maps/notify';
 import { mapPath } from '@/maps/plan-card';
-import type { RemoteResult, UndoInput } from '@/maps/remote';
+import type { RemoteResult, SaveBefore, UndoInput } from '@/maps/remote';
 import { partnerHref } from '@/partner/partner-model';
 import { isMarketKind, refusalText } from '@/proposals/proposal-model';
 import { noteAnswered } from '@/proposals/waiting-store';
@@ -32,7 +32,7 @@ import { Section } from './section';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
 import type { StorageKind } from '@/storage-kind';
 
-type ChangeMap = (input: { mapId: string; change: unknown; undo?: UndoInput }) => Promise<RemoteResult>;
+type ChangeMap = (input: { mapId: string; change: unknown; undo?: UndoInput; before?: SaveBefore }) => Promise<RemoteResult>;
 type Answered = { ok: true } | { ok: false; error: string; message: string };
 /** How This week answers a proposal: the server actions in the app, stand-ins in a preview. */
 export interface ProposalAnswers {
@@ -249,9 +249,11 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
     setGoneOf(activity.id, true);
     let result: RemoteResult;
     try {
+      // The row's "updated by" as this page shows it, beside the stamp it expects: its token signs both for its Undo (issue 16).
       result = await change({
         mapId,
         change: { kind: 'update', entity: 'activity', id: activity.id, patch: { status: 'done' }, expectedUpdatedAt: activity.updatedAt },
+        before: { updatedBy: activity.updatedBy },
       });
     } catch {
       setGoneOf(activity.id, false);
@@ -271,8 +273,8 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
           kind: 'update', entity: 'activity', id: activity.id, patch: { status: activity.status, completedDate: activity.completedDate },
           expectedUpdatedAt: producedAt,
         },
-        // Its save's token puts the MAP's "last saved" date back, with the row's stamp from before Mark done (issue 16).
-        ...(result.undoToken ? { undo: { token: result.undoToken, row: { updatedAt: activity.updatedAt, updatedBy: activity.updatedBy } } } : {}),
+        // Its save's token puts the MAP's "last saved" date back, and the row's stamp from before Mark done (issue 16).
+        ...(result.undoToken ? { undo: { token: result.undoToken } } : {}),
       }).catch(() => null);
       if (back?.ok) {
         setGoneOf(activity.id, false);

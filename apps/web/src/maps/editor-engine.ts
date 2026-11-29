@@ -4,10 +4,10 @@ import {
   type IsoDateTime, type MapActor, type MapApplyOutcome, type MapChange,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
-import { baseFor, editorReducer, expectedFor, initEditor, isActivityUpdate, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
+import { baseFor, beforeFor, editorReducer, expectedFor, initEditor, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
 import { inverseOf } from './inverse';
 import type { Notify } from './notify';
-import type { MapSnapshot, PlanRemote, RemoteErrorCode, UndoInput } from './remote';
+import type { MapSnapshot, PlanRemote, RemoteErrorCode, SaveExtra, UndoInput } from './remote';
 
 export interface DispatchOptions {
   /** Shown in the undo toast, e.g. "Marked done". Without a label no undo is offered. */
@@ -55,8 +55,6 @@ interface UndoOwner {
   producedAt?: IsoDateTime | null;
   /** The save's answer's token, once it came: what its Undo sends so the server puts the MAP's date back. */
   undoToken?: string;
-  /** For an activity update: the row's updatedAt and updatedBy before the change, which its Undo may put back. */
-  row?: { updatedAt: IsoDateTime | null; updatedBy: string | null };
 }
 
 /**
@@ -86,8 +84,8 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     for (const listener of [...listeners]) listener();
   };
 
-  const offerUndo = (seq: number, label: string, onUndo: () => void, row?: UndoOwner['row']) => {
-    undoOwner = { seq, ...(row ? { row } : {}) };
+  const offerUndo = (seq: number, label: string, onUndo: () => void) => {
+    undoOwner = { seq };
     deps.notify.undo(label, onUndo);
   };
 
@@ -120,19 +118,17 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     sending = head.seq;
     const { remote, notify } = deps;
     const retry = () => engine.dispatch(head.change);
-    const outcome = Promise.resolve().then(() => (head.undo ? remote(prepareForSend(state, head), head.undo) : remote(prepareForSend(state, head))));
+    const outcome = Promise.resolve().then(() => {
+      const sent = prepareForSend(state, head);
+      // An Undo's token, and an activity's updated-by as the server had it (`beforeFor`), for the save's own Undo.
+      const before = beforeFor(state, sent);
+      const extra: SaveExtra = { ...(head.undo ? { undo: head.undo } : {}), ...(before ? { before } : {}) };
+      return Object.keys(extra).length > 0 ? remote(sent, extra) : remote(sent);
+    });
     outcome.then(
       (result) => {
         sending = null;
         if (result.ok) {
-          // The row's stamp for an Undo is the one the server had before this save (the store's expectedUpdatedAt check guarantees
-          // the confirmed plan holds it now), never the browser's own stamp from the optimistic view.
-          if (undoOwner?.seq === head.seq && undoOwner.row !== undefined) {
-            const change = remapChange(head.change, state.idMap);
-            const was = isActivityUpdate(change) ? state.confirmed.value.activities.find((a) => a.id === change.id) : undefined;
-            if (was) undoOwner.row = { updatedAt: was.updatedAt, updatedBy: was.updatedBy };
-            else delete undoOwner.row;
-          }
           reduce({ type: 'succeeded', seq: head.seq, snapshot: result.snapshot, entityId: result.entityId });
           if (undoOwner?.seq === head.seq) {
             if (result.undoToken) undoOwner.undoToken = result.undoToken;
@@ -213,11 +209,7 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
       // Only an undo that would apply is offered.
       const undoable = inverse !== null && canChangeMap(actor, inverse, outcome.plan).allowed
         && applyMapChange(outcome.plan, inverse, { now: at, actorName, validate }, record).ok;
-      if (inverse && undoable) {
-        // The row's stamp before the change, as `before` shows it (an activity update only): what its Undo may put back.
-        const row = isActivityUpdate(change) ? before.activities.find((a) => a.id === change.id) : undefined;
-        offerUndo(item.seq, opts.label, () => undo(item.seq, inverse), row ? { updatedAt: row.updatedAt, updatedBy: row.updatedBy } : undefined);
-      }
+      if (inverse && undoable) offerUndo(item.seq, opts.label, () => undo(item.seq, inverse));
     }
     return outcome;
   };
@@ -237,7 +229,7 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     undoOwner = null;
     // [builder's call] An Undo pressed before its save's answer, or one whose answer had no token, sends no `undo`: the server then
     // saves it as any change. Costs if wrong: that Undo leaves the MAP's "last saved" date at now, as before this work.
-    const undoInput: UndoInput | undefined = owner.undoToken ? { token: owner.undoToken, ...(owner.row ? { row: owner.row } : {}) } : undefined;
+    const undoInput: UndoInput | undefined = owner.undoToken ? { token: owner.undoToken } : undefined;
     submit(inverse, { deferDelete: false }, {
       ...(owner.producedAt !== undefined ? { base: owner.producedAt } : {}), ...(undoInput ? { undo: undoInput } : {}),
     });

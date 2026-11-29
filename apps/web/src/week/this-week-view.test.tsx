@@ -94,6 +94,7 @@ describe('ThisWeekView', () => {
     expect(actions.mapChange).toHaveBeenCalledWith({
       mapId: 'map_1',
       change: { kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'done' }, expectedUpdatedAt: '2026-10-20T09:00:00.000Z' },
+      before: { updatedBy: null },
     });
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Send the price list' })).not.toBeInTheDocument());
     expect(screen.getByText('Nothing is due this week.')).toBeInTheDocument();
@@ -105,6 +106,7 @@ describe('ThisWeekView', () => {
     const user = userEvent.setup();
     render(<ThisWeekView week={dueWith(makeActivity({ id: 'a_one001', title: 'Send the price list', side: 'us', dueDate: '2026-10-28', updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Lena Ortiz' }))} today={TODAY} />);
     await user.click(screen.getByRole('button', { name: /^Mark done/ }));
+    expect(actions.mapChange.mock.calls[0]![0]).toMatchObject({ before: { updatedBy: 'Lena Ortiz' } });
     await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
     toasts.undo.mock.calls[0]![1]();
     await waitFor(() => expect(actions.mapChange).toHaveBeenCalledTimes(2));
@@ -114,7 +116,7 @@ describe('ThisWeekView', () => {
         kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'not_started', completedDate: null },
         expectedUpdatedAt: '2026-10-31T10:00:00.000Z',
       },
-      undo: { token: 'T', row: { updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Lena Ortiz' } },
+      undo: { token: 'T' },
     });
     expect(await screen.findByRole('link', { name: 'Send the price list' })).toBeInTheDocument();
   });

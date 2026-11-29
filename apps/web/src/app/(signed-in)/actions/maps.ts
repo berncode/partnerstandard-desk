@@ -93,12 +93,13 @@ export async function mapFill(input: unknown): Promise<RemoteOutcome<{ mapId: st
 /** Failures a fresh read can't help with: the same account, outage or full Drive stands in the way. */
 const NO_FRESH_READ = new Set<StoreErrorCode | 'forbidden'>(['auth', 'unavailable', 'quota']);
 
-const changeInput = z.object({ mapId: z.unknown(), change: z.unknown(), undo: z.unknown().optional() }).strict();
+const changeInput = z.object({ mapId: z.unknown(), change: z.unknown(), undo: z.unknown().optional(), before: z.unknown().optional() }).strict();
 
 /**
  * One change from the MAP page (the MAP app's applyPlanChange): the MAP as its file holds it now, or why not. A refused
  * change comes back with the MAP read again, so the page shows the latest version (the MAP app's conflict prompt). The
- * Undo of a save sends `undo` (its save's token) with its inverse, and the command checks it (`changeMap`, issue 16).
+ * Undo of a save sends `undo` (its save's token) with its inverse, and a save of an activity the row's updated-by
+ * (`before`); the command checks both (`changeMap`, issue 16).
  */
 export async function mapChange(input: unknown): Promise<RemoteResult> {
   return asOwner(async ({ deps, actor }): Promise<RemoteResult> => {
