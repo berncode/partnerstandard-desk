@@ -674,21 +674,31 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
      * Only what Desk names (the plan): the name, the stage, the customer, the partner and the amount in whole micros;
      * no owner, no close date. Then read back once (depth=1) for the customer's and the partner's names: should that
      * read fail, the deal Twenty answered is given (its company by id), so the caller can still move it to the trash.
+     * An amount whose whole micros aren't a safe integer is refused (`invalid`) without a call (T4 M2): Twenty would get
+     * another number than the one typed.
      */
     async createDeal(input, deadline) {
       if ((input.companyId !== null && !ID.test(input.companyId)) || !ID.test(input.partnerCompanyId)) return notFound();
+      const micros = input.amount === null ? null : Math.round(input.amount.value * 1_000_000);
+      if (micros !== null && !Number.isSafeInteger(micros)) return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
       const left = leftOf(deadline);
       // Assumed until the part 2 live check: a deal sent without `companyId` or `amount` is made with none.
       const out = await restRaw('POST', '/rest/opportunities', {
         name: input.name, stage: input.stage, ...(input.companyId === null ? {} : { companyId: input.companyId }), partnerId: input.partnerCompanyId,
-        ...(input.amount === null ? {} : { amount: { amountMicros: Math.round(input.amount.value * 1_000_000), currencyCode: input.amount.currency } }),
+        ...(input.amount === null ? {} : { amount: { amountMicros: micros, currencyCode: input.amount.currency } }),
       }, undefined, left);
       if (!out.ok) return out;
       if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
       const record = written(out.value.json, 'createOpportunity');
-      // Twenty took it, but gave no deal Desk can read: as a call whose answer never came.
       const made = record === null ? null : dealOf(record);
-      if (made === null || !ID.test(made.id)) return unreachable();
+      if (made === null || !ID.test(made.id)) {
+        // Twenty took it, but gave no deal Desk can read (T4 M1). With an id of Twenty's, that deal is read once, so the
+        // caller can still undo it; else as a call whose answer never came.
+        const id = record === null ? null : field(record.id);
+        if (id === null || !ID.test(id)) return unreachable();
+        const found = await dealById(id, left);
+        return found.ok && found.value !== null ? ok(found.value) : unreachable();
+      }
       // A new deal hasn't moved stage: its history has only its creation (timeline.json), so no call for it.
       const back = await dealById(made.id, left);
       return ok(back.ok && back.value !== null ? back.value : made);

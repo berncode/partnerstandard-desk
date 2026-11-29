@@ -682,6 +682,73 @@ describe('the Twenty adapter’s writes', () => {
     expect(await crm.deal(made.id)).toEqual({ ok: true, value: null });
   });
 
+  it('a create Twenty answers 2xx in a shape Desk can’t read is read once by its id, so Desk can still undo it (T4 M1)', async () => {
+    const opportunity = {
+      id: 'deal-new', name: 'Rollout', stage: 'NEW', companyId: NORTHWIND.id, partnerId: FABRIKAM.id, updatedAt: '2026-11-29T09:00:00.000Z', deletedAt: null,
+      company: { id: NORTHWIND.id, name: NORTHWIND.name, domainName: { primaryLinkUrl: NORTHWIND.website } },
+    };
+    /** A Twenty that answers a create with `created`, and a read by id with `byId` (a status, or the deal). */
+    async function oddTwenty(created: unknown, byId: number | 'deal') {
+      const seen: string[] = [];
+      const server: Server = createServer((req, res) => {
+        const url = new URL(req.url ?? '/', 'http://odd');
+        seen.push(`${req.method} ${url.pathname}`);
+        const json = (status: number, body: unknown) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+        if (url.pathname === '/client-config') return json(200, { appVersion: 'v2.50.1' });
+        if (req.method === 'POST' && url.pathname === '/rest/opportunities') return json(201, created);
+        if (req.method === 'GET' && url.pathname.startsWith('/rest/opportunities/')) return byId === 'deal' ? json(200, { data: { opportunity } }) : json(byId, {});
+        res.writeHead(404).end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const crm = createTwentyAdapter({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'k', allowPrivate: true });
+      const close = async () => {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      };
+      return { crm, reads: () => seen.filter((s) => s.startsWith('GET /rest/opportunities/')), close };
+    }
+    const input = { name: 'Rollout', companyId: NORTHWIND.id, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: null };
+    const cases: Array<[string, unknown, number | 'deal', CrmResult<CrmDeal>, number]> = [
+      // Its id, without a time Desk can read: the deal as Twenty has it, read once.
+      ['an id', { data: { createOpportunity: { id: 'deal-new', updatedAt: 'not a time' } } }, 'deal', {
+        ok: true, value: {
+          id: 'deal-new', name: 'Rollout', company: NORTHWIND, partnerCompanyIds: [FABRIKAM.id], stage: 'NEW', stageChangedAt: null, amount: null,
+          closeDate: null, ownerName: '', updatedAt: '2026-11-29T09:00:00.000Z', deletedAt: null,
+        },
+      }, 1],
+      // That read fails, or the id is no id of Twenty's, or there is none: unavailable.
+      ['an id, the read failing', { data: { createOpportunity: { id: 'deal-new' } } }, 503, unreachable as CrmResult<CrmDeal>, 1],
+      ['an id that isn’t one', { data: { createOpportunity: { id: 'deal/../x' } } }, 'deal', unreachable as CrmResult<CrmDeal>, 0],
+      ['no id', { data: { createOpportunity: { name: 'Rollout' } } }, 'deal', unreachable as CrmResult<CrmDeal>, 0],
+    ];
+    for (const [what, created, byId, expected, reads] of cases) {
+      const odd = await oddTwenty(created, byId);
+      try {
+        expect({ what, out: await odd.crm.createDeal(input) }).toEqual({ what, out: expected });
+        expect({ what, reads: odd.reads().length }).toEqual({ what, reads });
+      } finally {
+        await odd.close();
+      }
+    }
+  });
+
+  it('refuses an amount whose whole micros aren’t a safe integer, without a call (T4 M2)', async () => {
+    const fake = await twenty();
+    await fake.seed.company(FABRIKAM);
+    fake.addPartnerRelation();
+    const crm = adapterOn(fake);
+    const input = (value: number) => ({ name: 'Rollout', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'NEW', amount: { value, currency: 'EUR' } });
+    for (const value of [9_007_199_255, 1e20, Number.MAX_VALUE]) {
+      expect({ value, out: await crm.createDeal(input(value)) }).toEqual({ value, out: { ...unreachable, error: 'invalid' } });
+    }
+    expect(calls(fake, '/rest/opportunities', 'POST')).toEqual([]);
+    // The largest that fits is sent as it is.
+    must(await crm.createDeal(input(9_007_199_254)));
+    expect(calls(fake, '/rest/opportunities', 'POST').map((r) => (r.body as { amount: unknown }).amount)).toEqual([
+      { amountMicros: 9_007_199_254_000_000, currencyCode: 'EUR' },
+    ]);
+  });
+
   it('a refused deal is the refusal: the key, Twenty down, a request it refuses', async () => {
     const fake = await twenty();
     await fake.seed.company(FABRIKAM);
