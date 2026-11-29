@@ -49,10 +49,10 @@ export function MapPage({ mapId, name, initial, today, actorName, fileUrl, ourNa
     document.getElementById(id)?.scrollIntoView({ block: 'center' });
   }, []);
   const remote = useCallback<PlanRemote>(
-    (change) => new Promise<RemoteResult>((resolve, reject) => {
+    (change, undo) => new Promise<RemoteResult>((resolve, reject) => {
       startTransition(async () => {
         try {
-          resolve(await mapChange({ mapId, change }));
+          resolve(await mapChange({ mapId, change, ...(undo ? { undo } : {}) }));
         } catch (error) {
           reject(error);
         }

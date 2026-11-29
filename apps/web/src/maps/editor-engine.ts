@@ -4,10 +4,10 @@ import {
   type IsoDateTime, type MapActor, type MapApplyOutcome, type MapChange,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
-import { baseFor, editorReducer, expectedFor, initEditor, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
+import { baseFor, editorReducer, expectedFor, initEditor, isActivityUpdate, isStampedUpdate, localIdsFor, prepareForSend, remapChange, viewOf, type EditorEvent, type EditorState, type QueueItem } from './editor';
 import { inverseOf } from './inverse';
 import type { Notify } from './notify';
-import type { MapSnapshot, PlanRemote, RemoteErrorCode } from './remote';
+import type { MapSnapshot, PlanRemote, RemoteErrorCode, UndoInput } from './remote';
 
 export interface DispatchOptions {
   /** Shown in the undo toast, e.g. "Marked done". Without a label no undo is offered. */
@@ -53,6 +53,10 @@ interface UndoOwner {
   seq: number;
   /** For an activity or review row update the server confirmed: the updatedAt that write produced. */
   producedAt?: IsoDateTime | null;
+  /** The save's answer's token, once it came: what its Undo sends so the server puts the MAP's date back. */
+  undoToken?: string;
+  /** For an activity update: the row's updatedAt and updatedBy before the change, which its Undo may put back. */
+  row?: { updatedAt: IsoDateTime | null; updatedBy: string | null };
 }
 
 /**
@@ -82,8 +86,8 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     for (const listener of [...listeners]) listener();
   };
 
-  const offerUndo = (seq: number, label: string, onUndo: () => void) => {
-    undoOwner = { seq };
+  const offerUndo = (seq: number, label: string, onUndo: () => void, row?: UndoOwner['row']) => {
+    undoOwner = { seq, ...(row ? { row } : {}) };
     deps.notify.undo(label, onUndo);
   };
 
@@ -116,13 +120,14 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     sending = head.seq;
     const { remote, notify } = deps;
     const retry = () => engine.dispatch(head.change);
-    const outcome = Promise.resolve().then(() => remote(prepareForSend(state, head)));
+    const outcome = Promise.resolve().then(() => (head.undo ? remote(prepareForSend(state, head), head.undo) : remote(prepareForSend(state, head))));
     outcome.then(
       (result) => {
         sending = null;
         if (result.ok) {
           reduce({ type: 'succeeded', seq: head.seq, snapshot: result.snapshot, entityId: result.entityId });
           if (undoOwner?.seq === head.seq) {
+            if (result.undoToken) undoOwner.undoToken = result.undoToken;
             const change = remapChange(head.change, state.idMap);
             if (isStampedUpdate(change)) {
               const rows = change.entity === 'review' ? result.snapshot.value.reviews : result.snapshot.value.activities;
@@ -169,7 +174,7 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
   };
 
   /** Queues a change. `base` overrides the conflict base read from the confirmed plan. */
-  const submit = (input: MapChange, opts: DispatchOptions, override?: { base: IsoDateTime | null }): MapApplyOutcome => {
+  const submit = (input: MapChange, opts: DispatchOptions, override?: { base?: IsoDateTime | null; undo?: UndoInput }): MapApplyOutcome => {
     if (state.needsGoogle) return { ok: false, error: 'invalid', message: options.readOnlyMessage ?? COPY.SAVE_READ_ONLY };
     const { actor, actorName } = deps;
     const { record, startedOn } = state.confirmed;
@@ -182,9 +187,9 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     if (!outcome.ok) return outcome;
 
     seqCounter += 1;
-    const base = override ? override.base : baseFor(state, change);
+    const base = override?.base !== undefined ? override.base : baseFor(state, change);
     const expected = expectedFor(state, change);
-    const item: QueueItem = { seq: seqCounter, change, localId, at, ...(base !== undefined ? { base } : {}), ...(expected ? { expected } : {}) };
+    const item: QueueItem = { seq: seqCounter, change, localId, at, ...(base !== undefined ? { base } : {}), ...(expected ? { expected } : {}), ...(override?.undo ? { undo: override.undo } : {}) };
 
     if (change.kind === 'delete' && opts.deferDelete !== false) {
       reduce({ type: 'defer', item });
@@ -201,7 +206,9 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
       const undoable = inverse !== null && canChangeMap(actor, inverse, outcome.plan).allowed
         && applyMapChange(outcome.plan, inverse, { now: at, actorName, validate }, record).ok;
       if (inverse && undoable) {
-        offerUndo(item.seq, opts.label, () => undo(item.seq, inverse));
+        // The row's stamp before the change, as `before` shows it (an activity update only): what its Undo may put back.
+        const row = isActivityUpdate(change) ? before.activities.find((a) => a.id === change.id) : undefined;
+        offerUndo(item.seq, opts.label, () => undo(item.seq, inverse), row ? { updatedAt: row.updatedAt, updatedBy: row.updatedBy } : undefined);
       }
     }
     return outcome;
@@ -220,7 +227,12 @@ export function createEditorEngine(options: EngineDeps & { initial: MapSnapshot;
     }
     if (owner.seq !== seq) return;
     undoOwner = null;
-    submit(inverse, { deferDelete: false }, owner.producedAt !== undefined ? { base: owner.producedAt } : undefined);
+    // [builder's call] An Undo pressed before its save's answer, or one whose answer had no token, sends no `undo`: the server then
+    // saves it as any change. Costs if wrong: that Undo leaves the MAP's "last saved" date at now, as before this work.
+    const undoInput: UndoInput | undefined = owner.undoToken ? { token: owner.undoToken, ...(owner.row ? { row: owner.row } : {}) } : undefined;
+    submit(inverse, { deferDelete: false }, {
+      ...(owner.producedAt !== undefined ? { base: owner.producedAt } : {}), ...(undoInput ? { undo: undoInput } : {}),
+    });
   };
 
   const engine: EditorEngine = {

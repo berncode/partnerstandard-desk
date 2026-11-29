@@ -26,5 +26,14 @@ export type RemoteResult =
   | { ok: true; snapshot: MapSnapshot; entityId: string | null; undoToken: string | null }
   | { ok: false; error: RemoteErrorCode; message: string; fieldErrors?: Record<string, string>; snapshot?: MapSnapshot };
 
-/** Applies one change wherever the MAP lives (a server action) and returns the fresh snapshot. */
-export type PlanRemote = (change: MapChange) => Promise<RemoteResult>;
+/**
+ * What an Undo sends beside its change: the token its save answered, and for an activity update the row's stamp from before
+ * that save. The server takes the dates from the token and checks `row` against it (`changeMap`, issue 16).
+ */
+export interface UndoInput {
+  token: string;
+  row?: { updatedAt: IsoDateTime | null; updatedBy: string | null };
+}
+
+/** Applies one change wherever the MAP lives (a server action) and returns the fresh snapshot. An Undo passes its `undo` on. */
+export type PlanRemote = (change: MapChange, undo?: UndoInput) => Promise<RemoteResult>;

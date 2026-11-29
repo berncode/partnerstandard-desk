@@ -24,7 +24,7 @@ const line = (over: Partial<QuietLine> = {}): QuietLine => ({
   mapChangedOn: '2026-09-02', lastDealOn: null, lastReviewOn: null, stage: 'growth', nextReviewDate: '2026-11-20', ...over,
 });
 const weekWith = (...quiet: QuietLine[]): ThisWeek => ({ reviews: [], needYou: [], due: [], waiting: [], quiet });
-const saved = (entityId: string | null = null) => ({ ok: true as const, snapshot: { value: {}, issues: [] }, entityId });
+const saved = (entityId: string | null = null, undoToken: string | null = 'T') => ({ ok: true as const, snapshot: { value: {}, issues: [] }, entityId, undoToken });
 
 const change = vi.fn();
 const partner = vi.fn();
@@ -74,7 +74,7 @@ describe('the quiet partners section', () => {
       expect(toasts.undo).toHaveBeenCalledWith('Activity added', expect.any(Function));
     });
 
-    it('Undo deletes the new activity by the id the save answered, and the line stays gone (a MAP change is progress)', async () => {
+    it('Undo deletes the new activity by the id the save answered, sends the save’s token, and the line comes back', async () => {
       change.mockResolvedValue(saved('a_new001'));
       const user = userEvent.setup();
       show();
@@ -83,9 +83,9 @@ describe('the quiet partners section', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
       toasts.undo.mock.calls[0]![1]();
-      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'delete', entity: 'activity', id: 'a_new001' } }));
+      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'delete', entity: 'activity', id: 'a_new001' }, undo: { token: 'T' } }));
       await waitFor(() => expect(router.refresh).toHaveBeenCalled());
-      expect(screen.queryByRole('link', { name: /Northwind/ })).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: /Northwind/ })).toBeInTheDocument();
     });
 
     it('an empty step is not sent', async () => {
@@ -131,7 +131,7 @@ describe('the quiet partners section', () => {
   });
 
   describe('Schedule a business review', () => {
-    it('sends the date, drops the line, and Undo puts the old date back', async () => {
+    it('sends the date, drops the line, and Undo puts the old date back with the save’s token, and the line comes back', async () => {
       change.mockResolvedValue(saved());
       const user = userEvent.setup();
       show();
@@ -143,9 +143,9 @@ describe('the quiet partners section', () => {
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'No activity for 90 days' })).not.toBeInTheDocument());
       expect(toasts.undo).toHaveBeenCalledWith('Review date changed', expect.any(Function));
       toasts.undo.mock.calls[0]![1]();
-      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: '2026-11-20' } } }));
+      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: '2026-11-20' } }, undo: { token: 'T' } }));
       await waitFor(() => expect(router.refresh).toHaveBeenCalled());
-      expect(screen.queryByRole('link', { name: /Northwind/ })).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: /Northwind/ })).toBeInTheDocument();
     });
 
     it('Undo with no date before sends null', async () => {
@@ -156,7 +156,19 @@ describe('the quiet partners section', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
       toasts.undo.mock.calls[0]![1]();
-      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: null } } }));
+      await waitFor(() => expect(change).toHaveBeenLastCalledWith({ mapId: 'map_q1', change: { kind: 'updateInfo', patch: { nextReviewDate: null } }, undo: { token: 'T' } }));
+    });
+
+    it('Undo of a save that answered no token sends no undo', async () => {
+      change.mockResolvedValue(saved(null, null));
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: 'Schedule a business review for Northwind' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
+      toasts.undo.mock.calls[0]![1]();
+      await waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+      expect(change.mock.calls[1]![0]).not.toHaveProperty('undo');
     });
 
     it('a refused save brings the line back, shows the message and reads the page again', async () => {

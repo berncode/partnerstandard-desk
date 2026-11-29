@@ -1,7 +1,7 @@
 // The confirmed snapshot is the MAP as its file holds it, and a change is applied with core's `applyMapChange`, which
 // joins in the partner record's facts (spec 5.3). There is no `signAgreement` here: signing is the partner page's.
 import { applyMapChange, normalizeName, type EntityKind, type IsoDateTime, type MapChange, type MapPlan } from '@partner-desk/core';
-import type { MapSnapshot } from './remote';
+import type { MapSnapshot, UndoInput } from './remote';
 
 export interface QueueItem {
   seq: number;
@@ -20,6 +20,8 @@ export interface QueueItem {
    * change. Sent as `expected`, so a hand edit of one of them in the sheet is a conflict. Undefined like `base`.
    */
   expected?: Record<string, unknown>;
+  /** For an Undo of a save whose answer carried a token: what the server needs to put the MAP's date back. */
+  undo?: UndoInput;
 }
 
 export interface EditorState {

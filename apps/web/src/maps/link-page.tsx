@@ -11,13 +11,13 @@ import { leaveMap, mapLinkChange } from '@/app/m/[mapId]/actions';
 import { Button } from '@/ui/button';
 import { PlanWorkspace } from './components/plan-workspace';
 import { ourSideName, sideName } from './format';
-import type { MapSnapshot, PlanRemote, RemoteResult } from './remote';
+import type { MapSnapshot, PlanRemote, RemoteResult, UndoInput } from './remote';
 
 export const linkPresentPath = (mapId: string) => `/m/${mapId}/present`;
 
 /** The plan inside the one view: the view's save (a server function) and the view's Present address. */
 export interface InView {
-  change: (input: { mapId: string; change: unknown }) => Promise<RemoteResult>;
+  change: (input: { mapId: string; change: unknown; undo?: UndoInput }) => Promise<RemoteResult>;
   presentHref: string;
 }
 
@@ -33,10 +33,10 @@ export function LinkMapPage({ mapId, initial, today, actor, ownerName, ourName, 
 }) {
   const change = inView?.change;
   const remote = useCallback<PlanRemote>(
-    (sent) => new Promise<RemoteResult>((resolve, reject) => {
+    (sent, undo) => new Promise<RemoteResult>((resolve, reject) => {
       startTransition(async () => {
         try {
-          resolve(await (change ?? mapLinkChange)({ mapId, change: sent }));
+          resolve(await (change ?? mapLinkChange)({ mapId, change: sent, ...(undo ? { undo } : {}) }));
         } catch (error) {
           reject(error);
         }

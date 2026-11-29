@@ -9,14 +9,14 @@ import { OPERATING_MODEL_ORDER, OPERATING_MODELS, type PartnerCategory, type Sta
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
 import type { RemoteOutcome } from '@/editor/remote';
 import type { ChangeDeal } from '@/partner/deals-area';
-import type { RemoteResult } from '@/maps/remote';
+import type { RemoteResult, UndoInput } from '@/maps/remote';
 
 /**
  * The server actions the page calls: every prep edit through the MAP's change, a deal line's change through the deal's own,
  * opening and closing the review, and a held review's summary for the partner (sent, or its link turned off).
  */
 export interface ReviewActions {
-  change: (input: { mapId: string; change: MapChange }) => Promise<RemoteResult>;
+  change: (input: { mapId: string; change: MapChange; undo?: UndoInput }) => Promise<RemoteResult>;
   open: (input: { mapId: string }) => Promise<RemoteOutcome>;
   close: (input: { mapId: string; reviewId: string; heldOn: IsoDate }) => Promise<RemoteOutcome<{ suggestion: Stage | null; dealLines: 'kept' | 'unread' }>>;
   sendSummary: (input: { mapId: string; reviewId: string; personIds: string[]; includeScorecard: boolean }) => Promise<RemoteOutcome<{ message: string }>>;

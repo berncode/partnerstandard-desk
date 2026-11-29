@@ -101,9 +101,9 @@ describe('ThisWeekView', () => {
   });
 
   it('Undo puts the status back and the line returns', async () => {
-    actions.mapChange.mockResolvedValue({ ok: true, snapshot: { value: { activities: [{ id: 'a_one001', updatedAt: '2026-10-31T10:00:00.000Z' }] } }, entityId: null });
+    actions.mapChange.mockResolvedValue({ ok: true, snapshot: { value: { activities: [{ id: 'a_one001', updatedAt: '2026-10-31T10:00:00.000Z' }] } }, entityId: null, undoToken: 'T' });
     const user = userEvent.setup();
-    render(<ThisWeekView week={dueWith()} today={TODAY} />);
+    render(<ThisWeekView week={dueWith(makeActivity({ id: 'a_one001', title: 'Send the price list', side: 'us', dueDate: '2026-10-28', updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Lena Ortiz' }))} today={TODAY} />);
     await user.click(screen.getByRole('button', { name: /^Mark done/ }));
     await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
     toasts.undo.mock.calls[0]![1]();
@@ -114,8 +114,20 @@ describe('ThisWeekView', () => {
         kind: 'update', entity: 'activity', id: 'a_one001', patch: { status: 'not_started', completedDate: null },
         expectedUpdatedAt: '2026-10-31T10:00:00.000Z',
       },
+      undo: { token: 'T', row: { updatedAt: '2026-10-20T09:00:00.000Z', updatedBy: 'Lena Ortiz' } },
     });
     expect(await screen.findByRole('link', { name: 'Send the price list' })).toBeInTheDocument();
+  });
+
+  it('Undo with no token sends no undo', async () => {
+    actions.mapChange.mockResolvedValue({ ok: true, snapshot: {}, entityId: null, undoToken: null });
+    const user = userEvent.setup();
+    render(<ThisWeekView week={dueWith()} today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /^Mark done/ }));
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
+    toasts.undo.mock.calls[0]![1]();
+    await waitFor(() => expect(actions.mapChange).toHaveBeenCalledTimes(2));
+    expect(actions.mapChange.mock.calls[1]![0]).not.toHaveProperty('undo');
   });
 
   it('a conflict keeps the line and says it was updated elsewhere', async () => {
