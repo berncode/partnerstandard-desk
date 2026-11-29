@@ -73,6 +73,7 @@ const time = (value: string): number => Date.parse(value);
 const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
 const fail = (error: CrmError, message: string): CrmFailure => ({ ok: false, error, message });
 const unreachable = (): CrmFailure => fail('unavailable', COPY.CRM_UNREACHABLE(NAME));
+const unavailable = unreachable;
 const withoutSlash = (address: string) => address.trim().replace(/\/+$/, '');
 
 /** What is left of a read's deadline, in milliseconds on its own clock; Infinity for a call without one. */
@@ -593,6 +594,13 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       // Never part of the list: the full pass would take what it didn't see for removed.
       return unreachable();
     },
+
+    // The writes: Task 4 of the writing plan builds them.
+    dealsAt: async () => unavailable(),
+    createCompany: async () => unavailable(),
+    createDeal: async () => unavailable(),
+    setPartner: async () => unavailable(),
+    trashDeal: async () => unavailable(),
 
     dealUrl: (id) => `${typed}/object/opportunity/${encodeURIComponent(id)}`,
   };

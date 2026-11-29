@@ -30,7 +30,11 @@ async function readAll(crm: CrmAdapter, cursor: CrmCursor | null, limit: number,
 }
 
 /** Runs the contract against a fresh CRM from `make`: no deals, no partner link, no Lost stage. */
-export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapter; seed: CrmSeeder }>): void {
+export function runCrmContract(
+  name: string, make: () => Promise<{ crm: CrmAdapter; seed: CrmSeeder }>,
+  /** `writes`: also run the five writes' cases. Off by default, until an adapter has them. */
+  options: { writes?: boolean } = {},
+): void {
   describe(`CRM contract: ${name}`, () => {
     it('gives its version', async () => {
       const { crm } = await make();
@@ -188,5 +192,86 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
       const { crm } = await make();
       expect(crm.dealUrl('deal-a')).toMatch(/^https?:\/\/.+deal-a/);
     });
+
+    if (options.writes) runWrites(make);
+  });
+}
+
+const must = <T>(out: { ok: true; value: T } | { ok: false; error: string; message: string }): T => {
+  if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
+  return out.value;
+};
+
+/** The five writes' cases. */
+function runWrites(make: () => Promise<{ crm: CrmAdapter; seed: CrmSeeder }>): void {
+  it('creates a company, which is then found by its domain; a second with the same website is a conflict', async () => {
+    const { crm } = await make();
+    const made = must(await crm.createCompany({ name: 'Litware', website: 'litware.example' }));
+    expect(made).toMatchObject({ name: 'Litware', website: 'litware.example' });
+    expect(must(await crm.findCompanies({ website: 'https://www.litware.example/', name: '' }))).toEqual([made]);
+    expect(await crm.createCompany({ name: 'Litware Two', website: 'litware.example' })).toMatchObject({ ok: false, error: 'conflict' });
+    expect(must(await crm.createCompany({ name: 'No site', website: '' })).website).toBe('');
+  });
+
+  it('creates a deal, which is read back with its partner, stage and amount and comes from changedSince', async () => {
+    const { crm, seed } = await make();
+    await seed.company(NORTHWIND);
+    await seed.company(PARTNER);
+    await seed.putDeal(aDeal('deal-old', '2026-11-01T09:00:00.000Z'));
+    const last = cursorOf((await readAll(crm, null, 10)).at(-1)!);
+    const made = must(await crm.createDeal({
+      name: 'Warehouse rollout', companyId: NORTHWIND.id, partnerCompanyId: PARTNER.id, stage: 'MEETING', amount: { value: 5000, currency: 'EUR' },
+    }));
+    expect(made).toMatchObject({
+      name: 'Warehouse rollout', company: NORTHWIND, partnerCompanyIds: [PARTNER.id], stage: 'MEETING', amount: { value: 5000, currency: 'EUR' }, deletedAt: null,
+    });
+    expect(must(await crm.deal(made.id))).toEqual(made);
+    const after = await readAll(crm, last, 10);
+    expect(after.map((deal) => deal.id)).toEqual([made.id]);
+    const bare = must(await crm.createDeal({ name: 'Bare', companyId: null, partnerCompanyId: PARTNER.id, stage: 'NEW', amount: null }));
+    expect(bare).toMatchObject({ company: null, amount: null });
+  });
+
+  it('clears and sets a deal’s partner; a deal that isn’t there is not found', async () => {
+    const { crm, seed } = await make();
+    await seed.company(PARTNER);
+    await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const first = must(await crm.deal('deal-a'))!;
+    const cleared = must(await crm.setPartner('deal-a', null));
+    expect(cleared.partnerCompanyIds).toEqual([]);
+    expect(Date.parse(cleared.updatedAt)).toBeGreaterThan(Date.parse(first.updatedAt));
+    expect(must(await crm.partnerDealIds())).toEqual([]);
+    expect((await readAll(crm, cursorOf(first), 10)).map((deal) => deal.id)).toEqual(['deal-a']);
+    expect(must(await crm.setPartner('deal-a', PARTNER.id)).partnerCompanyIds).toEqual([PARTNER.id]);
+    expect(must(await crm.partnerDealIds())).toEqual(['deal-a']);
+    await seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z'));
+    await seed.remove('deal-b', 'trash');
+    expect(await crm.setPartner('deal-b', null)).toMatchObject({ ok: false, error: 'not_found' });
+    expect(await crm.setPartner('deal-unknown', null)).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('trashes a deal: changedSince gives it with deletedAt, deal(id) gives none, and a second trash is not found', async () => {
+    const { crm, seed } = await make();
+    await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    const cursor = cursorOf((await readAll(crm, null, 10)).at(-1)!);
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+    expect(await readAll(crm, cursor, 10)).toEqual([expect.objectContaining({ id: 'deal-a', deletedAt: expect.any(String) })]);
+    expect(await crm.deal('deal-a')).toEqual({ ok: true, value: null });
+    expect(await crm.trashDeal('deal-a')).toMatchObject({ ok: false, error: 'not_found' });
+    expect(await crm.trashDeal('deal-unknown')).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('lists a company’s deals, the last changed first, with the partner’s name, none in the trash', async () => {
+    const { crm, seed } = await make();
+    await seed.company(PARTNER);
+    await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+    await seed.putDeal(aDeal('deal-b', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
+    await seed.putDeal(aDeal('deal-c', '2026-11-01T11:00:00.000Z'));
+    await seed.putDeal(aDeal('deal-d', '2026-11-01T12:00:00.000Z', { company: CONTOSO }));
+    await seed.remove('deal-c', 'trash');
+    const deals = must(await crm.dealsAt(NORTHWIND.id));
+    expect(deals.map((deal) => deal.id)).toEqual(['deal-b', 'deal-a']);
+    expect(deals.map((deal) => deal.partnerName)).toEqual(['', 'Fabrikam']);
+    expect(must(await crm.dealsAt('company-unknown'))).toEqual([]);
   });
 }

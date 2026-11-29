@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest';
-import { companyKey, domainOf, safeHref, sameCompany } from './website';
+import { companyKey, domainOf, FREE_MAIL_DOMAINS, isFreeMailDomain, safeHref, sameCompany } from './website';
 
 describe('website matching', () => {
   test('domainOf normalizes', () => {
@@ -31,5 +31,14 @@ describe('website matching', () => {
     expect(safeHref(' https://acme.at ')).toBe('https://acme.at');
     expect(safeHref('acme.at')).toBeNull();
     expect(safeHref('javascript:alert(1)')).toBeNull();
+  });
+});
+
+describe('isFreeMailDomain', () => {
+  it('knows the free mail providers, whatever the case and a leading www.', () => {
+    expect(isFreeMailDomain('GMAIL.com')).toBe(true);
+    expect(isFreeMailDomain('www.gmx.de')).toBe(true);
+    expect(isFreeMailDomain('northwind.example')).toBe(false);
+    expect(FREE_MAIL_DOMAINS).toHaveLength(24);
   });
 });
