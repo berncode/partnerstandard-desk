@@ -246,22 +246,23 @@ export const MARKET_LAYOUT: MarketWorkbookLayout = {
 };
 
 /**
- * The Deals workbook (format version 3), one per company using the app: one row per deal, of every partner. Partner and
+ * The Deals workbook (format version 4), one per company using the app: one row per deal, of every partner. Partner and
  * Partner's owner hold ids of rows in the Partners workbook (a Partners row, a People row), as its Market links tab holds
  * a market's id: this file never has those rows. The company id is the book's, from `_meta`. Version 2 added a deal's
  * Stage and In this stage since, version 3 its Who leads (version.ts). `Registrations` holds what people at the partners
  * registered and the answers: Registered by is a People id of the Partners file, Deal ID a row of the Deals tab.
  * `Deal flow` holds one row per partner type (its Partner, a Partners id), who leads each of its deals' four stages.
- * Both tabs are `addedTabs`: a file without one reads as having none there, at any version, and gets it on its next save.
+ * Version 4 added a deal's CRM ID and the `CRM` tab: what a connected CRM's stages, companies and picks mean here (one
+ * row each, by kind), and the problems a sync found. All three tabs are `addedTabs`: a file without one reads as having
+ * none there, at any version, and gets it on its next save.
  * [builder's call] (plan decision 12) Deal flow is an added tab rather than a part of the version 3 migration, so a
  * person's own tab of that name gets the rename message. Costs if wrong: the tab moved into the migration.
  */
 export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
-  // `crmRow` has a name and no columns, and is in neither order: the CRM tab is not in the file yet (the next task adds it).
-  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, dealFlow: TABS.dealFlow, crmRow: 'CRM', meta: META_TAB },
-  tabOrder: [TABS.start, TABS.deals, TABS.registrations, TABS.dealFlow, META_TAB],
-  entityOrder: ['deal', 'registration', 'dealFlow'],
-  addedTabs: ['registration', 'dealFlow'],
+  tabs: { start: TABS.start, deal: TABS.deals, registration: TABS.registrations, dealFlow: TABS.dealFlow, crmRow: TABS.crm, meta: META_TAB },
+  tabOrder: [TABS.start, TABS.deals, TABS.registrations, TABS.dealFlow, TABS.crm, META_TAB],
+  entityOrder: ['deal', 'registration', 'dealFlow', 'crmRow'],
+  addedTabs: ['registration', 'dealFlow', 'crmRow'],
   columns: {
     deal: [
       idColumn,
@@ -287,6 +288,9 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       // unreadable Who leads is held empty and the row kept with an issue, as a Stage: the deal reads as agreed, and only
       // a lead set writes over the cell.
       { key: 'lead', header: H.dealLead, kind: 'enum', enumName: 'dealLead' },
+      // Version 4. A new file has it after Who leads; an upgraded file after its last column in use (version.ts), which
+      // reads the same, as columns are found by their header. Empty: the deal did not come from a CRM.
+      { key: 'crmId', header: H.crmId, kind: 'optionalText' },
       ...stampColumns,
     ],
     registration: [
@@ -323,7 +327,16 @@ export const DEALS_LAYOUT: WorkbookLayout<DealEntity> = {
       ...DEAL_STAGES.map((stage): ColumnDef => ({ key: stage, header: DEAL_STAGE_LABELS[stage], kind: 'enum', enumName: 'dealLead' })),
       ...stampColumns,
     ],
-    crmRow: [],
+    // What a connected CRM's stages, companies and picks mean here. `kind` is read as text: a kind this app does not
+    // know breaks the row's rule (core's schema), so the row is left out with an issue and never written.
+    crmRow: [
+      idColumn,
+      { key: 'kind', header: H.kind, kind: 'text' },
+      { key: 'crmId', header: H.crmId, kind: 'text' },
+      { key: 'crmName', header: H.crmName, kind: 'text' },
+      { key: 'desk', header: H.crmDesk, kind: 'text' },
+      ...stampColumns,
+    ],
   },
   idKey: 'companyId',
 };

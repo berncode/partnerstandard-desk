@@ -13,7 +13,7 @@ import { cacheReads, createReadCache } from '../read-cache';
 import { MemoryFileLock, serializeApplies } from '../serialize';
 import { DEALS_LAYOUT, MARKET_LAYOUT, PARTNERS_LAYOUT } from '../sheet-codec/layouts';
 import { MAP_LAYOUT } from '../sheet-codec/map-layout';
-import { asDealsVersion2 } from '../sheet-codec/test-fixtures';
+import { asDealsVersion2, asDealsVersion3 } from '../sheet-codec/test-fixtures';
 import { MemoryWriteMarks } from '../write-marks';
 import { FakeGoogle, fakeClient } from './fake-google';
 import { MemoryFolderStore } from './folders';
@@ -169,20 +169,21 @@ function wrappedSettings() {
   };
 }
 
-describe('the Deals file on Google (Deals format version 3)', () => {
+describe('the Deals file on Google (Deals format version 4)', () => {
   type Validation = { range: { sheetId: number; startColumnIndex: number }; rule: { condition: { values: Array<{ userEnteredValue: string }> } } };
   const LEADS = 'We lead|Partner leads|Together';
   const listsOn = (validations: unknown[], sheetId: number) => (validations as Validation[]).filter((v) => v.range.sheetId === sheetId)
     .map((v) => [v.range.startColumnIndex, v.rule.condition.values.map((c) => c.userEnteredValue).join('|')]);
 
-  it('a new file has Deal flow before _meta, its header frozen and a dropdown on each stage, and Who leads its dropdown', async () => {
+  it('a new file has Deal flow and CRM before _meta, their headers frozen and a dropdown on each stage, and Who leads its dropdown', async () => {
     const { fake, options } = plain();
     const { fileId } = await createGoogleDealBookStore(options).create(owner, 'co_abcdefghij');
     const sheet = fake.spreadsheet(fileId)!;
     const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index);
-    expect(tabs.map((t) => t.title)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta']);
+    expect(tabs.map((t) => t.title)).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', 'CRM', '_meta']);
     const flow = tabs.find((t) => t.title === 'Deal flow')!;
     expect(flow.frozenRows).toBe(1);
+    expect(tabs.find((t) => t.title === 'CRM')!.frozenRows).toBe(1);
     expect(listsOn(sheet.validations, flow.sheetId)).toEqual([[2, LEADS], [3, LEADS], [4, LEADS], [5, LEADS]]);
     const deals = tabs.find((t) => t.title === 'Deals')!;
     const lead = DEALS_LAYOUT.columns.deal.findIndex((c) => c.key === 'lead');
@@ -208,14 +209,40 @@ describe('the Deals file on Google (Deals format version 3)', () => {
     expect(set.ok).toBe(true);
     const sheet = fake.spreadsheet(fileId)!;
     const tabs = [...sheet.sheets].sort((a, b) => a.index - b.index).map((t) => t.title);
-    expect(tabs).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', '_meta', 'My notes']);
+    expect(tabs).toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', 'CRM', '_meta', 'My notes']);
     const flow = sheet.sheets.find((t) => t.title === 'Deal flow')!;
     expect(flow.frozenRows).toBe(1);
     expect(listsOn(sheet.validations, flow.sheetId)).toEqual([[2, LEADS], [3, LEADS], [4, LEADS], [5, LEADS]]);
     const wb = fake.getWorkbook(fileId);
     expect(wb['Deal flow']![0]).toEqual(DEALS_LAYOUT.columns.dealFlow.map((c) => c.header));
     expect(wb['Deal flow']![1]!.slice(1, 6)).toEqual(['p_res001', 'Partner leads', '', 'Together', '']);
-    expect(wb['_meta']!.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 3]);
+    expect(wb['_meta']!.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 4]);
+    expect(wb['My notes']).toEqual(old['My notes']);
+  });
+
+  it('a version 3 file’s next save adds CRM ID after the person’s own columns and the CRM tab after Deal flow and before _meta', async () => {
+    const { fake, options } = plain();
+    const store = createGoogleDealBookStore(options);
+    const { fileId } = await store.create(owner, 'co_abcdefghij');
+    const added = await store.apply({ fileId }, { kind: 'add', values: { partnerId: 'p_res001', customer: 'Northwind' } }, { now: NOW, actor: 'Ruth' });
+    if (!added.ok) throw new Error(added.message);
+    const old = asDealsVersion3(fake.getWorkbook(fileId));
+    old['My notes'] = [['Note'], ['Ask Northwind about the second site']];
+    fake.setWorkbook(fileId, old);
+    expect(await store.read({ fileId })).toMatchObject({ ok: true, snapshot: { value: { crm: [] }, issues: [] } });
+    expect(fake.getWorkbook(fileId)).toEqual(old);
+
+    const set = await store.apply({ fileId }, { kind: 'crmPut', row: { id: 'cr_stg001', kind: 'stage', crmId: 'stage-a', crmName: 'Qualified', desk: 'demo' } }, { now: NOW, actor: 'Ruth' });
+    expect(set.ok).toBe(true);
+    const sheet = fake.spreadsheet(fileId)!;
+    expect([...sheet.sheets].sort((a, b) => a.index - b.index).map((t) => t.title))
+      .toEqual(['Start here', 'Deals', 'Registrations', 'Deal flow', 'CRM', '_meta', 'My notes']);
+    expect(sheet.sheets.find((t) => t.title === 'CRM')!.frozenRows).toBe(1);
+    const wb = fake.getWorkbook(fileId);
+    expect(wb['CRM']![0]).toEqual(DEALS_LAYOUT.columns.crmRow.map((c) => c.header));
+    expect(wb['CRM']![1]).toEqual(['cr_stg001', 'stage', 'stage-a', 'Qualified', 'demo', NOW, 'Ruth']);
+    expect(wb['Deals']![0]!.slice(-1)).toEqual(['CRM ID']);
+    expect(wb['_meta']!.find((row) => row[0] === 'schemaVersion')).toEqual(['schemaVersion', 4]);
     expect(wb['My notes']).toEqual(old['My notes']);
   });
 });

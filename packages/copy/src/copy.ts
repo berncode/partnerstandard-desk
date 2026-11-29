@@ -2889,6 +2889,8 @@ export const SHEET_COPY = {
     registrations: 'Registrations',
     /** The Deals file (format version 3): one row per partner type, who leads each stage of its deals. */
     dealFlow: 'Deal flow',
+    /** The Deals file (format version 4): what a connected CRM's stages and companies mean in PartnerStandard Desk. */
+    crm: 'CRM',
   },
   HEADERS: {
     id: 'ID',
@@ -2976,6 +2978,11 @@ export const SHEET_COPY = {
     nextStep: 'Next step',
     /** On the Deals tab (format version 3): who leads the deal's current stage, as a change from the agreement; empty: as agreed. */
     dealLead: 'Who leads',
+    /** On the Deals tab (format version 4): the deal's ID in the connected CRM; empty for a deal that did not come from it. */
+    crmId: 'CRM ID',
+    /** On the CRM tab (format version 4): the CRM's name for the stage, company or pick, and what it means here. */
+    crmName: 'CRM name',
+    crmDesk: 'Desk',
   },
   /** The Market tab: one row per field, as field, value and "Check again". */
   INFO_HEADER: ['Field', 'Value', 'Check again'],
@@ -3026,6 +3033,8 @@ export const SHEET_COPY = {
     registrations: '• Registrations: the deals people at your partners registered with you, and your answers. An accepted one is also a row on Deals.',
     // [builder's call] After the Registrations line, as the tab comes after that tab, and before the line about dates.
     dealFlow: '• Deal flow: who leads each stage of a partner’s deals. Who leads on Deals is a change for one deal, for the stage it is at.',
+    // [builder's call] After the Deal flow line, the last tab of the file before the line about dates.
+    crm: '• CRM: how the stages and companies of a connected CRM match yours. PartnerStandard Desk writes it. CRM ID on Deals is the deal’s ID in the CRM.',
   },
   /**
    * The Partners file's Proposals tab (format version 5): one row per item of an agent's proposal. Its other columns use

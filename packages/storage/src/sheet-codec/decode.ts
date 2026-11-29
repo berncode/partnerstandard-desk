@@ -634,25 +634,25 @@ export function decodeMap(input: Workbook): MapDecodeResult {
 }
 
 /**
- * A company's Deals file: a tab of deals, a tab of registrations and a tab of the partner types' deal-flow agreements.
+ * A company's Deals file: a tab of deals, a tab of registrations, a tab of the partner types' deal-flow agreements and the
+ * CRM tab.
  * A row whose Status or Value can't be read (on Registrations also its State, Reason or times), or that breaks a rule,
  * is left out with an issue and never written; an unreadable Stage, Who leads or Deal flow lead is held empty, the row
  * kept with an issue. Partner, Partner's owner and Registered by name rows of the Partners file: they are read as ids,
- * whatever that file holds. A file without the Registrations or Deal flow tab reads as having none there
- * (DEALS_LAYOUT.addedTabs); a version 2 file reads with every deal as agreed (version.ts).
+ * whatever that file holds. A file without the Registrations, Deal flow or CRM tab reads as having none there
+ * (DEALS_LAYOUT.addedTabs); a version 2 file reads with every deal as agreed, a version 3 file with none from a CRM
+ * (version.ts). A CRM row of a kind this app does not know is left out with an issue.
  */
 export function decodeDeals(input: Workbook): DealsDecodeResult {
   const layout = DEALS_LAYOUT;
   const read = readFrame('deals', layout, input, ['companyId'], []);
   if (!read.ok) return read;
   const schemas = { deal: dealSchema, registration: registrationSchema, dealFlow: dealFlowSchema, crmRow: crmRowSchema };
-  // A deal's CRM id reads as none until the file has the column (the next task).
-  const { items, rows } = decodeAllRows(layout, read.frame, schemas, [], (entity) => (entity === 'deal' ? { crmId: null } : {}));
+  const { items, rows } = decodeAllRows(layout, read.frame, schemas, [], () => ({}));
   const book: DealBook = {
     companyId: read.frame.ids.companyId!, deals: items.deal as DealBook['deals'], registrations: items.registration as DealBook['registrations'],
     dealFlows: items.dealFlow as DealBook['dealFlows'],
-    // The CRM tab is not in the file yet (the next task reads it).
-    crm: [],
+    crm: items.crmRow as DealBook['crm'],
   };
   return { ok: true, value: { value: book, ...rows } };
 }
