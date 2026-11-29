@@ -467,9 +467,15 @@ describe('a deal from a CRM', () => {
     const linked = ok(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-1' });
     expect(linked.entityId).toBe('d_aaaaaa');
     expect(linked.value.deals).toEqual([{ ...deal(), crmId: 'opp-1', updatedAt: NOW, updatedBy: 'Ruth' }, b.deals[1]]);
-    // A second link: the deal is in the CRM already.
+    // A second link: the deal is in the CRM already, linked elsewhere since the person looked (a conflict).
     expect(applyDealChange(linked.value, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-3' }, stamp()))
-      .toEqual({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS });
+      .toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
+    // A deal won or lost meanwhile is history: never linked.
+    for (const status of ['won', 'lost'] as const) {
+      const closed = book(deal({ status, stage: null, closedOn: '2026-11-25' }));
+      expect(applyDealChange(closed, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-1' }, stamp()), status)
+        .toEqual({ ok: false, error: 'invalid', message: COPY.REGISTRATION_ONTO_CLOSED });
+    }
     // A CRM deal another deal shows already.
     expect(applyDealChange(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: 'opp-2' }, stamp())).toEqual({ ok: false, error: 'conflict', message: COPY.CONFLICT });
     expect(applyDealChange(b, { kind: 'crmLink', id: 'd_zzzzzz', crmId: 'opp-1' }, stamp())).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });

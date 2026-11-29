@@ -38,7 +38,10 @@ export type DealChange =
   | { kind: 'crmSet'; id?: string; values: CrmDealValues; restore?: CrmKeptFields }
   /** The CRM sync removes a deal that left the CRM (its partner cleared, or deleted there): only a deal with a CRM ID. */
   | { kind: 'crmRemove'; id: string }
-  /** A person links a deal Desk holds to the CRM deal `crmId` (made or found there): once, and only to a CRM deal no other deal shows. */
+  /**
+   * A person links an open deal Desk holds to the CRM deal `crmId` (made or found there): once, and only to a CRM deal no
+   * other deal shows.
+   */
   | { kind: 'crmLink'; id: string; crmId: string };
 
 /**
@@ -116,8 +119,11 @@ const CRM_HELD_REFUSAL = COPY.CRM_HELD(CRM_NAMES.twenty);
 const CRM_REMOVE_REFUSAL: ApplyFailure = { ok: false, error: 'invalid', message: COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty) };
 /** `crmRemove` of a deal Desk made itself: only a person removes that. */
 const CRM_REMOVE_ONLY: ApplyFailure = { ok: false, error: 'invalid', message: COPY.FIX_FIELDS };
-/** `crmLink` of a deal that shows a CRM deal already. */
-const CRM_LINKED: ApplyFailure = { ok: false, error: 'invalid', message: COPY.FIX_FIELDS };
+/**
+ * `crmLink` of a deal won or lost meanwhile (final review, A-M2): history, never linked, in the words the command uses
+ * for one it reads closed.
+ */
+const LINK_CLOSED: ApplyFailure = { ok: false, error: 'invalid', message: COPY.REGISTRATION_ONTO_CLOSED };
 /** A CRM-held field of a deal from the CRM, named in a patch: refused at the first such field. */
 const crmHeldBlock = (patch: Record<string, unknown>): ApplyFailure | null => {
   const field = CRM_HELD_FIELDS.find((key) => key in patch);
@@ -242,7 +248,9 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       const index = book.deals.findIndex((deal) => deal.id === change.id);
       if (index === -1) return GONE;
       const current = book.deals[index]!;
-      if (current.crmId !== null) return CRM_LINKED;
+      // It shows a CRM deal already: linked or created in another tab since the person looked (final review, A-M1).
+      if (current.crmId !== null) return CONFLICT;
+      if (current.status !== 'open') return LINK_CLOSED;
       // Another deal shows that CRM deal already (a read brought it meanwhile): one CRM deal is never two rows.
       if (book.deals.some((deal) => deal.crmId === change.crmId)) return CONFLICT;
       return write(book, index, { ...current, crmId: change.crmId, updatedAt: stamp.now, updatedBy: stamp.actor });
