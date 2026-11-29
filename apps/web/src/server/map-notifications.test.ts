@@ -17,7 +17,8 @@ import {
   revokeMapLinks, saveMapNotifySettings, shareMap, startMap, turnOffWebhook, turnOnWebhook, type Actor, type Deps,
 } from '@partner-desk/commands';
 import { makeTestDeps, TEST_NOW } from '@partner-desk/commands/testing';
-import { createFakeCrm, MARK_KEEP_MS, type MapChange, type WebhookEvent } from '@partner-desk/core';
+import { MARK_KEEP_MS, type MapChange, type WebhookEvent } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { createTwentyAdapter, RESOLVE_TIMEOUT_MS } from '@partner-desk/platform';
 import { startFakeTwenty } from '@partner-desk/platform/testing';
 import { MemoryMailer } from './mailer';

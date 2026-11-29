@@ -1,6 +1,7 @@
 import {
   decodeAccess, encodeAccess, INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
 } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import {
   createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
@@ -930,6 +931,8 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     webhooks: createMemoryWebhooks(),
     proposals: createMemoryProposals(),
     crmConnections: createMemoryCrmConnections(),
+    // A fake CRM, set here on purpose: without `crmFor` the commands answer that the CRM can't be reached (A4).
+    crmFor: () => createFakeCrm(),
     clock: () => TEST_NOW,
     log: () => {},
     ids: { event: () => `ev_${++n}` },

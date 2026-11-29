@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CrmDeal } from './contract';
 import { runCrmContract } from './contract-suite';
 import { createFakeCrm } from './fake';
+import * as core from '../index';
 
 runCrmContract('fake', async () => {
   const crm = createFakeCrm();
@@ -15,6 +16,10 @@ const DEAL: CrmDeal = {
 };
 
 describe('the fake CRM', () => {
+  it('is for tests only: core’s main index doesn’t give it, its own test subpath does', () => {
+    expect(Object.keys(core)).not.toContain('createFakeCrm');
+  });
+
   it('starts with Twenty’s stages', async () => {
     const out = await createFakeCrm().inspect();
     expect(out.ok && out.value.stages).toEqual([

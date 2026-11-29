@@ -1,4 +1,5 @@
-import { createFakeCrm, type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmResult, type DealBook } from '@partner-desk/core';
+import { type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmResult, type DealBook } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
@@ -174,6 +175,24 @@ describe('crmConnect', () => {
     expect(await connect(w, { extra: 1 })).toMatchObject({ ok: false, error: 'invalid' });
     expect(w.crm.requests).toBe(0);
     expect(w.deps.crmConnections.rows).toEqual([]);
+  });
+});
+
+describe('without a CRM adapter (crmFor)', () => {
+  it('answers unavailable, never a fake CRM: connect, status, a read', async () => {
+    const w = await connected();
+    const before = await bookOf(w);
+    delete w.deps.crmFor;
+    const unavailable = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
+    expect(await connect(w)).toEqual(unavailable);
+    expect(await crmStatus(w.deps, owner, { companyId })).toEqual(unavailable);
+    expect(await crmSync(w.deps, owner, { companyId, full: true })).toEqual(unavailable);
+    expect(await bookOf(w)).toEqual(before);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('is the fake CRM in the commands’ test deps, set there on purpose', () => {
+    expect(makeTestDeps().crmFor?.({ kind: 'twenty', baseUrl: ADDRESS }, KEY)).toMatchObject({ kind: 'twenty', putDeal: expect.any(Function) });
   });
 });
 

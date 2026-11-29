@@ -3,7 +3,7 @@
 // Our database holds the connection (crm-connections.ts); what the CRM's stages, companies and deals mean in Desk lives
 // in the Deals file's CRM tab. Only the setup writes to the CRM. Events and logs carry ids only, never a key or a name.
 import {
-  createFakeCrm, crmProblems, DEAL_STAGES, newCompanyFacts, newId, planCrmRead, proposePartner, proposeStageMatch,
+  crmProblems, DEAL_STAGES, newCompanyFacts, newId, planCrmRead, proposePartner, proposeStageMatch,
   stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmCompany, type CrmDeadline, type CrmDeskStage, type CrmFailure, type CrmKind,
   type CrmProblem, type CrmRow, type CrmSetup, type CrmStage, type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
@@ -97,10 +97,16 @@ export interface CrmCandidates {
 /** Partner accounts looked up in the CRM per call: about two searches each, well under Twenty's 100 requests a minute. */
 export const CRM_CANDIDATES_PAGE = 40;
 
-/** The CRM at a connection's address. Without `crmFor` (tests), core's fake CRM. */
-function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter {
-  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl }, key) : createFakeCrm();
+/**
+ * The CRM at a connection's address; null without `crmFor`, which the commands then answer as a CRM that can't be
+ * reached (final review, A4). Never a fake CRM: an empty one's full pass would remove every CRM deal. The commands'
+ * test deps set the fake on purpose.
+ */
+function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter | null {
+  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl }, key) : null;
 }
+/** No CRM adapter to call (`crmOf` null). */
+const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
 
 /** A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found. */
 function fromCrm(failure: CrmFailure, crm: string): Failure {
@@ -159,7 +165,8 @@ async function connectedOf(deps: Deps, actor: Actor, company: string): Promise<C
     await deps.crmConnections.markNeedsKey(connection.id);
     return fromCrm({ ok: false, error: 'auth', message: '' }, name);
   }
-  return { ok: true, connection, crm: crmOf(deps, connection, key), name };
+  const crm = crmOf(deps, connection, key);
+  return crm === null ? noCrm(name) : { ok: true, connection, crm, name };
 }
 
 /** A call to the CRM failed: a refused key marks the connection, so nothing is read until a new one is saved. */
@@ -324,7 +331,9 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
   const book = await bookOf(deps, company, target.entry?.fileId ?? null);
   if (!book.ok) return book;
   // A link needs no key: the adapter is made with none and never called.
-  const openUrl = crmOf(deps, connection, '').dealUrl(DEAL_ID_SLOT).replace(encodeURIComponent(DEAL_ID_SLOT), DEAL_ID_SLOT);
+  const linker = crmOf(deps, connection, '');
+  if (linker === null) return noCrm(CRM_NAMES[connection.kind]);
+  const openUrl = linker.dealUrl(DEAL_ID_SLOT).replace(encodeURIComponent(DEAL_ID_SLOT), DEAL_ID_SLOT);
   return ok({
     connection: {
       kind: connection.kind, baseUrl: connection.baseUrl, keyLast4: connection.keyLast4, status: connection.status,
@@ -355,6 +364,7 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   const baseUrl = cleanAddress(parsed.data.baseUrl);
   if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
   const crm = crmOf(deps, { kind, baseUrl }, key);
+  if (crm === null) return noCrm(name);
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const checked = await crm.check(deadline);
   if (!checked.ok) return atField(checked, name);
