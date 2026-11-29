@@ -118,10 +118,15 @@ describe('the app’s words', () => {
     expect(COPY.HUBSPOT_CHOICE_TAKEN('Northwind')).toBe('HubSpot has the choice Northwind already. Pick it for this partner.');
     expect(COPY.HUBSPOT_NO_PARTNERS).toBe('Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.');
     expect(COPY.HUBSPOT_CURRENCY_MISSING('CHF')).toBe('HubSpot doesn’t have the currency CHF. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.');
-    // No address is typed for HubSpot: its own words in place of Twenty's address texts (Ruling 25).
+    // No address is typed for HubSpot: its own words in place of Twenty's address texts (Ruling 25), with no "another"
+    // (Ruling 26): right for a second HubSpot account and for Twenty while HubSpot's deals are on the list.
     expect(COPY.HUBSPOT_OTHER_ACCOUNT('https://app.hubspot.com/contacts/1234567'))
-      .toBe('PartnerStandard Desk has deals from another HubSpot account: https://app.hubspot.com/contacts/1234567. Paste a Service Key of that account.');
+      .toBe('PartnerStandard Desk has deals from the HubSpot account at https://app.hubspot.com/contacts/1234567. Paste a Service Key of that account.');
     expect(COPY.HUBSPOT_UNREACHABLE).toBe('PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.');
+    // The label of the field Desk makes, unless the admin types another (owner, point 4).
+    expect(COPY.HUBSPOT_FIELD_LABEL).toBe('Partner');
+    // A deal at a stage the Deals file has no name for: a pipeline that isn't ticked, or a stage added since the match.
+    expect(COPY.HUBSPOT_PROBLEM_STAGE('Rollout')).toBe('Rollout is in a pipeline that isn’t ticked, or at a stage that has no match. It keeps its last stage here.');
   });
 
   it('words the Deals page while a CRM is connected', () => {

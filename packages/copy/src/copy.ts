@@ -135,9 +135,19 @@ export const COPY = {
   HUBSPOT_CHOICE_TAKEN: (name: string) => `HubSpot has the choice ${name} already. Pick it for this partner.`,
   HUBSPOT_NO_PARTNERS: 'Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.',
   HUBSPOT_CURRENCY_MISSING: (code: string) => `HubSpot doesn’t have the currency ${code}. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.`,
-  /** HubSpot's words for CRM_OTHER_ADDRESS and CRM_UNREACHABLE: no address is typed for it (Ruling 25). `home`: where the account opens. */
-  HUBSPOT_OTHER_ACCOUNT: (home: string) => `PartnerStandard Desk has deals from another HubSpot account: ${home}. Paste a Service Key of that account.`,
+  /**
+   * HubSpot's words for CRM_OTHER_ADDRESS and CRM_UNREACHABLE: no address is typed for it (Ruling 25). `home`: where the
+   * account opens. No "another" (Ruling 26): it also answers a Twenty key while HubSpot's deals are on the list.
+   */
+  HUBSPOT_OTHER_ACCOUNT: (home: string) => `PartnerStandard Desk has deals from the HubSpot account at ${home}. Paste a Service Key of that account.`,
   HUBSPOT_UNREACHABLE: 'PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.',
+  /** The label of the field Desk makes in HubSpot, unless the admin types another (owner, point 4). */
+  HUBSPOT_FIELD_LABEL: 'Partner',
+  /**
+   * A HubSpot deal at a stage the Deals file has no name for: in a pipeline that isn't ticked, or at a stage added since
+   * the match [builder's call: in place of CRM_PROBLEM_STAGE, which would show HubSpot's own id for the stage].
+   */
+  HUBSPOT_PROBLEM_STAGE: (deal: string) => `${deal} is in a pipeline that isn’t ticked, or at a stage that has no match. It keeps its last stage here.`,
   CRM_ADDRESS_LABEL: 'Twenty address',
   CRM_ADDRESS_HINT: 'The address you open Twenty at, for example https://crm.example.com.',
   CRM_KEY_LABEL: 'API key',
