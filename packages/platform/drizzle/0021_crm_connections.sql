@@ -12,7 +12,9 @@ CREATE TABLE `crm_connections` (
 	`cursor_at` text,
 	`cursor_id` text,
 	`last_read_at` text,
-	`last_full_at` text
+	`last_full_at` text,
+	`last_tried_at` text,
+	`walked_at` text
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `crm_connections_company_id_unique` ON `crm_connections` (`company_id`);--> statement-breakpoint

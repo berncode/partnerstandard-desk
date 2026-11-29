@@ -27,8 +27,8 @@ export const COMMAND_NAMES = [
   'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
   // A company's CRM connection (Connect a CRM, part 1): its state, connecting, adding what Desk needs, the match, a deal's
-  // partner type, reading the CRM, and what the match screen proposes.
-  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates',
+  // partner type, reading the CRM, what the match screen proposes, and its search for a CRM company by name.
+  'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -69,8 +69,8 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'registrations.accept', 'registrations.decline', 'registrations.extend',
   // A CRM connection (design "Agents and the API"): no agent connects, sets up or matches a CRM. Picking a deal's partner
   // type is a person's answer to a problem, and reading the CRM writes as the CRM; an agent reads the deals as they are.
-  // The candidates search the CRM with the key: the match screen's, not a tool [builder's call].
-  'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates',
+  // The candidates and the company search ask the CRM with the key: the match screen's, not a tool [builder's call].
+  'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
 ];
 
 /**
@@ -123,7 +123,7 @@ export const ADMIN_COMMANDS: readonly CommandName[] = [
   'trash.list', 'trash.restore',
   // The CRM panel on Settings is the admin's, as Storage is [builder's call]: a partner manager reads the CRM and picks a
   // deal's partner type on Deals.
-  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates',
+  'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies',
 ];
 
 /**

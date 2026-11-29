@@ -53,13 +53,13 @@ const FIRST_DEAL_FIRST: Failure = { ok: false, error: 'file_not_found', message:
 export const emptyBook = (company: string): DealBook => ({ companyId: company, deals: [], registrations: [], dealFlows: [], crm: [] });
 
 /**
- * While the company has a CRM connection (a key the CRM refused too), a new deal starts in the CRM, with its partner
- * picked there: Add deal and Paste a table are off (design "The deals list"). Null when there is none. [builder's call]
- * Connected but not matched yet counts as connected. Costs if wrong: a deal typed here during the setup.
+ * Once the company's CRM connection is matched (a key the CRM refused since too), a new deal starts in the CRM, with
+ * its partner picked there: Add deal and Paste a table are off (design "The deals list"). Null without a connection,
+ * and before the match: until then the Deals list works as without a CRM (final review, C2).
  */
 async function startsInCrm(deps: Deps, company: string): Promise<Failure | null> {
   const connection = await deps.crmConnections.forCompany(company);
-  return connection ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
+  return connection && connection.matchedAt !== null ? { ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE(CRM_NAMES[connection.kind]) } : null;
 }
 
 /**

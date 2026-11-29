@@ -734,9 +734,12 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
   const plain = (r: CrmConnection): CrmConnection => ({
     id: r.id, userId: r.userId, companyId: r.companyId, kind: r.kind, baseUrl: r.baseUrl, keyLast4: r.keyLast4, status: r.status,
     createdAt: r.createdAt, matchedAt: r.matchedAt, cursor: r.cursor && { ...r.cursor }, lastReadAt: r.lastReadAt, lastFullAt: r.lastFullAt,
+    lastTriedAt: r.lastTriedAt, walkedAt: r.walkedAt,
   });
-  // As the table orders them: never read first, then by the last read, the oldest first.
-  const byWait = (a: CrmConnection, b: CrmConnection) => (a.lastReadAt === b.lastReadAt ? 0 : a.lastReadAt === null ? -1 : b.lastReadAt === null ? 1 : a.lastReadAt < b.lastReadAt ? -1 : 1)
+  /** Nulls first, then the oldest: as SQLite orders a text column of times. */
+  const oldest = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1);
+  // As the table orders them: never tried first, then tried longest ago; then never read, then read longest ago.
+  const byWait = (a: CrmConnection, b: CrmConnection) => oldest(a.lastTriedAt, b.lastTriedAt) || oldest(a.lastReadAt, b.lastReadAt)
     || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
   return {
     rows,
@@ -751,21 +754,32 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.companyId === companyId) rows.splice(i, 1);
       const row = {
         id: `crm_${randomSuffix(16)}`, userId, companyId, kind, baseUrl, keyLast4: key.slice(-4), status: 'active' as const, createdAt: now().toISOString(),
-        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, key,
+        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, key,
       };
       rows.push(row);
       return plain(row);
     },
+    async replaceKey(id, key) {
+      const row = find(id);
+      if (!row) return null;
+      Object.assign(row, { key, keyLast4: key.slice(-4), status: 'active' as const });
+      return plain(row);
+    },
     async markMatched(id, at) {
       const row = find(id);
-      if (row) row.matchedAt = instant(at);
+      if (row) Object.assign(row, { matchedAt: instant(at), cursor: null, walkedAt: null });
     },
-    async markRead(id, { cursor, at, full }) {
+    async markRead(id, { cursor, at, full, walked }) {
       const row = find(id);
       if (!row) return;
       row.cursor = cursor && { ...cursor };
       row.lastReadAt = instant(at);
       if (full) row.lastFullAt = row.lastReadAt;
+      if (walked) row.walkedAt = row.lastReadAt;
+    },
+    async markTried(id, at) {
+      const row = find(id);
+      if (row) row.lastTriedAt = instant(at);
     },
     async markNeedsKey(id) {
       const row = find(id);

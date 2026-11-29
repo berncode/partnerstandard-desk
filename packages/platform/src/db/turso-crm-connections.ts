@@ -22,7 +22,7 @@ const connectionOf = (row: typeof crmConnections.$inferSelect): CrmConnection =>
   id: row.id, userId: row.userId, companyId: row.companyId, kind: row.kind, baseUrl: row.baseUrl, keyLast4: row.keyLast4, status: row.status,
   createdAt: row.createdAt, matchedAt: row.matchedAt,
   cursor: row.cursorAt !== null && row.cursorId !== null ? { updatedAt: row.cursorAt, id: row.cursorId } : null,
-  lastReadAt: row.lastReadAt, lastFullAt: row.lastFullAt,
+  lastReadAt: row.lastReadAt, lastFullAt: row.lastFullAt, lastTriedAt: row.lastTriedAt, walkedAt: row.walkedAt,
 });
 
 /**
@@ -61,7 +61,7 @@ export class TursoCrmConnections implements CrmConnectionStore {
     const row = {
       id: `crm_${randomSuffix(16)}`, userId: input.userId, companyId: input.companyId, kind: input.kind, baseUrl: input.baseUrl, keyEnc,
       keyLast4: input.key.slice(-4), status: 'active' as const, createdAt: this.now().toISOString(), matchedAt: null, cursorAt: null, cursorId: null,
-      lastReadAt: null, lastFullAt: null,
+      lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null,
     };
     await guarded('crm_save_failed', () => this.db.batch([
       this.db.delete(crmConnections).where(eq(crmConnections.companyId, input.companyId)),
@@ -70,15 +70,29 @@ export class TursoCrmConnections implements CrmConnectionStore {
     return connectionOf(row);
   }
 
-  async markMatched(id: string, at: IsoDateTime): Promise<void> {
-    await guarded('crm_matched_failed', () => this.db.update(crmConnections).set({ matchedAt: instant(at) }).where(eq(crmConnections.id, id)));
+  /** The key, its last four characters and the status in one update: the id, the match, the cursor and the times stay. */
+  async replaceKey(id: string, key: string): Promise<CrmConnection | null> {
+    const keyEnc = await guarded('crm_replace_key_failed', () => symmetricEncrypt({ key: this.options.key, data: key }));
+    const [row] = await guarded('crm_replace_key_failed', () => this.db.update(crmConnections)
+      .set({ keyEnc, keyLast4: key.slice(-4), status: 'active' }).where(eq(crmConnections.id, id)).returning());
+    return row ? connectionOf(row) : null;
   }
 
-  async markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean }): Promise<void> {
+  async markMatched(id: string, at: IsoDateTime): Promise<void> {
+    await guarded('crm_matched_failed', () => this.db.update(crmConnections)
+      .set({ matchedAt: instant(at), cursorAt: null, cursorId: null, walkedAt: null }).where(eq(crmConnections.id, id)));
+  }
+
+  async markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean; walked?: boolean }): Promise<void> {
     const at = instant(read.at);
     await guarded('crm_read_failed', () => this.db.update(crmConnections).set({
       cursorAt: read.cursor?.updatedAt ?? null, cursorId: read.cursor?.id ?? null, lastReadAt: at, ...(read.full ? { lastFullAt: at } : {}),
+      ...(read.walked ? { walkedAt: at } : {}),
     }).where(eq(crmConnections.id, id)));
+  }
+
+  async markTried(id: string, at: IsoDateTime): Promise<void> {
+    await guarded('crm_tried_failed', () => this.db.update(crmConnections).set({ lastTriedAt: instant(at) }).where(eq(crmConnections.id, id)));
   }
 
   async markNeedsKey(id: string): Promise<void> {
@@ -91,8 +105,9 @@ export class TursoCrmConnections implements CrmConnectionStore {
       return this.db.select().from(crmConnections).where(and(
         eq(crmConnections.status, 'active'), isNotNull(crmConnections.matchedAt),
         or(isNull(crmConnections.lastReadAt), lte(crmConnections.lastReadAt, before)),
-      // SQLite puts nulls first: never read before the longest waiting.
-      )).orderBy(asc(crmConnections.lastReadAt), asc(crmConnections.createdAt), asc(crmConnections.id));
+      // SQLite puts nulls first: never tried before the one tried longest ago, so a connection that keeps failing (and
+      // so is never read) can't stay ahead of the others (B-I1); then never read before the longest waiting.
+      )).orderBy(asc(crmConnections.lastTriedAt), asc(crmConnections.lastReadAt), asc(crmConnections.createdAt), asc(crmConnections.id));
     });
     return rows.map(connectionOf);
   }

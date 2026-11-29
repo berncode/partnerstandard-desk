@@ -55,7 +55,7 @@ export interface NotifyDeps {
   /** Sends the due webhook deliveries, everyone's, for at most `deadlineMs` (webhook-delivery's `deliverDue`). */
   deliverWebhooks: (now: Date, deadlineMs: number) => Promise<{ sent: number; failed: number; turnedOff: number }>;
   /** The companies' CRM connections: which are due a read (Connect a CRM, part 1). Each is read through its owner's commands. */
-  crmConnections: Pick<CrmConnectionStore, 'due'>;
+  crmConnections: Pick<CrmConnectionStore, 'due' | 'markTried'>;
   appUrl: string;
   /** Signs the email buttons and unsubscribe links (BETTER_AUTH_SECRET, a key per purpose). */
   secret: string;
@@ -232,8 +232,9 @@ async function queueWebhooks(tick: Tick, loaded: Loaded[]): Promise<void> {
 
 /**
  * After the MAPs, before the webhook sends: one read of each CRM connection due (read 15 minutes ago or more, matched,
- * its key not refused), one after another, each as its owner through the commands (`crmSync`: one page, the full pass
- * once a day). The commands' clock is the run's: a read is dated when the run began, so the next run 15 minutes later
+ * its key not refused), the one tried longest ago first, one after another, each as its owner through the commands
+ * (`crmSync`: one page, the full pass once a day), each try marked as it starts. The commands' clock is the run's: a
+ * read is dated when the run began, so the next run 15 minutes later
  * finds it due again. Each read's calls to the CRM stop at its budget, which ends before the files' reserve
  * (`CRM_FILES_RESERVE_MS`), the sends' least window (`MIN_SEND_WINDOW_MS`) and what the sends keep back for their last
  * delivery; a read starts only with time for one whole call before it. Those left wait for the next run, as does a full
@@ -262,6 +263,9 @@ async function readCrms(tick: Tick): Promise<void> {
         deps.log('crm_owner_gone', ids);
         continue;
       }
+      // The try is marked before it starts (final review, B-I1): one that fails, or holds up the run, is next behind the
+      // others the next time, never first again.
+      await deps.crmConnections.markTried(connection.id, tick.nowIso);
       const read = await crmSync({ ...owner.deps, clock: () => tick.nowIso }, ownerActor(owner.contact), { companyId: connection.companyId }, { until, now: deps.clock });
       if (read.ok) {
         tick.counts.crmRead += 1;

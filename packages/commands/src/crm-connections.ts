@@ -1,6 +1,7 @@
 // A company's connection to its CRM (Connect a CRM, part 1). Our database holds only what reading needs: the CRM's
 // kind and address, the key encrypted with its last four characters, a status, the read cursor (a time and a deal id)
-// and times. Never a deal's name, value or stage, nor a company's name: those stay in the CRM and the Deals file.
+// and times (matched, read, full pass, tried, first walk done). Never a deal's name, value or stage, nor a company's
+// name: those stay in the CRM and the Deals file.
 import type { CrmCursor, CrmKind, IsoDateTime } from '@partner-desk/core';
 
 export interface CrmConnection {
@@ -23,6 +24,13 @@ export interface CrmConnection {
   lastReadAt: IsoDateTime | null;
   /** The last full pass (every partner deal, to see those removed for good). */
   lastFullAt: IsoDateTime | null;
+  /** When the scheduled job last began a read, whether it worked or not: `due` takes the one tried longest ago first. */
+  lastTriedAt: IsoDateTime | null;
+  /**
+   * When the first walk through the CRM's partner deals ended; null until then, and after a new match. Until then a read
+   * lists only the deals that name a partner, so a deal marked today comes in with the first reads (final review, B-I2).
+   */
+  walkedAt: IsoDateTime | null;
 }
 
 export interface CrmConnectionStore {
@@ -31,11 +39,22 @@ export interface CrmConnectionStore {
   key(id: string): Promise<string | null>;
   /** Replaces the company's connection with a new one: a new id, not matched, never read. */
   save(input: { userId: string; companyId: string; kind: CrmKind; baseUrl: string; key: string }): Promise<CrmConnection>;
+  /**
+   * A new key for the connection, at the same address (final review, B-C1): the key, its last four characters and the
+   * status `active`; its id, match, cursor and times stay. Null when there is no such connection.
+   */
+  replaceKey(id: string, key: string): Promise<CrmConnection | null>;
+  /** Matched (again): the next read walks the partner deals from the start, the cursor and the first walk cleared. */
   markMatched(id: string, at: IsoDateTime): Promise<void>;
-  /** A read is done: where the next one starts, and when. `full`: it was the full pass too. */
-  markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean }): Promise<void>;
+  /** A read is done: where the next one starts, and when. `full`: it was the full pass too. `walked`: the first walk ended. */
+  markRead(id: string, read: { cursor: CrmCursor | null; at: IsoDateTime; full: boolean; walked?: boolean }): Promise<void>;
+  /** The scheduled job begins a read (B-I1). */
+  markTried(id: string, at: IsoDateTime): Promise<void>;
   markNeedsKey(id: string): Promise<void>;
-  /** Active, matched connections read `everyMs` ago or longer, or never: the longest waiting first. */
+  /**
+   * Active, matched connections read `everyMs` ago or longer, or never: the one tried longest ago first (never tried
+   * first), then the longest waiting, so one that keeps failing never stays ahead of the others.
+   */
   due(now: IsoDateTime, everyMs: number): Promise<CrmConnection[]>;
   /** Delete account. */
   deleteForUser(userId: string): Promise<void>;

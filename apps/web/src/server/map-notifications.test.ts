@@ -933,13 +933,43 @@ describe('runTick: reading the CRM every 15 minutes', () => {
     expect(JSON.stringify(s.logged)).not.toMatch(/Kestrel|twenty-key|Acme/);
   });
 
-  it('Twenty not answering changes nothing, and the next tick tries again', async () => {
+  it('Twenty not answering changes nothing but the time of the try, and the next tick tries again', async () => {
     const s = await withCrm();
     const before = { ...s.connection() };
     s.crm.failNext('unavailable');
     expect(await runTick(s.notify, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 1 });
-    expect(s.connection()).toEqual(before);
+    expect(s.connection()).toEqual({ ...before, lastTriedAt: TUE_1030.toISOString() });
     expect(await runTick(s.notify, minutesAfter(TUE_1030, 1))).toMatchObject({ crmRead: 1, crmFailed: 0 });
+    expect(s.connection()).toMatchObject({ lastTriedAt: minutesAfter(TUE_1030, 1).toISOString(), lastReadAt: minutesAfter(TUE_1030, 1).toISOString() });
+  });
+
+  it('a connection that keeps failing slowly never stays first: the next run reads the one it held up', async () => {
+    const s = await withCrm();
+    // A second company, read a minute after the first; its Twenty answers at once with nothing new.
+    const ben: Actor = { kind: 'owner', userId: 'u2', displayName: 'Ben' };
+    const { companyId: benCompany } = await s.deps.companies.forUser('u2');
+    await readPartners(s.deps, ben, { companyId: benCompany });
+    const quiet = createFakeCrm();
+    const slow = s.crm;
+    s.deps.crmFor = (_connection, key) => (key === 'ben-key-0000' ? quiet : slow);
+    const second = await s.deps.crmConnections.save({ userId: 'u2', companyId: benCompany, kind: 'twenty', baseUrl: 'https://crm.example.org', key: 'ben-key-0000' });
+    await s.deps.crmConnections.markMatched(second.id, TEST_NOW);
+    await s.deps.crmConnections.markRead(second.id, { cursor: null, at: new Date(Date.parse(TEST_NOW) + 60_000).toISOString(), full: true, walked: true });
+    const owners = new Map([['u1', await s.notify.owner('u1')], ['u2', {
+      contact: { userId: 'u2', name: 'Ben', email: 'ben@example.org', recipients: [{ name: 'Ben', email: 'ben@example.org' }], team: false }, deps: s.deps,
+    }]]);
+    // The first company's Twenty takes the whole of a run's CRM time, then fails.
+    let now = 0;
+    vi.spyOn(slow, 'changedSince').mockImplementation(async () => {
+      now += 10_000;
+      return { ok: false, error: 'unavailable', message: 'slow' };
+    });
+    const notify = { ...s.notify, clock: () => now, owner: async (userId: string) => owners.get(userId) ?? null };
+
+    expect(await runTick(notify, TUE_1030)).toMatchObject({ crmRead: 0, crmFailed: 1, cutShort: true });
+    now = 0;
+    expect(await runTick(notify, minutesAfter(TUE_1030, 15))).toMatchObject({ crmRead: 1, crmFailed: 1 });
+    expect(s.deps.crmConnections.rows.find((c) => c.id === second.id)).toMatchObject({ lastReadAt: minutesAfter(TUE_1030, 15).toISOString() });
   });
 
   it('reads no CRM once the run has no time left before the sends, and says it was cut short', async () => {

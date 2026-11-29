@@ -655,7 +655,20 @@ describe('importDeals', () => {
 });
 
 describe('adding and importing while a CRM is connected', () => {
-  const connect = (world: World) => world.deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+  /** Connected and matched: from then on new deals start in the CRM. */
+  const connect = async (world: World) => {
+    const connection = await world.deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    await world.deps.crmConnections.markMatched(connection.id, '2026-10-28T10:00:00.000Z');
+    return connection;
+  };
+
+  it('connected but not matched yet, adding and importing work as without a CRM', async () => {
+    const world = await withDeal();
+    await world.deps.crmConnections.save({ userId: 'u1', companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    expect((await addDeal(world.deps, owner, { companyId, values: values(world.partnerId) })).ok).toBe(true);
+    expect((await importDeals(world.deps, owner, { companyId, partnerId: world.partnerId, changes: [{ kind: 'add', values: values(world.partnerId) }] })).ok).toBe(true);
+    expect(await dealsIn(world)).toHaveLength(3);
+  });
 
   it('addDeal is refused with where new deals start, and makes no file', async () => {
     const world = await setup();

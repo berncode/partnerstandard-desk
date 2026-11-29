@@ -19,7 +19,8 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       const saved = await store.save(input());
       expect(saved).toEqual({
         id: expect.stringMatching(/^crm_[0-9a-z]{16}$/), userId: 'u_anna', companyId: 'co_anna', kind: 'twenty', baseUrl: 'https://crm.example.com',
-        keyLast4: 'Zr9q', status: 'active', createdAt: T0, matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null,
+        keyLast4: 'Zr9q', status: 'active', createdAt: T0, matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null,
+        walkedAt: null,
       });
       expect(JSON.stringify(saved)).not.toContain(KEY);
       expect(await store.forCompany('co_anna')).toEqual(saved);
@@ -35,7 +36,10 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       await store.markRead(first.id, { cursor: { updatedAt: at(2), id: 'deal-a' }, at: at(3), full: true });
       const second = await store.save(input({ key: 'another-key-1234', baseUrl: 'https://twenty.example.org' }));
       expect(second.id).not.toBe(first.id);
-      expect(second).toMatchObject({ baseUrl: 'https://twenty.example.org', keyLast4: '1234', status: 'active', matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null });
+      expect(second).toMatchObject({
+        baseUrl: 'https://twenty.example.org', keyLast4: '1234', status: 'active', matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null,
+        lastTriedAt: null, walkedAt: null,
+      });
       expect(await store.forCompany('co_anna')).toEqual(second);
       expect(await store.key(first.id)).toBeNull();
       expect(await store.key(second.id)).toBe('another-key-1234');
@@ -68,6 +72,56 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       await store.markMatched('crm_missing0000000', at(40));
       await store.markRead('crm_missing0000000', { cursor: null, at: at(40), full: true });
       await store.markNeedsKey('crm_missing0000000');
+    });
+
+    it('replaceKey: a new key for the same connection keeps its id, match, cursor and times; only the key, its last four and the status change', async () => {
+      const store = await make(() => new Date(T0));
+      const first = await store.save(input());
+      await store.markMatched(first.id, at(1));
+      await store.markRead(first.id, { cursor: { updatedAt: at(2), id: 'deal-a' }, at: at(3), full: true, walked: true });
+      await store.markTried(first.id, at(4));
+      await store.markNeedsKey(first.id);
+      const before = (await store.forCompany('co_anna'))!;
+      const after = await store.replaceKey(first.id, 'renewed-key-wxyz');
+      expect(after).toEqual({ ...before, keyLast4: 'wxyz', status: 'active' });
+      expect(await store.forCompany('co_anna')).toEqual(after);
+      expect(await store.key(first.id)).toBe('renewed-key-wxyz');
+      expect(JSON.stringify(after)).not.toContain('renewed-key');
+      // A connection that is gone: null, and nothing made.
+      expect(await store.replaceKey('crm_missing0000000', 'x-key-0000')).toBeNull();
+      expect(await store.forCompany('co_missing')).toBeNull();
+    });
+
+    it('marks each try, a walk done and a match: a match starts the walk again from the start', async () => {
+      const store = await make(() => new Date(T0));
+      const { id } = await store.save(input());
+      await store.markTried(id, at(1));
+      expect(await store.forCompany('co_anna')).toMatchObject({ lastTriedAt: at(1), lastReadAt: null });
+      await store.markMatched(id, at(2));
+      await store.markRead(id, { cursor: { updatedAt: at(2), id: 'deal-a' }, at: at(3), full: false });
+      expect(await store.forCompany('co_anna')).toMatchObject({ walkedAt: null, cursor: { updatedAt: at(2), id: 'deal-a' } });
+      await store.markRead(id, { cursor: { updatedAt: at(4), id: 'deal-b' }, at: at(5), full: false, walked: true });
+      expect(await store.forCompany('co_anna')).toMatchObject({ walkedAt: at(5), lastReadAt: at(5) });
+      // A later read keeps the walk done.
+      await store.markRead(id, { cursor: { updatedAt: at(6), id: 'deal-c' }, at: at(7), full: false });
+      expect(await store.forCompany('co_anna')).toMatchObject({ walkedAt: at(5), cursor: { updatedAt: at(6), id: 'deal-c' } });
+      // A match again: the cursor and the walk start over; the times read stay.
+      await store.markMatched(id, at(8));
+      expect(await store.forCompany('co_anna')).toMatchObject({ matchedAt: at(8), cursor: null, walkedAt: null, lastReadAt: at(7), lastTriedAt: at(1) });
+      await store.markTried('crm_missing0000000', at(9));
+    });
+
+    it('due: the one tried longest ago first, never tried before them, so a connection that keeps failing never stays first', async () => {
+      const store = await make(() => new Date(T0));
+      const failing = await store.save(input({ companyId: 'co_failing' }));
+      const healthy = await store.save(input({ companyId: 'co_healthy' }));
+      const fresh = await store.save(input({ companyId: 'co_fresh' }));
+      for (const c of [failing, healthy, fresh]) await store.markMatched(c.id, at(0));
+      // The failing one was tried at the last run and never read; the healthy one read and tried a run before.
+      await store.markRead(healthy.id, { cursor: null, at: at(0), full: false });
+      await store.markTried(healthy.id, at(0));
+      await store.markTried(failing.id, at(15));
+      expect((await store.due(at(30), 15 * MINUTE)).map((c) => c.companyId)).toEqual(['co_fresh', 'co_healthy', 'co_failing']);
     });
 
     it('due: active and matched connections read at least `everyMs` ago or never, the longest waiting first', async () => {

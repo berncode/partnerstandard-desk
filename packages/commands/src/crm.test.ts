@@ -3,7 +3,7 @@ import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
-import { crmCandidates, crmConnect, crmMatch, crmPickType, crmSetUp, crmStatus, crmSync, CRM_PAGE } from './crm';
+import { crmCandidates, crmConnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync, CRM_PAGE } from './crm';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -97,7 +97,7 @@ describe('crmConnect', () => {
   it('checks the key and saves the connection, the key encrypted in the store, and answers what Twenty has', async () => {
     const w = await world();
     const out = await connect(w);
-    expect(out).toEqual({ ok: true, value: { setup: { partnerLink: 'missing', stages: expect.any(Array), lostStage: false, mayChangeModel: null } } });
+    expect(out).toEqual({ ok: true, value: { setup: { partnerLink: 'missing', stages: expect.any(Array), lostStage: false, mayChangeModel: null }, matched: false } });
     expect(w.crmFor).toHaveBeenCalledWith({ kind: 'twenty', baseUrl: ADDRESS }, KEY);
     expect(w.deps.crmConnections.rows).toEqual([expect.objectContaining({
       userId: 'u1', companyId, kind: 'twenty', baseUrl: ADDRESS, keyLast4: '1234', status: 'active', matchedAt: null, cursor: null, key: KEY,
@@ -149,6 +149,43 @@ describe('crmConnect', () => {
     w.deps.crmFor = () => ({ ...w.crm, check: async () => ({ ok: false as const, error: 'old_version' as const, message: old }) });
     expect(await connect(w)).toMatchObject({ ok: false, error: 'invalid', message: old });
     expect(w.deps.crmConnections.rows).toEqual([]);
+  });
+
+  it('a new key at the same address keeps the connection: its id, match, cursor and times; the job reads on from the old cursor', async () => {
+    const w = await connected();
+    const before = { ...connection(w) };
+    expect(before).toMatchObject({ matchedAt: TEST_NOW, cursor: { updatedAt: at(4), id: 'opp-4' } });
+    w.crm.failNext('auth');
+    expect(await crmSync(w.deps, owner, { companyId })).toMatchObject({ ok: false, message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(connection(w).status).toBe('needs_key');
+    await w.crm.update('opp-2', { stage: 'MEETING' });
+
+    // The same address, typed another way: the same connection, with the new key.
+    expect(await connect(w, { key: 'renewed-key-wxyz', baseUrl: ' https://CRM.example.com/ ' })).toEqual({
+      ok: true, value: { setup: expect.objectContaining({ partnerLink: 'present' }), matched: true },
+    });
+    expect(w.deps.crmConnections.rows).toEqual([{ ...before, keyLast4: 'wxyz', status: 'active', key: 'renewed-key-wxyz' }]);
+    expect(w.deps.events.events.at(-1)).toMatchObject({ command: 'crm.connect', entityIds: [before.id] });
+    expect((await w.deps.crmConnections.due('2026-10-29T10:00:00.000Z', 15 * 60_000)).map((c) => c.id)).toEqual([before.id]);
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect(pages.mock.calls[0]![0]).toEqual(before.cursor);
+    expect((await bookOf(w)).deals.find((d) => d.crmId === 'opp-2')).toMatchObject({ stage: 'demo' });
+  });
+
+  it('another address starts over: a new connection, not matched, read from the start', async () => {
+    const w = await connected();
+    const before = connection(w);
+    expect(await connect(w, { baseUrl: 'https://twenty.example.org', key: 'other-key-5678' })).toEqual({
+      ok: true, value: { setup: expect.any(Object), matched: false },
+    });
+    expect(w.deps.crmConnections.rows).toEqual([expect.objectContaining({
+      baseUrl: 'https://twenty.example.org', keyLast4: '5678', matchedAt: null, cursor: null, lastReadAt: null, walkedAt: null,
+    })]);
+    expect(connection(w).id).not.toBe(before.id);
+    // Another path at the same host is another address too.
+    value(await connect(w, { baseUrl: 'https://twenty.example.org/crm', key: 'other-key-5678' }));
+    expect(connection(w).baseUrl).toBe('https://twenty.example.org/crm');
   });
 
   it('on a company server keeps the connection on the workspace, so removing the admin who connected leaves it', async () => {
@@ -260,6 +297,8 @@ describe('crmMatch', () => {
     const out = value(await match(w, undefined, [...STAGES, { crmValue: 'GONE', crmLabel: 'Gone', desk: 'lost' }]));
     const book = await bookOf(w);
     expect(out.snapshot.value).toEqual(book);
+    // What the first read brought: two deals on the list, one that needs a person.
+    expect(out.firstRead).toEqual({ deals: 2, problems: 1 });
     expect(book.crm.filter((r) => r.kind === 'stage').map((r) => [r.crmId, r.crmName, r.desk])).toEqual(STAGES.map((s) => [s.crmValue, s.crmLabel, s.desk]));
     expect(book.crm.filter((r) => r.kind === 'partner').map((r) => [r.crmId, r.crmName, r.desk, r.updatedBy])).toEqual([['crm-nw', 'Northwind', w.northwind, 'Ruth']]);
     expect(book.deals.map((d) => [d.crmId, d.partnerId, d.customer, d.customerWebsite, d.name, d.value, d.status, d.stage, d.broughtBy, d.ourOwner, d.updatedBy]))
@@ -270,7 +309,7 @@ describe('crmMatch', () => {
     // Fabrikam isn't matched: its deal is a problem for a person, not a guess.
     expect(book.crm.filter((r) => r.kind === 'problem').map((r) => [r.crmId, r.desk])).toEqual([['opp-4', 'partner:crm-fab']]);
     expect(connection(w)).toMatchObject({
-      matchedAt: TEST_NOW, lastReadAt: TEST_NOW, lastFullAt: TEST_NOW, cursor: { updatedAt: at(4), id: 'opp-4' },
+      matchedAt: TEST_NOW, lastReadAt: TEST_NOW, lastFullAt: TEST_NOW, cursor: { updatedAt: at(4), id: 'opp-4' }, walkedAt: TEST_NOW,
     });
     const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
     expect(w.deps.events.events.map((e) => [e.command, e.fileId, e.entityIds])).toEqual([
@@ -372,6 +411,8 @@ describe('crmSync', () => {
     const nextDay = { ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' };
     expect(await crmSync(nextDay, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
     expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-1']);
+    // Twenty said it has no such deal: nothing of it is kept for its return.
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'kept')).toEqual([]);
     expect(connection(w)).toMatchObject({ lastFullAt: '2026-10-29T10:00:00.000Z', lastReadAt: '2026-10-29T10:00:00.000Z' });
 
     await w.crm.remove('opp-1', 'destroy');
@@ -426,6 +467,44 @@ describe('crmSync', () => {
     expect(await crmSync(w.deps, owner, { companyId })).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING });
     for (const level of ['read', 'change', 'propose'] as const) expect(await crmSync(w.deps, agent(level), { companyId })).toEqual(FORBIDDEN);
     expect(await w.deps.directory.dealBook(companyId)).toBeNull();
+  });
+});
+
+describe('the first walk', () => {
+  /** Many old deals with no partner, then one deal a seller just gave a partner. */
+  const OLD = Array.from({ length: 3 * CRM_PAGE }, (_, i) => crmDeal(`opp-old-${String(i).padStart(3, '0')}`, { company: KESTREL, updatedAt: at(i) }));
+  const NEW = crmDeal('opp-new', { name: 'Gull launch', company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(500) });
+
+  it('reads only deals that name a partner until it is done, so a deal marked today comes in with the first read', async () => {
+    const w = await world({ deals: [...OLD, NEW] });
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    value(await connect(w));
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+    value(await match(w));
+    expect((await bookOf(w)).deals.map((d) => d.crmId)).toEqual(['opp-new']);
+    expect(pages.mock.calls.map((c) => c[3])).toEqual([{ partnersOnly: true }]);
+    expect(connection(w)).toMatchObject({ walkedAt: TEST_NOW, cursor: { updatedAt: at(500), id: 'opp-new' } });
+
+    // Done: every change from the cursor now, a partner cleared too.
+    await w.crm.update('opp-new', { partnerCompanyIds: [] });
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect(pages.mock.calls.at(-1)![3]).toBeUndefined();
+    expect((await bookOf(w)).deals).toEqual([]);
+  });
+
+  it('is done only when a page answers that nothing is left; a new match walks again from the start', async () => {
+    const partners = Array.from({ length: CRM_PAGE + 3 }, (_, i) =>
+      crmDeal(`opp-${String(i).padStart(3, '0')}`, { company: KESTREL, partnerCompanyIds: ['crm-nw'], updatedAt: at(i) }));
+    const w = await connected({ deals: [...OLD, ...partners] });
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    expect(connection(w).walkedAt).toBeNull();
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 3, more: false } });
+    expect(pages.mock.calls[0]![3]).toEqual({ partnersOnly: true });
+    expect(connection(w).walkedAt).toBe(TEST_NOW);
+
+    value(await match(w));
+    expect(pages.mock.calls.at(-1)).toEqual([null, CRM_PAGE, expect.any(Object), { partnersOnly: true }]);
+    expect(connection(w)).toMatchObject({ walkedAt: null, cursor: { updatedAt: at(CRM_PAGE - 1), id: `opp-${String(CRM_PAGE - 1).padStart(3, '0')}` } });
   });
 });
 
@@ -623,11 +702,54 @@ function slowCrm(crm: CrmAdapter, clock: { at: number }, ms: number): CrmAdapter
     inspect: (d) => slow(d, () => crm.inspect()),
     setUp: (wanted, d) => slow(d, () => crm.setUp(wanted)),
     findCompanies: (query, d) => slow(d, () => crm.findCompanies(query)),
-    changedSince: (cursor, limit, d) => slow(d, () => crm.changedSince(cursor, limit)),
+    searchCompanies: (name, d) => slow(d, () => crm.searchCompanies(name)),
+    changedSince: (cursor, limit, d, options) => slow(d, () => crm.changedSince(cursor, limit, undefined, options)),
     deal: (id, d) => slow(d, () => crm.deal(id)),
     partnerDealIds: (d) => slow(d, () => crm.partnerDealIds()),
   };
 }
+
+describe('crmSearchCompanies', () => {
+  it('finds the CRM’s companies by name for the match screen, at most 20, by name; records nothing', async () => {
+    const w = await world();
+    for (let i = 10; i < 35; i += 1) await w.crm.company({ id: `crm-acme-${i}`, name: `Acme ${i}`, website: '' });
+    await w.crm.company({ id: 'crm-nwp', name: 'Northwind Partners Ltd', website: 'nwp.example' });
+    value(await connect(w));
+    w.deps.events.events.length = 0;
+    expect(await crmSearchCompanies(w.deps, owner, { companyId, query: ' north ' })).toEqual({
+      ok: true, value: { companies: [NORTHWIND, { id: 'crm-nwp', name: 'Northwind Partners Ltd', website: 'nwp.example' }] },
+    });
+    expect(value(await crmSearchCompanies(w.deps, owner, { companyId, query: 'acme' })).companies).toHaveLength(20);
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('asks with one deadline of 40 seconds, and takes a search of 2 to 100 characters only', async () => {
+    const w = await world();
+    value(await connect(w));
+    const search = vi.spyOn(w.crm, 'searchCompanies');
+    value(await crmSearchCompanies(w.deps, owner, { companyId, query: 'Fa' }));
+    expect(search.mock.calls[0]![0]).toBe('Fa');
+    expect(search.mock.calls[0]![1]!.until).toBe(Date.parse(TEST_NOW) + 40_000);
+    for (const query of ['', ' f ', 'x'.repeat(101)]) {
+      expect(await crmSearchCompanies(w.deps, owner, { companyId, query })).toMatchObject({ ok: false, error: 'invalid' });
+    }
+    expect(await crmSearchCompanies(w.deps, owner, { companyId, query: 'fab', extra: 1 })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the owner’s, an admin’s on a company server, never an agent’s; before a connection, not found; a refused key says so', async () => {
+    const w = await world();
+    expect(await crmSearchCompanies(w.deps, owner, { companyId, query: 'fab' })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    value(await connect(w));
+    for (const level of ['read', 'change', 'propose'] as const) {
+      expect(await crmSearchCompanies(w.deps, agent(level), { companyId, query: 'fab' })).toEqual(FORBIDDEN);
+    }
+    expect(await crmSearchCompanies(w.deps, owner, { companyId: 'co_bbbbbbbbbb', query: 'fab' })).toEqual(FORBIDDEN);
+    w.crm.failNext('auth');
+    expect(await crmSearchCompanies(w.deps, owner, { companyId, query: 'fab' })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(connection(w).status).toBe('needs_key');
+  });
+});
 
 describe('a slow CRM holds no command past its 40 seconds', () => {
   /** The world, with the commands' clock at `clock.at` and every CRM call `ms` long on it. */

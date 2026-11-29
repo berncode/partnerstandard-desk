@@ -44,6 +44,7 @@ const matchInput = z.object({
 }).strict();
 const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.string().min(1).max(64) }).strict();
 const syncInput = z.object({ companyId, full: z.boolean().optional() }).strict();
+const searchInput = z.object({ companyId, query: z.string().trim().min(2).max(100) }).strict();
 
 /** Before a connection, or another person's: nothing to work on. */
 const NOT_CONNECTED: Failure = { ok: false, error: 'not_found', message: COPY.GONE };
@@ -96,6 +97,18 @@ export interface CrmCandidates {
 
 /** Partner accounts looked up in the CRM per call: about two searches each, well under Twenty's 100 requests a minute. */
 export const CRM_CANDIDATES_PAGE = 40;
+/**
+ * CRM deals the full pass asks about one by one, at most, when it no longer lists them with a partner (final review,
+ * A1): those the CRM no longer has leave for good, the others keep their Desk-only fields for their return. [builder's
+ * call] 20 a day, a day's turn each: one request each, beside the page and its history calls, under the 100 a minute
+ * Twenty allows. Costs if wrong: a kept row of a deal deleted for good stays a few days longer.
+ */
+export const CRM_GONE_CHECKS = 20;
+/** What a match's first read brought (final review, C6): deals from the CRM now on the list, and problem rows. */
+export interface CrmFirstRead {
+  deals: number;
+  problems: number;
+}
 
 /**
  * The CRM at a connection's address; null without `crmFor`, which the commands then answer as a CRM that can't be
@@ -272,7 +285,12 @@ async function readCrm(
   const late = () => pastOf(deadline);
   if (late()) return ok({ changed: 0, more: true, snapshot: null });
 
-  const page = await crm.changedSince(connection.cursor, CRM_PAGE, deadline);
+  // Until the first walk is done, only the deals that name a partner (final review, B-I2): a CRM's old deals without one
+  // never stand between a new partner deal and the list. After it, every change from the cursor.
+  const walking = connection.walkedAt === null;
+  const page = walking
+    ? await crm.changedSince(connection.cursor, CRM_PAGE, deadline, { partnersOnly: true })
+    : await crm.changedSince(connection.cursor, CRM_PAGE, deadline);
   if (!page.ok) return crmFailed(deps, connection, page, name);
   const { deals, next } = page.value;
 
@@ -292,6 +310,9 @@ async function readCrm(
     }
   }
 
+  // On the full pass: of the deals it no longer lists, those the CRM says it no longer has (A1).
+  const gone = listed === undefined ? undefined : await goneOf(deps, company, entry, connected, new Set([...listed, ...deals.map((d) => d.id)]), at, deadline);
+
   let written: Written | null = null;
   // Nothing read and no full pass: the files aren't read at all, which keeps a quiet tick off Google's limits.
   if (deals.length > 0 || listed !== undefined) {
@@ -299,7 +320,7 @@ async function readCrm(
     if (!context.ok) return context;
     const plan = (book: DealBook) => planCrmRead({
       book, deals, partners: context.partners, currency: context.currency, today: at.slice(0, 10), newId,
-      ...(listed !== undefined ? { allPartnerDealIds: listed } : {}),
+      ...(listed !== undefined ? { allPartnerDealIds: listed, goneDealIds: gone ?? [] } : {}),
     });
     const out = await writePlan(deps, actor, company, entry, plan, crmStamp(at, name));
     if (!out.ok) return out;
@@ -309,10 +330,41 @@ async function readCrm(
 
   const last = deals.at(-1);
   const cursor = next ?? (last ? { updatedAt: last.updatedAt, id: last.id } : connection.cursor);
-  await deps.crmConnections.markRead(connection.id, { cursor, at, full: listed !== undefined });
+  // The walk is done when its page says nothing is left.
+  await deps.crmConnections.markRead(connection.id, { cursor, at, full: listed !== undefined, ...(walking && next === null ? { walked: true } : {}) });
   return ok({
     changed: written?.dealIds.length ?? 0, more: next !== null || deals.length >= CRM_PAGE || fullLeft, snapshot: written?.snapshot ?? null,
   });
+}
+
+/**
+ * On the full pass, the CRM deals of the Deals file it doesn't list (`listed`: those it does, and the page just read),
+ * each with a Desk row or a kept row, that the CRM says it no longer has (in the trash, or deleted for good): asked one
+ * by one with `deal`, at most CRM_GONE_CHECKS, a different share each day, within the read's deadline. Best effort: a
+ * file that can't be read, a failure or the deadline ends the asking, and a deal not asked about counts as there.
+ */
+async function goneOf(
+  deps: Deps, company: string, entry: { fileId: string } | null, connected: Connected, listed: Set<string>, at: IsoDateTime, deadline: CrmDeadline,
+): Promise<string[]> {
+  if (entry === null) return [];
+  const read = await bookOf(deps, company, entry.fileId);
+  if (!read.ok) return [];
+  const book = read.snapshot.value;
+  const ids = [...new Set([
+    ...book.deals.flatMap((deal) => (deal.crmId === null ? [] : [deal.crmId])),
+    ...book.crm.filter((row) => row.kind === 'kept').map((row) => row.crmId),
+  ])].filter((id) => !listed.has(id));
+  if (ids.length === 0) return [];
+  const start = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS) % ids.length;
+  const turn = [...ids.slice(start), ...ids.slice(0, start)].slice(0, CRM_GONE_CHECKS);
+  const gone: string[] = [];
+  for (const id of turn) {
+    if (pastOf(deadline)) break;
+    const found = await connected.crm.deal(id, deadline);
+    if (!found.ok) break;
+    if (found.value === null) gone.push(id);
+  }
+  return gone;
 }
 
 /**
@@ -346,13 +398,16 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
 /**
  * Connects the company's CRM: the key trimmed and checked for what a header can carry, the address for its form, then
  * the CRM itself (`check`, `inspect`: the address is public https on hosted, the key works, the version is new enough).
- * Only then is the connection saved, replacing the company's earlier one: a key the CRM refused is never kept. It is
- * kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing that
- * admin's account leaves it. Answers what the CRM has, for the preview. Records `crm.connect` with the connection's id.
+ * Only then is the connection saved: a key the CRM refused is never kept. At the address of the company's connection
+ * (the same address once cleaned: scheme, host and path), only its key changes, and its match, cursor and times stay,
+ * so a renewed key reads on where the old one stopped (final review, B-C1); another address replaces it with a new
+ * one. It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
+ * that admin's account leaves it. Answers what the CRM has, for the preview, and whether the connection is matched.
+ * Records `crm.connect` with the connection's id.
  */
 export const crmConnect = ownCompanyOnly(async function crmConnect(
   deps: Deps, actor: Actor, input: unknown,
-): Promise<CommandResult<{ setup: CrmSetup }>> {
+): Promise<CommandResult<{ setup: CrmSetup; matched: boolean }>> {
   const parsed = connectInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { companyId: company, kind } = parsed.data;
@@ -370,9 +425,12 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (!checked.ok) return atField(checked, name);
   const setup = await crm.inspect(deadline);
   if (!setup.ok) return atField(setup, name);
-  const connection = await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
+  const existing = await deps.crmConnections.forCompany(company);
+  const same = existing !== null && existing.userId === actor.userId && existing.kind === kind && existing.baseUrl === baseUrl;
+  const kept = same ? await deps.crmConnections.replaceKey(existing.id, key) : null;
+  const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
-  return ok({ setup: setup.value });
+  return ok({ setup: setup.value, matched: connection.matchedAt !== null });
 });
 
 /**
@@ -462,6 +520,27 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
 });
 
 /**
+ * The match screen's search for a CRM company by name (final review, C5), for a partner whose company has another
+ * website and another name there: at most 20, by name, every word of `query` (2 to 100 characters) in the name. The
+ * person's, never an agent's; a read, so no event. One deadline of 40 seconds.
+ */
+export const crmSearchCompanies = ownCompanyOnly(async function crmSearchCompanies(
+  deps: Deps, actor: Actor, input: unknown,
+): Promise<CommandResult<{ companies: CrmCompany[] }>> {
+  const parsed = searchInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, query } = parsed.data;
+  const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
+  const target = await dealsEntry(deps, actor, company, 'crm.searchCompanies');
+  if (!target.ok) return target;
+  const connected = await connectedOf(deps, actor, company);
+  if (!connected.ok) return connected;
+  const found = await connected.crm.searchCompanies(query, deadline);
+  if (!found.ok) return crmFailed(deps, connected.connection, found, connected.name);
+  return ok({ companies: found.value.slice(0, 20) });
+});
+
+/**
  * The CRM tab rows of `kind` in place of the old ones: each takes the id of the old row of its kind and CRM id, a row
  * that says the same is left as it is, and the old rows left over go.
  */
@@ -481,13 +560,14 @@ function replaceRows(book: DealBook, kind: CrmRow['kind'], rows: Omit<CrmRow, 'i
 /**
  * Saves the stage and partner match, in place of the earlier one, in one write: every stage the CRM has now needs a
  * match (by its value; a stage it no longer has is not kept), each CRM company at most once, each to an account of the
- * Partners file. The first match makes the Deals file. Then the connection is matched and read once from the start, so
- * every deal is read under the new match (one page now, the rest on the next reads). Records `crm.match` with the
- * connection's id.
+ * Partners file. The first match makes the Deals file. Then the connection is matched and read once from the start, a
+ * new first walk through the partner deals (B-I2), so every deal is read under the new match (one page now, the rest on
+ * the next reads). Answers the file and what that first read brought (C6): the deals from the CRM on the list, and the
+ * problems a person must see. Records `crm.match` with the connection's id.
  */
 export const crmMatch = ownCompanyOnly(async function crmMatch(
   deps: Deps, actor: Actor, input: unknown,
-): Promise<CommandResult<{ snapshot: Snapshot<DealBook> }>> {
+): Promise<CommandResult<{ snapshot: Snapshot<DealBook>; firstRead: CrmFirstRead }>> {
   const parsed = matchInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { companyId: company, stages, partners } = parsed.data;
@@ -525,19 +605,17 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   if (!written.ok) return written;
   const { fileId } = written;
   const { connection } = connected;
+  // Matched: the cursor and the first walk go back to the start with it, so a read that fails here starts from the
+  // beginning on the next tick too. Read again from the start: the CRM didn't change, the match did.
   await deps.crmConnections.markMatched(connection.id, deps.clock());
   await record(deps, actor, 'crm.match', fileId ?? '', [connection.id]);
-
-  // Read again from the start: the CRM didn't change, the match did. The cursor goes back now, so a read that fails
-  // here starts from the beginning on the next tick too.
-  if (connection.cursor !== null && connection.lastReadAt !== null) {
-    await deps.crmConnections.markRead(connection.id, { cursor: null, at: connection.lastReadAt, full: false });
-  }
   const entry = fileId === null ? null : { fileId };
-  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null } }, { budget: deadline });
-  // [builder's call] The match stays saved when the read after it fails: the next tick reads. Costs if wrong: none known.
+  const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null, walkedAt: null } }, { budget: deadline });
+  // [builder's call] The match stays saved when the read after it fails: the next tick reads. The counts are then what
+  // the file holds. Costs if wrong: none known.
   const snapshot = read.ok && read.value.snapshot ? read.value.snapshot : written.snapshot;
-  return ok({ snapshot });
+  const firstRead = { deals: snapshot.value.deals.filter((deal) => deal.crmId !== null).length, problems: crmProblems(snapshot.value).length };
+  return ok({ snapshot, firstRead });
 });
 
 /**

@@ -61,6 +61,12 @@ describe('migrations', () => {
       sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'crm_connections' AND name NOT LIKE 'sqlite_%'`,
     )).map((i) => i.name).sort();
     expect(indexes).toEqual(['crm_connections_company_id_unique', 'crm_connections_user_id_idx']);
+    // Ids, the address, the key encrypted and its last four characters, a status, the cursor and times only.
+    const columns = (await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('crm_connections')`)).map((c) => c.name);
+    expect(columns).toEqual([
+      'id', 'user_id', 'company_id', 'kind', 'base_url', 'key_enc', 'key_last4', 'status', 'created_at', 'matched_at', 'cursor_at', 'cursor_id',
+      'last_read_at', 'last_full_at', 'last_tried_at', 'walked_at',
+    ]);
     // One connection per company: the database refuses a second.
     const row = {
       userId: 'u1', companyId: 'co_1', kind: 'twenty' as const, baseUrl: 'https://crm.example.com', keyEnc: 'enc', keyLast4: 'abcd', status: 'active' as const, createdAt: 'x',

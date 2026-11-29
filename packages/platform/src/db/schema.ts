@@ -363,8 +363,8 @@ export const webhookMarks = sqliteTable('webhook_marks', {
 /**
  * A company's connection to its CRM (Connect a CRM, part 1), one per company: the CRM's kind and address, the key
  * encrypted with the key that encrypts the Google tokens and its last four characters (to tell keys apart), a status,
- * where the next read starts (a deal's time and id) and when it was matched and read. Never a deal's name, value or
- * stage, nor a company's name. Kind and status are TypeScript lists on text columns.
+ * where the next read starts (a deal's time and id) and when it was matched, read, tried and first walked through.
+ * Never a deal's name, value or stage, nor a company's name. Kind and status are TypeScript lists on text columns.
  */
 export const crmConnections = sqliteTable('crm_connections', {
   id: text('id').primaryKey(),
@@ -382,6 +382,10 @@ export const crmConnections = sqliteTable('crm_connections', {
   cursorId: text('cursor_id'),
   lastReadAt: text('last_read_at'),
   lastFullAt: text('last_full_at'),
+  /** When the scheduled job last began a read: `due` takes the one tried longest ago first. */
+  lastTriedAt: text('last_tried_at'),
+  /** When the first walk through the partner deals ended; null until then, and after a new match. */
+  walkedAt: text('walked_at'),
 }, (t) => [index('crm_connections_user_id_idx').on(t.userId)]);
 
 /**
