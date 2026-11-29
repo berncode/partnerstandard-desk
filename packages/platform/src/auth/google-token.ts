@@ -47,22 +47,32 @@ async function grantedScopes(fetchFn: typeof fetch, accessToken: string): Promis
  * stores the granted scopes only when the account row is created, so a stored scope without Drive may be stale
  * (the person granted it on a later sign-in): then Google's tokeninfo decides, and a grant is written back.
  */
-export function googleTokenProvider({ auth, db, userId, fetch: fetchFn = fetch }: {
+export type TokenStep = 'account_row' | 'refresh' | 'tokeninfo';
+
+export function googleTokenProvider({ auth, db, userId, fetch: fetchFn = fetch, onUnavailable }: {
   auth: Auth; db: Db; userId: string; fetch?: typeof fetch;
+  /** Called with the step that failed whenever the token can't be had just now (TokenUnavailable). It never changes what is thrown. */
+  onUnavailable?: (step: TokenStep) => void;
 }): () => Promise<string> {
+  const unavailable = (step: TokenStep, error: unknown): never => {
+    if (error instanceof TokenUnavailable) {
+      try { onUnavailable?.(step); } catch { /* a broken log must not change the error */ }
+    }
+    throw error;
+  };
   return async () => {
-    const row = await accountRowForToken(db, userId);
+    const row = await accountRowForToken(db, userId).catch((error: unknown) => unavailable('account_row', error));
     if (!row) throw new ReconnectRequired();
     let accessToken: string | undefined;
     try {
       ({ accessToken } = await auth.api.getAccessToken({ body: { accountId: row.id, userId } }));
     } catch {
-      throw await refreshFailure(db, userId);
+      return unavailable('refresh', await refreshFailure(db, userId));
     }
     if (!accessToken) throw new ReconnectRequired();
     if (hasDrive(row.scope)) return accessToken;
 
-    const scopes = await grantedScopes(fetchFn, accessToken);
+    const scopes = await grantedScopes(fetchFn, accessToken).catch((error: unknown) => unavailable('tokeninfo', error));
     if (!scopes.includes(GOOGLE_DRIVE_SCOPE)) throw new ReconnectRequired();
     try {
       // Better Auth's own format: comma-separated.

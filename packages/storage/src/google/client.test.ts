@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ReconnectRequired, TokenUnavailable } from '../errors';
-import { GoogleApiError, GoogleClient } from './client';
+import { DRIVE_API, GoogleApiError, GoogleClient, SHEETS_API, type GoogleCallFailure } from './client';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const googleError = (code: number, status: string, extra: Record<string, unknown> = {}) => json(code, { error: { code, message: `${status} happened`, status, ...extra } });
 
-function setup(responses: Array<Response | Error>, token = async () => 'token-1', options: { maxRetries?: number; deadlineMs?: number } = {}) {
+function setup(responses: Array<Response | Error>, token = async () => 'token-1', options: { maxRetries?: number; deadlineMs?: number; onFailure?: (failure: GoogleCallFailure) => void } = {}) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => {
     const next = responses.shift();
     if (!next) throw new Error('no more responses');
@@ -179,7 +179,7 @@ describe('GoogleClient', () => {
 
   describe('the time budget per request', () => {
     /** A client whose sleeps move a fake clock on, so the budget can be spent without waiting. */
-    function timed(responses: Array<Response | Error>, options: { maxRetries?: number; deadlineMs?: number } = {}) {
+    function timed(responses: Array<Response | Error>, options: { maxRetries?: number; deadlineMs?: number; onFailure?: (failure: GoogleCallFailure) => void } = {}) {
       let now = 1_000_000;
       const sleeps: number[] = [];
       const fetch = vi.fn<typeof globalThis.fetch>(async () => {
@@ -258,5 +258,84 @@ describe('GoogleClient', () => {
     expect(await client.patch('https://example.test/a', { trashed: true })).toEqual({ ok: 1 });
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(new Headers(fetch.mock.calls[2]![1]?.headers).get('authorization')).toBe('Bearer token-2');
+  });
+});
+
+describe('GoogleClient onFailure', () => {
+  const watched = (responses: Array<Response | Error>, token?: () => Promise<string>) => {
+    const onFailure = vi.fn<(failure: GoogleCallFailure) => void>();
+    return { onFailure, ...setup(responses, token, { onFailure }) };
+  };
+
+  it('reports a failed non-idempotent POST once, by ids and numbers', async () => {
+    const { client, onFailure } = watched([googleError(503, 'UNAVAILABLE')]);
+    await expect(client.post(`${SHEETS_API}/abc/values:append`, {})).rejects.toMatchObject({ kind: 'unavailable', status: 503 });
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ api: 'sheets', method: 'POST', status: '503', kind: 'unavailable', tries: '1' });
+    expect(onFailure.mock.calls[0]![0].ms).toMatch(/^\d+$/);
+  });
+
+  it('reports one failure for a call that ran out of retries, with the number of tries', async () => {
+    const { client, onFailure } = watched(Array.from({ length: 4 }, () => googleError(503, 'UNAVAILABLE')));
+    await expect(client.get(`${DRIVE_API}/file-id`)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ api: 'drive', method: 'GET', status: '503', tries: '4' });
+  });
+
+  it('reports nothing when a retry succeeds', async () => {
+    const { client, onFailure } = watched([googleError(503, 'UNAVAILABLE'), json(200, { ok: 1 })]);
+    await client.get(`${DRIVE_API}/file-id`);
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it('reports a 404 as not_found', async () => {
+    const { client, onFailure } = watched([googleError(404, 'NOT_FOUND')]);
+    await expect(client.get(`${DRIVE_API}/file-id`)).rejects.toBeInstanceOf(GoogleApiError);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ kind: 'not_found', status: '404' });
+  });
+
+  it('reports a token that is unavailable, with no status and no tries', async () => {
+    const { client, onFailure, fetch } = watched([], async () => { throw new TokenUnavailable(); });
+    await expect(client.get(`${SHEETS_API}/abc`)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ api: 'sheets', status: '0', tries: '0', kind: 'unavailable' });
+  });
+
+  it('reports a second 401 as auth, and nothing when the refreshed token works', async () => {
+    let n = 0;
+    const failed = watched([googleError(401, 'UNAUTHENTICATED'), googleError(401, 'UNAUTHENTICATED')], async () => `token-${++n}`);
+    await expect(failed.client.get(`${SHEETS_API}/abc`)).rejects.toMatchObject({ kind: 'auth' });
+    expect(failed.onFailure).toHaveBeenCalledTimes(1);
+    expect(failed.onFailure.mock.calls[0]![0]).toMatchObject({ kind: 'auth', status: '401', tries: '2' });
+
+    const worked = watched([googleError(401, 'UNAUTHENTICATED'), json(200, { ok: 1 })]);
+    await worked.client.get(`${SHEETS_API}/abc`);
+    expect(worked.onFailure).not.toHaveBeenCalled();
+  });
+
+  it('reports an unexpected fetch error and throws that same error', async () => {
+    const boom = new Error('boom');
+    const { client, onFailure } = watched([boom]);
+    await expect(client.get(`${SHEETS_API}/abc`)).rejects.toBe(boom);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]![0]).toMatchObject({ kind: 'unexpected', status: '0', tries: '1' });
+  });
+
+  it('still throws its own error when the hook throws', async () => {
+    const onFailure = vi.fn(() => { throw new Error('log is down'); });
+    const { client } = setup([googleError(503, 'UNAVAILABLE')], undefined, { onFailure });
+    await expect(client.post(`${SHEETS_API}/abc`, {})).rejects.toMatchObject({ name: 'GoogleApiError', kind: 'unavailable', status: 503 });
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds neither the URL, the token nor the response body', async () => {
+    const { client, onFailure } = watched(
+      [json(404, { error: { code: 404, message: 'secret-ish detail', status: 'NOT_FOUND' } })], async () => 'ya29.secret',
+    );
+    await client.get(`${DRIVE_API}/file-id-123?q=name%3D%27Acme%27`).catch(() => undefined);
+    const text = JSON.stringify(onFailure.mock.calls[0]![0]);
+    expect(text).not.toMatch(/file-id-123|googleapis|ya29|secret-ish|Acme/);
   });
 });

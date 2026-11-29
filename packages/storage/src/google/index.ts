@@ -1,4 +1,5 @@
 export { GoogleClient, GoogleApiError, SHEETS_API, DRIVE_API } from './client';
+export type { GoogleCallFailure } from './client';
 export { columnLetter, quoteTab, tabRange, cellRange, rowRange } from './a1';
 export { createSheetMetaCache } from './meta-cache';
 export type { SheetMeta, SheetMetaCache } from './meta-cache';
