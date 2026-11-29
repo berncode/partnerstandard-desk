@@ -147,7 +147,7 @@ export function stepperHint(p: Partner, readOnly: boolean): string | null {
     case 'closed':
       return COPY.REOPEN_BEFORE_STEP;
     case 'signed':
-      return `${COPY.ONE_STAGE} ${COPY.NO_BACK_TO_RECRUITMENT}`;
+      return `${COPY.STAGE_MOVES_HINT} ${COPY.NO_BACK_TO_RECRUITMENT}`;
     case 'exited':
       return null;
   }

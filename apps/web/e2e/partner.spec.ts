@@ -122,7 +122,7 @@ test('after signing a stage moves one back or forward, never back to Recruitment
   await expect(tab(page, 'Reseller')).toHaveAttribute('aria-selected', 'true');
   await expect(stages(page).getByRole('button', { name: 'Recruitment' })).toHaveCount(0);
   await expect(stages(page).getByRole('button', { name: 'Expansion' })).toBeDisabled();
-  await expect(page.getByText("Move one stage at a time. A signed partner can't go back to recruitment.")).toBeVisible();
+  await expect(page.getByText("Move one stage at a time, or to Exit from any stage. A signed partner can't go back to recruitment.")).toBeVisible();
 
   await stages(page).getByRole('button', { name: 'Growth' }).click();
   await expect(current(stages(page))).toContainText('Growth');

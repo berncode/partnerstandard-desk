@@ -43,11 +43,15 @@ export function checkSign(p: Partner): RuleResult {
   return p.closed === null ? OK : refuse(COPY.REOPEN_BEFORE_SIGNING);
 }
 
-/** After signing, a partner moves one stage at a time among onboarding to exit, until the exit is done. */
+/**
+ * After signing, a partner moves one stage at a time among onboarding to exit, until the exit is done. Exit can be started
+ * from any stage, and a partner in Exit can go back to any stage but recruitment (owner, 2026-11-29).
+ */
 export function checkStage(p: Partner, to: Stage): RuleResult {
   if (p.signedDate === null) return refuse(COPY.SIGN_BEFORE_STAGE);
   if (p.exitedDate !== null) return refuse(COPY.ALREADY_EXITED);
   if (to === 'recruitment') return refuse(COPY.NO_BACK_TO_RECRUITMENT);
+  if (to === 'exit' || p.stage === 'exit') return OK;
   return Math.abs(STAGES.indexOf(to) - STAGES.indexOf(p.stage)) > 1 ? refuse(COPY.ONE_STAGE) : OK;
 }
 
