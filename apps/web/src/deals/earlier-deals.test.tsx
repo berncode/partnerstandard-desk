@@ -83,7 +83,7 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('lists the open deals that are only here from the page, by customer, and asks Twenty nothing until Look up is pressed', async () => {
+  it('lists the open deals that are only here from the page, by customer, and asks Twenty nothing until Look up is pressed; no Create before it (F4)', async () => {
     const { load } = setup();
     const panel = await region();
     expect(panel).toHaveTextContent(COPY.EARLIER_INTRO('Twenty'));
@@ -99,7 +99,8 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
     expect(lookUpButton()).toBeEnabled();
     expect(screen.queryByRole('button', { name: COPY.EARLIER_LINK })).toBeNull();
     expect(screen.queryByText(COPY.EARLIER_NO_MATCH('Twenty'))).toBeNull();
-    expect(within(northwind!).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeInTheDocument();
+    // Create waits for the lookup: a deal Twenty has already would go into the sellers' pipeline twice (ruling F4).
+    expect(screen.queryByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(load).not.toHaveBeenCalled();
   });
@@ -140,13 +141,15 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
     expect(screen.queryByText('Rollout')).toBeNull();
   });
 
-  it('creates a deal in Twenty from a row that was never looked up, and the row leaves; the panel goes with the last one', async () => {
+  it('creates a deal in Twenty from a row once it was looked up, and the row leaves; the panel goes with the last one (F4)', async () => {
     const { create, load, user } = setup({ deals: [DEALS[1]!] });
+    expect(within(await rowOf('Contoso')).queryByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeNull();
+    await lookUp(user);
+    expect(load).toHaveBeenCalledTimes(1);
     const contoso = await rowOf('Contoso');
     await user.click(within(contoso).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') }));
     expect(create).toHaveBeenCalledWith({ dealId: 'd_ear002' });
     await waitFor(() => expect(screen.queryByRole('region', { name: COPY.EARLIER_TITLE('Twenty') })).toBeNull());
-    expect(load).not.toHaveBeenCalled();
   });
 
   it('a refused link says why and keeps the row, ready for another try', async () => {
@@ -165,6 +168,7 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
   it('a write that throws says it failed', async () => {
     const create = vi.fn(async () => { throw new Error('network'); });
     const { user } = setup({ create });
+    await lookUp(user);
     await user.click(within(await rowOf('Contoso')).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.ACTION_FAILED));
   });
@@ -172,6 +176,7 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
   it('while a row’s write is on its way, its buttons wait', async () => {
     const create = vi.fn(() => new Promise<never>(() => {}));
     const { user } = setup({ create });
+    await lookUp(user);
     const contoso = await rowOf('Contoso');
     await user.click(within(contoso).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') }));
     expect(within(contoso).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeDisabled();
@@ -187,10 +192,14 @@ describe('EarlierDeals: the open deals that were here before Twenty', () => {
     await region();
     await lookUp(user);
     expect(await rowOf('Contoso')).toHaveTextContent(COPY.EARLIER_NO_MATCH('Twenty'));
+    // A row not looked up yet has neither Link nor Create (F4).
     expect(within(await rowOf('Northwind')).queryByRole('button', { name: COPY.EARLIER_LINK })).toBeNull();
+    expect(within(await rowOf('Northwind')).queryByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeNull();
+    expect(within(await rowOf('Contoso')).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: COPY.EARLIER_MORE }));
     expect(load).toHaveBeenLastCalledWith({ after: 'd_ear002' });
     await waitFor(async () => expect(within(await rowOf('Northwind')).getByRole('button', { name: COPY.EARLIER_LINK })).toBeInTheDocument());
+    expect(within(await rowOf('Northwind')).getByRole('button', { name: COPY.EARLIER_CREATE('Twenty') })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.EARLIER_MORE })).toBeNull();
   });
 

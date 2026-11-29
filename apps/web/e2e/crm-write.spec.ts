@@ -278,8 +278,11 @@ test.describe('writing to Twenty', () => {
     await page.goto('/deals');
     const earlier = main(page).getByRole('region', { name: COPY.EARLIER_TITLE(TWENTY) });
     const before = earlier.getByTestId('earlier-deal').filter({ hasText: LINDENHOF.name });
-    await expect(before.getByRole('button', { name: COPY.EARLIER_CREATE(TWENTY) })).toBeVisible();
+    // Create waits for the lookup (ruling F4): before it, nothing says what Twenty has at the customer.
+    await expect(before).toBeVisible();
+    await expect(before.getByRole('button', { name: COPY.EARLIER_CREATE(TWENTY) })).toHaveCount(0);
     await earlier.getByRole('button', { name: COPY.EARLIER_LOOK_UP(TWENTY) }).click();
+    await expect(before.getByRole('button', { name: COPY.EARLIER_CREATE(TWENTY) })).toBeVisible();
     const match = before.getByRole('listitem').filter({ hasText: 'Bakery ovens' });
     const linkedEarlier = actionAnswer(page, `"crmDealId":"${OVENS_DEAL}"`);
     await match.getByRole('button', { name: COPY.EARLIER_LINK, exact: true }).click();

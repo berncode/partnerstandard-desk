@@ -1,11 +1,11 @@
 'use client';
 
 // The open deals Desk had before the CRM was connected (part 2, the design's one-time step), on the owner's Deals page
-// while it is connected: listed from the book the page holds, each to create in the CRM, or to link to one of the CRM's
-// deals at its customer (one that names no partner, or this one); a deal left here stays in Desk only. The CRM is asked
-// what it has only when the person presses Look up (`crmEarlierDeals`, 10 deals a call, about 20 requests), then 10 more
-// on request: a lookup on every visit would spend Twenty's 100 requests a minute, and the person's own writes and the
-// 15-minute read would fail (review I1). A row leaves once its deal shows a CRM deal: the page takes the file a link or a
+// while it is connected: listed from the book the page holds, each, once looked up, to create in the CRM, or to link to
+// one of the CRM's deals at its customer (one that names no partner, or this one); a deal left here stays in Desk only.
+// The CRM is asked what it has only when the person presses Look up (`crmEarlierDeals`, 10 deals a call, about 20
+// requests), then 10 more on request: a lookup on every visit would spend Twenty's 100 requests a minute, and the
+// person's own writes and the 15-minute read would fail (review I1). A row leaves once its deal shows a CRM deal: the page takes the file a link or a
 // create answers. Won and lost deals are history and never listed.
 import type { CustomerMatches } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook } from '@partner-desk/core';
@@ -122,11 +122,14 @@ export function EarlierDeals({ crm, deals, currency, partners, load, link, creat
                   </p>
                   <p className="text-xs text-ink-3">{partner ? `${partner.company} · ${PARTNER_TYPE_LABELS[partner.partnerType]}` : COPY.DEALS_REMOVED_PARTNER}</p>
                 </div>
-                {/* Create needs no lookup: Desk finds or adds the customer and the partner there itself. */}
-                <Button size="sm" className="h-7" disabled={waiting} aria-busy={writing === deal.id || undefined}
-                  onClick={() => void write(deal.id, () => create({ dealId: deal.id }))}>
-                  {COPY.EARLIER_CREATE(crm)}
-                </Button>
+                {/* Only once the row was looked up (ruling F4): before it, nothing says what Twenty has at the customer, and a
+                    deal there already would go into the sellers' pipeline a second time. */}
+                {matches && (
+                  <Button size="sm" className="h-7" disabled={waiting} aria-busy={writing === deal.id || undefined}
+                    onClick={() => void write(deal.id, () => create({ dealId: deal.id }))}>
+                    {COPY.EARLIER_CREATE(crm)}
+                  </Button>
+                )}
               </div>
               {/* Not looked up yet: nothing to say of the CRM. [builder's call] A deal with no website (or a free mail one)
                   was looked up nowhere: no line, only Create. Costs if wrong: one line saying why. */}
