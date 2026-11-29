@@ -107,7 +107,8 @@ describe('mapLinkChange', () => {
     expect(out).toMatchObject({ undoToken: expect.any(String), snapshot: { lastProgressAt: '2026-10-29T10:00:00.000Z' } });
     const producedAt = out.snapshot.value.activities.find((a) => a.id === ids.theirs)!.updatedAt;
     const back = await mapLinkChange({
-      mapId, change: { kind: 'update', entity: 'activity', id: ids.theirs, patch: { status: 'not_started' }, expectedUpdatedAt: producedAt },
+      mapId,
+      change: { kind: 'update', entity: 'activity', id: ids.theirs, patch: { status: 'not_started', completedDate: null }, expectedUpdatedAt: producedAt },
       undo: { token: out.undoToken },
     });
     expect(back).toMatchObject({ ok: true, snapshot: { lastProgressAt: replaced } });

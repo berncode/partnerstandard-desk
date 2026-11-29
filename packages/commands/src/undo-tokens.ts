@@ -1,7 +1,7 @@
 // An Undo's token (issue 16, coordinator 2026-11-29): what a save's Undo may put back, signed by the server, so a page
 // can only send back what its own save answered. HMAC-SHA256 with a key of its own, derived (HKDF) from the app secret
 // Desk already has (BETTER_AUTH_SECRET). Nothing is stored: the token carries its claims.
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { IsoDateTime } from '@partner-desk/core';
 import { z } from 'zod';
 
@@ -9,8 +9,20 @@ import { z } from 'zod';
 const LABEL = 'desk-undo-v1';
 /** How long a save's token puts anything back: far longer than the Undo toast stays. */
 export const UNDO_TOKEN_TTL_MS = 15 * 60_000;
+/**
+ * The longest token: room for every claim at its longest. [builder's call] 6,000 characters. Costs if wrong: none a
+ * person sees; a token is a few hundred characters.
+ */
+export const UNDO_TOKEN_MAX = 6000;
 /** payload.signature, both base64url: a SHA-256 signature is 43 characters. */
-const SHAPE = /^[A-Za-z0-9_-]{1,900}\.[A-Za-z0-9_-]{43}$/;
+const SHAPE = new RegExp(`^[A-Za-z0-9_-]{1,${UNDO_TOKEN_MAX - 44}}\\.[A-Za-z0-9_-]{43}$`);
+/** A SHA-256 digest in base64url (`patchDigest`). */
+const DIGEST = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * The longest "updated by" a token carries. [builder's call] 200 characters, as a MAP's own draft allows
+ * (`mapDraftSchema`). Costs if wrong: the Undo of a save on a row with a longer name stamps the row now, not as before.
+ */
+export const MAX_STAMP_NAME = 200;
 
 /** The key that signs Undo tokens, from the app secret. The same secret gives the same key on every instance. */
 export const undoTokenKey = (secret: string): Uint8Array => new Uint8Array(hkdfSync('sha256', secret, new Uint8Array(0), LABEL, 32));
@@ -28,10 +40,21 @@ export interface UndoClaims {
   restore: IsoDateTime;
   /** When the save was made, in epoch milliseconds. */
   issuedAt: number;
+  /**
+   * For an update of an activity checked against its stamp: the stamp the row had before the save, which its Undo puts
+   * back (final review, 2026-11-29). Signed at the save, so an Undo can't name another.
+   */
+  before?: { updatedAt: string | null; updatedBy: string | null };
+  /** For a link holder's update: the digest (`patchDigest`) of the one patch its Undo may send, the save's inverse. */
+  inverse?: string;
 }
 
+/**
+ * The claims of format 2 (final review, 2026-11-29). A format 1 token, from a page left open over the deploy, opens to
+ * nothing: its Undo still takes the change back, and puts no date back, as a token past its 15 minutes.
+ */
 const claimsSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(2),
   m: z.string().min(1).max(64),
   a: z.string().min(1).max(200),
   k: z.enum(['delete', 'update', 'updateInfo']),
@@ -39,13 +62,19 @@ const claimsSchema = z.object({
   w: z.iso.datetime(),
   r: z.iso.datetime(),
   t: z.number().int().nonnegative(),
+  // A stored stamp in another format still opens: the row gets back what it had.
+  b: z.object({ t: z.string().max(64).nullable(), n: z.string().max(MAX_STAMP_NAME).nullable() }).strict().optional(),
+  p: z.string().regex(DIGEST).optional(),
 }).strict();
 
 const signatureOf = (key: Uint8Array, payload: string): string => createHmac('sha256', key).update(payload).digest('base64url');
 
 export function signUndoToken(key: Uint8Array, claims: UndoClaims): string {
-  const { mapId, actor, kind, row, wrote, restore, issuedAt } = claims;
-  const json = JSON.stringify({ v: 1, m: mapId, a: actor, k: kind, e: row, w: wrote, r: restore, t: issuedAt });
+  const { mapId, actor, kind, row, wrote, restore, issuedAt, before, inverse } = claims;
+  const json = JSON.stringify({
+    v: 2, m: mapId, a: actor, k: kind, e: row, w: wrote, r: restore, t: issuedAt,
+    ...(before ? { b: { t: before.updatedAt, n: before.updatedBy } } : {}), ...(inverse !== undefined ? { p: inverse } : {}),
+  });
   const payload = Buffer.from(json, 'utf8').toString('base64url');
   return `${payload}.${signatureOf(key, payload)}`;
 }
@@ -66,6 +95,18 @@ export function openUndoToken(key: Uint8Array, token: string): UndoClaims | null
   }
   const parsed = claimsSchema.safeParse(json);
   if (!parsed.success) return null;
-  const { m, a, k, e, w, r, t } = parsed.data;
-  return { mapId: m, actor: a, kind: k, row: e, wrote: w, restore: r, issuedAt: t };
+  const { m, a, k, e, w, r, t, b, p } = parsed.data;
+  return {
+    mapId: m, actor: a, kind: k, row: e, wrote: w, restore: r, issuedAt: t,
+    ...(b ? { before: { updatedAt: b.t, updatedBy: b.n } } : {}), ...(p !== undefined ? { inverse: p } : {}),
+  };
+}
+
+/**
+ * The digest of a patch: its keys in order, a missing value as null. A link holder's token carries its inverse's, so
+ * their Undo puts the dates back only when it is that inverse; the token carries no plan text.
+ */
+export function patchDigest(patch: Record<string, unknown>): string {
+  const entries = Object.keys(patch).sort().map((key) => [key, patch[key] ?? null]);
+  return createHash('sha256').update(JSON.stringify(entries)).digest('base64url');
 }

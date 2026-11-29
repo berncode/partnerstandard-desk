@@ -192,8 +192,11 @@ describe('changePlanInView: the plan link’s rules hold', () => {
     w.deps.clock = () => '2026-11-27T10:01:00.000Z';
     const back = value(await changePlanInView(w.deps, w.lena, {
       mapId: w.ids.litMap,
-      change: { kind: 'update', entity: 'activity', id: w.ids.theirs, patch: { status: before.status }, expectedUpdatedAt: done.lastProgressAt },
-      undo: { token: done.undoToken, row: { updatedAt: before.updatedAt, updatedBy: before.updatedBy } },
+      change: {
+        kind: 'update', entity: 'activity', id: w.ids.theirs, patch: { status: before.status, completedDate: before.completedDate },
+        expectedUpdatedAt: done.lastProgressAt,
+      },
+      undo: { token: done.undoToken },
     }));
     expect(back.lastProgressAt).toBe(NOW);
     expect((await w.deps.directory.map(w.ids.litMap))!.lastChangeAt).toBe(NOW);
