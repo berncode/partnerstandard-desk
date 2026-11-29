@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
 import type { CrmAdapter, CrmCursor, CrmDeal, CrmResult } from '@partner-desk/core';
@@ -835,5 +837,100 @@ describe('the Twenty adapter’s writes', () => {
     expect(await crm.setPartner('deal-a', null, past)).toEqual(unreachable);
     expect(await crm.trashDeal('deal-a', past)).toEqual(unreachable);
     expect(fake.requests).toEqual([]);
+  });
+});
+
+describe('the Twenty adapter reads the real answers of Twenty 2.50.1 (live check 2026-11-29)', () => {
+  const real = (name: string): { status: number; body: unknown } =>
+    JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf8')) as { status: number; body: unknown };
+  const PARTNER_ID = 'e248f86c-6654-4071-bc5f-ce27a77ff9be';
+  const CUSTOMER_ID = '53545667-c189-45a3-af21-179fed0d383a';
+  const DEAL_ID = 'ef615ea8-b026-49f2-8b46-4b51121b9422';
+  const notFound = { ok: false, error: 'not_found', message: COPY.CRM_UNREACHABLE('Twenty') };
+
+  /** A Twenty that answers every `/rest` call with one recorded answer (a read of one deal by its id is a 404). */
+  async function replay(name: string): Promise<CrmAdapter> {
+    const { status, body } = real(name);
+    const server: Server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://replay');
+      const json = (code: number, answer: unknown) => void res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+      if (url.pathname === '/client-config') return json(200, { appVersion: 'v2.50.1' });
+      if (req.method === 'GET' && /^\/rest\/opportunities\/[^/]+$/.test(url.pathname)) return json(404, {});
+      return json(status, body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    replays.push(server);
+    const { port } = server.address() as AddressInfo;
+    return createTwentyAdapter({ baseUrl: `http://127.0.0.1:${port}`, key: 'replay-key', allowPrivate: true });
+  }
+  const replays: Server[] = [];
+  afterEach(async () => {
+    await Promise.all(replays.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+  });
+
+  it('createCompany reads a company made without a website, and the second one too', async () => {
+    for (const name of ['create-company-no-domain', 'create-company-no-domain-second']) {
+      const crm = await replay(name);
+      const body = real(name).body as { data: { createCompany: { id: string; name: string } } };
+      expect(await crm.createCompany({ name: body.data.createCompany.name, website: '' }))
+        .toEqual({ ok: true, value: { id: body.data.createCompany.id, name: body.data.createCompany.name, website: '' } });
+    }
+  });
+
+  it('createDeal reads a deal made without a customer and without an amount: no company, no amount', async () => {
+    const crm = await replay('create-opportunity-bare');
+    const made = must(await crm.createDeal({ name: 'Desk check deal bare 084207 (test)', companyId: null, partnerCompanyId: PARTNER_ID, stage: 'NEW', amount: null }));
+    expect(made).toMatchObject({ id: '53f7eccc-e18a-4fc9-94d0-363507784d0c', company: null, amount: null, stage: 'NEW', partnerCompanyIds: [PARTNER_ID], deletedAt: null });
+  });
+
+  it('createDeal reads a full create, which carries no related objects: the customer by id, the amount from micros', async () => {
+    const crm = await replay('create-opportunity-full');
+    const made = must(await crm.createDeal({
+      name: 'Desk check deal p2 084207 (test)', companyId: CUSTOMER_ID, partnerCompanyId: PARTNER_ID, stage: 'NEW', amount: { value: 12345.67, currency: 'EUR' },
+    }));
+    expect(made).toMatchObject({ company: { id: CUSTOMER_ID }, partnerCompanyIds: [PARTNER_ID], stage: 'NEW', amount: { value: 12345.67, currency: 'EUR' } });
+  });
+
+  it('dealsAt reads the company’s deals with depth=1: the deal with its partner’s name and its customer', async () => {
+    const crm = await replay('opportunities-at-company');
+    const deals = must(await crm.dealsAt(CUSTOMER_ID));
+    expect(deals).toEqual([expect.objectContaining({
+      id: DEAL_ID, partnerCompanyIds: [PARTNER_ID], partnerName: 'Desk check partner p2 084207 (test)', stage: 'NEW',
+      company: expect.objectContaining({ id: CUSTOMER_ID, name: 'Desk check customer p2 084207 (test)', website: 'desk-check-p2-customer-084207.example' }),
+      amount: { value: 12345.67, currency: 'EUR' }, deletedAt: null,
+    })]);
+  });
+
+  it('setPartner(id, null) reads the answer of a cleared partner: the deal with no partner', async () => {
+    const crm = await replay('clear-partner');
+    expect(must(await crm.setPartner(DEAL_ID, null))).toMatchObject({ id: DEAL_ID, partnerCompanyIds: [], deletedAt: null, stage: 'NEW' });
+  });
+
+  it('trashDeal reads a soft delete as ok, and a second one, one of a missing deal and a change of a missing deal as not found', async () => {
+    expect(await (await replay('soft-delete')).trashDeal(DEAL_ID)).toEqual({ ok: true, value: null });
+    expect(await (await replay('soft-delete-again')).trashDeal(DEAL_ID)).toEqual(notFound);
+    expect(await (await replay('soft-delete-missing')).trashDeal('00000000-0000-4000-8000-000000000000')).toEqual(notFound);
+    expect(await (await replay('patch-missing')).setPartner('00000000-0000-4000-8000-000000000000', PARTNER_ID)).toEqual(notFound);
+  });
+
+  it('createCompany with a website a company in the trash holds is a conflict, in the words for it', async () => {
+    const crm = await replay('create-company-trashed-domain');
+    expect(await crm.createCompany({ name: 'Desk check again (test)', website: 'desk-check-p2-customer-084207.example' }))
+      .toEqual({ ok: false, error: 'conflict', message: COPY.CRM_IN_TRASH('Twenty', 'desk-check-p2-customer-084207.example') });
+  });
+
+  it('the test server changes a deal in the trash as Twenty does (200, deletedAt set), and setPartner still says not found', async () => {
+    const fake = await twenty();
+    await fake.seed.company(FABRIKAM);
+    fake.addPartnerRelation();
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', { partnerCompanyIds: [] }));
+    const crm = adapterOn(fake);
+    expect(await crm.trashDeal('deal-a')).toEqual({ ok: true, value: null });
+    const raw = await fetch(`${fake.url}/rest/opportunities/deal-a`, {
+      method: 'PATCH', headers: { authorization: `Bearer ${fake.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ partnerId: FABRIKAM.id }),
+    });
+    expect(raw.status).toBe(200);
+    expect(await raw.json()).toMatchObject({ data: { updateOpportunity: { id: 'deal-a', partnerId: FABRIKAM.id, deletedAt: expect.any(String) } } });
+    expect(await crm.setPartner('deal-a', null)).toEqual({ ok: false, error: 'not_found', message: COPY.CRM_UNREACHABLE('Twenty') });
   });
 });

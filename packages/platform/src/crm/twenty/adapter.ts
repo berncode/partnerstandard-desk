@@ -635,8 +635,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       const found: CrmDealAt[] = [];
       let after: string | null = null;
       for (let page = 0; page < DEALS_AT_MAX && found.length < DEALS_AT_MAX; page += 1) {
-        // Assumed until the part 2 live check: this list answers as list-page1.json does, and `partner` (depth=1) is
-        // the related company with its `name`, as in opportunity-depth1.json.
+        // Live check 2026-11-29 (opportunities-at-company.json): answers as list-page1.json does, and `partner`
+        // (depth=1) is the related company with its `name`.
         const out = await rest('GET', `/rest/opportunities?${query({
           filter: `companyId[eq]:"${companyId}"`, depth: '1', order_by: 'updatedAt[DescNullsLast]', limit: String(DEALS_AT_MAX - found.length),
           starting_after: after,
@@ -658,7 +658,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     // Twenty keeps a website without its scheme or `www.` (live check); a company with none is sent without one.
     async createCompany({ name, website }, deadline) {
       const domain = domainOf(website);
-      // Assumed until the part 2 live check: a company sent without `domainName` is made with none, and several such can be.
+      // Live check 2026-11-29 (create-company-no-domain.json, ...-second.json): sent without `domainName`, a company is made with none (201), and several can be.
       const body = { name, ...(domain === null ? {} : { domainName: { primaryLinkUrl: domain } }) };
       const out = await restRaw('POST', '/rest/companies', body, undefined, leftOf(deadline));
       if (!out.ok) return out;
@@ -682,7 +682,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       const micros = input.amount === null ? null : Math.round(input.amount.value * 1_000_000);
       if (micros !== null && !Number.isSafeInteger(micros)) return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
       const left = leftOf(deadline);
-      // Assumed until the part 2 live check: a deal sent without `companyId` or `amount` is made with none.
+      // Live check 2026-11-29 (create-opportunity-bare.json): sent without `companyId` or `amount`, a deal is made with none (201).
       const out = await restRaw('POST', '/rest/opportunities', {
         name: input.name, stage: input.stage, ...(input.companyId === null ? {} : { companyId: input.companyId }), partnerId: input.partnerCompanyId,
         ...(input.amount === null ? {} : { amount: { amountMicros: micros, currencyCode: input.amount.currency } }),
@@ -710,8 +710,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
      */
     async setPartner(dealId, partnerCompanyId, deadline) {
       if (!ID.test(dealId) || (partnerCompanyId !== null && !ID.test(partnerCompanyId))) return notFound();
-      // Assumed until the part 2 live check: `{ partnerId: null }` clears the partner and answers as any change does
-      // (update-opportunity.json); a change of a deal Twenty doesn't have, or has in the trash, is a 404.
+      // Live check 2026-11-29 (clear-partner.json, patch-missing.json): `{ partnerId: null }` clears the partner and answers
+      // as any change; a missing deal is a 404, and one in the trash is changed and answered with its `deletedAt` set.
       const out = await rest('PATCH', `/rest/opportunities/${encodeURIComponent(dealId)}`, { partnerId: partnerCompanyId }, undefined, leftOf(deadline));
       if (!out.ok) return out;
       const record = written(out.value, 'updateOpportunity');
@@ -726,8 +726,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
      */
     async trashDeal(dealId, deadline) {
       if (!ID.test(dealId)) return notFound();
-      // Assumed until the part 2 live check: a soft delete answers 2xx (its body is never read), and 404 for a deal
-      // Twenty doesn't have or has in the trash already.
+      // Live check 2026-11-29 (soft-delete.json, soft-delete-again.json, soft-delete-missing.json): 200 (its body is
+      // never read), and 404 for a deal Twenty doesn't have or has in the trash already.
       const out = await restRaw('DELETE', `/rest/opportunities/${encodeURIComponent(dealId)}?soft_delete=true`, undefined, undefined, leftOf(deadline));
       if (!out.ok) return out;
       return succeeded(out.value) ? ok(null) : failureOf(out.value);

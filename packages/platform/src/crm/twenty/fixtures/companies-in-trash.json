@@ -1,0 +1,62 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "companies": [
+        {
+          "id": "53545667-c189-45a3-af21-179fed0d383a",
+          "createdAt": "2026-11-29T13:12:04.148Z",
+          "updatedAt": "2026-11-29T13:12:05.534Z",
+          "deletedAt": "2026-11-29T13:12:05.534Z",
+          "name": "Desk check customer p2 084207 (test)",
+          "address": {
+            "addressStreet1": "",
+            "addressStreet2": "",
+            "addressCity": "",
+            "addressPostcode": "",
+            "addressState": "",
+            "addressCountry": "",
+            "addressLat": null,
+            "addressLng": null
+          },
+          "linkedinLink": {
+            "primaryLinkLabel": "",
+            "primaryLinkUrl": "",
+            "secondaryLinks": []
+          },
+          "annualRevenue": {
+            "amountMicros": null,
+            "currencyCode": null
+          },
+          "createdBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "updatedBy": {
+            "source": "API",
+            "workspaceMemberId": null,
+            "name": "PartnerStandard Desk",
+            "context": {}
+          },
+          "domainName": {
+            "primaryLinkLabel": "",
+            "primaryLinkUrl": "desk-check-p2-customer-084207.example",
+            "secondaryLinks": []
+          },
+          "position": -11,
+          "accountOwnerId": null,
+          "searchVector": "'084207':5 'check':2 'customer':3 'desk':1 'desk-check-p2-customer-084207.example':7 'p2':4 'test':6"
+        }
+      ]
+    },
+    "totalCount": 1,
+    "pageInfo": {
+      "startCursor": "eyJpZCI6IjUzNTQ1NjY3LWMxODktNDVhMy1hZjIxLTE3OWZlZDBkMzgzYSJ9",
+      "endCursor": "eyJpZCI6IjUzNTQ1NjY3LWMxODktNDVhMy1hZjIxLTE3OWZlZDBkMzgzYSJ9",
+      "hasNextPage": false,
+      "hasPreviousPage": false
+    }
+  }
+}
