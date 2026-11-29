@@ -140,8 +140,10 @@ test.describe('connecting Twenty', () => {
     // A new key, at the same address: the connection keeps its match, and the next run reads on from where it was.
     twenty.useKey('renewed-twenty-key-for-tests-0001');
     await twenty.seed.update('22222222-2222-4222-8222-222222222221', { stage: 'MEETING' });
+    // With a refused key the form offers Disconnect too (ruling F5): "Connect" is named exactly beside it.
+    await expect(crm.getByRole('button', { name: COPY.CRM_DISCONNECT, exact: true })).toBeVisible();
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
-    await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();
+    await crm.getByRole('button', { name: COPY.CRM_CONNECT, exact: true }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
     await expect(crm.getByText(COPY.CRM_KEY_SHOWN('0001'))).toBeVisible();
     await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE })).toHaveCount(0);
