@@ -87,8 +87,9 @@ export function RegistrationRow({ row, page, today, who }: { row: MyRegistration
       </div>
       <p className="text-xs text-ink-3">{who ?? COPY.REGISTERED_ON(dayLabel(row.registeredOn))}</p>
       <Standing row={row} page={page} today={today} />
-      {/* Only the person's own list (no `who`) and only while the row waits: the company-wide list names who registered it. */}
-      {who === undefined && row.state === 'waiting' && row.updatedAt !== undefined && <WithdrawRegistration id={row.id} updatedAt={row.updatedAt} />}
+      {/* Only the person's own rows, while they wait: those carry their stamp, in their own list and in the company-wide
+          list that takes its place (ruling F3); no other row has one. */}
+      {row.state === 'waiting' && row.updatedAt !== undefined && <WithdrawRegistration id={row.id} updatedAt={row.updatedAt} />}
     </>
   );
   const ROW = 'grid gap-0.5 px-3 py-2';

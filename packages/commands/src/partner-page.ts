@@ -71,10 +71,10 @@ export interface MyRegistration {
   /** An accepted registration whose deal is in the book; else null (waiting, declined, or the deal removed). */
   deal: RegistrationDeal | null;
   /**
-   * Only in the person's own list: the row's stamp while it waits (the time it was registered), else null. It is what
+   * Only on the person's own rows: the row's stamp while it waits (the time it was registered), else null. It is what
    * Withdraw names, so a row the company answered meanwhile is refused. [builder's call] Never answered once the row is
-   * answered, so a change's time stays unseen, and never in the company's list (the field is left out there). Costs if
-   * wrong: one optional field and one option.
+   * answered, so a change's time stays unseen. In the company's list (ruling F3) only on the person's own waiting rows,
+   * while Register deals is ticked; left out of every other row there. Costs if wrong: one optional field and one option.
    */
   updatedAt?: IsoDateTime | null;
 }

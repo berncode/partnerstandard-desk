@@ -1,7 +1,8 @@
 'use client';
 
-// "Withdraw" on a waiting registration of the person's own list: it asks in the row first (no dialog), then takes the
-// registration back. The row leaves with the page read again, which is how every change on this page shows.
+// "Withdraw" on a waiting registration of the person's own, in their own list or the company-wide one (ruling F3): it
+// asks in the row first (no dialog), then takes the registration back. The row leaves with the page read again, which is
+// how every change on this page shows.
 import { COPY } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';

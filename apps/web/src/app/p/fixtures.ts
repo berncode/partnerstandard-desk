@@ -33,9 +33,11 @@ export const sharedDeal = (over: Partial<SharedDeal> = {}): SharedDeal => ({
   broughtBy: 'partner', ourOwner: 'Anna', partnerOwnerName: 'Lena Ortiz', nextStep: 'Demo on Friday', mayChangeNextStep: false, lead: null, ...over,
 });
 
-export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => ({
-  ...registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null }), registeredByName: 'Lena Ortiz', ...over,
-});
+/** A row of the company's list: another person's as a rule, so without the stamp only the reader's own waiting rows carry (F3). */
+export const sharedRegistration = (over: Partial<SharedRegistration> = {}): SharedRegistration => {
+  const { updatedAt: _stamp, ...row } = registration({ id: 'dr_shared1', customer: 'Fourth Coffee', name: '', value: null });
+  return { ...row, registeredByName: 'Lena Ortiz', ...over };
+};
 
 export const sharedOf = (over: Partial<SharedDeals> = {}): SharedDeals => ({
   partnerName: 'Litware Group', currency: 'EUR', timeZone: 'Europe/Berlin', now: '2026-11-27T09:30:00.000Z',

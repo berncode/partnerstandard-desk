@@ -268,7 +268,7 @@ describe('the guide after personal links and deal registration', () => {
     expect(setUp[twenty + 1]).toBe(`${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
       + 'Paste a new key at the same address to connect again: the matches stay.');
     expect(section('your-partner').appDoes).toContain(
-      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} in ${ui(COPY.MY_REGISTRATIONS)}.`,
+      `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} beside it: in ${ui(COPY.MY_REGISTRATIONS)}, or in their company’s registrations where those take its place.`,
     );
   });
 

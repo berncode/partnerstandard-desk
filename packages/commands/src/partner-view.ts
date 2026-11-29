@@ -7,7 +7,8 @@
 // summary are opened by id through `readSharedCase` (cases.ts) and `readSentSummary` (review-links.ts).
 import {
   DEAL_STAGES, PARTNER_ACCESS, dealFlowOf, leadsOf, openStage, shownLead, sortDeals, viewKindsOf, type Currency, type CrmKind, type DealBook, type DealBroughtBy,
-  type DealFlowLeads, type DealStage, type DealStatus, type IsoDate, type IsoDateTime, type Partner, type PartnerAccess, type ShownLead, type ViewKind,
+  type DealFlowLeads, type DealStage, type DealStatus, type IsoDate, type IsoDateTime, type Partner, type PartnerAccess, type Registration, type ShownLead,
+  type ViewKind,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
@@ -166,10 +167,15 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
     const leads = leadsOf(book ? dealFlowOf(book, type.id) : null);
     return DEAL_STAGES.some((stage) => leads[stage] !== null) ? [{ partnerId: type.id, leads }] : [];
   });
+  // The person's own waiting rows carry their stamp, for Withdraw (ruling F3: their own registration, whichever list shows
+  // it), and only while Register deals is ticked, on the link row and in the session: Withdraw needs it. No other row
+  // does. [builder's call] An own row once answered carries none here (its own list answers null). Costs if wrong: none.
+  const mayWithdraw = s.link.access.includes('registerDeals') && s.named.access.includes('registerDeals');
+  const stamped = (r: Registration) => mayWithdraw && r.registeredById === s.person.id && r.state === 'waiting';
   const registrations: SharedRegistration[] = (book?.registrations ?? []).filter((r) => types.has(r.partnerId))
     .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
     // The deal's own row above has the next step: an accepted registration here shows none (plan decision 10).
-    .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false }), registeredByName: nameOf(r.registeredById) }));
+    .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false, stamp: stamped(r) }), registeredByName: nameOf(r.registeredById) }));
   const { currency } = await facts;
   const connection = await deps.crmConnections.forCompany(s.named.companyId);
   const crm = connection && connection.status !== 'off' && connection.userId === owner ? { kind: connection.kind, lastReadAt: connection.lastReadAt } : null;

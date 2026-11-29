@@ -212,10 +212,22 @@ describe('Withdraw', () => {
     expect(within(declined!).queryByRole('button', { name: 'Withdraw' })).toBeNull();
   });
 
-  it('never shows on a row that names who registered it', () => {
+  it('in the company-wide list, shows on the person’s own waiting row, which carries its stamp, and never on another’s (F3)', async () => {
+    const user = userEvent.setup();
+    mocks.withdraw.mockResolvedValue({ ok: true });
     const page = pageOf();
-    render(<ul><RegistrationRow row={registration()} page={page} today="2026-11-27" who="Registered by Ben Kim" /></ul>);
-    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    const { updatedAt: _stamp, ...others } = registration({ id: 'dr_bbbbbb', customer: 'Contoso' });
+    render(
+      <ul>
+        <RegistrationRow row={registration()} page={page} today="2026-11-27" who="Registered by Lena Ortiz on 27 Nov 2026" />
+        <RegistrationRow row={others} page={page} today="2026-11-27" who="Registered by Ben Kim on 27 Nov 2026" />
+      </ul>,
+    );
+    const [own, another] = screen.getAllByRole('listitem');
+    expect(within(another!).queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    await user.click(within(own!).getByRole('button', { name: 'Withdraw' }));
+    await user.click(within(own!).getByRole('button', { name: 'Withdraw' }));
+    expect(mocks.withdraw).toHaveBeenCalledWith({ id: 'dr_aaaaaa', expectedUpdatedAt: '2026-11-27T09:30:00.000Z' });
   });
 
   it('asks first, in the row, with Withdraw and Keep it; Keep it sends nothing', async () => {
