@@ -14,6 +14,23 @@ export class GoogleApiError extends Error {
   }
 }
 
+/**
+ * One failed call, for the server log: ids and numbers only. Never a token, a URL, a file name or a response body.
+ * `status` is "0" when Google was never reached or never answered; `tries` counts the requests sent.
+ */
+export interface GoogleCallFailure {
+  api: 'sheets' | 'drive' | 'other';
+  method: string;
+  status: string;
+  kind: GoogleErrorKind | 'unexpected';
+  tries: string;
+  ms: string;
+}
+
+/** Which Google API a URL belongs to, by name only: the address holds file ids. */
+const apiOf = (url: string): GoogleCallFailure['api'] =>
+  url.startsWith(SHEETS_API) ? 'sheets' : url.startsWith(DRIVE_API) ? 'drive' : 'other';
+
 export interface GoogleClientOptions {
   /** A current access token. Throws ReconnectRequired when the account must be reconnected, TokenUnavailable when it can't tell yet. */
   getAccessToken: () => Promise<string>;
@@ -29,6 +46,11 @@ export interface GoogleClientOptions {
   deadlineMs?: number;
   /** The clock the time budget is kept by. Tests pass a fake one. */
   now?: () => number;
+  /**
+   * Called once for every request that fails for good (never for one that succeeds after a retry). Whatever it does
+   * or throws, the request still throws its own error.
+   */
+  onFailure?: (failure: GoogleCallFailure) => void;
 }
 
 /** Only the fields this client reads. Google also sends code, message and status, which are never read or logged. */
@@ -94,7 +116,31 @@ export class GoogleClient {
     }
   }
 
+  /** Runs one request; if it fails for good, tells `onFailure` once and throws the same error. */
   private async request<T>(method: string, url: string, body: unknown, idempotent: boolean): Promise<T> {
+    const started = this.now();
+    const sent = { tries: 0 };
+    try {
+      return await this.send<T>(method, url, body, idempotent, sent);
+    } catch (error) {
+      this.report(error, method, url, sent.tries, started);
+      throw error;
+    }
+  }
+
+  private report(error: unknown, method: string, url: string, tries: number, started: number): void {
+    try {
+      const known = error instanceof GoogleApiError;
+      this.options.onFailure?.({
+        api: apiOf(url), method, status: String(known && tries > 0 ? error.status : 0), kind: known ? error.kind : 'unexpected',
+        tries: String(tries), ms: String(Math.max(0, Math.round(this.now() - started))),
+      });
+    } catch {
+      // A broken log must never change what the caller sees.
+    }
+  }
+
+  private async send<T>(method: string, url: string, body: unknown, idempotent: boolean, sent: { tries: number }): Promise<T> {
     let token = await this.token();
     let refreshedAfter401 = false;
     let attempt = 0; // retries spent; the 401 refresh does not count
@@ -103,6 +149,7 @@ export class GoogleClient {
     const fits = (ms: number) => this.now() + ms <= deadline;
     for (;;) {
       let response: Response;
+      sent.tries++;
       try {
         response = await this.fetchImpl(url, {
           method,

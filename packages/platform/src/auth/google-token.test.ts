@@ -141,3 +141,59 @@ describe('googleTokenProvider when the database doesn’t answer', () => {
     await expect(googleTokenProvider({ auth, db, userId: 'u_1' })()).rejects.toBeInstanceOf(ReconnectRequired);
   });
 });
+
+describe('googleTokenProvider onUnavailable', () => {
+  const tursoDown = (): never => { throw new Error('Turso is down'); };
+
+  it('names the account row when it can’t be read twice', async () => {
+    const { db, auth } = await setup({});
+    vi.spyOn(db, 'select').mockImplementation(tursoDown);
+    const onUnavailable = vi.fn();
+    await expect(googleTokenProvider({ auth, db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(TokenUnavailable);
+    expect(onUnavailable.mock.calls).toEqual([['account_row']]);
+  });
+
+  it('names the refresh when it fails because the database went away', async () => {
+    const { db, auth } = await setup({});
+    const real = db.select.bind(db);
+    vi.spyOn(db, 'select').mockImplementation(tursoDown).mockImplementationOnce(real);
+    const onUnavailable = vi.fn();
+    await expect(googleTokenProvider({ auth, db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(TokenUnavailable);
+    expect(onUnavailable.mock.calls).toEqual([['refresh']]);
+  });
+
+  it('names the tokeninfo check when Google’s answer doesn’t come', async () => {
+    const { db, auth } = await setup({ scope: 'openid,email,profile' });
+    const fetchFn = vi.fn<typeof fetch>(async () => Response.json({}, { status: 503 }));
+    const onUnavailable = vi.fn();
+    await expect(googleTokenProvider({ auth, db, userId: 'u_1', fetch: fetchFn, onUnavailable })()).rejects.toBeInstanceOf(TokenUnavailable);
+    expect(onUnavailable.mock.calls).toEqual([['tokeninfo']]);
+  });
+
+  it('is not called on success or on a reconnect', async () => {
+    const onUnavailable = vi.fn();
+    const ok = await setup({});
+    await expect(googleTokenProvider({ auth: ok.auth, db: ok.db, userId: 'u_1', onUnavailable })()).resolves.toBe('test-access-token');
+    const none = await setup();
+    await expect(googleTokenProvider({ auth: none.auth, db: none.db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(ReconnectRequired);
+    const refused = await setup({});
+    vi.spyOn(refused.auth.api, 'getAccessToken').mockRejectedValueOnce(new Error('refresh refused'));
+    await expect(googleTokenProvider({ auth: refused.auth, db: refused.db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(ReconnectRequired);
+    for (const fetchFn of [
+      vi.fn<typeof fetch>(async () => Response.json({ error: 'invalid_token' }, { status: 400 })),
+      vi.fn<typeof fetch>(async () => Response.json({ scope: 'openid' })),
+    ]) {
+      const noDrive = await setup({ scope: 'openid,email,profile' });
+      await expect(googleTokenProvider({ auth: noDrive.auth, db: noDrive.db, userId: 'u_1', fetch: fetchFn, onUnavailable })()).rejects.toBeInstanceOf(ReconnectRequired);
+    }
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('still throws TokenUnavailable when the hook throws', async () => {
+    const { db, auth } = await setup({});
+    vi.spyOn(db, 'select').mockImplementation(tursoDown);
+    const onUnavailable = vi.fn(() => { throw new Error('log is down'); });
+    await expect(googleTokenProvider({ auth, db, userId: 'u_1', onUnavailable })()).rejects.toBeInstanceOf(TokenUnavailable);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+  });
+});
