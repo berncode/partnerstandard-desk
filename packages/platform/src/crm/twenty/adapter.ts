@@ -6,11 +6,10 @@ import {
   companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeal, type CrmError, type CrmFailure, type CrmResult,
   type CrmSetup, type CrmStage,
 } from '@partner-desk/core';
-import { isIP } from 'node:net';
 import { crmRequest, type CrmResponse } from '../request';
 
 export interface TwentyOptions {
-  /** The address the person typed: where they open Twenty. Its client-config may name the API elsewhere on its site. */
+  /** The address the person typed: where they open Twenty. On Twenty's cloud, its client-config names the API's address. */
   baseUrl: string;
   key: string;
   /** A company server and the tests: http and private addresses. Hosted: never. */
@@ -168,21 +167,17 @@ function nameTaken(res: CrmResponse): boolean {
   });
 }
 
+/** Twenty's cloud: the app on a workspace's own name, the API on api.twenty.com. */
+const TWENTY_CLOUD = '.twenty.com';
+
 /**
- * Two host names of one site: the same name, or the same parent domain once the first label of each is dropped, with at
- * least two labels left (Twenty's cloud: `app.twenty.com` and `api.twenty.com`). An IP address only equals itself.
+ * Two host names that may share the key: the same name, or both on Twenty's cloud. Nothing else: a parent domain alone
+ * isn't one site (`acme.co.uk` and `evil.co.uk`, two apps on one hosting platform).
  */
 function sameSite(a: string, b: string): boolean {
   const bare = (host: string) => host.toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
   const [x, y] = [bare(a), bare(b)];
-  if (x === y) return true;
-  if (isIP(x) !== 0 || isIP(y) !== 0) return false;
-  const parent = (host: string) => {
-    const labels = host.split('.');
-    return labels.length >= 3 ? labels.slice(1).join('.') : null;
-  };
-  const [px, py] = [parent(x), parent(y)];
-  return px !== null && px === py;
+  return x === y || (x.endsWith(TWENTY_CLOUD) && y.endsWith(TWENTY_CLOUD));
 }
 
 /** The longest word of a company name, to search by: the name is then compared as Desk compares names. */
@@ -221,10 +216,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   }
 
   /**
-   * Where the /rest calls go, with the key: the API address client-config names, only when it is on the typed address's
-   * own site, in a form the typed one could have (http(s), https unless allowed, no user name). Anything else, a
-   * Twenty left on `SERVER_URL=http://localhost:3000` among them, gets the typed address: the key never goes to another
-   * site. crmRequest's guard checks the address at each call.
+   * Where the /rest calls go, with the key: the API address client-config names, only on the typed address's own host
+   * name or, both on Twenty's cloud, on another `*.twenty.com` name (`sameSite`), and in a form the typed one could have (http(s),
+   * https unless allowed, no user name). Anything else, a Twenty left on `SERVER_URL=http://localhost:3000` among them,
+   * gets the typed address: the key never goes to another site. crmRequest's guard checks the address at each call.
    */
   function apiOf(server: string): string {
     let named: URL;

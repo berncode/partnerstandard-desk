@@ -235,6 +235,26 @@ describe('the Twenty adapter', () => {
     expect((await readAll(adapterOn(fake), null, 1)).map((d) => d.id)).toEqual(['deal-a', 'deal-b']);
   });
 
+  it('on Twenty’s cloud, the app on a workspace’s name and the API on api.twenty.com, the key goes to the API', async () => {
+    // Plain http and names resolved to the local fakes: what counts is the host name.
+    const app = await twenty();
+    const api = await twenty();
+    const typed = `http://acme.twenty.com:${new URL(app.url).port}`;
+    app.config = { ...app.config, serverUrl: `http://api.twenty.com:${new URL(api.url).port}` };
+    const crm = adapterOn(app, { baseUrl: typed, resolve: async () => ['127.0.0.1'] });
+    expect(await crm.check()).toEqual({ ok: true, value: { version: '2.50.1' } });
+    expect(app.requests.map((r) => r.path)).toEqual(['/client-config']);
+    expect(api.requests.map((r) => r.path)).toEqual(['/rest/opportunities']);
+    expect(crm.dealUrl('deal-a')).toBe(`${typed}/object/opportunity/deal-a`);
+    // A name that only looks like Twenty's cloud is another site.
+    for (const serverUrl of [`http://api.twenty.com.evil.test:${new URL(api.url).port}`, `http://eviltwenty.com:${new URL(api.url).port}`]) {
+      app.config = { ...app.config, serverUrl };
+      const before = api.requests.length;
+      expect(await adapterOn(app, { baseUrl: typed, resolve: async () => ['127.0.0.1'] }).check()).toMatchObject({ ok: true });
+      expect({ serverUrl, api: api.requests.length - before }).toEqual({ serverUrl, api: 0 });
+    }
+  });
+
   it('a deal changed while the two lists are read is never lost: the trash is read first', async () => {
     const fake = await twenty();
     await fake.seed.deal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
@@ -335,9 +355,11 @@ describe('the Twenty adapter', () => {
     for (const [serverUrl, used] of [
       [`http://evil.test:${port(other)}`, app], [`http://crm.test.evil.example:${port(other)}`, app], ['http://localhost:3000', app],
       // A form the typed address couldn't have: another scheme, or a user name in it.
-      [`ftp://app.crm.test:${port(other)}/`, app], [`http://admin:pw@api.crm.test:${port(other)}`, app],
-      // The same site: the same name, or the same parent domain.
-      [`http://api.crm.test:${port(other)}/`, other], [`http://app.crm.test:${port(other)}`, other],
+      [`ftp://app.crm.test:${port(other)}/`, app], [`http://admin:pw@app.crm.test:${port(other)}`, app],
+      // Another name on the same parent domain, and Twenty's cloud named from an address that isn't on it.
+      [`http://api.crm.test:${port(other)}/`, app], [`http://api.twenty.com:${port(other)}`, app],
+      // The same name, on another port.
+      [`http://app.crm.test:${port(other)}/`, other],
     ] as const) {
       app.config = { ...app.config, serverUrl };
       const before = { app: restOn(app), other: restOn(other) };
