@@ -154,7 +154,9 @@ export const COPY = {
   CRM_DISCONNECT_TITLE: (crm: string) => `Disconnect ${crm}?`,
   CRM_DISCONNECT_TEXT: (crm: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field Partner too.`,
   CRM_DISCONNECTED: (crm: string) => `Disconnected from ${crm}.`,
-  CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: the matches stay, and PartnerStandard Desk reads every partner deal again.`,
+  CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.`,
+  /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
+  CRM_OTHER_ADDRESS: (crm: string, address: string) => `PartnerStandard Desk has deals from the ${crm} at ${address}. Connect that address again.`,
   CRM_CONNECT_AGAIN: 'Connect again',
   CRM_LOADING: 'Looking at Twenty…',
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */

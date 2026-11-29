@@ -174,8 +174,27 @@ describe('crmConnect', () => {
     expect((await bookOf(w)).deals.find((d) => d.crmId === 'opp-2')).toMatchObject({ stage: 'demo' });
   });
 
-  it('another address starts over: a new connection, not matched, read from the start', async () => {
+  it('another address is refused while the Deals file has deals from the CRM: nothing saved, nothing asked of it (ruling F1)', async () => {
     const w = await connected();
+    expect((await bookOf(w)).deals.filter((d) => d.crmId !== null)).toHaveLength(2);
+    const before = { ...connection(w) };
+    const requests = w.crm.requests;
+    const refusal = COPY.CRM_OTHER_ADDRESS('Twenty', ADDRESS);
+    expect(await connect(w, { baseUrl: 'https://twenty.example.org', key: 'other-key-5678' })).toEqual({
+      ok: false, error: 'invalid', message: refusal, fieldErrors: { baseUrl: refusal },
+    });
+    expect(w.deps.crmConnections.rows).toEqual([before]);
+    expect(w.crmFor).not.toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'https://twenty.example.org' }), expect.anything());
+    expect(w.crm.requests).toBe(requests);
+    expect(w.deps.events.events).toEqual([]);
+    // The same address, typed another way, is the same connection: only its key changes.
+    value(await connect(w, { baseUrl: ' https://CRM.example.com/ ', key: 'renewed-key-wxyz' }));
+    expect(w.deps.crmConnections.rows).toEqual([{ ...before, keyLast4: 'wxyz', key: 'renewed-key-wxyz' }]);
+  });
+
+  it('another address starts over when no deal came from the CRM: a new connection, not matched, read from the start', async () => {
+    const w = await connected({ deals: [] });
+    expect((await bookOf(w)).deals).toEqual([]);
     const before = connection(w);
     expect(await connect(w, { baseUrl: 'https://twenty.example.org', key: 'other-key-5678' })).toEqual({
       ok: true, value: { setup: expect.any(Object), matched: false },
@@ -936,8 +955,31 @@ describe('crmDisconnect and connecting again', () => {
     expect((await bookOf(w)).deals.find((d) => d.id === deal.id)).toMatchObject({ value: 12000, crmId: 'opp-1' });
   });
 
-  it('connect again at another address starts over: a new connection, not matched', async () => {
-    const w = await connected();
+  it('connect again at another address is refused, off or with a refused key, while deals from the CRM are on the list (F1)', async () => {
+    const refusal = COPY.CRM_OTHER_ADDRESS('Twenty', ADDRESS);
+    const other = { baseUrl: 'https://twenty.example.org', key: 'other-key-5678' };
+    const off = await connected();
+    value(await disconnect(off));
+    const requests = off.crm.requests;
+    const offRow = { ...connection(off) };
+    expect(await connect(off, other)).toEqual({ ok: false, error: 'invalid', message: refusal, fieldErrors: { baseUrl: refusal } });
+    expect(off.deps.crmConnections.rows).toEqual([offRow]);
+    expect(off.crm.requests).toBe(requests);
+
+    const refused = await connected();
+    refused.crm.failNext('auth');
+    expect(await crmSync(refused.deps, owner, { companyId })).toMatchObject({ ok: false });
+    expect(connection(refused).status).toBe('needs_key');
+    const needsKey = { ...connection(refused) };
+    expect(await connect(refused, other)).toEqual({ ok: false, error: 'invalid', message: refusal, fieldErrors: { baseUrl: refusal } });
+    expect(refused.deps.crmConnections.rows).toEqual([needsKey]);
+    // At the same address, the connection comes back.
+    value(await connect(off));
+    expect(connection(off)).toMatchObject({ id: offRow.id, status: 'active' });
+  });
+
+  it('connect again at another address starts over when no deal came from the CRM: a new connection, not matched', async () => {
+    const w = await connected({ deals: [] });
     const before = connection(w);
     value(await disconnect(w));
     expect(await connect(w, { baseUrl: 'https://twenty.example.org', key: 'other-key-5678' })).toMatchObject({ ok: true, value: { matched: false } });

@@ -62,6 +62,14 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PICK_ONE).toBe('Pick one');
   });
 
+  it('says the matches stay at the same address only, and why another address is refused (ruling F1)', () => {
+    expect(COPY.CRM_OFF(CRM_NAMES.twenty)).toBe(
+      'Twenty is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.',
+    );
+    expect(COPY.CRM_OTHER_ADDRESS(CRM_NAMES.twenty, 'https://crm.example.com'))
+      .toBe('PartnerStandard Desk has deals from the Twenty at https://crm.example.com. Connect that address again.');
+  });
+
   it('words the Deals page while a CRM is connected', () => {
     const crm = CRM_NAMES.twenty;
     expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');

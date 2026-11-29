@@ -345,7 +345,7 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
  * Only then is the connection saved: a key the CRM refused is never kept. At the address of the company's connection
  * (the same address once cleaned: scheme, host and path), only its key changes, and its match, cursor and times stay,
  * so a renewed key reads on where the old one stopped (final review, B-C1); another address replaces it with a new
- * one. It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
+ * one, refused while the Deals file holds deals from the CRM at the old address (ruling F1). It is kept on the files' owner (the workspace on a company server), never on the admin who connects, so removing
  * that admin's account leaves it. Answers what the CRM has, for the preview, and whether the connection is matched.
  * Records `crm.connect` with the connection's id.
  */
@@ -362,6 +362,17 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (key === null) return refused('key', COPY.CRM_KEY_REFUSED(name));
   const baseUrl = cleanAddress(parsed.data.baseUrl);
   if (baseUrl === null) return refused('baseUrl', COPY.CRM_ADDRESS);
+  // Another address while the Deals file holds deals from the CRM at the old one (ruling F1): refused before the new CRM
+  // is asked, since its first full pass would take those deals off the list, won and lost ones too, and its gone checks
+  // would remove them for good with their Desk-only fields and their registrations' links.
+  const existing = await deps.crmConnections.forCompany(company);
+  if (existing !== null && (existing.kind !== kind || existing.baseUrl !== baseUrl)) {
+    const book = await bookOf(deps, company, target.entry?.fileId ?? null);
+    if (!book.ok) return book;
+    if (book.snapshot.value.deals.some((deal) => deal.crmId !== null)) {
+      return refused('baseUrl', COPY.CRM_OTHER_ADDRESS(CRM_NAMES[existing.kind], existing.baseUrl));
+    }
+  }
   const crm = crmOf(deps, { kind, baseUrl }, key);
   if (crm === null) return noCrm(name);
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
@@ -369,7 +380,6 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (!checked.ok) return atField(checked, name);
   const setup = await crm.inspect(deadline);
   if (!setup.ok) return atField(setup, name);
-  const existing = await deps.crmConnections.forCompany(company);
   const same = existing !== null && existing.userId === actor.userId && existing.kind === kind && existing.baseUrl === baseUrl;
   const kept = same ? await deps.crmConnections.replaceKey(existing.id, key) : null;
   const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
