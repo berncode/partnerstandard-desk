@@ -1,0 +1,105 @@
+'use client';
+
+// The deals a read of the CRM could not place, one row each with what the person can do: pick the partner type of a
+// deal whose company is several here, or go to Settings to match a stage or a partner. Plain words, one line each.
+import type { CrmProblem, Deal } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import type { RemoteOutcome } from '@/editor/remote';
+import { PillSelect } from '@/maps/pieces';
+import type { DealsCrm } from './crm-info';
+import type { DealPartner } from './deals-page';
+
+/** Picks the partner type of a CRM deal (`crmPickType`); the pick is saved before the deal is read again. */
+export type PickType = (input: { crmDealId: string; partnerId: string }) => Promise<RemoteOutcome>;
+
+const SETTINGS = '/settings#crm';
+const linkClass = 'font-medium text-ink-2 underline underline-offset-2';
+
+export function CrmProblems({ crm, deals, partners, canPick, pick, onPicked }: {
+  crm: Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'>;
+  /** The Desk deals: a `same` problem names the one it may repeat. */
+  deals: ReadonlyArray<Pick<Deal, 'id' | 'customer' | 'name'>>;
+  partners: readonly DealPartner[];
+  /** False for a viewer: the question shows, with no pick. */
+  canPick: boolean;
+  pick: PickType;
+  /** A pick was sent: the page reads again, to show what the CRM tab holds now. */
+  onPicked: () => void | Promise<void>;
+}) {
+  // What was picked for each deal, kept on screen: a read that couldn't place the deal yet leaves the question open.
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const choose = async (crmDealId: string, partnerId: string) => {
+    if (partnerId === '' || busy !== null) return;
+    setPicked((before) => ({ ...before, [crmDealId]: partnerId }));
+    setBusy(crmDealId);
+    try {
+      const out = await pick({ crmDealId, partnerId });
+      // The pick may be saved although the deal could not be read again: the message says so, and the pick stays.
+      if (!out.ok) toast.error(out.message);
+    } catch {
+      toast.error(COPY.ACTION_FAILED);
+    } finally {
+      setBusy(null);
+    }
+    await onPicked();
+  };
+
+  const row = (p: CrmProblem): { text: string; action?: ReactNode } | null => {
+    switch (p.kind) {
+      case 'stage':
+        return {
+          text: COPY.CRM_PROBLEM_STAGE(p.dealName, crm.stageLabels[p.detail] ?? p.detail),
+          action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_STAGES}</Link>,
+        };
+      case 'currency':
+        return { text: COPY.CRM_PROBLEM_CURRENCY(p.dealName, p.detail) };
+      case 'partner':
+        return { text: COPY.CRM_PROBLEM_PARTNER(p.dealName), action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
+      case 'type': {
+        // That account's partner types, those still running first.
+        const types = partners.filter((x) => x.accountId === p.detail);
+        const ordered = [...types.filter((x) => x.active !== false), ...types.filter((x) => x.active === false)];
+        return {
+          text: COPY.CRM_PROBLEM_TYPE(p.dealName, types[0]?.company ?? ''),
+          action: canPick && ordered.length > 0 ? (
+            <PillSelect label={p.dealName} value={picked[p.crmDealId] ?? ''} className="h-7" disabled={busy === p.crmDealId}
+              options={[['', COPY.CRM_PICK_ONE], ...ordered.map((x) => [x.id, PARTNER_TYPE_LABELS[x.partnerType]] as const)]}
+              onChange={(partnerId) => void choose(p.crmDealId, partnerId)} />
+          ) : undefined,
+        };
+      }
+      case 'two_partners':
+        return { text: COPY.CRM_PROBLEM_TWO(p.dealName) };
+      case 'same': {
+        const other = deals.find((d) => d.id === p.detail);
+        // A deal that is gone from the list leaves nothing to compare with: the problem has no one to name.
+        return other ? { text: COPY.CRM_PROBLEM_SAME(p.dealName, other.name || other.customer) } : null;
+      }
+    }
+  };
+
+  const rows = crm.problems.flatMap((p) => {
+    const shown = row(p);
+    return shown ? [{ key: `${p.crmDealId}|${p.kind}|${p.detail}`, ...shown }] : [];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label={COPY.CRM_PROBLEMS_TITLE(crm.name)} className="grid gap-1.5">
+      <h2 className="text-sm font-medium">{COPY.CRM_PROBLEMS_TITLE(crm.name)}</h2>
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+        {rows.map(({ key, text, action }) => (
+          <li key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+            <p className="min-w-0 flex-1 basis-72 break-words">{text}</p>
+            {action}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

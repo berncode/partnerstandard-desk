@@ -17,7 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { caseCreate, caseList, caseRows } from '@/app/(signed-in)/actions/cases';
-import { dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
+import { crmReadNow, dealAdd, dealChange, dealFlowSet, dealRemove, dealsImport, dealsRead, dealsRecreate } from '@/app/(signed-in)/actions/deals';
 import { registrationExtend } from '@/app/(signed-in)/actions/registrations';
 import { mapArea, mapDelete, mapList, mapStart } from '@/app/(signed-in)/actions/maps';
 import { reviewArea } from '@/app/(signed-in)/actions/reviews';
@@ -346,7 +346,7 @@ export function PartnerPage({
                     cases: <CaseArea load={LOAD_CASE_ROWS} create={caseCreate} />,
                     program: <ProgramCard />,
                     deals: <DealsArea load={LOAD_DEALS} add={ADD_DEAL} change={CHANGE_DEAL} remove={REMOVE_DEAL} importDeals={IMPORT_DEALS} recreate={RECREATE_DEALS} extend={EXTEND_REGISTRATION}
-                      setFlow={SET_DEAL_FLOW} />,
+                      setFlow={SET_DEAL_FLOW} crmRead={crmReadNow} />,
                     reviews: <ReviewArea />,
                   }}
                 </WorkTabs>

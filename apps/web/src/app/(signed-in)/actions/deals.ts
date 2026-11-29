@@ -1,20 +1,23 @@
 'use server';
 
-import { addDeal, changeDeal, importDeals, invalid, readDeals, recreateDealBook, removeDeal, setDealFlow } from '@partner-desk/commands';
+import { addDeal, changeDeal, crmPickType, crmSync, importDeals, invalid, readDeals, recreateDealBook, removeDeal, setDealFlow } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import type { RemoteOutcome } from '@/editor/remote';
+import type { DealsCrm } from '@/deals/crm-info';
+import { dealsCrm } from '@/server/deals-crm';
 import { asOwner, done, refused } from './context';
 
 // Every action works on the signed-in person's own company: the company id comes from the session, never the input.
 // Each one calls its command (spec 8, one way in). The command checks each field; an action only knows its keys.
 
-const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.literal(true).optional(), withRules: z.literal(true).optional() }).strict();
+const readInput = z.object({ partnerId: z.unknown().optional(), withCurrency: z.literal(true).optional(), withRules: z.literal(true).optional(), withCrm: z.literal(true).optional() }).strict();
 const addInput = z.object({ values: z.unknown() }).strict();
 const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpdatedAt: z.unknown().optional() }).strict();
 const removeInput = z.object({ id: z.unknown() }).strict();
 const recreateInput = z.object({}).strict();
+const pickTypeInput = z.object({ crmDealId: z.unknown(), partnerId: z.unknown() }).strict();
 const importInput = z.object({ partnerId: z.unknown(), changes: z.unknown() }).strict();
 const setFlowInput = z.object({ partnerId: z.unknown(), leads: z.unknown(), expectedUpdatedAt: z.unknown() }).strict();
 
@@ -28,23 +31,27 @@ const setFlowInput = z.object({ partnerId: z.unknown(), leads: z.unknown(), expe
  * Company facts they are answered by: the Deals page reads again with it after an answer that came too late.
  * Always the deal-flow agreements too (of the same partner type when `partnerId` is given): each open deal shows its
  * stage's lead from them.
+ * With `withCrm`, also the connected CRM as the page shows it (null without one): the screens that draw the freshness line
+ * and the problems ask for it; it makes no call to the CRM.
  */
 export async function dealsRead(input: unknown): Promise<RemoteOutcome<{
   deals: Deal[]; issues: RowIssue[]; flows: DealFlow[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules;
+  crm?: DealsCrm | null;
 }>> {
   return asOwner(async ({ deps, actor, companyId }) => {
     const parsed = readInput.safeParse(input ?? {});
     if (!parsed.success) return refused(invalid());
-    const { partnerId, withCurrency, withRules } = parsed.data;
+    const { partnerId, withCurrency, withRules, withCrm } = parsed.data;
     const read = await readDeals(deps, actor, { companyId: await companyId(), ...(withCurrency ? { withCurrency } : {}), ...(withRules ? { withRules } : {}) });
     if (!read.ok) return refused(read);
     const { value, issues, currency, rules } = read.value;
     const deals = partnerId === undefined ? value.deals : value.deals.filter((d) => d.partnerId === partnerId);
     const registrations = withRules ? value.registrations.filter((r) => partnerId === undefined || r.partnerId === partnerId) : undefined;
     const flows = value.dealFlows.filter((f) => partnerId === undefined || f.partnerId === partnerId);
+    const crm = withCrm ? await dealsCrm(deps, actor, await companyId(), value) : undefined;
     return {
       ok: true, deals, issues, flows, ...(currency !== undefined ? { currency } : {}),
-      ...(registrations ? { registrations } : {}), ...(rules ? { rules } : {}),
+      ...(registrations ? { registrations } : {}), ...(rules ? { rules } : {}), ...(crm !== undefined ? { crm } : {}),
     };
   });
 }
@@ -111,5 +118,24 @@ export async function dealsRecreate(input?: unknown): Promise<RemoteOutcome<Snap
     const parsed = recreateInput.safeParse(input ?? {});
     if (!parsed.success) return refused(invalid());
     return done(await recreateDealBook(deps, actor, { companyId: await companyId() }));
+  });
+}
+
+/** Reads the connected CRM once, now (no input): the Deals page's Read now, and its read when the page opens. */
+export async function crmReadNow(): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
+  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId() })));
+}
+
+/**
+ * Picks the partner type of a CRM deal whose company is several here (`{ crmDealId, partnerId }`). The pick is saved, then
+ * that deal is read again: a failure of that read answers a failure although the pick stands, and a second try works.
+ * The file it made is not sent to the browser.
+ */
+export async function crmPickTypeAction(input: unknown): Promise<RemoteOutcome> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = pickTypeInput.safeParse(input);
+    if (!parsed.success) return refused(invalid());
+    const out = await crmPickType(deps, actor, { companyId: await companyId(), ...parsed.data });
+    return done(out.ok ? { ok: true as const, value: {} } : out);
   });
 }

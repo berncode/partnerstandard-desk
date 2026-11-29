@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import type { CrmProblem } from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DealsCrm } from './crm-info';
+import type { DealPartner } from './deals-page';
+
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+const { CrmProblems } = await import('./crm-problems');
+
+const LIT_RES: DealPartner = { id: 'p_lit001', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'reseller' };
+const LIT_REF: DealPartner = { id: 'p_lit002', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'referral', active: false };
+const LIT_TECH: DealPartner = { id: 'p_lit003', accountId: 'a_lit001', company: 'Litware Group', partnerType: 'technology' };
+const OTHER: DealPartner = { id: 'p_fab001', accountId: 'a_fab001', company: 'Fabrikam', partnerType: 'reseller' };
+const DEALS = [{ id: 'd_old001', customer: 'Northwind', name: 'Support plan' }, { id: 'd_old002', customer: 'Contoso', name: '' }];
+
+const problem = (kind: CrmProblem['kind'], detail = '', dealName = 'Rollout', crmDealId = 'crm-1'): CrmProblem => ({ crmDealId, dealName, kind, detail });
+const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}): Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'> => ({ name: 'Twenty', problems, stageLabels });
+
+function show(problems: CrmProblem[], over: { stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void } = {}) {
+  const pick = over.pick ?? vi.fn(async () => ({ ok: true as const }));
+  const onPicked = over.onPicked ?? vi.fn();
+  render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
+    pick={pick as never} onPicked={onPicked} />);
+  return { pick, onPicked, user: userEvent.setup() };
+}
+
+beforeEach(() => {
+  toast.error.mockClear();
+});
+
+describe('CrmProblems', () => {
+  it('shows nothing without a problem', () => {
+    show([]);
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.queryByText(COPY.CRM_PROBLEMS_TITLE('Twenty'))).toBeNull();
+  });
+
+  it('titles the list and says what each kind of problem is', () => {
+    show([
+      problem('stage', 'NEGOTIATION', 'Rollout A', 'c1'), problem('currency', 'USD', 'Rollout B', 'c2'), problem('partner', 'company-9', 'Rollout C', 'c3'),
+      problem('type', 'a_lit001', 'Rollout D', 'c4'), problem('two_partners', '', 'Rollout E', 'c5'), problem('same', 'd_old001', 'Rollout F', 'c6'),
+    ], { stageLabels: { NEGOTIATION: 'Haggling' } });
+    expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Haggling'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY('Rollout B', 'USD'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout C'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TYPE('Rollout D', 'Litware Group'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TWO('Rollout E'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_SAME('Rollout F', 'Support plan'))).toBeInTheDocument();
+  });
+
+  it('names a stage by its value when the CRM tab has no label for it', () => {
+    show([problem('stage', 'DISQUALIFIED')]);
+    expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout', 'DISQUALIFIED'))).toBeInTheDocument();
+  });
+
+  it('names the same deal by its customer when it has no name, and leaves out one that is gone', () => {
+    show([problem('same', 'd_old002', 'Rollout', 'c1'), problem('same', 'd_gone01', 'Lost deal', 'c2')]);
+    expect(screen.getByText(COPY.CRM_PROBLEM_SAME('Rollout', 'Contoso'))).toBeInTheDocument();
+    expect(screen.queryByText(/Lost deal/)).toBeNull();
+  });
+
+  it('links a stage problem to the stage match and a partner problem to the partner match in Settings', () => {
+    show([problem('stage', 'X', 'A', 'c1'), problem('partner', 'y', 'B', 'c2')]);
+    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_STAGES })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_PARTNERS })).toHaveAttribute('href', '/settings#crm');
+  });
+
+  it('offers the account’s partner types for a type problem, the active ones first, and nobody else’s', () => {
+    show([problem('type', 'a_lit001')]);
+    const pick = screen.getByRole('combobox', { name: /Rollout/ });
+    expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual([COPY.CRM_PICK_ONE, PARTNER_TYPE_LABELS.reseller, PARTNER_TYPE_LABELS.technology, PARTNER_TYPE_LABELS.referral]);
+  });
+
+  it('picks the partner type with the chosen partner, then lets the page read again', async () => {
+    const { pick, onPicked, user } = show([problem('type', 'a_lit001', 'Rollout', 'crm-7')]);
+    await user.selectOptions(screen.getByRole('combobox', { name: /Rollout/ }), PARTNER_TYPE_LABELS.technology);
+    expect(pick).toHaveBeenCalledWith({ crmDealId: 'crm-7', partnerId: 'p_lit003' });
+    await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
+  });
+
+  it('says why a pick failed after it was saved, and leaves the pick on screen', async () => {
+    const pick = vi.fn(async () => ({ ok: false as const, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') }));
+    const { onPicked, user } = show([problem('type', 'a_lit001')], { pick });
+    await user.selectOptions(screen.getByRole('combobox', { name: /Rollout/ }), PARTNER_TYPE_LABELS.technology);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(COPY.CRM_UNREACHABLE('Twenty')));
+    expect((screen.getByRole('combobox', { name: /Rollout/ }) as HTMLSelectElement).value).toBe('p_lit003');
+    expect(onPicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the pick as text for someone who may not pick', () => {
+    show([problem('type', 'a_lit001')], { canPick: false });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware Group'))).toBeInTheDocument();
+  });
+});

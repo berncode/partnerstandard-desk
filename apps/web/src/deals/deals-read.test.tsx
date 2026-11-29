@@ -39,9 +39,21 @@ describe('dealsPageData', () => {
 
   it('with both reads answered gives the deals, no currency as null, and the partners', () => {
     expect(dealsPageData(dealsOk, { ok: true, value: { value: book, issues: [] } })).toEqual({
-      ok: true, deals: [], currency: null, partners: [{ id: 'p_1', accountId: 'a_1', company: 'Northwind', partnerType: 'reseller' }],
+      ok: true, deals: [], currency: null, partners: [{ id: 'p_1', accountId: 'a_1', company: 'Northwind', partnerType: 'reseller', active: true }],
       dealIssues: [], partnerIssues: [], registrations: [], flows: [], rules: DEFAULT_REGISTRATION_RULES, people: [{ id: 'e_1', name: 'Lena Ortiz' }],
     });
+  });
+
+  it('marks a partner type that is at Exit or marked exited as not running', () => {
+    const ended = {
+      ...book, partners: [
+        { id: 'p_1', accountId: 'a_1', partnerType: 'reseller', stage: 'exit', exitedDate: null },
+        { id: 'p_2', accountId: 'a_1', partnerType: 'referral', stage: 'onboarding', exitedDate: '2026-10-01' },
+        { id: 'p_3', accountId: 'a_1', partnerType: 'technology', stage: 'onboarding', exitedDate: null },
+      ],
+    } as unknown as PartnerBook;
+    const data = dealsPageData(dealsOk, { ok: true, value: { value: ended, issues: [] } });
+    expect(data.ok && data.partners.map((p) => [p.id, p.active])).toEqual([['p_1', false], ['p_2', false], ['p_3', true]]);
   });
 
   it('gives the deal-flow agreements the read answered, for the board’s leads', () => {

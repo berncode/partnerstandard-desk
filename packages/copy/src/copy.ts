@@ -137,6 +137,21 @@ export const COPY = {
   CRM_READ_DONE: 'Read.',
   CRM_MATCH_AGAIN: 'Change the match',
   CRM_LOADING: 'Looking at Twenty…',
+  /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
+  CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
+  CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
+  CRM_OPEN: (crm: string) => `Open in ${crm}`,
+  CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
+  CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,
+  CRM_PROBLEM_STAGE: (deal: string, stage: string) => `${deal} is at the stage ${stage}, which has no match. It keeps its last stage here.`,
+  CRM_PROBLEM_CURRENCY: (deal: string, code: string) => `${deal}: value in ${code} in Twenty. It shows no value here and counts in no sum.`,
+  /** The problem can't name the company; it also means the partner type of the match has ended. */
+  CRM_PROBLEM_PARTNER: (deal: string) => `${deal} names a partner in Twenty that isn’t matched here, or whose partnership has ended.`,
+  CRM_PROBLEM_TYPE: (deal: string, company: string) => `${deal}: ${company} is more than one partner type here. Which one is it?`,
+  CRM_PROBLEM_TWO: (deal: string) => `${deal} names two partners in Twenty. It shows for neither until one is left.`,
+  CRM_PROBLEM_SAME: (deal: string, other: string) => `${deal} may be the same deal as ${other}.`,
+  CRM_MATCH_STAGES: 'Match the stages',
+  CRM_MATCH_PARTNERS: 'Match the partners',
   /** A deal stays with the partner it was added to. */
   DEAL_PARTNER_FIXED: 'A deal can’t move to another partner. Add it to the right partner, then remove this one.',
   /** A change of a deal's stage to something that is not one of the four stages, empty included: a stage is moved, never emptied. */

@@ -6,7 +6,7 @@
 // field: never a row's `updatedBy`, an address, a token, our side of a case or another partner's anything. A case and a
 // summary are opened by id through `readSharedCase` (cases.ts) and `readSentSummary` (review-links.ts).
 import {
-  DEAL_STAGES, PARTNER_ACCESS, dealFlowOf, leadsOf, openStage, shownLead, sortDeals, viewKindsOf, type Currency, type DealBook, type DealBroughtBy,
+  DEAL_STAGES, PARTNER_ACCESS, dealFlowOf, leadsOf, openStage, shownLead, sortDeals, viewKindsOf, type Currency, type CrmKind, type DealBook, type DealBroughtBy,
   type DealFlowLeads, type DealStage, type DealStatus, type IsoDate, type IsoDateTime, type Partner, type PartnerAccess, type ShownLead, type ViewKind,
 } from '@partner-desk/core';
 import type { PartnerType } from '@partner-desk/method';
@@ -85,6 +85,12 @@ export interface SharedDeals {
    * leads only, never the row's id, time or who set it.
    */
   flows: Array<{ partnerId: string; leads: DealFlowLeads }>;
+  /**
+   * The CRM the company's deals come from, and when it was last read: for the line that says how old the list is. Never
+   * the address, the key, a stage's name or a link. Null without a connection. A connection whose key was refused keeps
+   * its last read time.
+   */
+  crm: { kind: CrmKind; lastReadAt: IsoDateTime | null } | null;
 }
 
 export interface SharedCaseRow { caseId: string; partnerId: string; partnerType: PartnerType; sharedAt: IsoDateTime }
@@ -165,9 +171,11 @@ export async function readSharedDeals(deps: Deps, actor: Actor, input: unknown):
     // The deal's own row above has the next step: an accepted registration here shows none (plan decision 10).
     .map((r) => ({ ...myRegistrationOf(r, book?.deals ?? [], { nextStep: false }), registeredByName: nameOf(r.registeredById) }));
   const { currency } = await facts;
+  const connection = await deps.crmConnections.forCompany(s.named.companyId);
+  const crm = connection && connection.userId === owner ? { kind: connection.kind, lastReadAt: connection.lastReadAt } : null;
   return ok({
     partnerName: s.partnerName, currency, timeZone: await ownerTimeZone(deps, owner), now: deps.clock(), partnerTypes: s.types.map(refOf),
-    deals, registrations, flows,
+    deals, registrations, flows, crm,
   });
 }
 

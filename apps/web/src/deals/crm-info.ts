@@ -1,0 +1,29 @@
+import type { CrmProblem, CrmRow } from '@partner-desk/core';
+
+/**
+ * What the Deals page and a partner's Deals tab know of the connected CRM, read with the deals (`dealsCrm`, server side).
+ * Our own records and the Deals file's CRM tab only: the page makes no call to the CRM to draw it.
+ */
+export interface DealsCrm {
+  /** The CRM's name as a person reads it ("Twenty"). */
+  name: string;
+  /** needs_key: the CRM refused the key, and nothing is read until a new one is saved in Settings. */
+  status: 'active' | 'needs_key';
+  /** Whether the stages and partners are matched: before that nothing is read. */
+  matched: boolean;
+  lastReadAt: string | null;
+  /** Where a deal opens in the CRM, with `{id}` where its CRM id goes. */
+  openUrl: string;
+  problems: CrmProblem[];
+  /** The CRM's own name of each stage, by the stage's value: the problem "no match" names it. */
+  stageLabels: Record<string, string>;
+  /** The owner's time zone (Settings): the time of the last read is shown in it. */
+  timeZone: string;
+}
+
+/** The CRM's stages' names by value, from the CRM tab's stage rows. */
+export const stageLabelsOf = (rows: readonly CrmRow[]): Record<string, string> =>
+  Object.fromEntries(rows.filter((row) => row.kind === 'stage').map((row) => [row.crmId, row.crmName]));
+
+/** A deal's link in the CRM: the connection's address with the deal's id in its place. */
+export const crmDealLink = (openUrl: string, crmId: string): string => openUrl.replace('{id}', encodeURIComponent(crmId));

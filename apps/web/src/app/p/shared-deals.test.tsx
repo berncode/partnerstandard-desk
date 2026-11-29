@@ -59,6 +59,22 @@ describe('SharedDealsList', () => {
     expect(within(dealRows()[1]!).queryByText(/\d/)).toBeNull();
   });
 
+  it('says where the deals come from and when it was last read, in the owner’s time zone, and nothing of the CRM itself', () => {
+    show({ crm: { kind: 'twenty', lastReadAt: '2026-11-27T09:20:00.000Z' }, timeZone: 'Asia/Tokyo' });
+    expect(screen.getByText('Stages and values come from Twenty, last read 27 Nov, 18:20.')).toBeInTheDocument();
+    expect(screen.queryByText(COPY.CRM_OPEN('Twenty'))).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
+  });
+
+  it('says it was not read yet, and says nothing without a CRM', () => {
+    const view = show({ crm: { kind: 'twenty', lastReadAt: null } });
+    expect(screen.getByText(COPY.CRM_NOT_READ('Twenty'))).toBeInTheDocument();
+    view.unmount();
+    show({ crm: null });
+    expect(screen.queryByText(/Twenty/)).toBeNull();
+  });
+
   it('is read only where the person may change no next step: no field, no button, no link', () => {
     show();
     expect(screen.queryAllByRole('textbox')).toEqual([]);

@@ -300,3 +300,59 @@ describe('DealRow: who leads this stage (the deal-flow agreement)', () => {
     expect(screen.getByText('Not that one.')).toBeInTheDocument();
   });
 });
+
+describe('DealRow: a deal from a connected CRM', () => {
+  const CRM = { name: 'Twenty', openUrl: 'https://crm.example.com/object/opportunity/{id}' };
+  const FROM_CRM: Deal = { ...DEAL, crmId: 'crm deal/7', name: 'Rollout', value: 12000, customer: 'Northwind', ourOwner: 'Anna', nextStep: 'Send the quote' };
+
+  it('shows what the CRM holds as text, says where to change it, and links to the deal there', () => {
+    row({ deal: FROM_CRM, crm: CRM });
+    expect(screen.getByText(/€12,000/)).toBeInTheDocument();
+    expect(screen.getByText('Rollout')).toBeInTheDocument();
+    expect(screen.getByText('Anna')).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_HELD('Twenty'))).toBeInTheDocument();
+    for (const name of [COPY.DEAL_FIELD_VALUE, COPY.DEAL_FIELD_NAME, COPY.DEAL_FIELD_CUSTOMER, COPY.DEAL_FIELD_WEBSITE, COPY.DEAL_FIELD_OUR_OWNER]) {
+      expect(screen.queryByRole('textbox', { name })).toBeNull();
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}:`) })).toBeNull();
+    }
+    expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: COPY.DEAL_FIELD_CLOSED_ON })).toBeNull();
+    expect(screen.getByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toHaveAttribute('href', 'https://crm.example.com/object/opportunity/crm%20deal%2F7');
+    expect(screen.queryByText(COPY.CRM_NOT_IN('Twenty'))).toBeNull();
+  });
+
+  it('shows the stage of a won deal as text too, with its closing day', () => {
+    row({ deal: { ...FROM_CRM, status: 'won', closedOn: '2026-11-10' }, crm: CRM });
+    expect(screen.getByText('Won')).toBeInTheDocument();
+    expect(screen.getByText('10 Nov 2026')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeNull();
+  });
+
+  it('keeps what Desk holds as controls: who brought it, the partner’s owner and the next step', async () => {
+    const { onChange, user } = row({ deal: { ...FROM_CRM, broughtBy: 'unset' }, crm: CRM });
+    const brought = screen.getByRole('combobox', { name: COPY.DEAL_FIELD_BROUGHT_BY }) as HTMLSelectElement;
+    expect(brought.selectedOptions[0]!.textContent).toBe('Not set yet');
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_PARTNER_OWNER })).toBeInTheDocument();
+    await user.selectOptions(brought, 'us');
+    expect(onChange).toHaveBeenCalledWith({ broughtBy: 'us' });
+    await user.click(screen.getByRole('button', { name: `${COPY.DEAL_FIELD_NEXT_STEP}: Send the quote` }));
+    const box = screen.getByRole('textbox', { name: COPY.DEAL_FIELD_NEXT_STEP });
+    await user.clear(box);
+    await user.type(box, 'Call them{Enter}');
+    expect(onChange).toHaveBeenCalledWith({ nextStep: 'Call them' });
+  });
+
+  it('marks a deal that is only in Desk, and keeps it editable', () => {
+    row({ crm: CRM });
+    expect(screen.getByText(COPY.CRM_NOT_IN('Twenty'))).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.CRM_OPEN('Twenty') })).toBeNull();
+    expect(screen.queryByText(COPY.CRM_HELD('Twenty'))).toBeNull();
+    expect(screen.getByRole('textbox', { name: COPY.DEAL_FIELD_VALUE })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: COPY.DEAL_FIELD_STAGE })).toBeInTheDocument();
+  });
+
+  it('says nothing of a CRM when none is connected', () => {
+    row();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
+  });
+});

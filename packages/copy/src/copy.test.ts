@@ -55,6 +55,23 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PICK_ONE).toBe('Pick one');
   });
 
+  it('words the Deals page while a CRM is connected', () => {
+    const crm = CRM_NAMES.twenty;
+    expect(COPY.CRM_LAST_READ(crm, '27 Nov, 10:00')).toBe('Stages and values come from Twenty, last read 27 Nov, 10:00.');
+    expect(COPY.CRM_NOT_READ(crm)).toBe('Stages and values come from Twenty. Not read yet.');
+    expect(COPY.CRM_OPEN(crm)).toBe('Open in Twenty');
+    expect(COPY.CRM_NOT_IN(crm)).toBe('Not in Twenty yet');
+    expect(COPY.CRM_PROBLEMS_TITLE(crm)).toBe('Some deals from Twenty need you');
+    expect(COPY.CRM_PROBLEM_STAGE('Rollout', 'Negotiation')).toBe('Rollout is at the stage Negotiation, which has no match. It keeps its last stage here.');
+    expect(COPY.CRM_PROBLEM_CURRENCY('Rollout', 'USD')).toBe('Rollout: value in USD in Twenty. It shows no value here and counts in no sum.');
+    expect(COPY.CRM_PROBLEM_PARTNER('Rollout')).toBe('Rollout names a partner in Twenty that isn’t matched here, or whose partnership has ended.');
+    expect(COPY.CRM_PROBLEM_TYPE('Rollout', 'Litware')).toBe('Rollout: Litware is more than one partner type here. Which one is it?');
+    expect(COPY.CRM_PROBLEM_TWO('Rollout')).toBe('Rollout names two partners in Twenty. It shows for neither until one is left.');
+    expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
+    expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
+    expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
+  });
+
   it('says where a CRM field is changed, and labels a deal brought by nobody yet', () => {
     expect(COPY.CRM_HELD(CRM_NAMES.twenty)).toBe('Change this in Twenty.');
     expect(DEAL_BROUGHT_BY_LABELS.unset).toBe('Not set yet');

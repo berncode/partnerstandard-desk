@@ -33,7 +33,8 @@ export function dealsPageData(
   if (!book.ok) return { ok: false, failure: book, partnersFile: true };
   const partners = book.value.value.partners.flatMap((p) => {
     const account = book.value.value.accounts.find((a) => a.id === p.accountId);
-    return account ? [{ id: p.id, accountId: account.id, company: account.company, partnerType: p.partnerType }] : [];
+    // Still running: not at Exit and not marked exited. The partner type pick of a CRM deal lists the running ones first.
+    return account ? [{ id: p.id, accountId: account.id, company: account.company, partnerType: p.partnerType, active: p.stage !== 'exit' && !p.exitedDate }] : [];
   });
   return {
     ok: true, deals: deals.value.value.deals, currency: deals.value.currency ?? null, partners,
