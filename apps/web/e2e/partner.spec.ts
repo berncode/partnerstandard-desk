@@ -327,6 +327,31 @@ test('one company shows one header, one contacts list and a tab per partner type
   await expect(current(steps(page))).toHaveText('Discovery call');
 });
 
+test('a partner in Onboarding moves straight to Exit on the stepper, and moving back to Onboarding puts it back', async ({ page }) => {
+  const ids = await openPartner(page, 'tailspin');
+  await page.waitForLoadState('networkidle');
+  await expect(current(stages(page))).toContainText('Onboarding');
+  // Exit is not the next stage from Onboarding, and it is still offered: any signed stage may start the exit.
+  await expect(stages(page).getByRole('button', { name: 'Exit' })).toBeEnabled();
+  const toExit = actionAnswer(page, '"to":"exit"');
+  await stages(page).getByRole('button', { name: 'Exit' }).click();
+  await expect(current(stages(page))).toContainText('Exit');
+  await expect(page.getByText('The exit is under way. Use Mark exited when it’s done.')).toBeVisible();
+  await toExit;
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(current(stages(page))).toContainText('Exit');
+
+  // Put it back: the stepper's own way back, a click on the stage it came from.
+  const back = actionAnswer(page, '"to":"onboarding"');
+  await stages(page).getByRole('button', { name: 'Onboarding' }).click();
+  await expect(current(stages(page))).toContainText('Onboarding');
+  await back;
+  await page.goto(`/partners/${ids.accountIds[SAMPLE.tailspin]}`);
+  await page.waitForLoadState('networkidle');
+  await expect(current(stages(page))).toContainText('Onboarding');
+});
+
 test('Undo signing on a Growth partner goes back to Recruitment, step MAP', async ({ page }) => {
   await openPartner(page, 'wingtip');
   await expect(current(stages(page))).toContainText('Growth');
