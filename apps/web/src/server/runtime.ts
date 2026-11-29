@@ -4,7 +4,7 @@ import {
   type PartnerAccessDeps, type PartnerLinkMail, type PartnerPersonActor, type PartnerRelinkDeps, type RelinkDeps, type ShareDeps,
 } from '@partner-desk/commands';
 import {
-  accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, googleTokenProvider, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
+  accountRow, agentOAuthPlugins, buildAuth, pruneExpiredVerifications, checkTarget, createDb, editionFlags, SqliteWorkFiles, postWebhook, serverEnv, TursoAgentGrants, TursoApiKeys, TursoCompanies, TursoDirectory,
   TursoEmailPrefs, TursoEventSink, TursoFileLock, TursoFolderStore, TursoMapEvents, TursoMapLinks, TursoMapSessions, TursoPartnerLinks, TursoPartnerSessions, TursoNotificationLog,
   TursoCrmConnections, TursoProposals, TursoRateLimiter, TursoReviewLinks, TursoShareLinks, TursoUserRecords, TursoWebhooks, TursoWorkspace, TursoWriteMarks, ownerContact,
   ownerDisplayName, workspaceAccess, type AccountDeps, type Auth, type Db, type MemberOf, type SendSignInLink, type WorkspaceAccess,
@@ -13,7 +13,7 @@ import {
   createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
   createMemoryPartnerBookStore, createMemoryProgramStore, createReadCache, MemoryFileLock, serializeApplies, type OwnerContext,
 } from '@partner-desk/storage';
-import { createSheetMetaCache, GoogleClient } from '@partner-desk/storage/google';
+import { createSheetMetaCache } from '@partner-desk/storage/google';
 import type { BetterAuthPlugin } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { testUtils } from 'better-auth/plugins';
@@ -23,6 +23,7 @@ import { after, connection } from 'next/server';
 import { cache } from 'react';
 import { buildDeps, storageFor, type StorageKind, type Wiring } from './deps';
 import type { EmailActionDeps } from './email-actions';
+import { googleClientFor } from './google-client';
 import { log } from './log';
 import { AllowlistMailer, MemoryMailer, ResendMailer, type Mailer } from './mailer';
 import { inviteEmail } from './emails/invite';
@@ -67,7 +68,7 @@ function shared(): Shared {
       db,
       auth,
       appUrl: env.APP_URL,
-      googleClient: (userId) => new GoogleClient({ getAccessToken: googleTokenProvider({ auth, db, userId }) }),
+      googleClient: (userId) => googleClientFor({ auth, db, userId, log }),
       cache: createReadCache({ ttlMs: 60_000, clock: Date.now }),
       metaCache: createSheetMetaCache({ ttlMs: 600_000, clock: Date.now }),
       // Test users' files, in this process, shared by every test session so e2e state lasts across requests.
