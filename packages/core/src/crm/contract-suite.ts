@@ -15,11 +15,11 @@ const aDeal = (id: string, updatedAt: string, over: Partial<CrmDeal> = {}): CrmD
 const cursorOf = (deal: CrmDeal): CrmCursor => ({ updatedAt: deal.updatedAt, id: deal.id });
 
 /** Pages through every changed deal from `cursor` and gives them in the order they came. */
-async function readAll(crm: CrmAdapter, cursor: CrmCursor | null, limit: number): Promise<CrmDeal[]> {
+async function readAll(crm: CrmAdapter, cursor: CrmCursor | null, limit: number, options?: { partnersOnly?: boolean }): Promise<CrmDeal[]> {
   const deals: CrmDeal[] = [];
   let next = cursor;
   for (let page = 0; page < 20; page += 1) {
-    const out = await crm.changedSince(next, limit);
+    const out = await crm.changedSince(next, limit, undefined, options);
     if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
     expect(out.value.deals.length).toBeLessThanOrEqual(limit);
     deals.push(...out.value.deals);
@@ -109,6 +109,21 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
       expect(after).toEqual([expect.objectContaining({ id: 'deal-a', deletedAt: expect.any(String) })]);
     });
 
+    it('gives only the deals that name a partner, none in the trash, when asked for partner deals only, from a cursor too', async () => {
+      const { crm, seed } = await make();
+      await seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-alone', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
+      await seed.putDeal(aDeal('deal-b', '2026-11-01T11:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-c', '2026-11-01T12:00:00.000Z'));
+      await seed.putDeal(aDeal('deal-d', '2026-11-01T13:00:00.000Z', { partnerCompanyIds: [] }));
+      await seed.remove('deal-c', 'trash');
+      const read = await readAll(crm, null, 1, { partnersOnly: true });
+      expect(read.map((deal) => deal.id)).toEqual(['deal-a', 'deal-b']);
+      expect((await readAll(crm, cursorOf(read[0]!), 10, { partnersOnly: true })).map((deal) => deal.id)).toEqual(['deal-b']);
+      // Without it, every change: the trash and the deals with no partner too.
+      expect((await readAll(crm, null, 10)).map((deal) => deal.id)).toEqual(['deal-a', 'deal-alone', 'deal-b', 'deal-d', 'deal-c']);
+    });
+
     it('reads one deal by its id, as seeded; none for an id it doesn’t have, and none in the trash', async () => {
       const { crm, seed } = await make();
       const deal = aDeal('deal-a', '2026-11-01T09:00:00.000Z', { stage: 'MEETING', closeDate: '2026-12-15' });
@@ -148,6 +163,25 @@ export function runCrmContract(name: string, make: () => Promise<{ crm: CrmAdapt
       const found = await crm.findCompanies({ website: 'https://www.northwind.example/about', name: '' });
       if (!found.ok) throw new Error(found.message);
       expect(found.value).toEqual([NORTHWIND]);
+    });
+
+    it('searches companies by name: every word, in any case and order, at most 20, by name', async () => {
+      const { crm, seed } = await make();
+      for (const company of [NORTHWIND, CONTOSO, PARTNER, { id: 'company-nwp', name: 'Northwind Partners Ltd', website: '' }]) await seed.company(company);
+      const names = async (query: string) => {
+        const out = await crm.searchCompanies(query);
+        if (!out.ok) throw new Error(out.message);
+        return out.value.map((company) => company.name);
+      };
+      expect(await names('north')).toEqual(['Northwind Partners Ltd', 'Northwind Traders']);
+      expect(await names('TRADERS north')).toEqual(['Northwind Traders']);
+      expect(await names('  contoso! ')).toEqual(['Contoso']);
+      expect(await names('litware')).toEqual([]);
+      expect(await names('"%_')).toEqual([]);
+      const found = await crm.searchCompanies('fabrikam');
+      expect(found).toEqual({ ok: true, value: [PARTNER] });
+      for (let i = 10; i < 35; i += 1) await seed.company({ id: `company-acme-${i}`, name: `Acme ${i}`, website: '' });
+      expect(await names('acme')).toHaveLength(20);
     });
 
     it('links each deal to the CRM', async () => {

@@ -26,12 +26,28 @@ const OLDEST: readonly [number, number, number] = [2, 50, 0];
 export const CRM_CALL_TIMEOUT_MS = 10_000;
 /** Twenty's largest page. */
 const PAGE = 200;
-/** An answer's body at most [builder's call]: a page of 200 deals with their companies is well under 1 MB. */
-const MAX_BYTES = 8 * 1024 * 1024;
-/** The data model of every object with its fields is the largest answer [builder's call]. */
+/** An answer's body at most (final review, B-I3): a page of 200 deals with their companies is well under 1 MB. */
+const MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * The data model of every object with its fields is the largest answer [builder's call]. It is read only on Settings,
+ * never by the scheduled job. Costs if wrong: a person's action holds more while it reads the data model.
+ */
 const MODEL_MAX_BYTES = 32 * 1024 * 1024;
-/** Pages of one list in one `changedSince` [builder's call]: 10,000 deals changed within one millisecond stop the read. */
+/**
+ * The deals one `changedSince` keeps, both lists together, at most (B-I3), as their JSON's length: past it the read
+ * stops as at its deadline, with the deals it is sure of. A hostile or broken Twenty can't fill the shared job's memory.
+ */
+const READ_MAX_BYTES = 8 * 1024 * 1024;
+/** Every text read from Twenty at most (B-I3): longer ones are cut, so no field can be huge. */
+const TEXT_MAX = 1_000;
+/**
+ * Pages of one list in one `changedSince` [builder's call]: deals changed within one millisecond beyond these pages
+ * (with a 60-deal read, 3,000 of them) stop the read.
+ */
 const LIST_PAGES = 50;
+/** A company search's words and answers at most (the contract). */
+const SEARCH_WORDS = 5;
+const SEARCH_MAX = 20;
 /** Pages of partner deals [builder's call]: 20,000 partner deals; more fail the full pass rather than give part of it. */
 const ID_PAGES = 100;
 /** The newest entries of a deal's history read for its last stage change [builder's call]. */
@@ -51,6 +67,8 @@ const LOST = { label: 'Lost', value: 'LOST', color: 'gray' } as const;
 type Json = Record<string, unknown>;
 const asJson = (value: unknown): Json | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Json : null);
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+/** A record's text, cut to TEXT_MAX characters (B-I3). */
+const field = (value: unknown): string | null => (typeof value === 'string' ? value.slice(0, TEXT_MAX) : null);
 const time = (value: string): number => Date.parse(value);
 const ok = <T>(value: T): CrmResult<T> => ({ ok: true, value });
 const fail = (error: CrmError, message: string): CrmFailure => ({ ok: false, error, message });
@@ -97,34 +115,37 @@ function pageOf(json: unknown, plural: string): { records: Json[]; endCursor: st
 }
 
 const companyOf = (record: Json): CrmCompany | null => {
-  const id = text(record.id);
+  const id = field(record.id);
   if (id === null) return null;
-  return { id, name: text(record.name) ?? '', website: domainOf(text(asJson(record.domainName)?.primaryLinkUrl) ?? '') ?? '' };
+  return { id, name: field(record.name) ?? '', website: domainOf(field(asJson(record.domainName)?.primaryLinkUrl) ?? '') ?? '' };
 };
 
-/** Twenty's opportunity (read with depth=1) as Desk's deal; its stage history comes after. Null: no id or no time. */
+/**
+ * Twenty's opportunity (read with depth=1) as Desk's deal; its stage history comes after. Null: no id or no time.
+ * Every text cut to TEXT_MAX characters (B-I3).
+ */
 function dealOf(record: Json): CrmDeal | null {
-  const id = text(record.id);
-  const updatedAt = text(record.updatedAt);
+  const id = field(record.id);
+  const updatedAt = field(record.updatedAt);
   if (id === null || updatedAt === null || !Number.isFinite(time(updatedAt))) return null;
   const related = asJson(record.company);
-  const companyId = text(record.companyId);
+  const companyId = field(record.companyId);
   const company = related ? companyOf(related) : companyId !== null ? { id: companyId, name: '', website: '' } : null;
-  const partnerId = text(record.partnerId) ?? text(asJson(record.partner)?.id);
+  const partnerId = field(record.partnerId) ?? field(asJson(record.partner)?.id);
   const amount = asJson(record.amount);
   // A number, or a string for a big one.
   const rawMicros = amount?.amountMicros;
-  const micros = typeof rawMicros === 'number' ? rawMicros : typeof rawMicros === 'string' && rawMicros.trim() !== '' ? Number(rawMicros) : NaN;
-  const currency = text(amount?.currencyCode);
-  const closeDate = text(record.closeDate);
+  const micros = typeof rawMicros === 'number' ? rawMicros : typeof rawMicros === 'string' && rawMicros.trim() !== '' ? Number(rawMicros.slice(0, TEXT_MAX)) : NaN;
+  const currency = field(amount?.currencyCode);
+  const closeDate = field(record.closeDate);
   const owner = asJson(asJson(record.owner)?.name);
   return {
-    id, name: text(record.name) ?? '', company, partnerCompanyIds: partnerId === null ? [] : [partnerId], stage: text(record.stage) ?? '',
+    id, name: field(record.name) ?? '', company, partnerCompanyIds: partnerId === null ? [] : [partnerId], stage: field(record.stage) ?? '',
     stageChangedAt: null,
     amount: Number.isFinite(micros) && currency !== null && currency !== '' ? { value: micros / 1_000_000, currency } : null,
     closeDate: closeDate !== null && /^\d{4}-\d{2}-\d{2}/.test(closeDate) ? closeDate.slice(0, 10) : null,
-    ownerName: [text(owner?.firstName), text(owner?.lastName)].filter((part): part is string => part !== null && part.trim() !== '').join(' ').trim(),
-    updatedAt, deletedAt: text(record.deletedAt),
+    ownerName: [field(owner?.firstName), field(owner?.lastName)].filter((part): part is string => part !== null && part.trim() !== '').join(' ').trim(),
+    updatedAt, deletedAt: field(record.deletedAt),
   };
 }
 
@@ -140,7 +161,7 @@ function stageChangeOf(json: unknown): string | null {
   let newest: string | null = null;
   for (const entry of page?.records ?? []) {
     const moved = asJson(asJson(asJson(entry.properties)?.diff)?.stage);
-    const at = text(entry.happensAt);
+    const at = field(entry.happensAt);
     if (moved === null || at === null || !Number.isFinite(time(at))) continue;
     if (newest === null || time(at) > time(newest)) newest = at;
   }
@@ -306,16 +327,17 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
    * One list of deals read from Twenty's pages, those after `cursor` kept. Twenty orders by microseconds and shows
    * milliseconds, so a deal may come after another of the same millisecond in Twenty's order and before it in Desk's:
    * `horizon` is the millisecond of the last deal read from an unfinished list, and only deals before it are certain.
-   * Pages are read until `limit` of those are, or the list ends, or the read's deadline comes (`left`): then the list is
-   * unfinished, as after `limit`; before its first page, `unavailable`.
+   * Pages are read until `limit` of those are, or the list ends, or the read's deadline comes (`left`), or the read keeps
+   * all it may (`room`, in characters, shared by both lists): then the list is unfinished, as after `limit`; before its
+   * first page, `unavailable` at the deadline, and nothing certain with no room left.
    */
-  async function collect(filter: string | null, cursor: CrmCursor | null, limit: number, left: Left):
+  async function collect(filter: string | null, cursor: CrmCursor | null, limit: number, left: Left, room: { left: number }):
     Promise<CrmResult<{ deals: CrmDeal[]; horizon: number | null }>> {
     const deals: CrmDeal[] = [];
     let after: string | null = null;
     let horizon = -Infinity;
     for (let page = 0; page < LIST_PAGES; page += 1) {
-      if (page > 0 && left() <= 0) break;
+      if (room.left <= 0 || (page > 0 && left() <= 0)) break;
       const out = await rest('GET', `/rest/opportunities?${query({
         filter, order_by: 'updatedAt[AscNullsFirst]', depth: '1', limit: String(Math.min(PAGE, limit)), starting_after: after,
       })}`, undefined, undefined, left);
@@ -326,7 +348,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
         const deal = dealOf(record);
         if (deal === null) continue;
         horizon = Math.max(horizon, time(deal.updatedAt));
-        if (cursor === null || compare(deal, cursor) > 0) deals.push(deal);
+        if (cursor === null || compare(deal, cursor) > 0) {
+          deals.push(deal);
+          room.left -= JSON.stringify(deal).length;
+        }
       }
       if (!list.hasNextPage) return ok({ deals, horizon: null });
       if (list.endCursor === null) return unreachable();
@@ -438,7 +463,33 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return ok([...found.values()]);
     },
 
-    async changedSince(cursor, limit, deadline) {
+    async searchCompanies(name, deadline) {
+      const left = leftOf(deadline);
+      if (left() <= 0) return unreachable();
+      // Letters and digits only: nothing a person types can reach Twenty's filter but words, each one a LIKE.
+      const words = (name.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, SEARCH_WORDS);
+      if (words.length === 0) return ok([]);
+      const likes = words.map((word) => `name[ilike]:"%${word}%"`);
+      const filter = likes.length === 1 ? likes[0]! : `and(${likes.join(',')})`;
+      // One page as a rule; a Twenty whose pages are smaller is asked for the next, until there are 20.
+      const found: CrmCompany[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < SEARCH_MAX && found.length < SEARCH_MAX; page += 1) {
+        const out = await rest('GET', `/rest/companies?${query({ filter, limit: String(SEARCH_MAX - found.length), starting_after: after })}`, undefined, undefined, left);
+        if (!out.ok) return out;
+        const list = pageOf(out.value, 'companies');
+        if (list === null) return unreachable();
+        for (const record of list.records) {
+          const company = companyOf(record);
+          if (company !== null && !found.some((other) => other.id === company.id)) found.push(company);
+        }
+        if (!list.hasNextPage || list.endCursor === null) break;
+        after = list.endCursor;
+      }
+      return ok(found.slice(0, SEARCH_MAX).sort((a, b) => a.name.localeCompare(b.name)));
+    },
+
+    async changedSince(cursor, limit, deadline, options) {
       const left = leftOf(deadline);
       if (left() <= 0) return unreachable();
       const cfg = await ready(left);
@@ -447,12 +498,19 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       const from = cursor !== null && Number.isFinite(time(cursor.updatedAt)) ? cursor : null;
       // A millisecond early: Twenty keeps microseconds, so a deal shown at the cursor's millisecond may lie just before it.
       const since = from === null ? null : new Date(time(from.updatedAt) - 1).toISOString();
+      const room = { left: READ_MAX_BYTES };
+      const empty = ok({ deals: [] as CrmDeal[], horizon: null });
       // Two lists (Ruling D): a normal list never holds a deal in the trash; one in the trash shows only when asked for.
       // The trash first: a deal changed while the lists are read then comes with the second, so the cursor never passes
       // a change it didn't read. A deal moved to the trash meanwhile is read next time, or by the full pass at the latest.
-      const trashed = await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take, left);
+      // A first walk (`partnersOnly`) reads the live list only, of the deals that name a partner (B-I2).
+      const partners = options?.partnersOnly === true;
+      const trashed = partners ? empty
+        : await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take, left, room);
       if (!trashed.ok) return trashed;
-      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take, left);
+      const changed = since === null ? null : `updatedAt[gte]:"${since}"`;
+      const filter = !partners ? changed : changed === null ? 'partnerId[is]:NOT_NULL' : `and(partnerId[is]:NOT_NULL,${changed})`;
+      const live = await collect(filter, from, take, left, room);
       if (!live.ok) return live;
 
       // A deal taken out of the trash between the two reads is in both: its later state wins.

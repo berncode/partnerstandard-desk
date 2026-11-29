@@ -92,12 +92,20 @@ export interface CrmAdapter {
   setUp(wanted: { partnerLink: boolean; lostStage: boolean }, deadline?: CrmDeadline): Promise<CrmResult<CrmSetup>>;
   findCompanies(query: { website: string; name: string }, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany[]>>;
   /**
+   * The companies whose name holds every word of `name` (letters and digits; any case, any order), at most 20 of them,
+   * ordered by name: the match screen's search (final review, C5). No word: none.
+   */
+  searchCompanies(name: string, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany[]>>;
+  /**
    * Every deal changed after `cursor` (null: from the start), with or without a partner, deleted ones too, ordered by
    * (`updatedAt`, `id`), at most `limit`. `next` is where the next page starts; null when nothing is left. At the
    * `deadline` it gives the deals it is sure of so far (fewer, with `next`), each stage date it hasn't read left unknown;
-   * with none, `unavailable`.
+   * with none, `unavailable`. `partnersOnly` (a connection's first walk, final review B-I2): only the deals that name a
+   * partner, none in the trash.
    */
-  changedSince(cursor: CrmCursor | null, limit: number, deadline?: CrmDeadline): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
+  changedSince(
+    cursor: CrmCursor | null, limit: number, deadline?: CrmDeadline, options?: { partnersOnly?: boolean },
+  ): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
   /**
    * One deal by its id, as `changedSince` gives it. Null: the CRM has no such deal, or it is in the trash. At the
    * `deadline`, `unavailable`, or its stage date left unknown.

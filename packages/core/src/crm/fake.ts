@@ -20,6 +20,9 @@ const TWENTY_STAGES: readonly CrmStage[] = [
   { value: 'CUSTOMER', label: 'Customer', position: 4 },
 ];
 const LOST_VALUE = 'LOST';
+/** A search's words and answers at most, as the contract says. */
+const SEARCH_WORDS = 5;
+const SEARCH_MAX = 20;
 
 const copyCompany = (company: CrmCompany): CrmCompany => ({ ...company });
 const copyDeal = (deal: CrmDeal): CrmDeal => ({
@@ -111,9 +114,16 @@ export function createFakeCrm(
       const fits = (company: CrmCompany) => (domain !== null && domainOf(company.website) === domain) || (key !== '' && companyKey(company.name) === key);
       return ok([...companies.values()].filter(fits).map(copyCompany));
     }),
+    searchCompanies: (name) => answer(() => {
+      const words = (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, SEARCH_WORDS);
+      if (words.length === 0) return ok([]);
+      const fits = (company: CrmCompany) => words.every((word) => company.name.toLowerCase().includes(word));
+      return ok([...companies.values()].filter(fits).sort((a, b) => a.name.localeCompare(b.name)).slice(0, SEARCH_MAX).map(copyCompany));
+    }),
     // The fake answers at once: a read's deadline never comes, so it takes none.
-    changedSince: (cursor, limit) => answer(() => {
-      const after = [...deals.values()].sort(compare).filter((deal) => cursor === null || compare(deal, cursor) > 0);
+    changedSince: (cursor, limit, _deadline, options) => answer(() => {
+      const wanted = (deal: CrmDeal) => !options?.partnersOnly || (deal.deletedAt === null && deal.partnerCompanyIds.length > 0);
+      const after = [...deals.values()].sort(compare).filter((deal) => wanted(deal) && (cursor === null || compare(deal, cursor) > 0));
       const page = after.slice(0, Math.max(1, Math.floor(limit)));
       const last = page.at(-1);
       return ok({ deals: page.map(copyDeal), next: after.length > page.length && last ? { updatedAt: last.updatedAt, id: last.id } : null });

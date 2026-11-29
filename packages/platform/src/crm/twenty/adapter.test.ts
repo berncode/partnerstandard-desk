@@ -464,6 +464,83 @@ describe('the Twenty adapter', () => {
     }
   });
 
+  it('cuts every text it reads to 1,000 characters: a deal’s name, its company, its owner', async () => {
+    const fake = await twenty();
+    const long = (c: string) => c.repeat(5_000);
+    await fake.seed.putDeal(aDeal('deal-a', '2026-11-01T09:00:00.000Z', {
+      name: long('N'), company: { id: 'company-long', name: long('C'), website: 'long.example' }, ownerName: `${long('F')} ${long('L')}`,
+    }));
+    await fake.seed.company({ id: 'company-search', name: `Searchable ${long('S')}`, website: '' });
+    const crm = adapterOn(fake);
+    const out = await crm.changedSince(null, 10);
+    if (!out.ok) throw new Error(out.message);
+    const [deal] = out.value.deals;
+    expect(deal!.name).toBe('N'.repeat(1_000));
+    expect(deal!.company!.name).toBe('C'.repeat(1_000));
+    expect(deal!.ownerName).toBe(`${'F'.repeat(1_000)} ${'L'.repeat(1_000)}`);
+    expect((await crm.deal('deal-a')).ok && (await crm.deal('deal-a') as { value: CrmDeal }).value.name).toHaveLength(1_000);
+    const found = await crm.searchCompanies('searchable');
+    expect(found.ok && found.value[0]!.name).toHaveLength(1_000);
+  });
+
+  /** A Twenty of our own making: client-config, an empty trash list, and `live` for the list of changed deals. */
+  async function hostile(live: (url: URL) => string): Promise<{ crm: CrmAdapter; pages: () => number; close: () => Promise<void> }> {
+    let pages = 0;
+    const server: Server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://hostile');
+      if (url.pathname === '/client-config') return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ appVersion: 'v2.50.1' }));
+      if (url.pathname === '/rest/opportunities' && (url.searchParams.get('filter') ?? '').includes('deletedAt')) {
+        return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: { opportunities: [] }, pageInfo: { hasNextPage: false, endCursor: null } }));
+      }
+      if (url.pathname === '/rest/opportunities') {
+        pages += 1;
+        return void res.writeHead(200, { 'content-type': 'application/json' }).end(live(url));
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return {
+      crm: createTwentyAdapter({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'k', allowPrivate: true }),
+      pages: () => pages,
+      close: async () => {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      },
+    };
+  }
+  const record = (id: string, updatedAt: string, size: number) => ({
+    id, updatedAt, deletedAt: null, name: 'N'.repeat(size), stage: 'NEW', companyId: null, partnerId: null,
+    company: { id: `c-${id}`, name: 'C'.repeat(size), domainName: { primaryLinkUrl: '' } }, owner: { name: { firstName: 'F'.repeat(size), lastName: 'L'.repeat(size) } },
+  });
+
+  it('never reads an answer over 2 MB (this one about 2.6): the read is unavailable', async () => {
+    const twentyOf = await hostile(() => JSON.stringify({
+      data: { opportunities: [record('deal-a', '2026-11-01T09:00:00.000Z', 650_000)] }, pageInfo: { hasNextPage: false, endCursor: 'x' },
+    }));
+    try {
+      expect(await twentyOf.crm.changedSince(null, 60)).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    } finally {
+      await twentyOf.close();
+    }
+  });
+
+  it('keeps at most 8 MB of deals in one read: a Twenty that sends page after page of one millisecond is stopped, as at a deadline', async () => {
+    // Every deal in one millisecond, so none is ever sure, and always another page: only a limit stops the read.
+    const twentyOf = await hostile((url) => {
+      const after = Number(url.searchParams.get('starting_after') ?? 0);
+      const records = Array.from({ length: 200 }, (_, i) => record(`deal-${after + i}`, '2026-11-01T09:00:00.000Z', 1_500));
+      return JSON.stringify({ data: { opportunities: records }, pageInfo: { hasNextPage: after < 30 * 200, endCursor: String(after + 200) } });
+    });
+    try {
+      expect(await twentyOf.crm.changedSince(null, 60)).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+      // About 4 KB a deal once cut, 200 a page: 8 MB is reached on the tenth or eleventh page, never the thirtieth.
+      expect(twentyOf.pages()).toBeGreaterThanOrEqual(9);
+      expect(twentyOf.pages()).toBeLessThanOrEqual(12);
+    } finally {
+      await twentyOf.close();
+    }
+  });
+
   it('hosted, refuses a private address before any call', async () => {
     const fake = await twenty();
     expect(await adapterOn(fake, { allowPrivate: false }).check()).toEqual({ ok: false, error: 'address', message: COPY.CRM_ADDRESS });
