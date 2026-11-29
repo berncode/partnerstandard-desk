@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHECK_LIMITS } from '@partner-desk/core';
-import { GUIDE_PAGES, GUIDE_SECTIONS } from '@partner-desk/copy';
+import { CHECK_LIMITS, QUIET_DAYS } from '@partner-desk/core';
+import { COPY, GUIDE_PAGES, GUIDE_SECTIONS } from '@partner-desk/copy';
 import { describe, expect, it } from 'vitest';
 
 describe('the guide’s page links', () => {
@@ -23,5 +23,23 @@ describe('the guide’s checks', () => {
     expect(target).toContain('more than half of them won fewer');
     const programs = GUIDE_SECTIONS.find((s) => s.id === 'programs')!.appDoes.join('\n');
     expect(programs).toContain(`no deal after ${CHECK_LIMITS.activationDays} days`);
+  });
+});
+
+describe('the guide’s paper partnership watch', () => {
+  // The copy package knows no core, so the guide writes the 90 out: this keeps it QUIET_DAYS.
+  it('says the days the watch uses, as the fifth check of the Overview', () => {
+    const fifth = GUIDE_SECTIONS.find((s) => s.id === 'overview')!.appDoes[4]!;
+    expect(fifth).toContain(`${QUIET_DAYS} days`);
+    expect(fifth).toContain(`**${COPY.WEEK_QUIET}**`);
+  });
+  it('tells This week’s list, its three buttons and the Partners filter', () => {
+    const text = GUIDE_SECTIONS.find((s) => s.id === 'this-week')!;
+    const all = [text.why, ...text.steps, ...text.appDoes].join('\n');
+    for (const name of [COPY.WEEK_QUIET, COPY.WEEK_QUIET_ADD_STEP, COPY.WEEK_QUIET_SCHEDULE, COPY.WEEK_QUIET_EXIT, COPY.FILTER_NO_ACTIVITY]) {
+      expect(all).toContain(`**${name}**`);
+    }
+    expect(all).toContain(`${QUIET_DAYS} days`);
+    expect(all).not.toContain('four lists');
   });
 });
