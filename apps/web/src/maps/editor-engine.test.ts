@@ -1,8 +1,7 @@
-import type { MapActor, MapChange, MapPlan } from '@partner-desk/core';
+import { applyMapChange, type MapActor, type MapChange, type MapPlan } from '@partner-desk/core';
 import { makeActivity, makeMapPlan, makeRecord, MAP_NOW as NOW, MAP_TODAY as TODAY } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyMapChange } from '@partner-desk/core';
 import { viewOf } from './editor';
 import { createEditorEngine } from './editor-engine';
 import type { MapSnapshot, RemoteResult, SaveBefore, SaveExtra, UndoInput } from './remote';
@@ -458,13 +457,13 @@ describe('editor engine: a quick Undo of a status change takes the completed dat
     let row = makeActivity({ id: 'a_1', updatedAt: NOW, ...first });
     let clock = 0;
     const sent: MapChange[] = [];
-    const answers: Array<(r: RemoteResult) => void> = [];
+    const answers: Array<() => void> = [];
     const asSnapshot = (): MapSnapshot => snapshot([row]);
     const remote = vi.fn((change: MapChange) => new Promise<RemoteResult>((resolve) => {
       sent.push(change);
       answers.push(() => {
         clock += 1;
-        const now = `2026-10-16T10:0${clock + 6}:00.000Z`;
+        const now = new Date(Date.parse('2026-10-16T10:06:00.000Z') + clock * 60_000).toISOString();
         const out = applyMapChange(makeMapPlan({ activities: [row] }), change, { now, actorName: 'Anna Keller' }, record);
         if (!out.ok) { resolve({ ok: false, error: 'conflict', message: out.message, snapshot: asSnapshot() }); return; }
         row = (out.plan.activities as typeof row[])[0]!;
@@ -473,7 +472,7 @@ describe('editor engine: a quick Undo of a status change takes the completed dat
     }));
     const notify = { undo: vi.fn(), dismissUndo: vi.fn(), error: vi.fn(), info: vi.fn() };
     const engine = createEditorEngine({ initial: asSnapshot(), remote, notify, actor: owner, actorName: 'Anna Keller', undoWindowMs: WINDOW });
-    return { engine, notify, sent, answer: async (i: number) => { answers[i]!({ ok: true } as RemoteResult); await settle(); }, setRow: (patch: Partial<typeof row>) => { row = { ...row, ...patch }; }, row: () => row };
+    return { engine, notify, sent, answer: async (i: number) => { answers[i]!(); await settle(); }, setRow: (patch: Partial<typeof row>) => { row = { ...row, ...patch }; }, row: () => row };
   }
 
   it('marked done, Undo before the answer: the Undo expects the date the save filled in, and the server takes it', async () => {
@@ -515,6 +514,7 @@ describe('editor engine: a quick Undo of a status change takes the completed dat
     await s.answer(1);
     expect(s.row()).toMatchObject({ status: 'done', dueDate: '2026-12-24' });
     expect(s.notify.info).toHaveBeenCalledWith(expect.stringContaining('latest version'));
+    expect(viewOf(s.engine.getState(), 'Anna Keller').activities[0]).toMatchObject({ dueDate: '2026-12-24', status: 'done' });
   });
 
   it('two status changes in a row, then Undo of the second: the second goes back, the first stays', async () => {

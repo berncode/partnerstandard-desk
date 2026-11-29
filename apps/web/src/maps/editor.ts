@@ -104,7 +104,7 @@ export function baseFor(state: EditorState, change: MapChange): IsoDateTime | nu
   return stampedRow(state.confirmed.value, mapped)?.updatedAt;
 }
 
-/** The patched fields' values the confirmed plan holds now, if it knows the activity: the conflict check for hand edits. */
+/** The patched fields' values the confirmed plan holds now, if it knows the activity: the conflict check for hand edits. A status patch also carries the derived `completedDate`. */
 export function expectedFor(state: EditorState, change: MapChange): Record<string, unknown> | undefined {
   const mapped = remapChange(change, state.idMap);
   if (!isActivityUpdate(mapped)) return undefined;
@@ -327,7 +327,7 @@ export function viewOf(state: EditorState, actorName: string, validate: 'row' | 
 
 /**
  * The change as it goes over the wire: ids remapped, activity and review row updates stamped with the updatedAt the
- * user saw, and activity updates with the patched fields' values too.
+ * user saw, and activity updates with the patched fields' values too (a status patch also carries the derived `completedDate`).
  */
 export function prepareForSend(state: EditorState, item: QueueItem): MapChange {
   const change = remapChange(item.change, state.idMap);

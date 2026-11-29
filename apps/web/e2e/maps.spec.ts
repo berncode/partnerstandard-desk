@@ -428,17 +428,23 @@ test('a quick Undo of Marked done, pressed before the save answers, puts the act
   await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
   await waitUntilSaved(page);
 
-  // The save of "done" answers one second late, so the Undo is pressed while it is still on its way.
+  // The first save carrying "done" is held until the test has clicked Undo, so the Undo is certainly pressed before the answer.
+  // Only that one request is held: the Undo's own save (its expected values hold "done" too) goes through.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let held = false;
   await page.route('**/*', async (route) => {
     const request = route.request();
-    if (request.method() === 'POST' && request.headers()['next-action'] !== undefined && (request.postData() ?? '').includes('"done"')) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!held && request.method() === 'POST' && request.headers()['next-action'] !== undefined && (request.postData() ?? '').includes('"done"')) {
+      held = true;
+      await released;
     }
     await route.continue();
   });
   await row.getByRole('button', { name: /^Status: In progress/ }).click();
   await expect(row.getByRole('button', { name: /^Status: Done/ })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  release();
   await expect(row.getByRole('button', { name: /^Status: In progress/ })).toBeVisible();
   await waitUntilSaved(page);
   await expect(page.getByText(/Updated elsewhere/)).toHaveCount(0);
