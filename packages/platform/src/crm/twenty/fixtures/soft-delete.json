@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "deleteOpportunity": {
+        "id": "ef615ea8-b026-49f2-8b46-4b51121b9422"
+      }
+    }
+  }
+}

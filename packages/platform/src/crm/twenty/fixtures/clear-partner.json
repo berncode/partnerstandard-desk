@@ -1,0 +1,38 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "updateOpportunity": {
+        "id": "ef615ea8-b026-49f2-8b46-4b51121b9422",
+        "createdAt": "2026-11-29T13:12:04.407Z",
+        "updatedAt": "2026-11-29T13:12:04.722Z",
+        "deletedAt": null,
+        "name": "Desk check deal p2 084207 (test)",
+        "amount": {
+          "amountMicros": 12345670000,
+          "currencyCode": "EUR"
+        },
+        "closeDate": null,
+        "createdBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "updatedBy": {
+          "source": "API",
+          "workspaceMemberId": null,
+          "name": "PartnerStandard Desk",
+          "context": {}
+        },
+        "position": 0,
+        "companyId": "53545667-c189-45a3-af21-179fed0d383a",
+        "pointOfContactId": null,
+        "ownerId": null,
+        "searchVector": "'084207':5 'check':2 'deal':3 'desk':1 'p2':4 'test':6",
+        "stage": "NEW",
+        "partnerId": null
+      }
+    }
+  }
+}
