@@ -6,10 +6,11 @@ import {
   companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeal, type CrmError, type CrmFailure, type CrmResult,
   type CrmSetup, type CrmStage,
 } from '@partner-desk/core';
+import { isIP } from 'node:net';
 import { crmRequest, type CrmResponse } from '../request';
 
 export interface TwentyOptions {
-  /** The address the person typed: where they open Twenty. Its client-config says where the API is. */
+  /** The address the person typed: where they open Twenty. Its client-config may name the API elsewhere on its site. */
   baseUrl: string;
   key: string;
   /** A company server and the tests: http and private addresses. Hosted: never. */
@@ -167,6 +168,23 @@ function nameTaken(res: CrmResponse): boolean {
   });
 }
 
+/**
+ * Two host names of one site: the same name, or the same parent domain once the first label of each is dropped, with at
+ * least two labels left (Twenty's cloud: `app.twenty.com` and `api.twenty.com`). An IP address only equals itself.
+ */
+function sameSite(a: string, b: string): boolean {
+  const bare = (host: string) => host.toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  const [x, y] = [bare(a), bare(b)];
+  if (x === y) return true;
+  if (isIP(x) !== 0 || isIP(y) !== 0) return false;
+  const parent = (host: string) => {
+    const labels = host.split('.');
+    return labels.length >= 3 ? labels.slice(1).join('.') : null;
+  };
+  const [px, py] = [parent(x), parent(y)];
+  return px !== null && px === py;
+}
+
 /** The longest word of a company name, to search by: the name is then compared as Desk compares names. */
 const searchWord = (name: string): string => (name.match(/[\p{L}\p{N}]+/gu) ?? []).reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 
@@ -182,7 +200,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     timeoutMs, allowPrivate: options.allowPrivate, maxBytes: init.maxBytes ?? MAX_BYTES, ...(options.resolve ? { resolve: options.resolve } : {}),
   });
 
-  /** client-config, once per adapter (Ruling H): the version, and where the API is. A failure to reach it is tried again. */
+  /** client-config, once per adapter (Ruling H): the version, and where the API is (`apiOf`). A failure to reach it is tried again. */
   function ready(): Promise<CrmResult<{ version: string; api: string }>> {
     config ??= readConfig().then((out) => {
       if (!out.ok && (out.error === 'unavailable' || out.error === 'not_found')) config = null;
@@ -199,18 +217,27 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     if (raw === '') return unreachable();
     const version = raw.replace(/^v/i, '');
     if (!atLeastOldest(version)) return fail('old_version', COPY.CRM_OLD_VERSION(NAME, version));
-    const server = text(body?.serverUrl)?.trim() ?? '';
-    const api = server === '' ? typed : withoutSlash(server);
-    // The same guard as the typed address: here its form, at each call the address it leads to.
-    let parsed: URL;
+    return ok({ version, api: apiOf(text(body?.serverUrl)?.trim() ?? '') });
+  }
+
+  /**
+   * Where the /rest calls go, with the key: the API address client-config names, only when it is on the typed address's
+   * own site, in a form the typed one could have (http(s), https unless allowed, no user name). Anything else, a
+   * Twenty left on `SERVER_URL=http://localhost:3000` among them, gets the typed address: the key never goes to another
+   * site. crmRequest's guard checks the address at each call.
+   */
+  function apiOf(server: string): string {
+    let named: URL;
+    let own: URL;
     try {
-      parsed = new URL(api);
+      named = new URL(server);
+      own = new URL(typed);
     } catch {
-      return fail('address', COPY.CRM_ADDRESS);
+      return typed;
     }
-    const allowed = parsed.protocol === 'https:' || (options.allowPrivate && parsed.protocol === 'http:');
-    if (!allowed || parsed.username !== '' || parsed.password !== '') return fail('address', COPY.CRM_ADDRESS);
-    return ok({ version, api });
+    const allowed = named.protocol === 'https:' || (options.allowPrivate && named.protocol === 'http:');
+    if (!allowed || named.username !== '' || named.password !== '' || !sameSite(named.hostname, own.hostname)) return typed;
+    return withoutSlash(server);
   }
 
   /** One /rest call with the key, after client-config. Gives the raw answer, for a caller that reads a refusal. */
@@ -387,18 +414,20 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       // A millisecond early: Twenty keeps microseconds, so a deal shown at the cursor's millisecond may lie just before it.
       const since = from === null ? null : new Date(time(from.updatedAt) - 1).toISOString();
       // Two lists (Ruling D): a normal list never holds a deal in the trash; one in the trash shows only when asked for.
-      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take);
-      if (!live.ok) return live;
+      // The trash first: a deal changed while the lists are read then comes with the second, so the cursor never passes
+      // a change it didn't read. A deal moved to the trash meanwhile is read next time, or by the full pass at the latest.
       const trashed = await collect(since === null ? 'deletedAt[is]:NOT_NULL' : `and(deletedAt[is]:NOT_NULL,updatedAt[gte]:"${since}")`, from, take);
       if (!trashed.ok) return trashed;
+      const live = await collect(since === null ? null : `updatedAt[gte]:"${since}"`, from, take);
+      if (!live.ok) return live;
 
-      // A deal deleted between the two reads is in both: its later state wins.
+      // A deal taken out of the trash between the two reads is in both: its later state wins.
       const latest = new Map<string, CrmDeal>();
-      for (const deal of [...live.value.deals, ...trashed.value.deals]) {
+      for (const deal of [...trashed.value.deals, ...live.value.deals]) {
         const known = latest.get(deal.id);
         if (known === undefined || compare(deal, known) > 0) latest.set(deal.id, deal);
       }
-      const horizons = [live.value.horizon, trashed.value.horizon].filter((h): h is number => h !== null);
+      const horizons = [trashed.value.horizon, live.value.horizon].filter((h): h is number => h !== null);
       const certain = horizons.length === 0 ? Infinity : Math.min(...horizons);
       const merged = [...latest.values()].sort(compare);
       const page = merged.filter((deal) => time(deal.updatedAt) < certain).slice(0, take);

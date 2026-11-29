@@ -235,6 +235,47 @@ describe('the Twenty adapter', () => {
     expect((await readAll(adapterOn(fake), null, 1)).map((d) => d.id)).toEqual(['deal-a', 'deal-b']);
   });
 
+  it('a deal changed while the two lists are read is never lost: the trash is read first', async () => {
+    const fake = await twenty();
+    await fake.seed.deal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.deal(aDeal('deal-y', '2026-11-01T10:00:00.000Z'));
+    const crm = adapterOn(fake);
+    const first = await readAll(crm, null, 10);
+    let lists = 0;
+    fake.onRequest = (request) => {
+      if (request.path !== '/rest/opportunities' || request.query.depth !== '1') return;
+      lists += 1;
+      // Between the two lists: deal-x changes, then deal-y goes to the trash.
+      if (lists === 2) {
+        void fake.seed.update('deal-x', { name: 'Changed meanwhile' });
+        void fake.seed.remove('deal-y', 'trash');
+      }
+    };
+    const read = await readAll(crm, { updatedAt: first.at(-1)!.updatedAt, id: first.at(-1)!.id }, 10);
+    fake.onRequest = null;
+    expect(read.find((d) => d.id === 'deal-x')).toMatchObject({ name: 'Changed meanwhile', deletedAt: null });
+    // The cursor from the last deal read, as the read takes it: the deal moved to the trash comes next.
+    const later = await readAll(crm, { updatedAt: read.at(-1)!.updatedAt, id: read.at(-1)!.id }, 10);
+    expect(later).toEqual([expect.objectContaining({ id: 'deal-y', deletedAt: expect.any(String) })]);
+  });
+
+  it('a deal in both lists, taken out of the trash while they are read, comes once, as it is now', async () => {
+    const fake = await twenty();
+    await fake.seed.deal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));
+    await fake.seed.remove('deal-x', 'trash');
+    let lists = 0;
+    fake.onRequest = (request) => {
+      if (request.path !== '/rest/opportunities' || request.query.depth !== '1') return;
+      lists += 1;
+      if (lists === 2) void fake.seed.update('deal-x', { deletedAt: null, name: 'Back from the trash' });
+    };
+    const out = await adapterOn(fake).changedSince(null, 10);
+    fake.onRequest = null;
+    expect(out).toMatchObject({ ok: true, value: { next: null } });
+    if (!out.ok) return;
+    expect(out.value.deals).toEqual([expect.objectContaining({ id: 'deal-x', name: 'Back from the trash', deletedAt: null })]);
+  });
+
   it('merges the deals moved to the trash into the changed ones, in order, cut at the limit', async () => {
     const fake = await twenty();
     for (const id of ['deal-a', 'deal-b', 'deal-c', 'deal-d']) await fake.seed.deal(aDeal(id, '2026-11-01T09:00:00.000Z'));
@@ -277,15 +318,35 @@ describe('the Twenty adapter', () => {
     expect(await adapterOn(fake).partnerDealIds()).toEqual({ ok: true, value: ['deal-a', 'deal-b'] });
   });
 
-  it('hosted, refuses a private address before any call, and the API address Twenty names passes the same guard', async () => {
+  it('hosted, refuses a private address before any call', async () => {
     const fake = await twenty();
-    const refused = { ok: false, error: 'address', message: COPY.CRM_ADDRESS };
-    expect(await adapterOn(fake, { allowPrivate: false }).check()).toEqual(refused);
+    expect(await adapterOn(fake, { allowPrivate: false }).check()).toEqual({ ok: false, error: 'address', message: COPY.CRM_ADDRESS });
     expect(fake.requests).toEqual([]);
+  });
 
-    fake.config = { ...fake.config, serverUrl: 'ftp://127.0.0.1/' };
-    expect(await adapterOn(fake).check()).toEqual(refused);
-    expect(fake.requests.filter((r) => r.path.startsWith('/rest/'))).toEqual([]);
+  it('sends the key only to the typed address’s own site: another API address client-config names gets nothing', async () => {
+    const app = await twenty();
+    const other = await twenty();
+    const port = (fake: FakeTwenty) => new URL(fake.url).port;
+    // Names, resolved to the local fakes: the typed address and the API address it names.
+    const resolve = async () => ['127.0.0.1'];
+    const typed = `http://app.crm.test:${port(app)}`;
+    const restOn = (fake: FakeTwenty) => fake.requests.filter((r) => r.path.startsWith('/rest/')).length;
+    for (const [serverUrl, used] of [
+      [`http://evil.test:${port(other)}`, app], [`http://crm.test.evil.example:${port(other)}`, app], ['http://localhost:3000', app],
+      // A form the typed address couldn't have: another scheme, or a user name in it.
+      [`ftp://app.crm.test:${port(other)}/`, app], [`http://admin:pw@api.crm.test:${port(other)}`, app],
+      // The same site: the same name, or the same parent domain.
+      [`http://api.crm.test:${port(other)}/`, other], [`http://app.crm.test:${port(other)}`, other],
+    ] as const) {
+      app.config = { ...app.config, serverUrl };
+      const before = { app: restOn(app), other: restOn(other) };
+      const crm = adapterOn(app, { baseUrl: typed, resolve });
+      expect({ serverUrl, check: await crm.check() }).toEqual({ serverUrl, check: { ok: true, value: { version: '2.50.1' } } });
+      expect({ serverUrl, app: restOn(app) - before.app, other: restOn(other) - before.other })
+        .toEqual({ serverUrl, app: used === app ? 1 : 0, other: used === other ? 1 : 0 });
+      expect(crm.dealUrl('deal-a')).toBe(`${typed}/object/opportunity/deal-a`);
+    }
   });
 
   it('calls /rest where client-config says, and links each deal to the address the person typed', async () => {
