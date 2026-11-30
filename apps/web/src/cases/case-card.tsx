@@ -37,21 +37,21 @@ export function CaseCard({ row, copy, remove }: { row: CaseCardRow; copy: CaseBy
   if (deleted) return null;
 
   return (
-    <article aria-label={heading} className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <h2 className="min-w-0 text-[15px] font-semibold break-words">{heading}</h2>
-      <div className="grid gap-1 text-sm">
+    <article aria-label={heading} className="flex h-full min-w-0 flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5 transition-colors hover:border-line-strong">
+      <h2 className="min-w-0 text-[13px] font-semibold text-ink break-words">{heading}</h2>
+      <div className="grid gap-1 text-[13px]">
         <Link href={casePath(caseId)} className={`${linkClass} w-fit break-words`}>{title}</Link>
-        <p className="text-ink-3">{COPY.CASE_MADE(formatDate(createdAt))}</p>
-        {partner && <Link href={partner.href} className={`${linkClass} w-fit break-words`}>{COPY.CASE_GO_TO_PARTNER(partner.company)}</Link>}
-        {typeGone && <p className="text-warn">{COPY.CASE_TYPE_GONE}</p>}
+        <p className="text-xs text-ink-3">{COPY.CASE_MADE(formatDate(createdAt))}</p>
+        {partner && <Link href={partner.href} className={`${linkClass} w-fit text-xs break-words`}>{COPY.CASE_GO_TO_PARTNER(partner.company)}</Link>}
+        {typeGone && <p className="text-xs text-warn">{COPY.CASE_TYPE_GONE}</p>}
       </div>
-      {!viewer && <div className="mt-auto flex flex-wrap justify-end gap-2 pt-1">
-        <Button size="sm" disabled={busy} aria-busy={busy || undefined} aria-label={COPY.CASE_COPY_NAMED(title, heading)} onClick={makeCopy}>
-          <Copy className="h-4 w-4" aria-hidden />
+      {!viewer && <div className="mt-auto flex flex-wrap justify-end gap-1.5 pt-1">
+        <Button size="xs" disabled={busy} aria-busy={busy || undefined} aria-label={COPY.CASE_COPY_NAMED(title, heading)} onClick={makeCopy}>
+          <Copy className="h-3 w-3" aria-hidden />
           {COPY.CASE_COPY}
         </Button>
         <DeleteDialog
-          size="sm"
+          size="xs"
           action={COPY.CASE_DELETE}
           title={COPY.CASE_DELETE_TITLE(title)}
           text={words.CASE_DELETE_TEXT(title)}

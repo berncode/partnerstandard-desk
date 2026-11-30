@@ -6,15 +6,19 @@
 @theme inline {
   --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
+  --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
   --color-on-brand: var(--on-brand);
   --color-partner: var(--partner);
   --color-partner-soft: var(--partner-soft);
@@ -22,10 +26,13 @@
   --color-joint-soft: var(--joint-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-warn-border: var(--warn-border);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-info-border: var(--info-border);
   --color-s1: var(--s1);
   --color-s2: var(--s2);
   --color-s3: var(--s3);
@@ -35,29 +42,36 @@
 
 :root {
   color-scheme: light;
-  --canvas: #f6f7f5;
+  --canvas: #ffffff;
+  --sidebar: #fafafa;
   --surface: #ffffff;
-  --surface-2: #eff2ee;
-  --ink: #121614;
-  --ink-2: #48514c;
-  /* ≥4.5:1 on surface, canvas and surface-2 */
-  --ink-3: #646d67;
-  --line: #e1e5e1;
+  --surface-2: #f4f4f5;
+  --surface-3: #ebebed;
+  --ink: #111312;
+  --ink-2: #525654;
+  /* ≥4.5:1 on surface, canvas, sidebar and surface-2 */
+  --ink-3: #666b68;
+  --line: #e8e9ea;
+  --line-strong: #d6d8da;
   --brand: #29ba74;
   /* ≥4.5:1 on brand-soft (badges) and for on-brand text on it (primary buttons) */
-  --brand-strong: #197c49;
-  --brand-soft: #e2f5ea;
+  --brand-strong: #177a47;
+  --brand-soft: #eaf8f0;
+  --brand-border: #c2ebd4;
   --on-brand: #ffffff;
   --partner: #5352cc;
   --partner-soft: #ecebfc;
   --joint: #0b6f86;
   --joint-soft: #e0f1f5;
   --warn: #a85a06;
-  --warn-soft: #fcf0da;
+  --warn-soft: #fef5e7;
+  --warn-border: #f4dbb3;
   --danger: #be3d0c;
-  --danger-soft: #fce7de;
+  --danger-soft: #fef0ea;
+  --danger-border: #f6c9b7;
   --info: #2459d6;
-  --info-soft: #e6edfc;
+  --info-soft: #edf2fe;
+  --info-border: #c9d9fb;
   /* Chart series: the partner's revenue by source (src/cases/revenue-chart.tsx), the Business Case app's colors. */
   --s1: #197c49;
   --s2: #5fcf98;
@@ -68,27 +82,34 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0c100e;
-  --surface: #141a17;
-  --surface-2: #1b221f;
-  --ink: #edf1ee;
-  --ink-2: #b2bbb5;
-  --ink-3: #848d87;
-  --line: #29302c;
+  --canvas: #0e100f;
+  --sidebar: #141615;
+  --surface: #161918;
+  --surface-2: #1e2120;
+  --surface-3: #272b29;
+  --ink: #f2f4f3;
+  --ink-2: #a8b0ac;
+  --ink-3: #8d9591;
+  --line: #242826;
+  --line-strong: #343937;
   --brand: #34c983;
   --brand-strong: #29ba74;
-  --brand-soft: #11301f;
+  --brand-soft: #102b1d;
+  --brand-border: #1b4a32;
   --on-brand: #05140c;
   --partner: #a2a1f6;
   --partner-soft: #24234a;
   --joint: #5cc8df;
   --joint-soft: #0f2b32;
   --warn: #f0b35c;
-  --warn-soft: #33240e;
+  --warn-soft: #2b1f0d;
+  --warn-border: #4a3515;
   --danger: #f28c62;
-  --danger-soft: #3a1b11;
+  --danger-soft: #311910;
+  --danger-border: #542a1b;
   --info: #85acf8;
-  --info-soft: #162441;
+  --info-soft: #15223d;
+  --info-border: #253b6b;
   --s1: #29ba74;
   --s2: #9be3bf;
   --s3: #4f8fd6;
@@ -99,6 +120,7 @@
 body {
   background: var(--canvas);
   color: var(--ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 ::selection {
@@ -114,26 +136,33 @@ body {
   :root[data-theme] {
     color-scheme: light;
     --canvas: #ffffff;
+    --sidebar: #fafafa;
     --surface: #ffffff;
-    --surface-2: #f3f4f2;
+    --surface-2: #f4f4f5;
+    --surface-3: #ebebed;
     --ink: #000000;
     --ink-2: #333333;
     --ink-3: #666666;
     --line: #d4d7d4;
+    --line-strong: #c2c6c4;
     --brand: #29ba74;
-    --brand-strong: #197c49;
-    --brand-soft: #e2f5ea;
+    --brand-strong: #177a47;
+    --brand-soft: #eaf8f0;
+    --brand-border: #c2ebd4;
     --on-brand: #ffffff;
     --partner: #5352cc;
     --partner-soft: #ecebfc;
     --joint: #0b6f86;
     --joint-soft: #e0f1f5;
     --warn: #a85a06;
-    --warn-soft: #fcf0da;
+    --warn-soft: #fef5e7;
+    --warn-border: #f4dbb3;
     --danger: #be3d0c;
-    --danger-soft: #fce7de;
+    --danger-soft: #fef0ea;
+    --danger-border: #f6c9b7;
     --info: #2459d6;
-    --info-soft: #e6edfc;
+    --info-soft: #edf2fe;
+    --info-border: #c9d9fb;
     --s1: #197c49;
     --s2: #5fcf98;
     --s3: #2f6fb0;

@@ -5,17 +5,17 @@ import { cn } from './cn';
 export type ChipTone = 'neutral' | 'brand' | 'info' | 'warn' | 'danger';
 
 const TONE: Record<ChipTone, string> = {
-  neutral: 'bg-surface-2 text-ink-2',
-  brand: 'bg-brand-soft text-brand-strong',
-  info: 'bg-info-soft text-info',
-  warn: 'bg-warn-soft text-warn',
-  danger: 'bg-danger-soft text-danger',
+  neutral: 'border-line bg-surface-2 text-ink-2',
+  brand: 'border-brand-border bg-brand-soft text-brand-strong',
+  info: 'border-info-border bg-info-soft text-info',
+  warn: 'border-warn-border bg-warn-soft text-warn',
+  danger: 'border-danger-border bg-danger-soft text-danger',
 };
 
-/** A small rounded label: a status, a state or a recommendation. */
+/** A small label: a status, a state or a recommendation. */
 export function Chip({ tone = 'neutral', className, children }: { tone?: ChipTone; className?: string; children: ReactNode }) {
   return (
-    <span className={cn('inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-xs font-semibold', TONE[tone], className)}>
+    <span className={cn('inline-flex max-w-full items-center gap-1.5 truncate rounded border px-1.5 py-0.5 text-[11.5px] leading-tight font-medium', TONE[tone], className)}>
       {children}
     </span>
   );

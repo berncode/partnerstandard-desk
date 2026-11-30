@@ -17,7 +17,7 @@ export function Header({ remove }: { remove?: ReactNode } = {}) {
   const recommendation = showsRecommendation(partner) ? partnerRecommendation(partner) : null;
   const model = operatingModelOf(partner.partnerType);
   return (
-    <div data-testid="type-header" className="grid gap-3 rounded-xl border border-line bg-surface p-4">
+    <div data-testid="type-header" className="grid gap-2.5 rounded-lg border border-line bg-surface p-3.5">
       {/* [builder's call] plan decision 1: the link to the model starts the first row and the chip ends it; the row shows when
           either is there. Cost if wrong: moving the link is one line here and in the tests. It shows read only too (it only reads). */}
       {(model || recommendation) && (

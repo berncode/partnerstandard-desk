@@ -30,18 +30,18 @@ export interface SidebarSlots {
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   const ours = shownBrand() === 'partnerstandard';
   return (
-    <AppLink href="/" aria-label={ours ? COPY.APP_NAME : COPY.COMMUNITY_APP_NAME} onClick={onNavigate} className="flex min-w-0 items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand">
+    <AppLink href="/" aria-label={ours ? COPY.APP_NAME : COPY.COMMUNITY_APP_NAME} onClick={onNavigate} className="flex min-w-0 items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand">
       {ours ? (
         <>
-          <span className="group-data-[collapsed=true]:hidden"><Logo className="h-8 w-auto" /></span>
-          <span className={`text-[11px] group-data-[collapsed=true]:hidden ${BADGE_PARTNERSTANDARD}`}>{COPY.APP_BADGE}</span>
-          <span aria-hidden className="hidden size-8 items-center justify-center rounded-lg bg-brand-soft text-sm font-bold text-brand-strong group-data-[collapsed=true]:flex">P</span>
+          <span className="group-data-[collapsed=true]:hidden"><Logo className="h-6 w-auto" /></span>
+          <span className={`text-[10.5px] leading-tight group-data-[collapsed=true]:hidden ${BADGE_PARTNERSTANDARD}`}>{COPY.APP_BADGE}</span>
+          <span aria-hidden className="hidden size-7 items-center justify-center rounded-md border border-brand-border bg-brand-soft text-xs font-bold text-brand-strong group-data-[collapsed=true]:flex">P</span>
         </>
       ) : (
         <>
           <span aria-hidden className="group-data-[collapsed=true]:hidden"><CommunityLogo /></span>
-          <span className={`text-[11px] group-data-[collapsed=true]:hidden ${BADGE_COMMUNITY}`}>{COPY.COMMUNITY_BADGE}</span>
-          <span className="hidden group-data-[collapsed=true]:flex"><CommunitySquare className="size-8 rounded-lg text-sm" /></span>
+          <span className={`text-[10.5px] leading-tight group-data-[collapsed=true]:hidden ${BADGE_COMMUNITY}`}>{COPY.COMMUNITY_BADGE}</span>
+          <span className="hidden group-data-[collapsed=true]:flex"><CommunitySquare className="size-7 rounded-md text-xs" /></span>
         </>
       )}
     </AppLink>
@@ -55,15 +55,15 @@ function Brand({ onNavigate }: { onNavigate?: () => void }) {
 function SidebarBody({ company, account, proposalsWaiting, onNavigate, toggle }: SidebarSlots & { onNavigate?: () => void; toggle: ReactNode }) {
   return (
     <>
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-3 group-data-[collapsed=true]:h-auto group-data-[collapsed=true]:flex-col group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 group-data-[collapsed=true]:py-2">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line px-3 group-data-[collapsed=true]:h-auto group-data-[collapsed=true]:flex-col group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 group-data-[collapsed=true]:py-2">
         <Brand onNavigate={onNavigate} />
         {toggle}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 group-data-[collapsed=true]:px-2">
-        <div className="truncate px-2.5 text-sm font-semibold text-ink group-data-[collapsed=true]:hidden"><span data-testid="company-name">{company}</span></div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2 py-2.5 group-data-[collapsed=true]:px-1.5">
+        <div className="truncate px-2 text-[12.5px] font-semibold text-ink group-data-[collapsed=true]:hidden"><span data-testid="company-name">{company}</span></div>
         <NavLinks onNavigate={onNavigate} proposalsWaiting={proposalsWaiting} />
       </div>
-      <div className="shrink-0 border-t border-line p-3 group-data-[collapsed=true]:px-2">{account}</div>
+      <div className="shrink-0 border-t border-line px-2 py-1.5 group-data-[collapsed=true]:px-1.5">{account}</div>
     </>
   );
 }
@@ -76,7 +76,7 @@ function SidebarBody({ company, account, proposalsWaiting, onNavigate, toggle }:
 export function SidebarPreview({ company, account, proposalsWaiting }: SidebarSlots) {
   return (
     // A picture of the menu, not a menu: hidden from screen readers, so the page has no landmark that leads nowhere.
-    <aside aria-hidden className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface md:flex">
+    <aside aria-hidden className="hidden w-56 shrink-0 flex-col border-r border-line bg-sidebar md:flex">
       <SidebarBody company={company} account={account} proposalsWaiting={proposalsWaiting} toggle={null} />
     </aside>
   );
@@ -105,7 +105,7 @@ export function Sidebar({ company, account, proposalsWaiting }: SidebarSlots) {
     <>
       <aside
         data-collapsed={collapsed}
-        className={`group sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface md:flex print:hidden ${collapsed ? 'w-16' : 'w-56'}`}
+        className={`group sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar md:flex print:hidden ${collapsed ? 'w-14' : 'w-56'}`}
       >
         <SidebarBody
           company={company}
@@ -119,22 +119,22 @@ export function Sidebar({ company, account, proposalsWaiting }: SidebarSlots) {
               aria-expanded={!collapsed}
               onClick={() => setCollapsed((value) => !value)}
             >
-              {collapsed ? <PanelLeftOpen className="h-5 w-5" aria-hidden /> : <PanelLeftClose className="h-5 w-5" aria-hidden />}
+              {collapsed ? <PanelLeftOpen className="h-4 w-4 text-ink-3" aria-hidden /> : <PanelLeftClose className="h-4 w-4 text-ink-3" aria-hidden />}
             </Button>
           )}
         />
       </aside>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface/85 px-3 backdrop-blur md:hidden print:hidden">
+        <header className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-line bg-sidebar/90 px-3 backdrop-blur md:hidden print:hidden">
           <Dialog.Trigger asChild>
-            <Button variant="ghost" size="icon" aria-label={COPY.NAV_OPEN}><MenuIcon className="h-5 w-5" aria-hidden /></Button>
+            <Button variant="ghost" size="icon" aria-label={COPY.NAV_OPEN}><MenuIcon className="h-4 w-4" aria-hidden /></Button>
           </Dialog.Trigger>
           <Brand />
         </header>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40 md:hidden" />
-          <Dialog.Content className="slide-in-left fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-line bg-surface text-ink shadow-xl outline-none md:hidden">
+          <Dialog.Content className="slide-in-left fixed inset-y-0 left-0 z-50 flex w-64 max-w-[85vw] flex-col border-r border-line bg-sidebar text-ink shadow-xl outline-none md:hidden">
             <Dialog.Title className="sr-only">{COPY.NAV_LABEL}</Dialog.Title>
             <Dialog.Description className="sr-only">{COPY.NAV_LABEL}</Dialog.Description>
             <SidebarBody
@@ -144,7 +144,7 @@ export function Sidebar({ company, account, proposalsWaiting }: SidebarSlots) {
               onNavigate={() => setOpen(false)}
               toggle={(
                 <Dialog.Close asChild>
-                  <Button variant="ghost" size="icon" aria-label={COPY.NAV_CLOSE}><X className="h-5 w-5" aria-hidden /></Button>
+                  <Button variant="ghost" size="icon" aria-label={COPY.NAV_CLOSE}><X className="h-4 w-4" aria-hidden /></Button>
                 </Dialog.Close>
               )}
             />

@@ -24,14 +24,14 @@ export function Loading({ label = COPY.LOADING, className, children }: { label?:
   );
 }
 
-/** A white card with a heading and a few lines, as a Section looks while it loads. */
+/** A flat panel with a heading and a few lines, as a Section looks while it loads. */
 export function CardSkeleton({ lines = 3, className }: { lines?: number; className?: string }) {
   return (
-    <div aria-hidden className={cn('rounded-xl border border-line bg-surface p-4', className)}>
-      <Skeleton className="h-4 w-40" />
-      <Skeleton className="mt-2 h-3 w-64 max-w-full" />
-      <div className="mt-5 space-y-3">
-        {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className={cn('h-3', i % 3 === 2 ? 'w-2/3' : 'w-full')} />)}
+    <div aria-hidden className={cn('rounded-lg border border-line bg-surface p-3.5', className)}>
+      <Skeleton className="h-3.5 w-36" />
+      <Skeleton className="mt-2 h-2.5 w-60 max-w-full" />
+      <div className="mt-4 space-y-2.5">
+        {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className={cn('h-2.5', i % 3 === 2 ? 'w-2/3' : 'w-full')} />)}
       </div>
     </div>
   );
@@ -41,8 +41,8 @@ export function CardSkeleton({ lines = 3, className }: { lines?: number; classNa
 function TitleSkeleton() {
   return (
     <div aria-hidden>
-      <Skeleton className="h-6 w-48" />
-      <Skeleton className="mt-2 h-3.5 w-72 max-w-full" />
+      <Skeleton className="h-5 w-44" />
+      <Skeleton className="mt-1.5 h-3 w-64 max-w-full" />
     </div>
   );
 }
@@ -50,14 +50,14 @@ function TitleSkeleton() {
 /** The outline of a table of rows. */
 function TableSkeleton() {
   return (
-    <div aria-hidden className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="border-b border-line px-4 py-3"><Skeleton className="h-3 w-1/3" /></div>
+    <div aria-hidden className="overflow-hidden border-y border-line bg-surface">
+      <div className="border-b border-line bg-sidebar px-4 py-2.5 sm:px-7"><Skeleton className="h-2.5 w-1/3" /></div>
       {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="flex items-center gap-4 border-b border-line px-4 py-3.5 last:border-b-0">
-          <Skeleton className="h-3.5 w-1/4" />
-          <Skeleton className="h-3 w-1/6" />
-          <Skeleton className="h-3 w-1/6" />
-          <Skeleton className="ml-auto h-3 w-16" />
+        <div key={i} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 sm:px-7">
+          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-2.5 w-1/6" />
+          <Skeleton className="h-2.5 w-1/6" />
+          <Skeleton className="ml-auto h-2.5 w-16" />
         </div>
       ))}
     </div>
@@ -73,14 +73,16 @@ export function RowsLoading() {
 export function ListLoading({ title }: { title?: ReactNode }) {
   // The real heading stands outside the busy region, so screen readers still read it.
   return (
-    <div className="space-y-5">
+    <div>
       {title}
-      <Loading className="space-y-5">
+      <Loading className="space-y-4">
         {!title && <TitleSkeleton />}
         <div aria-hidden className="flex flex-wrap gap-2">
-          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-9 w-36 rounded-lg" />)}
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-7 w-32 rounded-md" />)}
         </div>
-        <TableSkeleton />
+        <div className="-mx-4 sm:-mx-7 print:mx-0">
+          <TableSkeleton />
+        </div>
       </Loading>
     </div>
   );

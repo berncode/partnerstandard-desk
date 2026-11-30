@@ -16,13 +16,13 @@ export const mapPath = (mapId: string) => `/plans/${mapId}`;
  * for a label, a value and the milestone's date (3.125rem).
  */
 export const CARD = {
-  frame: 'block min-w-0 rounded-xl border border-line bg-surface p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
-  head: 'flex h-6 items-start gap-2',
-  title: 'min-w-0 flex-1 truncate text-[15px] font-semibold',
+  frame: 'block min-w-0 rounded-lg border border-line bg-surface p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+  head: 'flex h-5.5 items-center gap-2',
+  title: 'min-w-0 flex-1 truncate text-[13px] font-semibold text-ink',
   meta: 'mt-1 h-4 truncate text-xs',
-  bar: 'mt-3 h-1 overflow-hidden rounded-full bg-surface-2',
-  stats: 'mt-4 grid grid-cols-3 gap-3 text-xs',
-  stat: 'min-h-[3.125rem] min-w-0',
+  bar: 'mt-2.5 h-1 overflow-hidden rounded-full bg-surface-2',
+  stats: 'mt-3 grid grid-cols-3 gap-3 text-xs',
+  stat: 'min-h-[3rem] min-w-0',
 } as const;
 
 export function PlanCardView({ card, today }: { card: PlanCard; today: IsoDate }) {

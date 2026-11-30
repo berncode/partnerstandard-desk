@@ -13,13 +13,16 @@ const ITEM = 'hover:text-ink';
  * task 12): a company server links to its own pages, or to none, and one image serves every company. `legal="ours"` is
  * for the legal pages themselves, which stay static: they exist only on hosted.
  */
-export function SiteFooter({ legal }: { legal?: 'ours' }) {
+export function SiteFooter({ legal, compact = false }: { legal?: 'ours'; compact?: boolean }) {
   // Known when the page is built: on the legal pages, and in a Vercel build, always hosted. Then the static HTML holds
   // them, as a crawler without JavaScript reads it (Google's brand check; task 12's review).
   const built = legal === 'ours' ? legalLinksFor('ours') : builtLegalLinks();
   return (
     <footer className="border-t border-line print:hidden">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-sm text-ink-3">
+      <div className={compact
+        ? 'flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[11px] text-ink-3 sm:px-7'
+        : 'mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-5 text-xs text-ink-3'
+      }>
         {/* The Community Edition says PartnerStandard doesn't run it (brand.ts). */}
         <span>{shownBrand() === 'partnerstandard' ? COPY.FOOTER_NAME : COPY.COMMUNITY_FOOTER}</span>
         {built ? <LegalLinks links={built} /> : (

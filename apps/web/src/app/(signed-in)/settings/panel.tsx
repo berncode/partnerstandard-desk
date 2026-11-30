@@ -8,8 +8,8 @@ import { ScrollToHash } from './scroll-to-hash';
  */
 export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-4 rounded-xl border border-line bg-surface p-4">
-      <h2 id={`${id}-heading`} className="text-[15px] font-semibold">{title}</h2>
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-4 rounded-lg border border-line bg-surface p-3.5">
+      <h2 id={`${id}-heading`} className="border-b border-line pb-2 text-[13px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
       <div className="mt-3">{children}</div>
       <ScrollToHash id={id} />
     </section>

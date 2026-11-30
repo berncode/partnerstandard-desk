@@ -28,5 +28,5 @@ export function CommunityLogo({ className }: { className?: string }) {
 }
 
 /** The badge beside the mark: Desk in the brand's green on hosted, Community in plain grey elsewhere. */
-export const BADGE_PARTNERSTANDARD = 'rounded-md bg-brand-soft whitespace-nowrap px-1.5 py-0.5 font-semibold tracking-wide text-brand-strong';
-export const BADGE_COMMUNITY = 'rounded-md border border-line whitespace-nowrap px-1.5 py-0.5 font-medium tracking-wide text-ink-3';
+export const BADGE_PARTNERSTANDARD = 'rounded border border-brand-border bg-brand-soft whitespace-nowrap px-1.5 py-0.5 font-semibold tracking-wide text-brand-strong';
+export const BADGE_COMMUNITY = 'rounded border border-line-strong whitespace-nowrap px-1.5 py-0.5 font-medium tracking-wide text-ink-3';

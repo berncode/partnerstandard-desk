@@ -39,6 +39,7 @@ import { Button, buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
 import { Dialog, DialogContent } from '@/ui/dialog';
+import { PageHeader } from '@/ui/page-header';
 import { AccountHeader } from './account-header';
 import { AddTypeDialog } from './add-type-dialog';
 import { Calls } from './calls';
@@ -121,12 +122,14 @@ function RecruitmentTab() {
 
 function BackToPartners() {
   return (
-    <div>
-      <Link href="/partners" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), '-ml-2')}>
-        <ArrowLeft className="h-4 w-4" aria-hidden />
-        {COPY.BACK_TO_PARTNERS}
-      </Link>
-    </div>
+    <PageHeader
+      title={(
+        <Link href="/partners" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), '-ml-2 text-ink-2')}>
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+          {COPY.BACK_TO_PARTNERS}
+        </Link>
+      )}
+    />
   );
 }
 
@@ -323,7 +326,7 @@ export function PartnerPage({
         {/* One access read for People and the Deals section ("who can see it"), waiting for the page's saves as People did. */}
         <AccessProvider settled={editor.saving !== 'saving'}>
           {/* One card holds both lines (the picture's frame C). */}
-          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
             <CompanyLine />
             <PeopleLine timeZone={timeZone} />
           </div>
@@ -361,10 +364,12 @@ export function PartnerPage({
   }
 
   return (
-    <div className="grid gap-4">
-      {editor.readOnly && <ReconnectBanner next={partnerHref(accountId, section?.partnerType, section && openTab ? openTab : undefined)} storage={storage} />}
+    <div>
       <BackToPartners />
-      {content}
+      <div className="grid gap-4">
+        {editor.readOnly && <ReconnectBanner next={partnerHref(accountId, section?.partnerType, section && openTab ? openTab : undefined)} storage={storage} />}
+        {content}
+      </div>
       {/* Outside the content: removing the last type takes the company off the page while the save runs. */}
       {removing && removing.cases + removing.maps === 0 && (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}

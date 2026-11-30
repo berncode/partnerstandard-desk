@@ -15,14 +15,14 @@ export function DialogContent({ title, description, className, children, ...prop
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="fixed inset-0 z-40 bg-ink/40" />
       <RadixDialog.Content
-        className={cn('fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-5 text-ink shadow-xl', className)}
+        className={cn('fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line-strong bg-surface p-4 text-[13px] text-ink shadow-lg', className)}
         {...props}
       >
-        <RadixDialog.Title className="pr-8 text-base font-semibold">{title}</RadixDialog.Title>
-        <RadixDialog.Description className={description ? 'mt-1 text-sm text-ink-2' : 'sr-only'}>{description ?? title}</RadixDialog.Description>
+        <RadixDialog.Title className="pr-8 text-[14px] font-semibold tracking-[-0.01em]">{title}</RadixDialog.Title>
+        <RadixDialog.Description className={description ? 'mt-1 text-[12.5px] text-ink-2' : 'sr-only'}>{description ?? title}</RadixDialog.Description>
         {children}
-        <RadixDialog.Close aria-label={COPY.CLOSE} className="absolute right-3 top-3 rounded-lg p-1 text-ink-3 hover:bg-surface-2">
-          <X className="h-4 w-4" aria-hidden />
+        <RadixDialog.Close aria-label={COPY.CLOSE} className="absolute right-3 top-3 rounded-md p-1 text-ink-3 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">
+          <X className="h-3.5 w-3.5" aria-hidden />
         </RadixDialog.Close>
       </RadixDialog.Content>
     </RadixDialog.Portal>

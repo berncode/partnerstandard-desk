@@ -11,12 +11,12 @@ import { partnerHref } from '@/partner/partner-model';
 import type { ProgramOption } from '@/programs/title';
 import { companyName, formatDate, mapHealthOf, marketNamesOf, programText, stageText, type MapsListed, type MarketOption } from './partners-model';
 
-const cell = 'block min-w-0 break-words px-3 py-1 before:mr-1.5 before:text-xs before:text-ink-3 before:content-[attr(data-label)] md:table-cell md:px-3 md:py-2.5 md:align-top md:before:hidden';
+const cell = 'block min-w-0 break-words px-4 py-1 before:mr-1.5 before:text-xs before:text-ink-3 before:content-[attr(data-label)] sm:px-7 md:table-cell md:px-3 md:py-2 md:align-middle md:first:pl-7 md:last:pr-7 md:before:hidden print:px-2 print:first:pl-0 print:last:pr-0';
 
 /**
- * The list: a table from a tablet up, and on a phone each partner is a small card, so nothing scrolls sideways.
- * A row opens the partner (the company name is the link; a click anywhere on the row does the same), once its add is
- * saved, and its partner type too (`savedIdFor`).
+ * The list: a dense edge-to-edge table from a tablet up, and on a phone each partner is stacked cleanly, so nothing
+ * scrolls sideways. A row opens the partner (the company name is the link; a click anywhere on the row does the same),
+ * once its add is saved, and its partner type too (`savedIdFor`).
  */
 export function PartnersTable({ partners, book, markets, programs = [], programsListed = true, mapHealth = false, maps, savedIdFor }: {
   partners: readonly Partner[]; book: PartnerBook; markets: readonly MarketOption[]; programs?: readonly ProgramOption[];
@@ -34,12 +34,12 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
   const columns = [COPY.COLUMN_COMPANY, COPY.COLUMN_PARTNER_TYPE, COPY.COLUMN_STAGE, COPY.COLUMN_MARKETS,
     ...(showProgram ? [COPY.COLUMN_PROGRAM] : []), ...(mapHealth ? [COPY.COLUMN_MAP_HEALTH] : []), COPY.COLUMN_UPDATED];
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
-      <table className="block w-full text-sm md:table">
+    <div className="overflow-x-auto bg-canvas">
+      <table className="block w-full text-[13px] md:table">
         <thead className="sr-only md:not-sr-only md:table-header-group">
-          <tr className="border-b border-line text-left text-xs font-medium text-ink-3">
-            {columns.map((title) => (
-              <th key={title} scope="col" className="px-3 py-2 font-medium">{title}</th>
+          <tr className="border-b border-line bg-sidebar text-left text-[11.5px] font-medium text-ink-3">
+            {columns.map((title, i) => (
+              <th key={title} scope="col" className={`h-8 px-3 font-medium whitespace-nowrap md:first:pl-7 md:last:pr-7 ${i === columns.length - 1 ? 'md:text-right' : ''}`}>{title}</th>
             ))}
           </tr>
         </thead>
@@ -54,21 +54,23 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
             const program = programText(p, programs, programsListed);
             return (
               <tr key={p.id} data-testid="partner-row"
-                className={`block border-b border-line py-2 last:border-b-0 md:table-row md:py-0 ${href ? 'cursor-pointer hover:bg-surface-2/60' : ''}`}
+                className={`block border-b border-line py-2 md:table-row md:py-0 ${href ? 'cursor-pointer transition-colors hover:bg-surface-2/70' : ''}`}
                 onClick={(e) => { if (href && !(e.target as HTMLElement).closest('a')) router.push(href); }}>
                 <td className={cell}>
-                  {href
-                    ? <Link href={href} className="font-semibold break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{name}</Link>
-                    : <SavingName className="font-semibold">{name}</SavingName>}
-                  {account?.website && <span className="block text-xs break-words text-ink-3">{account.website}</span>}
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    {href
+                      ? <Link href={href} className="font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{name}</Link>
+                      : <SavingName className="font-medium text-ink">{name}</SavingName>}
+                    {account?.website && <span className="text-[11.5px] break-words text-ink-3">{account.website}</span>}
+                  </div>
                 </td>
-                <td className={cell} data-label={COPY.COLUMN_PARTNER_TYPE}>{PARTNER_TYPE_LABELS[p.partnerType]}</td>
+                <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_PARTNER_TYPE}>{PARTNER_TYPE_LABELS[p.partnerType]}</td>
                 <td className={cell} data-label={COPY.COLUMN_STAGE}>{stageText(p)}</td>
-                <td className={cell} data-label={COPY.COLUMN_MARKETS}>
+                <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_MARKETS}>
                   {names.length > 0 ? names.join(' and ') : <span className="text-ink-3">{COPY.NO_MARKET}</span>}
                 </td>
                 {showProgram && (
-                  <td className={cell} data-label={COPY.COLUMN_PROGRAM}>
+                  <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_PROGRAM}>
                     {program ? <span className={program === COPY.PROGRAM_GONE ? 'text-ink-3' : undefined}>{program}</span>
                       : <span className="text-ink-3">{COPY.NO_PROGRAM}</span>}
                   </td>
@@ -78,7 +80,7 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
                     <MapHealthCell partner={p} hasMap={maps?.has(p.id) ?? false} />
                   </td>
                 )}
-                <td className={`${cell} text-ink-3 md:whitespace-nowrap`} data-label={COPY.COLUMN_UPDATED}>{formatDate(p.updatedAt)}</td>
+                <td className={`${cell} text-xs tabular-nums text-ink-3 md:text-right md:whitespace-nowrap`} data-label={COPY.COLUMN_UPDATED}>{formatDate(p.updatedAt)}</td>
               </tr>
             );
           })}
@@ -91,12 +93,12 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
 /** A partner type's MAP health, as its MAP says it everywhere (ruling R6), and the next milestone's date. */
 function MapHealthCell({ partner, hasMap }: { partner: Partner; hasMap: boolean }) {
   const health = mapHealthOf(partner, hasMap);
-  if (health === 'not_signed') return <NotSignedBadge className="py-0.5" />;
+  if (health === 'not_signed') return <NotSignedBadge />;
   if (health === 'none') return <span className="text-ink-3">{COPY.NO_MAP}</span>;
   return (
-    <>
-      <HealthBadge health={health} className="py-0.5" />
-      {partner.mapNextMilestone && <span className="block text-xs text-ink-3 md:mt-1">{COPY.MAP_NEXT_ON(formatDate(partner.mapNextMilestone))}</span>}
-    </>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <HealthBadge health={health} />
+      {partner.mapNextMilestone && <span className="text-[11.5px] tabular-nums text-ink-3">{COPY.MAP_NEXT_ON(formatDate(partner.mapNextMilestone))}</span>}
+    </div>
   );
 }
