@@ -797,10 +797,76 @@ describe('the HubSpot adapter adds up deals', () => {
   it('refuses a day it can’t read, and searches for nothing', async () => {
     const fake = await withPartner();
     const crm = adapterOn(fake);
-    for (const query of [{ ...QUERY, today: '30.11.2026' }, { ...QUERY, today: '2026-02-30' }, { ...QUERY, ranges: [{ key: 'q', from: '2026-10-01', to: '2026-12' }] }]) {
+    const days = ['30.11.2026', '2026-02-30', '2026-13-01', '2026-12-32', '2026-12-00'];
+    for (const query of [...days.map((today) => ({ ...QUERY, today })), { ...QUERY, ranges: [{ key: 'q', from: '2026-10-01', to: '2026-12' }] }]) {
       expect(await crm.totals(query)).toEqual({ ...unreachable, error: 'invalid' });
     }
     expect(searches(fake)).toEqual([]);
+  });
+
+  it('reads past a page of 200 by id, won deals counted into their ranges on every page', async () => {
+    const fake = await withPartner();
+    const at = '2026-11-01T09:00:00.000Z';
+    // 250 won, by id 1001 to 1250, closing in turn before last quarter, in it and this quarter; every 50th in dollars.
+    const closing = ['2026-05-01', '2026-08-15', '2026-11-15'];
+    for (let i = 0; i < 250; i += 1) {
+      await fake.seed.putDeal(aDeal(String(1001 + i), at, {
+        stage: WON, closeDate: closing[i % 3]!, amount: i % 50 === 49 ? { value: 10, currency: 'USD' } : { value: 10, currency: 'EUR' },
+      }));
+    }
+    // 450 open, by id 1 to 450, worth 1 to 450 euros: three pages.
+    for (let i = 0; i < 450; i += 1) await fake.seed.putDeal(aDeal(String(1 + i), at, { stage: OPEN[i % 2], amount: { value: i + 1, currency: 'EUR' } }));
+    expect(await adapterOn(fake).totals(QUERY)).toEqual({
+      ok: true, value: {
+        won: {
+          'last-quarter': { deals: 83, value: 810, otherCurrency: 2 }, 'this-quarter': { deals: 83, value: 820, otherCurrency: 1 },
+          'this-year': { deals: 250, value: 2450, otherCurrency: 5 },
+        },
+        open: { deals: 450, value: 101_475, otherCurrency: 0 }, undated: 0,
+      },
+    });
+    // Each page a search from the last id of the one before; the counts in between in one search each.
+    const after = (request: FakeHubSpotRequest) => filtersOf(request).find((f) => f.propertyName === 'hs_object_id')?.value ?? null;
+    expect(searches(fake).map(after)).toEqual([null, '1200', null, null, null, '200', '400']);
+    const [, wonNext, , , , openNext] = searches(fake);
+    const stages = (values: string[]) => [{ propertyName: 'pipeline', operator: 'IN', values: ['default'] }, { propertyName: 'dealstage', operator: 'IN', values }];
+    expect(filtersOf(wonNext!)).toEqual([
+      ...stages(['closedwon']), { propertyName: 'closedate', operator: 'GTE', value: '2026-01-01T05:00:00.000Z' },
+      { propertyName: 'closedate', operator: 'LTE', value: '2026-12-01T04:59:59.999Z' }, { propertyName: 'hs_object_id', operator: 'GT', value: '1200' },
+    ]);
+    expect(filtersOf(openNext!)).toEqual([...stages(['appointmentscheduled', 'qualifiedtobuy']), { propertyName: 'hs_object_id', operator: 'GT', value: '200' }]);
+  });
+
+  it('answers unavailable when a page that says more gives no later id', async () => {
+    const page = (ids: number[]) => ({
+      status: 200, body: {
+        total: 250, results: ids.map((id) => ({ id: String(id), properties: { amount: '1', deal_currency_code: 'USD' } })),
+        paging: { next: { after: '200' } },
+      },
+    });
+    const first = page(Array.from({ length: 200 }, (_, i) => i + 1));
+    // The same page again, and one with no deal: no way on.
+    for (const next of [first, page([])]) {
+      const { crm } = await replay({ [ACCOUNT]: real('account-details'), [`POST ${SEARCH}`]: [first, next] });
+      expect(await crm().totals({ ...QUERY, wonStages: [] })).toEqual(unreachable);
+    }
+  });
+
+  it('reads deals of one millisecond past the cap by their ids (Ruling L)', async () => {
+    const fake = await withPartner({ searchCap: 5 });
+    // Seven won on one close date (one millisecond in HubSpot), six with no close date made at one millisecond, and six
+    // closing at one millisecond after today: more than a search finds, and no halving parts them.
+    for (let i = 1; i <= 7; i += 1) {
+      await fake.seed.putDeal(aDeal(`won-${i}`, '2026-11-01T09:00:00.000Z', { stage: WON, closeDate: '2026-10-15', amount: { value: 100 * i, currency: 'EUR' } }));
+    }
+    for (let i = 1; i <= 6; i += 1) await fake.seed.putDeal(aDeal(`undated-${i}`, '2026-10-01T09:00:00.000Z', { stage: WON, closeDate: null }));
+    for (let i = 1; i <= 6; i += 1) await fake.seed.putDeal(aDeal(`later-${i}`, '2026-11-01T09:00:00.000Z', { stage: WON, closeDate: '2027-01-15' }));
+    expect(await adapterOn(fake, { searchCap: 5 }).totals(QUERY)).toEqual({
+      ok: true, value: {
+        won: { 'last-quarter': NONE, 'this-quarter': { deals: 7, value: 2800, otherCurrency: 0 }, 'this-year': { deals: 7, value: 2800, otherCurrency: 0 } },
+        open: NONE, undated: 12,
+      },
+    });
   });
 
   it('answers unavailable, never throws, when HubSpot gives a date no JavaScript date holds', async () => {

@@ -69,6 +69,11 @@ const PAGE = 200;
  * totals search that reaches it is halved by its date window until each part finds fewer.
  */
 const SEARCH_CAP = 10_000;
+/**
+ * Pages of one millisecond's deals at most, read past the cap [builder's call]: 100,000 deals at 200 a page, more than
+ * any deadline Desk sets reaches. Costs if wrong: more at one millisecond are never part of the totals.
+ */
+const CROWDED_PAGES = 500;
 /** Ids in one batch read. */
 const BATCH = 100;
 /** Ids in one batch read that asks for a property's history: HubSpot reads those 50 at a time. */
@@ -245,7 +250,12 @@ const DAY_MS = 86_400_000;
 /** A time a JavaScript date can hold, so it goes into a filter as ISO text: HubSpot's own may be any number. */
 const isInstant = (ms: number): boolean => !Number.isNaN(new Date(ms).getTime());
 /** A day Desk sends, as `YYYY-MM-DD`, one the calendar has. */
-const isDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00.000Z`).toISOString().startsWith(day);
+const isDay = (day: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  // A month or a day out of range is no date at all (2026-13-01), or one of another month (2026-02-30).
+  const at = Date.parse(`${day}T00:00:00.000Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(day);
+};
 /**
  * The first millisecond of `day` in the account's time zone, as `dayOf` reads days: the instant the day begins there,
  * found by halving. Every time zone is within 14 hours of UTC, so two days before the day's noon in UTC it is an earlier
@@ -733,7 +743,10 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     return base === null ? unreachable() : ok({ ...base.deal, company: companyId === null ? null : { id: companyId, name: '', website: '' } });
   }
 
-  /** How many deals a search finds: its total alone (`limit: 0`, live check), the halves' when it reaches the cap. */
+  /**
+   * How many deals a search finds: its total alone (`limit: 0`, live check), the halves' when it reaches the cap. Deals
+   * of one millisecond, which no halving parts, are counted by paging their ids (Ruling L).
+   */
   async function countOf(part: Part, left: Left): Promise<CrmResult<number>> {
     const out = await search(DEALS, { filters: [...part.filters, ...windowOf(part)], properties: [OBJECT_ID], limit: 0 }, left);
     if (!out.ok) return out;
@@ -742,6 +755,11 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     if (total < cap) return ok(total);
     const halves = await halvesOf(part, left);
     if (!halves.ok) return halves;
+    if (halves.value === null) {
+      let counted = 0;
+      const read = await eachDeal(part, [OBJECT_ID], new Set(), () => { counted += 1; }, left, true);
+      return read.ok ? ok(counted) : read;
+    }
     let sum = 0;
     for (const half of halves.value) {
       const counted = await countOf(half, left);
@@ -752,52 +770,51 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
   }
 
   /**
-   * A search's window in two halves, an open end first closed at the first or last deal HubSpot has there (a search of
-   * one deal, sorted by the window's property). A window of one millisecond can't be halved: `unavailable`, never part
-   * of the totals.
+   * A search's window closed at the first and the last deal HubSpot has in it (two searches of one deal, sorted by the
+   * window's property), then halved. Null when those are one millisecond: no halving parts them.
    */
-  async function halvesOf(part: Part, left: Left): Promise<CrmResult<[Part, Part]>> {
+  async function halvesOf(part: Part, left: Left): Promise<CrmResult<[Part, Part] | null>> {
     const edge = async (direction: Sort['direction']): Promise<CrmResult<number>> => {
       const out = await search(DEALS, { filters: [...part.filters, ...windowOf(part)], sort: { propertyName: part.by, direction }, properties: [part.by], limit: 1 }, left);
       if (!out.ok) return out;
       const at = instant(asJson(out.value.records[0]?.properties)?.[part.by]);
       return isInstant(at) ? ok(at) : unreachable();
     };
-    let { from, to } = part;
-    if (from === null) {
-      const first = await edge('ASCENDING');
-      if (!first.ok) return first;
-      from = first.value;
-    }
-    if (to === null) {
-      const last = await edge('DESCENDING');
-      if (!last.ok) return last;
-      to = last.value;
-    }
-    if (!(from < to)) return unreachable();
+    const first = await edge('ASCENDING');
+    if (!first.ok) return first;
+    const last = await edge('DESCENDING');
+    if (!last.ok) return last;
+    const from = first.value;
+    const to = last.value;
+    if (from > to) return unreachable();
+    if (from === to) return ok(null);
     const mid = from + Math.floor((to - from) / 2);
     return ok([{ ...part, from, to: mid }, { ...part, from: mid + 1, to }]);
   }
 
   /**
    * Every deal a search finds, each once to `take` with the `properties` asked: page by page by id, each page a search
-   * of its own (`hs_object_id GT` the last), as `partnerDealIds`. A search whose total reaches the cap is halved first,
-   * so no page is ever cut short.
+   * of its own (`hs_object_id GT` the last), as `partnerDealIds`. A search whose total reaches the cap is halved first.
+   * Deals of one millisecond (`crowded`, or found so) are paged on without halving (Ruling L): each search starts at its
+   * first result, so the cap never cuts one short, and a page is read on from while its search still reaches the cap.
    */
-  async function eachDeal(part: Part, properties: string[], seen: Set<string>, take: (props: Json) => void, left: Left): Promise<CrmResult<null>> {
+  async function eachDeal(part: Part, properties: string[], seen: Set<string>, take: (props: Json) => void, left: Left, crowded = false):
+    Promise<CrmResult<null>> {
     let after: string | null = null;
-    // Under the cap, a search has its pages: one more never ends.
-    for (let page = 0; page <= Math.ceil(cap / PAGE); page += 1) {
+    // Under the cap, a search has its pages: one more never ends; one millisecond's deals, CROWDED_PAGES.
+    for (let page = 0; page <= (crowded ? CROWDED_PAGES : Math.ceil(cap / PAGE)); page += 1) {
       const out = await search(DEALS, {
         filters: [...part.filters, ...windowOf(part), ...(after === null ? [] : [{ propertyName: OBJECT_ID, operator: 'GT', value: after }])],
         sort: BY_ID, properties, limit: PAGE,
       }, left);
       if (!out.ok) return out;
-      if (page === 0) {
-        if (Number.isNaN(out.value.total)) return unreachable();
-        if (out.value.total >= cap) {
-          const halves = await halvesOf(part, left);
-          if (!halves.ok) return halves;
+      const { total } = out.value;
+      if (Number.isNaN(total)) return unreachable();
+      if (page === 0 && !crowded && total >= cap) {
+        const halves = await halvesOf(part, left);
+        if (!halves.ok) return halves;
+        if (halves.value === null) crowded = true;
+        else {
           for (const half of halves.value) {
             const read = await eachDeal(half, properties, seen, take, left);
             if (!read.ok) return read;
@@ -815,7 +832,8 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
         seen.add(id);
         take(asJson(record.properties) ?? {});
       }
-      if (!out.value.more) return ok(null);
+      // A search that reaches the cap may have more than its pages show.
+      if (!out.value.more && total < cap) return ok(null);
       if (last === null || (after !== null && compareIds(last, after) <= 0)) return unreachable();
       after = last;
     }
@@ -1161,7 +1179,8 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
      * counted by their close day in the account's time zone, into every range it falls in (none after today). Undated:
      * the totals alone of the won deals with no close date and of those closing after today. Open: the open deals read
      * once. A deal with no currency is in the account's (live check: HubSpot fills it). A search that reaches the cap is
-     * halved by close date (won) or creation date until each part finds fewer. Any search that fails fails the totals.
+     * halved by close date (won) or creation date until each part finds fewer, or is one millisecond's deals, read by
+     * their ids (Ruling L). Any search that fails fails the totals.
      */
     async totals(query, deadline) {
       if (![query.today, ...query.ranges.flatMap((range) => [range.from, range.to])].every(isDay)) return refusedInput();
