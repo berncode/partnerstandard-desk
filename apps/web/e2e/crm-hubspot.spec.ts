@@ -117,8 +117,8 @@ async function connectHubSpot(page: Page, hubspot: FakeHubSpot): Promise<Locator
 }
 
 /**
- * Ticks and unticks the pipelines by name, whatever was ticked before (every one, or the default only), and picks the
- * one new deals go to when `forNew` names one.
+ * Ticks and unticks the pipelines by name, whatever was ticked before (the default only, as proposed before a match, or
+ * as saved), and picks the one new deals go to when `forNew` names one.
  */
 async function pickPipelines(crm: Locator, pick: { ticked: string[]; unticked: string[]; forNew?: string }) {
   const pipelines = crm.getByRole('region', { name: COPY.HUBSPOT_PIPELINES_TITLE, exact: true });
@@ -223,9 +223,13 @@ test.describe('connecting HubSpot (hosted only: a company server runs the same C
   });
   test.afterEach(async ({ page }) => {
     // A connection left behind is read by every later run of the job, at this test server once it is gone, and counts
-    // as failed in the other CRM specs' runs: off, as Disconnect leaves it. Before any sign-in this does nothing.
-    await page.request.post('/api/test-seed', { data: { fixture: 'crmDisconnect' } });
-    await hubspot.close();
+    // as failed in the other CRM specs' runs: off, as Disconnect leaves it. Before any sign-in this does nothing. The
+    // test server closes whatever happens, so the next test can start its own on the one port (fix wave S10).
+    try {
+      await page.request.post('/api/test-seed', { data: { fixture: 'crmDisconnect' } });
+    } finally {
+      await hubspot.close();
+    }
   });
 
   test('connect with a key, add the field Partner, tick one of two pipelines, match the proposed stages, and read a deal with Desk’s choice', async ({ page }) => {
@@ -257,8 +261,12 @@ test.describe('connecting HubSpot (hosted only: a company server runs the same C
       stage: 'default:qualifiedtobuy', amount: { value: 12000, currency: 'EUR' },
     });
 
-    // Two pipelines: the sales pipeline holds partner deals, the renewals don't. Only the ticked one's stages are
-    // matched, each with Desk's proposal.
+    // Two pipelines: before a match Desk proposes HubSpot's own, the sales pipeline, ticked and for new deals (Ruling 29).
+    const proposed = crm.getByRole('region', { name: COPY.HUBSPOT_PIPELINES_TITLE, exact: true });
+    await expect(proposed.getByRole('checkbox', { name: SALES, exact: true })).toBeChecked();
+    await expect(proposed.getByRole('checkbox', { name: RENEWALS, exact: true })).not.toBeChecked();
+    // The sales pipeline holds partner deals, the renewals don't. Only the ticked one's stages are matched, each with
+    // Desk's proposal.
     await pickPipelines(crm, { ticked: [SALES], unticked: [RENEWALS] });
     await expectSalesProposals(crm);
     await expect(crm.getByRole('combobox', { name: new RegExp(`^${RENEWALS} `) })).toHaveCount(0);
