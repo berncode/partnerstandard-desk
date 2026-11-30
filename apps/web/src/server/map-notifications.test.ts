@@ -920,6 +920,29 @@ describe('runTick: reading the CRM every 15 minutes', () => {
     expect(s.reads).toHaveBeenCalledTimes(2);
   });
 
+  it('the daily full pass reads the CRM’s totals too, within the run’s budget; the 15-minute reads don’t', async () => {
+    const s = await withCrm();
+    const totals = vi.spyOn(s.crm, 'totals');
+    // Matched on 28 October: the full pass is due on this run.
+    expect(await runTick(s.notify, TUE_1030)).toMatchObject({ crmRead: 1, crmFailed: 0 });
+    expect(s.connection().lastFullAt).toBe(TUE_1030.toISOString());
+    expect(totals).toHaveBeenCalledTimes(1);
+    // Its calls end where the run's CRM budget does, as the change read's (Ruling 7).
+    const budgetEnd = s.notify.deadlineMs - (RESOLVE_TIMEOUT_MS + REQUEST_TIMEOUT_MS + CLEANUP_RESERVE_MS) - CRM_FILES_RESERVE_MS - MIN_SEND_WINDOW_MS;
+    expect(totals.mock.lastCall![1]!.until).toBe(budgetEnd);
+    // Kept in the Deals file as Twenty's, dated when the run began, for the owner's day in Berlin.
+    const entry = await s.deps.directory.dealBook(companyId);
+    const read = await s.deps.dealBooks.read({ fileId: entry!.fileId });
+    const rows = read.ok ? read.snapshot.value.crm.filter((r) => r.kind === 'totals') : [];
+    expect(rows.map((r) => [r.crmId, r.updatedAt, r.updatedBy])).toEqual(
+      ['open', 'undated', 'won:2026-10-01:2026-11-03', 'won:2026-07-01:2026-09-30', 'won:2025-11-04:2026-11-03'].map((crmId) => [crmId, TUE_1030.toISOString(), 'From Twenty']),
+    );
+
+    // Fifteen minutes later: a change read, no full pass, no totals.
+    expect(await runTick(s.notify, minutesAfter(TUE_1030, 15))).toMatchObject({ crmRead: 1, crmFailed: 0 });
+    expect(totals).toHaveBeenCalledTimes(1);
+  });
+
   it('a key Twenty refuses marks the connection, counts as failed and is logged by ids; a needs_key connection is skipped', async () => {
     const s = await withCrm();
     s.crm.failNext('auth');

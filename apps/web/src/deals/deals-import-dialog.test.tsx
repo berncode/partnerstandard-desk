@@ -4,7 +4,7 @@ import { COPY } from '@partner-desk/copy';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { DealsImportDialog, type ImportDeals } from './deals-import-dialog';
+import { DealsImportDialog, type AcceptDealsProposal, type ImportDeals } from './deals-import-dialog';
 
 const PARTNER = 'p_abc123';
 
@@ -159,5 +159,68 @@ describe('DealsImportDialog', () => {
     const { user } = setup();
     await user.upload(screen.getByLabelText(COPY.UPLOAD_CSV), new File([TABLE], 'deals.csv', { type: 'text/csv' }));
     expect(await screen.findByRole('checkbox', { name: COPY.IMPORT_ROW('Contoso') })).toBeChecked();
+  });
+});
+
+describe('DealsImportDialog: an agent’s deals proposal', () => {
+  /** The proposal's deals, as `dealProposalTable` gives them: the paste's own columns. */
+  const PROPOSED = {
+    headers: ['Customer', 'Customer website', 'Deal', 'Value', 'Status', 'Closed on', 'Brought by', 'Our owner', 'Next step'],
+    rows: [
+      ['Contoso', '', 'Rollout', '12000', 'Open', '', '', '', ''],
+      ['Fabrikam', '', 'Pilot', '', 'Won', '', '', '', ''],
+      ['Northwind', '', 'Renewal', '', '', '', '', '', ''],
+      ['Tailspin', '', 'Upgrade', '5000', 'Won', '2026-10-20', '', '', ''],
+    ],
+  };
+
+  function review(acceptProposal: AcceptDealsProposal = vi.fn(async () => ({ ok: true as const }))) {
+    const importDeals: ImportDeals = vi.fn();
+    const onOpenChange = vi.fn();
+    const onImported = vi.fn();
+    const user = userEvent.setup();
+    render(<DealsImportDialog open onOpenChange={onOpenChange} partnerId={PARTNER} deals={[deal({ name: 'Renewal' })]} importDeals={importDeals}
+      onImported={onImported} initial={PROPOSED} proposal={{ proposalId: 'prp_deals' }} acceptProposal={acceptProposal} />);
+    return { user, importDeals, acceptProposal, onOpenChange, onImported };
+  }
+
+  it('opens on the paste’s preview filled in, with the paste’s rules, and Add accepts the ticked rows by their place', async () => {
+    const { user, importDeals, acceptProposal, onImported, onOpenChange } = review();
+    const dialog = screen.getByRole('dialog', { name: COPY.PROPOSAL_REVIEW_DEALS });
+    expect(within(dialog).getByText(`${COPY.PROPOSAL_BY(COPY.DESK_AGENT)}. ${COPY.PROPOSAL_TICK_HINT}`)).toBeInTheDocument();
+    // No paste box: the preview at once.
+    expect(screen.queryByRole('textbox', { name: COPY.DEALS_IMPORT_PASTE })).toBeNull();
+    expect(box('Contoso')).toBeChecked();
+    expect(box('Tailspin')).toBeChecked();
+    // A won deal without a date, and one on the list already, can't be ticked.
+    expect(box('Fabrikam')).toBeDisabled();
+    expect(screen.getByText(COPY.DEAL_IMPORT_NEEDS_DATE)).toBeInTheDocument();
+    expect(box('Northwind')).toBeDisabled();
+    expect(screen.getByText(COPY.DEALS_IMPORT_SAME)).toBeInTheDocument();
+
+    await user.click(box('Contoso'));
+    await user.click(box('Contoso'));
+    await user.click(box('Tailspin'));
+    await user.click(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(1) }));
+
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(1));
+    expect(acceptProposal).toHaveBeenCalledTimes(1);
+    expect(acceptProposal).toHaveBeenCalledWith({ proposalId: 'prp_deals', ticked: [0] });
+    expect(importDeals).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps the preview open with the reason when the accept is refused; Cancel closes it and answers nothing', async () => {
+    const acceptProposal: AcceptDealsProposal = vi.fn(async () => ({ ok: false as const, message: COPY.CRM_ADD_THERE('Twenty') }));
+    const { user, onImported, onOpenChange } = review(acceptProposal);
+    await user.click(screen.getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(COPY.CRM_ADD_THERE('Twenty'))).toBeInTheDocument();
+    expect(onImported).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: COPY.BACK })).toBeNull();
+    await user.click(screen.getByRole('button', { name: COPY.CANCEL }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(acceptProposal).toHaveBeenCalledTimes(1);
   });
 });

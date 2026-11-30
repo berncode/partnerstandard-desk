@@ -1,15 +1,19 @@
 // An agent's proposals (spec 7.1): one row per item in the Partners file's Proposals tab. A 4C proposal has one item per
-// letter, a new-partners proposal one per company, every other kind one. Only the proposals commands write these rows.
+// letter, a new-partners proposal one per company, a deals proposal one per deal, every other kind one. Only the
+// proposals commands write these rows.
 import type { IsoDateTime } from '../partners/types';
 
-/** The kinds of proposal (owner, 2026-11-04): a step and a stage are one kind. */
-export const PROPOSAL_KINDS = ['fourC', 'stage', 'close', 'signed', 'partners', 'hypothesisStatus', 'marketStatus'] as const;
+/**
+ * The kinds of proposal (owner, 2026-11-04): a step and a stage are one kind. `deals`: deals of one partner type from a
+ * CRM Desk doesn't connect to (design "What partnerships bring, from your CRM", 2026-11-30).
+ */
+export const PROPOSAL_KINDS = ['fourC', 'stage', 'close', 'signed', 'partners', 'hypothesisStatus', 'marketStatus', 'deals'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
-/** What an item proposes to set: always a desk score, never a confirmed one. `company` is a new partner. */
+/** What an item proposes to set: always a desk score, never a confirmed one. `company` is a new partner, `deal` a new deal. */
 export const PROPOSAL_FIELDS = [
   'desk.customerBase', 'desk.credibility', 'desk.capability', 'desk.commitment', 'step', 'stage',
-  'closed', 'signedDate', 'company', 'hypothesisStatus', 'marketStatus',
+  'closed', 'signedDate', 'company', 'hypothesisStatus', 'marketStatus', 'deal',
 ] as const;
 export type ProposalField = (typeof PROPOSAL_FIELDS)[number];
 
@@ -20,8 +24,8 @@ export type ProposalItemStatus = (typeof PROPOSAL_ITEM_STATUSES)[number];
 /**
  * One item of a proposal. The target is named by ids (`accountId` to `hypothesisId`, as the Market links tab does) and,
  * for people, by `about`: its name when proposed. `what` and `proposed` say what it would set, `proposed` in the words
- * the screen shows. `details` holds a new partner's import columns, one "Label: value" line each. `targetUpdated` is the
- * target's `updatedAt` when proposed, to tell whether it changed since.
+ * the screen shows. `details` holds a new partner's import columns, or a new deal's paste columns, one "Label: value"
+ * line each. `targetUpdated` is the target's `updatedAt` when proposed, to tell whether it changed since.
  */
 export interface ProposalItem {
   id: string;

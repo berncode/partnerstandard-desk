@@ -1,0 +1,63 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "dealname",
+            "operator": "CONTAINS_TOKEN",
+            "value": "desk*"
+          },
+          {
+            "propertyName": "pipeline",
+            "operator": "IN",
+            "values": [
+              "default"
+            ]
+          },
+          {
+            "propertyName": "dealstage",
+            "operator": "IN",
+            "values": [
+              "appointmentscheduled",
+              "qualifiedtobuy",
+              "presentationscheduled",
+              "decisionmakerboughtin",
+              "contractsent"
+            ]
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "amount",
+      "deal_currency_code",
+      "dealname"
+    ],
+    "limit": 200
+  },
+  "status": 200,
+  "body": {
+    "total": 1,
+    "results": [
+      {
+        "id": "549771069653",
+        "properties": {
+          "amount": "400",
+          "createdate": "2026-11-30T14:08:02.651Z",
+          "deal_currency_code": "USD",
+          "dealname": "Desk check open C (test)",
+          "hs_lastmodifieddate": "2026-11-30T14:08:08.890Z",
+          "hs_object_id": "549771069653"
+        },
+        "createdAt": "2026-11-30T14:08:02.651Z",
+        "updatedAt": "2026-11-30T14:08:08.890Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549771069653"
+      }
+    ]
+  },
+  "note": "Open stages of the default pipeline."
+}

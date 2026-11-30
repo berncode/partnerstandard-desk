@@ -45,4 +45,9 @@ describe('crmProblems', () => {
     expect(crmProblems(book(problem('cr_gggggg', 'protected:r_abc123'))))
       .toContainEqual(expect.objectContaining({ kind: 'protected', detail: 'r_abc123' }));
   });
+
+  it('writes and reads a won deal’s missing close date as the kind alone', () => {
+    expect(crmProblemCode('close_date')).toBe('close_date');
+    expect(crmProblems(book(problem('cr_hhhhhh', 'close_date')))).toEqual([{ crmDealId: 'deal-1', dealName: 'Rollout', kind: 'close_date', detail: '' }]);
+  });
 });

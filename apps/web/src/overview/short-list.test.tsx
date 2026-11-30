@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reviewPath } from '@/reviews/review-model';
-import { build, company, deal, dealBook, program, PROGRAM, review, signed, won, withChecks } from './overview-fixtures';
+import { build, company, deal, dealBook, PAGE, program, PROGRAM, review, signed, won, withChecks } from './overview-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 
@@ -27,7 +27,7 @@ describe('the short lists behind the Overview’s numbers', () => {
       signed('f', 'Fabrikam', { signedDate: '2026-11-02', partnerType: 'technology' }),
       signed('t', 'Tailspin'),
     ];
-    render(<OverviewView read={build({ rows })} />);
+    render(<OverviewView {...PAGE} read={build({ rows })} />);
     const stages = region('Stages');
     const count = within(stages).getByRole('button', { name: 'Signed: 2' });
     expect(count).toHaveAttribute('aria-expanded', 'false');
@@ -60,7 +60,7 @@ describe('the short lists behind the Overview’s numbers', () => {
     const user = userEvent.setup();
     const rows = [signed('c', 'Contoso'), signed('f', 'Fabrikam')];
     const reviews = [review('p_c', '2026-10-15', { numbers: won(4, 5) }), review('p_f', '2026-11-02', { numbers: won(3, 1) })];
-    render(<OverviewView read={build({ rows, reviews })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, reviews })} />);
     const block = region('Plan against result');
     const line = within(block).getByRole('row', { name: /^Deals won/ });
     const target = within(line).getByRole('button', { name: 'Deals won, Target: 7, from 2 reviews' });
@@ -100,7 +100,7 @@ describe('the short lists behind the Overview’s numbers', () => {
       deal('d_2', 'p_t', { customer: 'Fourth Coffee' }),
       deal('d_3', 'p_t', { status: 'won', closedOn: '2026-11-02', customer: 'Litware', value: 5000 }),
     ]);
-    render(<OverviewView read={build({ rows, deals })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, deals })} />);
     const block = region('Deals');
     const open = within(block).getByRole('button', { name: 'Open: 2' });
     await user.click(open);
@@ -125,7 +125,7 @@ describe('the short lists behind the Overview’s numbers', () => {
   it('keeps a long list inside its card', async () => {
     const user = userEvent.setup();
     const rows = Array.from({ length: 40 }, (_, i) => signed(`s${String(i).padStart(2, '0')}`, `Contoso ${String(i).padStart(2, '0')}`, { signedDate: '2026-10-05' }));
-    render(<OverviewView read={build({ rows })} />);
+    render(<OverviewView {...PAGE} read={build({ rows })} />);
     const stages = region('Stages');
     await user.click(within(stages).getByRole('button', { name: 'Signed: 40' }));
     const list = within(stages).getByRole('list', { name: 'Partners behind this number' });
@@ -136,7 +136,7 @@ describe('the short lists behind the Overview’s numbers', () => {
 
   it('opens a program’s partners in a row right below it, one list at a time', async () => {
     const user = userEvent.setup();
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const block = region('Programs');
     const row = within(block).getByRole('row', { name: /^Reseller · DACH/ });
     const signed90 = within(row).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' });
@@ -162,7 +162,7 @@ describe('the short lists behind the Overview’s numbers', () => {
 
   it('opens a check’s partners or reviews in its row', async () => {
     const user = userEvent.setup();
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const [market, hypothesis] = within(region('To check')).getAllByRole('listitem');
     await user.click(within(market!).getByRole('button', { name: '6 partners' }));
     const partners = within(market!).getByRole('list', { name: 'Partners behind this number' });
@@ -178,22 +178,22 @@ describe('the short lists behind the Overview’s numbers', () => {
   it('closes when the page is hidden, as Next.js keeps a page it leaves', async () => {
     const user = userEvent.setup();
     const read = withChecks();
-    const { rerender } = render(<Activity mode="visible"><OverviewView read={read} /></Activity>);
+    const { rerender } = render(<Activity mode="visible"><OverviewView {...PAGE} read={read} /></Activity>);
     const count = within(region('Programs')).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' });
     await user.click(count);
     expect(count).toHaveAttribute('aria-expanded', 'true');
-    rerender(<Activity mode="hidden"><OverviewView read={read} /></Activity>);
-    rerender(<Activity mode="visible"><OverviewView read={read} /></Activity>);
+    rerender(<Activity mode="hidden"><OverviewView {...PAGE} read={read} /></Activity>);
+    rerender(<Activity mode="visible"><OverviewView {...PAGE} read={read} /></Activity>);
     expect(within(region('Programs')).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(region('Programs')).queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('closes when the period changes, as for a new page', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<OverviewView read={withChecks()} />);
+    const { rerender } = render(<OverviewView {...PAGE} read={withChecks()} />);
     await user.click(within(region('Programs')).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' }));
     expect(within(region('Programs')).getByRole('list')).toBeInTheDocument();
-    rerender(<OverviewView read={withChecks('last-12-months')} />);
+    rerender(<OverviewView {...PAGE} read={withChecks('last-12-months')} />);
     expect(within(region('Programs')).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(region('Programs')).queryByRole('list')).not.toBeInTheDocument();
   });
@@ -202,7 +202,7 @@ describe('the short lists behind the Overview’s numbers', () => {
     const user = userEvent.setup();
     const rows = [signed('c', 'Contoso'), signed('f', 'Fabrikam')];
     const reviews = [review('p_c', '2026-10-15', { numbers: won(0, 0) }), review('p_f', '2026-11-02', { numbers: won(0, 1) })];
-    render(<OverviewView read={build({ rows, reviews })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, reviews })} />);
     const block = region('Plan against result');
     // A sum of 0 with reviews behind it still opens them, and says so.
     expect(within(block).getByRole('button', { name: 'Deals won, Target: 0, from 2 reviews' })).toHaveTextContent(/^0$/);
@@ -215,7 +215,7 @@ describe('the short lists behind the Overview’s numbers', () => {
 
   it('shows the reached line as text when no review reached its target', () => {
     const rows = [signed('c', 'Contoso')];
-    render(<OverviewView read={build({ rows, reviews: [review('p_c', '2026-10-15', { numbers: won(4, 1) })] })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, reviews: [review('p_c', '2026-10-15', { numbers: won(4, 1) })] })} />);
     const block = region('Plan against result');
     expect(within(block).getByText('Reached the target for deals won: 0 of 1 review').tagName).toBe('SPAN');
     expect(within(block).queryByRole('button', { name: /^Reached/ })).not.toBeInTheDocument();
@@ -224,7 +224,7 @@ describe('the short lists behind the Overview’s numbers', () => {
   it('keeps a program’s two levels apart when they have the same name', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const rows = [signed('a', 'Contoso', { programId: 'pg_1' }), signed('b', 'Fabrikam', { programId: 'pg_1', level: 'pref' })];
-    render(<OverviewView read={build({ rows, programs: [program('pg_1', 'Reseller · DACH', 'DACH', { reg: 'Member', pref: 'Member', prefOn: true })] })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, programs: [program('pg_1', 'Reseller · DACH', 'DACH', { reg: 'Member', pref: 'Member', prefOn: true })] })} />);
     expect(within(region('Programs')).getAllByRole('button', { name: 'Reseller · DACH, Member: 1' })).toHaveLength(2);
     expect(error).not.toHaveBeenCalled();
   });

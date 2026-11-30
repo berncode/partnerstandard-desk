@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registration } from '@/deals/registration-fixtures';
 import { partnersAddress } from '@/partners/partners-model';
-import { billed, build, company, DACH, deal, dealBook, program, PROGRAM, review, signed, withChecks, won } from './overview-fixtures';
+import { billed, build, company, crmSample, DACH, deal, dealBook, PAGE, program, PROGRAM, review, signed, withChecks, won } from './overview-fixtures';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -20,14 +20,32 @@ beforeEach(() => {
 
 describe('OverviewView', () => {
   it('shows the blocks in order', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'To check', 'Stages', 'Markets', 'Programs', 'Plan against result', 'Deals',
     ]);
   });
 
+  it('shows the connected CRM’s block beside Deals, and without a CRM one line to connect it', () => {
+    const { unmount } = render(<OverviewView {...PAGE} read={crmSample()} />);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Stages', 'Markets', 'Programs', 'Plan against result', 'Deals', 'In HubSpot',
+    ]);
+    // Deals and the CRM's block side by side: Plan against result takes the whole row above them.
+    expect(region('Plan against result')).toHaveClass('lg:col-span-2');
+    expect(region('Deals')).not.toHaveClass('lg:col-span-2');
+    expect(region('In HubSpot')).not.toHaveClass('lg:col-span-2');
+    expect(within(region('In HubSpot')).getByRole('row', { name: /^Won in HubSpot/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Connect your CRM to see the share partners bring.' })).not.toBeInTheDocument();
+    unmount();
+
+    render(<OverviewView {...PAGE} read={withChecks()} />);
+    expect(screen.getByRole('link', { name: 'Connect your CRM to see the share partners bring.' })).toHaveAttribute('href', '/settings#crm');
+    expect(region('Plan against result')).not.toHaveClass('lg:col-span-2');
+  });
+
   it('shows a check’s row in the owner’s words', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const checks = within(region('To check'));
     expect(checks.getByText('DACH Reseller: 6 partners reached Qualification, none signed.')).toBeInTheDocument();
     expect(checks.getByText('Check the market\'s partner hypotheses.')).toBeInTheDocument();
@@ -44,7 +62,7 @@ describe('OverviewView', () => {
   });
 
   it('describes a check’s number by its row’s sentence', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const [market, , , belowTarget] = within(region('To check')).getAllByRole('listitem');
     expect(within(market!).getByRole('button', { name: '6 partners' })).toHaveAccessibleDescription('DACH Reseller: 6 partners reached Qualification, none signed.');
     expect(within(belowTarget!).getByRole('button', { name: '3 reviews' }))
@@ -52,7 +70,7 @@ describe('OverviewView', () => {
   });
 
   it('opens the market or the program a check is about from its row', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const [market, hypothesis, signedNoDeal, belowTarget] = within(region('To check')).getAllByRole('listitem');
     const toMarket = within(market!).getByRole('link', { name: 'Open DACH Reseller' });
     expect(toMarket).toHaveAttribute('href', '/markets/m_1');
@@ -65,25 +83,25 @@ describe('OverviewView', () => {
   });
 
   it('says the period in the check rows', () => {
-    const { unmount } = render(<OverviewView read={withChecks('last-quarter', '2026-08-15')} />);
+    const { unmount } = render(<OverviewView {...PAGE} read={withChecks('last-quarter', '2026-08-15')} />);
     expect(screen.getByText('DACH Reseller, hypothesis \'IT firms with a security practice\': 2 reviews last quarter say it doesn\'t hold.')).toBeInTheDocument();
     expect(screen.getByText('Reseller · DACH: 3 of 4 reviews last quarter won fewer deals than their target.')).toBeInTheDocument();
     unmount();
-    render(<OverviewView read={withChecks('last-12-months', '2026-08-15')} />);
+    render(<OverviewView {...PAGE} read={withChecks('last-12-months', '2026-08-15')} />);
     expect(screen.getByText('DACH Reseller, hypothesis \'IT firms with a security practice\': 2 reviews in the last 12 months say it doesn\'t hold.')).toBeInTheDocument();
     expect(screen.getByText('Reseller · DACH: 3 of 4 reviews in the last 12 months won fewer deals than their target.')).toBeInTheDocument();
   });
 
   it('says the period before what happened in it', () => {
-    const { unmount } = render(<OverviewView read={withChecks()} />);
+    const { unmount } = render(<OverviewView {...PAGE} read={withChecks()} />);
     expect(within(region('Stages')).getByText('This quarter')).toBeInTheDocument();
     expect(within(region('Plan against result')).getByRole('button', { name: 'reviews held this quarter: 6' })).toBeInTheDocument();
     unmount();
-    const { unmount: again } = render(<OverviewView read={withChecks('last-quarter', '2026-08-15')} />);
+    const { unmount: again } = render(<OverviewView {...PAGE} read={withChecks('last-quarter', '2026-08-15')} />);
     expect(within(region('Stages')).getByText('Last quarter')).toBeInTheDocument();
     expect(within(region('Plan against result')).getByRole('button', { name: 'reviews held last quarter: 6' })).toBeInTheDocument();
     again();
-    render(<OverviewView read={withChecks('last-12-months', '2026-08-15')} />);
+    render(<OverviewView {...PAGE} read={withChecks('last-12-months', '2026-08-15')} />);
     expect(within(region('Deals')).getByText('In the last 12 months')).toBeInTheDocument();
     expect(within(region('Plan against result')).getByRole('button', { name: 'reviews held in the last 12 months: 6' })).toBeInTheDocument();
   });
@@ -92,7 +110,7 @@ describe('OverviewView', () => {
     const quiet = () => build({ rows: [signed('q1', 'Contoso'), signed('q2', 'Fabrikam'), signed('q3', 'Litware')], quiet: ['p_q1', 'p_q2'] });
 
     it('shows its row after the four: what Desk sees, what to check, the number and the link to Partners', async () => {
-      render(<OverviewView read={quiet()} />);
+      render(<OverviewView {...PAGE} read={quiet()} />);
       const checks = within(region('To check'));
       expect(checks.getByText('2 partners with no activity for 90 days')).toBeInTheDocument();
       expect(checks.getByText('Pick one step for each on This week.')).toBeInTheDocument();
@@ -106,7 +124,7 @@ describe('OverviewView', () => {
 
     it('opens the two partners behind its number', async () => {
       const user = userEvent.setup();
-      render(<OverviewView read={quiet()} />);
+      render(<OverviewView {...PAGE} read={quiet()} />);
       const [row] = within(region('To check')).getAllByRole('listitem');
       await user.click(within(row!).getByRole('button', { name: '2 partners' }));
       expect(within(row!).getByRole('link', { name: /Contoso/ })).toBeInTheDocument();
@@ -115,33 +133,33 @@ describe('OverviewView', () => {
     });
 
     it('comes after the four checks', () => {
-      render(<OverviewView read={withChecks('quarter', '2026-10-15', ['p_s1', 'p_s2'])} />);
+      render(<OverviewView {...PAGE} read={withChecks('quarter', '2026-10-15', ['p_s1', 'p_s2'])} />);
       expect(within(region('To check')).getAllByRole('listitem').map((li) => within(li).getByRole('button').getAttribute('aria-label'))).toEqual([
         '6 partners', '2 reviews', '5 partners', '3 reviews', '2 partners',
       ]);
     });
 
     it('shows To check for a company with no market and no program', () => {
-      render(<OverviewView read={quiet()} />);
+      render(<OverviewView {...PAGE} read={quiet()} />);
       expect(screen.getByRole('heading', { name: 'To check' })).toBeInTheDocument();
       expect(within(region('To check')).queryByText('Nothing to check right now.')).not.toBeInTheDocument();
     });
   });
 
   it('hides To check without markets and programs, and says when nothing is to check', () => {
-    const { unmount } = render(<OverviewView read={build({ rows: [company('c1', 'Contoso')] })} />);
+    const { unmount } = render(<OverviewView {...PAGE} read={build({ rows: [company('c1', 'Contoso')] })} />);
     expect(screen.queryByRole('heading', { name: 'To check' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Stages' })).toBeInTheDocument();
     unmount();
-    const { unmount: again } = render(<OverviewView read={build({ markets: [DACH] })} />);
+    const { unmount: again } = render(<OverviewView {...PAGE} read={build({ markets: [DACH] })} />);
     expect(within(region('To check')).getByText('Nothing to check right now.')).toBeInTheDocument();
     again();
-    render(<OverviewView read={build({ programs: [PROGRAM] })} />);
+    render(<OverviewView {...PAGE} read={build({ programs: [PROGRAM] })} />);
     expect(within(region('To check')).getByText('Nothing to check right now.')).toBeInTheDocument();
   });
 
   it('links a step’s count into Partners', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const row = within(region('Markets')).getByRole('row', { name: /^DACH Reseller/ });
     expect(within(row).getByRole('link', { name: 'DACH Reseller' })).toHaveAttribute('href', '/markets/m_1');
     expect(within(row).getByRole('link', { name: 'DACH Reseller, Qualification: 6' }))
@@ -162,7 +180,7 @@ describe('OverviewView', () => {
 
   it('counts the partners at Exit not yet marked exited, linked into Partners', () => {
     const rows = [signed('x1', 'Contoso', { stage: 'exit' }), signed('x2', 'Northwind', { stage: 'exit', exitedDate: '2026-06-01' })];
-    render(<OverviewView read={build({ rows })} />);
+    render(<OverviewView {...PAGE} read={build({ rows })} />);
     const stages = within(region('Stages'));
     expect(stages.getByRole('link', { name: 'Exit: 1' })).toHaveAttribute('href', partnersAddress({ view: 'active', stage: 'exit' }));
     // After Expansion, on the same row.
@@ -172,7 +190,7 @@ describe('OverviewView', () => {
 
   it('opens the partners behind a count Partners cannot filter, and says whether they are open', async () => {
     const user = userEvent.setup();
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const signed90 = within(region('Programs')).getByRole('button', { name: 'Reseller · DACH, Signed 90+ days: 7' });
     expect(signed90).toHaveAttribute('aria-expanded', 'false');
     await user.click(signed90);
@@ -194,7 +212,7 @@ describe('OverviewView', () => {
       program('pg_b', 'Referral · Nordics', 'Nordics', { reg: 'Partner', pref: 'Preferred', prefOn: false }, 'referral'),
       program('pg_c', 'Reseller · Nordics', '', null),
     ];
-    render(<OverviewView read={build({ rows, programs })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, programs })} />);
     const block = within(region('Programs'));
     const dach = within(block.getByRole('row', { name: /^Reseller · DACH/ }));
     expect(dach.getByRole('button', { name: 'Reseller · DACH, Member: 2' })).toBeInTheDocument();
@@ -215,7 +233,7 @@ describe('OverviewView', () => {
       program('pg_n', 'Reseller · DACH', 'North resellers', PROGRAM.levels),
       program('pg_s', 'Reseller · DACH', 'South resellers', PROGRAM.levels),
     ];
-    render(<OverviewView read={build({ programs })} />);
+    render(<OverviewView {...PAGE} read={build({ programs })} />);
     const block = within(region('Programs'));
     expect(block.getByRole('link', { name: 'Reseller · DACH · North resellers' })).toHaveAttribute('href', '/programs/pg_n/why');
     expect(block.getByRole('link', { name: 'Reseller · DACH · South resellers' })).toHaveAttribute('href', '/programs/pg_s/why');
@@ -228,7 +246,7 @@ describe('OverviewView', () => {
       review('p_u', '2026-10-16', { currency: 'USD', numbers: billed(50000, 40000) }),
       review('p_n', '2026-10-17', { currency: null, numbers: billed(1000, 900) }),
     ];
-    render(<OverviewView read={build({ rows, reviews })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, reviews })} />);
     const block = within(region('Plan against result'));
     expect(block.getAllByRole('row', { name: /^What we bill/ }).map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([
       ['€120,000', '€86,000'], ['$50,000', '$40,000'], ['1,000', '900'],
@@ -246,7 +264,7 @@ describe('OverviewView', () => {
       review('p_s1', '2026-10-15', { numbers: won(4, 5) }), review('p_s2', '2026-10-16', { numbers: won(4, 2) }),
       review('p_n1', '2026-10-17', { numbers: won(3, 1) }),
     ];
-    render(<OverviewView read={build({ rows, programs, reviews })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, programs, reviews })} />);
     const block = within(region('Plan against result'));
     const [all, ...rest] = block.getAllByRole('row', { name: /^Deals won/ });
     expect(within(all!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['11', '8']);
@@ -257,7 +275,7 @@ describe('OverviewView', () => {
   });
 
   it('shows no group per program when only one has numbers, as it would repeat the total', () => {
-    render(<OverviewView read={withChecks()} />);
+    render(<OverviewView {...PAGE} read={withChecks()} />);
     const block = within(region('Plan against result'));
     // Reviews of Reseller · DACH, and of the partners in no program, whose reviews have no numbers: one group left.
     expect(block.getAllByRole('row', { name: /^Deals won/ }).map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([['16', '11']]);
@@ -273,7 +291,7 @@ describe('OverviewView', () => {
       deal('d_3', 'p_t', { status: 'won', closedOn: '2026-11-02', value: 5000 }), deal('d_4', 'p_t', { status: 'won', closedOn: '2026-05-02', value: 1 }),
       deal('d_5', 'p_t', { status: 'lost', closedOn: '2026-10-20' }),
     ], [registration({ partnerId: 'p_t' })]);
-    render(<OverviewView read={build({ rows, deals })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, deals })} />);
     const block = within(region('Deals'));
     expect(block.getByRole('button', { name: 'Open: 2' })).toBeInTheDocument();
     expect(block.getByText('€12,000')).toBeInTheDocument();
@@ -286,7 +304,7 @@ describe('OverviewView', () => {
   it('shows no sum for deals that have no value', () => {
     const rows = [signed('t', 'Tailspin')];
     const deals = dealBook([deal('d_1', 'p_t'), deal('d_2', 'p_t', { status: 'lost', closedOn: '2026-10-20' })]);
-    render(<OverviewView read={build({ rows, deals })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, deals })} />);
     const block = within(region('Deals'));
     expect(block.getByRole('button', { name: 'Open: 1' }).closest('dd')).toHaveTextContent(/^1$/);
     expect(block.getByRole('button', { name: 'Lost: 1' }).closest('dd')).toHaveTextContent(/^1$/);
@@ -303,7 +321,7 @@ describe('OverviewView', () => {
       // Won: its stage stays in the file, and it counts at none.
       deal('d_4', 'p_t', { status: 'won', closedOn: '2026-11-02', stage: 'negotiation' }),
     ]);
-    render(<OverviewView read={build({ rows, deals })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, deals })} />);
     const block = within(region('Deals'));
     const registered = block.getByRole('button', { name: 'Registered: 1' });
     const demo = block.getByRole('button', { name: 'Demo: 2' });
@@ -334,7 +352,7 @@ describe('OverviewView', () => {
 
   it('shows no stage row without open deals', () => {
     const rows = [signed('t', 'Tailspin')];
-    render(<OverviewView read={build({ rows, deals: dealBook([deal('d_1', 'p_t', { status: 'won', closedOn: '2026-11-02', stage: 'demo' })]) })} />);
+    render(<OverviewView {...PAGE} read={build({ rows, deals: dealBook([deal('d_1', 'p_t', { status: 'won', closedOn: '2026-11-02', stage: 'demo' })]) })} />);
     const block = within(region('Deals'));
     expect(block.getByText('Open')).toBeInTheDocument();
     expect(block.queryByText('Registered')).not.toBeInTheDocument();
@@ -347,7 +365,7 @@ describe('OverviewView', () => {
       rows, unreadMaps: 2, markets: [{ ...DACH, hypotheses: null }], programs: [program('pg_c', 'Reseller · Nordics', '', null)],
       reviews: [review('p_c', '2026-10-15', { currency: null, caseUnread: true, numbers: billed(10, 5) })], dealsUnread: true,
     });
-    render(<OverviewView read={read} />);
+    render(<OverviewView {...PAGE} read={read} />);
     expect(within(region('Plan against result')).getByText('2 plans could not be read. Their reviews are not counted.')).toBeInTheDocument();
     expect(within(region('Plan against result')).getByText('The business case of 1 review could not be read. Its money is not counted.')).toBeInTheDocument();
     expect(within(region('Markets')).getByText('1 market could not be read. Its partner hypotheses are not checked.')).toBeInTheDocument();
@@ -359,7 +377,7 @@ describe('OverviewView', () => {
   });
 
   it('shows the empty lines', () => {
-    render(<OverviewView read={build()} />);
+    render(<OverviewView {...PAGE} read={build()} />);
     expect(within(region('Markets')).getByText('No markets yet.')).toBeInTheDocument();
     expect(within(region('Programs')).getByText('No programs yet.')).toBeInTheDocument();
     expect(within(region('Plan against result')).getByText('No business review was held in this period.')).toBeInTheDocument();
@@ -371,7 +389,7 @@ describe('OverviewView', () => {
   });
 
   it('says there are no programs yet above the partners in none', () => {
-    render(<OverviewView read={build({ rows: [signed('c', 'Contoso')] })} />);
+    render(<OverviewView {...PAGE} read={build({ rows: [signed('c', 'Contoso')] })} />);
     const block = within(region('Programs'));
     expect(block.getByText('No programs yet.')).toBeInTheDocument();
     const none = within(block.getByRole('row', { name: /^No program/ }));

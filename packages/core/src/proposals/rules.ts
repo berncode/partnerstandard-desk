@@ -21,7 +21,7 @@ const marketOf = (scene: ProposalScene, marketId: string): Market | null =>
   scene.market !== null && scene.market.info.marketId === marketId ? scene.market : null;
 
 /** The partner kinds' rules, once the partner type is known to be there and not exited. */
-function partnerRule(input: Extract<ProposalInput, { partnerId: string }>, p: Partner): RuleResult {
+function partnerRule(input: Extract<ProposalInput, { expectedUpdatedAt: IsoDateTime | null; partnerId: string }>, p: Partner): RuleResult {
   switch (input.kind) {
     case 'fourC':
       return p.closed !== null ? refuse(COPY.CLOSED_ALREADY(CLOSED_LABELS[p.closed])) : OK;
@@ -37,10 +37,13 @@ function partnerRule(input: Extract<ProposalInput, { partnerId: string }>, p: Pa
 
 /**
  * Whether the proposal could be accepted now, apart from being what is there already: its target is there, the
- * lifecycle allows the move, and the market isn't archived. A refusal says why in the rule's own words.
+ * lifecycle allows the move, and the market isn't archived. A refusal says why in the rule's own words. Deals need
+ * only their partner type: a deal may be pasted on any partner type, signed or not, exited too, so the same holds here.
  */
 export function possibleNow(input: ProposalInput, scene: ProposalScene): RuleResult {
   switch (input.kind) {
+    case 'deals':
+      return partnerOf(scene.book, input.partnerId) ? OK : refuse(COPY.GONE);
     case 'fourC': case 'stage': case 'close': case 'signed': {
       if (input.kind === 'stage' && input.to === 'exit') return refuse(COPY.PROPOSAL_NO_EXIT);
       const p = partnerOf(scene.book, input.partnerId);
@@ -67,8 +70,8 @@ export function possibleNow(input: ProposalInput, scene: ProposalScene): RuleRes
 
 /**
  * Whether the target already holds what the proposal sets: every letter's desk score, the step or stage, the
- * hypothesis's or the market's status. Closing and signing have their own lifecycle message instead; new partners are
- * never "already so" here (the import preview marks the known ones).
+ * hypothesis's or the market's status. Closing and signing have their own lifecycle message instead; new partners and
+ * deals are never "already so" here (the import's and the paste's previews mark the known ones).
  */
 export function alreadySo(input: ProposalInput, scene: ProposalScene): boolean {
   switch (input.kind) {
@@ -85,7 +88,7 @@ export function alreadySo(input: ProposalInput, scene: ProposalScene): boolean {
       return marketOf(scene, input.marketId)?.hypotheses.find((h) => h.id === input.hypothesisId)?.status === input.to;
     case 'marketStatus':
       return marketOf(scene, input.marketId)?.info.status === input.to;
-    case 'close': case 'signed': case 'partners':
+    case 'close': case 'signed': case 'partners': case 'deals':
       return false;
   }
 }
@@ -99,7 +102,8 @@ export function checkProposal(input: ProposalInput, scene: ProposalScene): RuleR
 
 /**
  * The target's `updatedAt` as the proposal is made, kept to tell later whether it changed since: the partner type's
- * row, the hypothesis's row or the market's details. Null for new partners (nothing to change since) or a missing target.
+ * row, the hypothesis's row or the market's details. Null for new partners and deals (nothing to change since) or a
+ * missing target.
  */
 export function targetUpdatedAt(input: ProposalInput, scene: ProposalScene): IsoDateTime | null {
   switch (input.kind) {
@@ -109,7 +113,7 @@ export function targetUpdatedAt(input: ProposalInput, scene: ProposalScene): Iso
       return marketOf(scene, input.marketId)?.hypotheses.find((h) => h.id === input.hypothesisId)?.updatedAt ?? null;
     case 'marketStatus':
       return marketOf(scene, input.marketId)?.info.updatedAt ?? null;
-    case 'partners':
+    case 'partners': case 'deals':
       return null;
   }
 }

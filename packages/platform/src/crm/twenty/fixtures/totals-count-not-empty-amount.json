@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}]) { groupByDimensionValues totalCount countEmptyAmount countNotEmptyAmount sumAmountAmountMicros } }"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunitiesGroupBy": [
+        {
+          "groupByDimensionValues": [
+            null
+          ],
+          "totalCount": 4,
+          "countEmptyAmount": 4,
+          "countNotEmptyAmount": 0,
+          "sumAmountAmountMicros": null
+        }
+      ]
+    }
+  },
+  "note": "Live 2026-11-30 (after Task 4): countEmptyAmount and countNotEmptyAmount are aggregates of opportunitiesGroupBy, beside totalCount and sumAmountAmountMicros. Every opportunity by currency: four, none with an amount."
+}

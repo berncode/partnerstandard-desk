@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{name: {like: \"Desk check%\"}}, {stage: {in: [CUSTOMER]}}, {or: [{closeDate: {is: NULL}}, {closeDate: {gt: \"2026-11-30T23:59:59.999Z\"}}]}]}) { groupByDimensionValues totalCount } }"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunitiesGroupBy": [
+        {
+          "groupByDimensionValues": [
+            "EUR"
+          ],
+          "totalCount": 1
+        }
+      ]
+    }
+  },
+  "note": "Won with no close date or one after the range end."
+}

@@ -7,12 +7,12 @@ import * as core from '../index';
 runCrmContract('fake', async () => {
   const crm = createFakeCrm();
   return { crm, seed: crm };
-}, { writes: true });
+}, { writes: true, totals: true });
 
 runCrmContract('fake hubspot', async () => {
   const crm = createFakeCrm({ kind: 'hubspot' });
   return { crm, seed: crm };
-}, { writes: true });
+}, { writes: true, totals: true });
 
 const ACME: CrmChoice = { value: 'x1', label: 'Acme', hidden: false };
 const OLD: CrmChoice = { value: 'x2', label: 'Old', hidden: true };
@@ -113,10 +113,22 @@ describe('the fake CRM', () => {
     expect(after.deals.map((d) => d.id)).toEqual(['deal-b']);
   });
 
+  it('keeps its totals fresh for as long as the seed says, none by default; a totals read is a call like any', async () => {
+    expect(createFakeCrm({ totalsFreshMs: 15 * 60_000 }).traits.totalsFreshMs).toBe(15 * 60_000);
+    const crm = createFakeCrm({ deals: [{ ...DEAL, stage: 'CUSTOMER', closeDate: '2026-11-02' }] });
+    const query = { wonStages: ['CUSTOMER'], openStages: ['NEW'], ranges: [{ key: 'november', from: '2026-11-01', to: '2026-11-30' }], today: '2026-11-30', currency: 'EUR' };
+    crm.failNext('unavailable');
+    expect(await crm.totals(query)).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(await crm.totals(query)).toEqual({
+      ok: true, value: { won: { november: { deals: 1, value: 0, otherCurrency: 0 } }, open: { deals: 0, value: 0, otherCurrency: 0 }, undated: 0 },
+    });
+    expect(crm.requests).toBe(2);
+  });
+
   it('names partners by company in Twenty’s way, and has no choices', async () => {
     const crm = createFakeCrm();
     expect(crm.kind).toBe('twenty');
-    expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true });
+    expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 });
     expect(crm.choices).toBeUndefined();
     await crm.partner({ id: 'company-fabrikam', name: 'Fabrikam' });
     expect(await crm.searchCompanies('fabrikam')).toEqual({ ok: true, value: [{ id: 'company-fabrikam', name: 'Fabrikam', website: '' }] });
@@ -127,7 +139,7 @@ describe('the fake CRM as HubSpot', () => {
   it('has HubSpot’s traits, its home and where a deal opens', async () => {
     const crm = createFakeCrm({ kind: 'hubspot' });
     expect(crm.kind).toBe('hubspot');
-    expect(crm.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false });
+    expect(crm.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 0 });
     expect(crm.choices).toBeDefined();
     expect(await crm.check()).toEqual({ ok: true, value: { version: expect.any(String), home: 'https://app.hubspot.com/contacts/1234567' } });
     expect(crm.dealUrl('19')).toBe('https://app.hubspot.com/contacts/1234567/record/0-3/19');

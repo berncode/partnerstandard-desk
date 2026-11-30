@@ -3,10 +3,12 @@
 // The deals a partner type works on with us, on its page (the deals list's spec): Add deal, each deal changed in place
 // and removed. Shown in full for a signed partner type, and for one not signed yet that already has a deal; one not signed
 // with no deal says deals start at signing. Atop it the partner type's deal-flow agreement (operating models, point 12),
-// and on each open deal who leads its stage.
+// and on each open deal who leads its stage. An agent's deals proposal waits here, where the paste is: Review the deals
+// opens the paste's preview filled with them.
 import {
-  applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, dealFlowOf, leadsOf, openStage, sharedDealsViewers, sortDeals, type Currency, type Deal,
-  type DealBook, type DealFlow, type DealFlowLeads, type Registration, type RegistrationRules,
+  applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, dealFlowOf, dealProposalTable, leadsOf, openStage, sharedDealsViewers, sortDeals,
+  type Currency, type Deal, type DealBook, type DealFlow, type DealFlowLeads, type ParsedTable, type ProposalView, type Registration,
+  type RegistrationRules,
 } from '@partner-desk/core';
 import { COPY, CRM_BIN_WORDS, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -24,6 +26,8 @@ import { registrationOfRow } from '@/deals/registration-of-deal';
 import { RemoveCrmDeal, type InCrm } from '@/deals/remove-crm-deal';
 import { SheetIssues } from '@/deals/sheet-issues';
 import type { RemoteFailure, RemoteOutcome } from '@/editor/remote';
+import { ownWords, ProposalCard } from '@/proposals/proposal-card';
+import { cardsFor } from '@/proposals/proposal-model';
 import { useViewer } from '@/storage-context';
 import { Button } from '@/ui/button';
 import { cn } from '@/ui/cn';
@@ -34,7 +38,7 @@ import { Section } from '@/ui/pieces';
 import { usePreviewPathname } from '@/ui/preview';
 import { useAccess } from './access-context';
 import { DealFlowLine } from './deal-flow';
-import { usePartner } from './partner-context';
+import { sayIfRefused, usePartner, type PartnerProposals } from './partner-context';
 
 export type LoadDeals = (input: { partnerId: string; withCurrency: true; withRules: true; withCrm: true }) => Promise<RemoteOutcome<{
   deals: Deal[]; issues?: RowIssue[]; currency?: Currency | null; registrations?: Registration[]; rules?: RegistrationRules; flows?: DealFlow[];
@@ -112,7 +116,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   /** Reads the connected CRM once, now. Without it the line shows the last read and no Read now. */
   crmRead?: ReadCrm;
 }) {
-  const { account, partner, book, readOnly, today } = usePartner();
+  const { account, partner, book, readOnly, today, proposals } = usePartner();
   const partnerId = partner.id;
   const { access } = useAccess();
   const viewer = useViewer();
@@ -135,6 +139,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   const [pasting, setPasting] = useState(false);
   const [removing, setRemoving] = useState<Deal | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The deals proposal whose deals the paste's preview shows, as its table. */
+  const [reviewing, setReviewing] = useState<{ view: ProposalView; table: ParsedTable } | null>(null);
   // Each deal's Updated as the server last answered it, by id (gone once removed), and the saves, one after the other.
   const confirmed = useRef(new Map<string, string | null>());
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -301,6 +307,20 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
   const flowLine = list.status === 'ready'
     ? <DealFlowLine flow={list.flow} partnerName={account.company} readOnly={locked} onSave={saveFlow} />
     : null;
+  // An agent's deals proposals for this partner type, after the agreement. [builder's call] Shown once the list is read:
+  // the preview checks the list. Costs if wrong: a list that can't be read hides them until it can.
+  const proposalCards = list.status === 'ready' && proposals ? (
+    <DealsProposals proposals={proposals} views={cardsFor(proposals.views, partnerId, 'deals')} readOnly={locked}
+      crm={list.crm?.matched ? list.crm.name : null} reviewing={reviewing?.view.head.id ?? null}
+      onReview={(view) => setReviewing({ view, table: dealProposalTable(book.proposalItems.filter((i) => i.proposalId === view.head.id)) })} />
+  ) : null;
+  // The paste's preview filled with a proposal's deals; mounted with it, so it starts on it.
+  const reviewDialog = list.status === 'ready' && !locked && proposals && reviewing ? (
+    <DealsImportDialog key={reviewing.view.head.id} open onOpenChange={(open) => { if (!open) setReviewing(null); }} partnerId={partnerId}
+      deals={list.deals} importDeals={importDeals} initial={reviewing.table} proposal={{ proposalId: reviewing.view.head.id }}
+      acceptProposal={({ ticked }) => proposals.acceptDeals(reviewing.view, ticked)}
+      onRefused={reload} onImported={(added) => { toast(COPY.DEALS_IMPORTED(added)); reload(); }} />
+  ) : null;
   // [builder's call] An unsigned partner type whose read finds no deal shows its section (it is a tab now) with the line
   // that deals start at signing. Costs if wrong: one line. A list that can't be read says why, also on an unsigned type
   // (final review: a failed read must not say deals start later). [builder's call] The agreement shows above that line:
@@ -309,7 +329,9 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     return (
       <Section title={COPY.DEALS_AREA_TITLE} description={seenBy}>
         {flowLine}
+        {proposalCards}
         <p className="text-sm text-ink-3">{COPY.DEALS_TAB_EMPTY}</p>
+        {reviewDialog}
       </Section>
     );
   }
@@ -349,6 +371,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       {list.status === 'ready' && (
         <>
           {flowLine}
+          {proposalCards}
           <SheetIssues title={COPY.DEALS_SHEET_ISSUES} issues={list.issues} />
           {list.crm && (
             <div className="mb-3">
@@ -385,6 +408,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
         <DealsImportDialog open={pasting} onOpenChange={setPasting} partnerId={partnerId} deals={list.deals} importDeals={importDeals}
           onRefused={reload} onImported={(added) => { toast(COPY.DEALS_IMPORTED(added)); reload(); }} />
       )}
+      {reviewDialog}
       <ConfirmDialog open={removing !== null && askedInCrm === null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
       {connected && (
@@ -393,6 +417,31 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
           busy={busy} onAnswer={(inCrm) => void confirmRemove(inCrm)} onCancel={() => setRemoving(null)} />
       )}
     </Section>
+  );
+}
+
+/**
+ * An agent's deals proposals of the open partner type (design "What partnerships bring, from your CRM"), as the market
+ * page shows new partners: "Desk Agent proposes 3 deals", the customers, the agent's reason, then Review the deals and
+ * Reject. While a CRM is connected (`crm`, its name) the CRM fills the deals: the card says so and offers Reject only, as
+ * the command refuses the accept.
+ */
+function DealsProposals({ proposals, views, readOnly, crm, reviewing, onReview }: {
+  proposals: PartnerProposals; views: readonly ProposalView[]; readOnly: boolean; crm: string | null; reviewing: string | null;
+  onReview: (view: ProposalView) => void;
+}) {
+  if (views.length === 0) return null;
+  return (
+    <div className="mb-3 grid gap-2">
+      {views.map((view) => {
+        const shown: ProposalView = crm !== null && view.state === 'waiting' ? { ...view, state: 'cannot', cannot: COPY.PROPOSAL_DEALS_IN_CRM(crm) } : view;
+        return (
+          <ProposalCard key={view.head.id} view={shown} {...ownWords(view)} timeZone={proposals.timeZone} now={proposals.now} readOnly={readOnly}
+            acceptLabel={COPY.PROPOSAL_REVIEW_DEALS} asking={reviewing === view.head.id} onAccept={() => onReview(view)}
+            onReject={(note) => sayIfRefused(proposals.reject(view, note))} />
+        );
+      })}
+    </div>
   );
 }
 

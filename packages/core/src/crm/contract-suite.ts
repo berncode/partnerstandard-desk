@@ -4,7 +4,7 @@
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
   pipelineOf, type CrmAccountField, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeal, type CrmFieldPick,
-  type CrmSeeder, type CrmSetup,
+  type CrmSeeder, type CrmSetup, type CrmTotalsQuery,
 } from './contract';
 
 const NORTHWIND: CrmCompany = { id: 'company-northwind', name: 'Northwind Traders', website: 'northwind.example' };
@@ -95,8 +95,11 @@ async function partnerDeals(crm: CrmAdapter): Promise<string[]> {
  */
 export function runCrmContract(
   name: string, make: Make,
-  /** `writes`: also run the five writes' cases. Off by default, until an adapter has them. */
-  options: { writes?: boolean } = {},
+  /**
+   * `writes`: also run the five writes' cases. `totals`: also run the totals' cases. Each off by default, until an
+   * adapter has them.
+   */
+  options: { writes?: boolean; totals?: boolean } = {},
 ): void {
   describe(`CRM contract: ${name}`, () => {
     it('gives its version, and where its account opens when it says', async () => {
@@ -401,6 +404,111 @@ export function runCrmContract(
     });
 
     if (options.writes) runWrites(make);
+    if (options.totals) runTotals(make);
+  });
+}
+
+/**
+ * The stages the totals' cases count: a won one (one whose outcome says won, else the last), the first two open ones
+ * besides it, and a third open one matched to neither.
+ */
+function totalsStages(setup: CrmSetup): { won: string; open: [string, string]; unmatched: string } {
+  const byPosition = setup.stages.slice().sort((a, b) => a.position - b.position);
+  const won = (byPosition.find((stage) => stage.outcome === 'won') ?? byPosition.at(-1))?.value;
+  const open = byPosition.filter((stage) => stage.value !== won && (stage.outcome === undefined || stage.outcome === 'open')).map((stage) => stage.value);
+  if (won === undefined || open.length < 3) throw new Error('The CRM contract suite’s totals need a won stage and three open stages besides it.');
+  return { won, open: [open[0]!, open[1]!], unmatched: open[2]! };
+}
+
+/** Today, for the totals' cases, and the three ranges they ask for: two quarters and the year, which holds both. */
+const TODAY = '2026-11-30';
+const RANGES: CrmTotalsQuery['ranges'] = [
+  { key: 'last-quarter', from: '2026-07-01', to: '2026-09-30' },
+  { key: 'this-quarter', from: '2026-10-01', to: '2026-12-31' },
+  { key: 'this-year', from: '2026-01-01', to: '2026-12-31' },
+];
+const NONE = { deals: 0, value: 0, otherCurrency: 0 };
+
+/**
+ * A fresh CRM from `make` with the suite's partner, the totals' stages (`first` and `second` the open ones), and the
+ * query of them, in euros.
+ */
+async function readyForTotals(make: Make): Promise<Ready & { query: CrmTotalsQuery; won: string; unmatched: string }> {
+  const r = await ready(make);
+  const { won, open: [first, second], unmatched } = totalsStages(must(await r.crm.inspect()));
+  const query = { wonStages: [won], openStages: [first, second], ranges: RANGES, today: TODAY, currency: 'EUR' };
+  return { ...r, first, second, won, unmatched, query };
+}
+
+/** The totals' cases. */
+function runTotals(make: Make): void {
+  it('adds up won deals per range and open deals, in the currency asked', async () => {
+    const { crm, seed, aDeal, query, won, first, second, unmatched } = await readyForTotals(make);
+    const at = '2026-11-01T09:00:00.000Z';
+    const euros = (value: number) => ({ amount: { value, currency: 'EUR' } });
+    for (const deal of [
+      // Two won last quarter, on its first and last day; one with no partner: the totals are of every deal.
+      aDeal('won-a1', at, { stage: won, closeDate: '2026-07-01', ...euros(1000) }),
+      aDeal('won-a2', at, { stage: won, closeDate: '2026-09-30', partnerCompanyIds: [], ...euros(2500) }),
+      // One won this quarter, today.
+      aDeal('won-b', at, { stage: won, closeDate: TODAY, ...euros(4000) }),
+      // Won before both quarters: in the year only.
+      aDeal('won-before', at, { stage: won, closeDate: '2026-06-30', ...euros(500) }),
+      // Won with no close date, and with one after today: in no range, undated.
+      aDeal('won-undated', at, { stage: won, closeDate: null, ...euros(700) }),
+      aDeal('won-later', at, { stage: won, closeDate: '2026-12-01', ...euros(800) }),
+      // Open, whatever their close date; one in dollars counts in the number, not the value.
+      aDeal('open-1', at, { stage: first, closeDate: '2026-08-01', ...euros(1000) }),
+      aDeal('open-2', at, { stage: second, partnerCompanyIds: [], ...euros(3000) }),
+      aDeal('open-usd', at, { stage: first, amount: { value: 2000, currency: 'USD' } }),
+      // A stage matched to neither: counted nowhere.
+      aDeal('unmatched', at, { stage: unmatched, closeDate: '2026-08-01', ...euros(9000) }),
+    ]) await seed.putDeal(deal);
+
+    const totals = must(await crm.totals(query));
+    expect(totals).toEqual({
+      won: {
+        'last-quarter': { deals: 2, value: 3500, otherCurrency: 0 },
+        'this-quarter': { deals: 1, value: 4000, otherCurrency: 0 },
+        'this-year': { deals: 4, value: 8000, otherCurrency: 0 },
+      },
+      open: { deals: 3, value: 4000, otherCurrency: 1 },
+      undated: 2,
+    });
+    // The currency in any case.
+    expect(await crm.totals({ ...query, currency: 'eur' })).toEqual({ ok: true, value: totals });
+    // In dollars, the euros are another currency.
+    expect(must(await crm.totals({ ...query, currency: 'USD' })).open).toEqual({ deals: 3, value: 2000, otherCurrency: 2 });
+  });
+
+  it('never counts a deal in the trash', async () => {
+    const { crm, seed, aDeal, query, won, first } = await readyForTotals(make);
+    const at = '2026-11-01T09:00:00.000Z';
+    await seed.putDeal(aDeal('won-kept', at, { stage: won, closeDate: '2026-08-15' }));
+    await seed.putDeal(aDeal('won-trashed', at, { stage: won, closeDate: '2026-08-15' }));
+    await seed.putDeal(aDeal('undated-trashed', at, { stage: won, closeDate: null }));
+    await seed.putDeal(aDeal('open-trashed', at, { stage: first }));
+    for (const id of ['won-trashed', 'undated-trashed', 'open-trashed']) await seed.remove(id, 'trash');
+
+    expect(must(await crm.totals(query))).toEqual({
+      won: { 'last-quarter': { deals: 1, value: 1000, otherCurrency: 0 }, 'this-quarter': NONE, 'this-year': { deals: 1, value: 1000, otherCurrency: 0 } },
+      open: NONE,
+      undated: 0,
+    });
+  });
+
+  it('counts a won deal with no amount in the number only', async () => {
+    const { crm, seed, aDeal, query, won, first } = await readyForTotals(make);
+    const at = '2026-11-01T09:00:00.000Z';
+    await seed.putDeal(aDeal('won-bare', at, { stage: won, closeDate: '2026-10-15', amount: null }));
+    await seed.putDeal(aDeal('won-priced', at, { stage: won, closeDate: '2026-10-20' }));
+    await seed.putDeal(aDeal('open-bare', at, { stage: first, amount: null }));
+
+    expect(must(await crm.totals(query))).toEqual({
+      won: { 'last-quarter': NONE, 'this-quarter': { deals: 2, value: 1000, otherCurrency: 0 }, 'this-year': { deals: 2, value: 1000, otherCurrency: 0 } },
+      open: { deals: 1, value: 0, otherCurrency: 0 },
+      undated: 0,
+    });
   });
 }
 

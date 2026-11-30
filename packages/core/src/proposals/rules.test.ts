@@ -25,6 +25,8 @@ const partners = (hypothesisId: string | null = null): ProposalInput => ({
   companies: [{ company: 'Delta', website: '', country: '', vertical: '', subVertical: '', partnerType: '', targetCustomerType: '', whyItFits: '', sourceDetail: '' }],
 });
 
+const deals: ProposalInput = { kind: 'deals', partnerId: 'p_abc123', reason: 'Read from Pipedrive', deals: [{ customer: 'Contoso' }] };
+
 const refusal = (message: string) => ({ ok: false, message });
 const OK = { ok: true };
 
@@ -83,6 +85,7 @@ describe('checkProposal', () => {
     expect(checkProposal(hypothesisStatus('dropped', 'h_gone'), scene())).toEqual(gone);
     expect(checkProposal(partners('h_gone'), scene())).toEqual(gone);
     expect(checkProposal(partners('h_1'), scene())).toEqual(OK);
+    expect(checkProposal(deals, scene({ book: sampleBook({ partners: [] }) }))).toEqual(gone);
     const other: Market = sampleMarket({ info: marketInfo({ marketId: 'm_other00000' }) });
     expect(checkProposal(marketStatus('validated'), scene({ market: other }))).toEqual(gone);
   });
@@ -95,6 +98,16 @@ describe('checkProposal', () => {
   });
 });
 
+describe('a deals proposal', () => {
+  it('can be made for any partner type that is there, signed or not, exited too, and is never "already so"', () => {
+    for (const partner of [{}, { stage: 'growth' as const, step: null, signedDate: '2026-01-10' }, { exitedDate: '2026-10-01' }]) {
+      expect(checkProposal(deals, on(partner))).toEqual(OK);
+      expect(alreadySo(deals, on(partner))).toBe(false);
+    }
+    expect(possibleNow(deals, scene({ market: null }))).toEqual(OK);
+  });
+});
+
 describe('targetUpdatedAt', () => {
   it('is the partner row\'s, the hypothesis row\'s or the market\'s updatedAt; null for new partners', () => {
     const s = scene({ book: bookWith({ updatedAt: '2026-10-25T08:00:00.000Z' }) });
@@ -103,6 +116,8 @@ describe('targetUpdatedAt', () => {
     expect(targetUpdatedAt(hypothesisStatus('dropped'), s)).toBe('2026-10-16T08:30:00.000Z');
     expect(targetUpdatedAt(marketStatus('validated'), s)).toBe('2026-10-20T09:00:00.000Z');
     expect(targetUpdatedAt(partners(), s)).toBeNull();
+    // Deals add rows: nothing of the partner type's to change since.
+    expect(targetUpdatedAt(deals, s)).toBeNull();
     expect(targetUpdatedAt(fourC({ credibility: 3 }), scene({ book: sampleBook({ partners: [] }) }))).toBeNull();
   });
 });

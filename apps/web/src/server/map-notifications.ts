@@ -233,12 +233,13 @@ async function queueWebhooks(tick: Tick, loaded: Loaded[]): Promise<void> {
 /**
  * After the MAPs, before the webhook sends: one read of each CRM connection due (read 15 minutes ago or more, matched,
  * its key not refused), the one tried longest ago first, one after another, each as its owner through the commands
- * (`crmSync`: one page, the full pass once a day), each try marked as it starts. The commands' clock is the run's: a
- * read is dated when the run began, so the next run 15 minutes later
- * finds it due again. Each read's calls to the CRM stop at its budget, which ends before the files' reserve
- * (`CRM_FILES_RESERVE_MS`), the sends' least window (`MIN_SEND_WINDOW_MS`) and what the sends keep back for their last
- * delivery; a read starts only with time for one whole call before it. Those left wait for the next run, as does a full
- * pass that didn't fit.
+ * (`crmSync`: one page, the full pass once a day, and with the full pass the CRM's totals for the Overview, Ruling 7),
+ * each try marked as it starts. The commands' clock is the run's: a read, and the totals, are dated when the run began,
+ * so the next run 15 minutes later finds it due again. Each read's calls to the CRM, the totals' too, stop at its
+ * budget, which ends before the files' reserve (`CRM_FILES_RESERVE_MS`), the sends' least window (`MIN_SEND_WINDOW_MS`)
+ * and what the sends keep back for their last delivery; a read starts only with time for one whole call before it.
+ * Those left wait for the next run, as does a full pass that didn't fit. Totals that didn't fit are read when the owner
+ * opens the Overview, or with the next day's full pass.
  */
 async function readCrms(tick: Tick): Promise<void> {
   const { deps } = tick;

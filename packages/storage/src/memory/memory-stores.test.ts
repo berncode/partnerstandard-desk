@@ -40,6 +40,49 @@ describe('a version 1 Partners file in memory', () => {
   });
 });
 
+describe('a Deals file in memory', () => {
+  it('runs its exclusive work one at a time per file and scope, as the wrapped stores do, so the commands’ tests meet the lock', async () => {
+    const store = createMemoryDealBookStore();
+    const { fileId } = await store.create(owner, 'co_aaaaaaaaaa');
+    const other = await store.create(owner, 'co_bbbbbbbbbb');
+    let running = 0;
+    let peak = 0;
+    const work = async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return 'done';
+    };
+    expect(await Promise.all([store.exclusive!({ fileId }, 'crm-totals', work), store.exclusive!({ fileId }, 'crm-totals', work)])).toEqual(['done', 'done']);
+    expect(peak).toBe(1);
+    // Another file, or another scope, doesn't wait.
+    peak = 0;
+    await Promise.all([store.exclusive!({ fileId }, 'crm-totals', work), store.exclusive!({ fileId: other.fileId }, 'crm-totals', work)]);
+    expect(peak).toBe(2);
+    peak = 0;
+    await Promise.all([store.exclusive!({ fileId }, 'crm-totals', work), store.exclusive!({ fileId }, 'proposals', work)]);
+    expect(peak).toBe(2);
+  });
+
+  it('answers busy when the lock isn’t had within its wait, and runs nothing', async () => {
+    const store = createMemoryDealBookStore({ lockWaitMs: 10 });
+    const { fileId } = await store.create(owner, 'co_aaaaaaaaaa');
+    let ran = false;
+    const held = await store.exclusive!({ fileId }, 'crm-totals', async () =>
+      store.exclusive!({ fileId }, 'crm-totals', async () => { ran = true; }));
+    expect(held).toEqual({ ok: false, error: 'unavailable', message: COPY.BUSY_MESSAGE });
+    expect(ran).toBe(false);
+  });
+
+  it('lets the next one in when the work throws', async () => {
+    const store = createMemoryDealBookStore();
+    const { fileId } = await store.create(owner, 'co_aaaaaaaaaa');
+    await expect(store.exclusive!({ fileId }, 'crm-totals', async () => { throw new Error('broke'); })).rejects.toThrow('broke');
+    expect(await store.exclusive!({ fileId }, 'crm-totals', async () => 'next')).toBe('next');
+  });
+});
+
 describe('a Company facts file edited by hand in memory', () => {
   it('reads with the hand edit, keeps its Updated, and refuses a save from a screen that read it before', async () => {
     const store = createMemoryCompanyFactsStore();

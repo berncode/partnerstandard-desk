@@ -46,10 +46,10 @@ describe('labels', () => {
     expect(labelsOf('marketStatus')).toEqual(['Open', 'Validated', 'Partly validated', 'Invalidated']);
     expect(labelFor('marketPartnerType', 'var')).toBe('Value Added Reseller');
     expect(labelFor('source', 'existing_partner')).toBe('Existing partner');
-    expect(labelsOf('proposalKind')).toEqual(['4C scores', 'Stage', 'Close', 'Signed', 'New partner', 'Hypothesis status', 'Market status']);
+    expect(labelsOf('proposalKind')).toEqual(['4C scores', 'Stage', 'Close', 'Signed', 'New partner', 'Hypothesis status', 'Market status', 'Deals']);
     expect(labelsOf('proposalField')).toEqual([
       'Customer base (desk check)', 'Credibility (desk check)', 'Capability (desk check)', 'Commitment (desk check)', 'Step', 'Stage',
-      'Close as', 'Signed date', 'New partner', 'Hypothesis status', 'Market status',
+      'Close as', 'Signed date', 'New partner', 'Hypothesis status', 'Market status', 'Deal',
     ]);
     expect(labelsOf('proposalStatus')).toEqual(['Waiting', 'Accepted', 'Rejected', 'Withdrawn', 'Replaced', 'Expired', 'Not sent']);
     expect(labelsOf('dealStage')).toEqual(['Registered', 'First call', 'Demo', 'Negotiation']);

@@ -1,13 +1,15 @@
 'use client';
 
-// New for PartnerStandard Desk (strategy overview, Tasks 5 and 6): the Overview of all partners, in the design's order:
-// To check, Stages, Markets, Programs, Plan against result, Deals. It only reads; nothing on it changes anything.
+// New for PartnerStandard Desk (strategy overview, Tasks 5 and 6; CRM numbers, Task 7): the Overview of all partners, in
+// the design's order: To check, Stages, Markets, Programs, Plan against result, Deals, and beside Deals the connected
+// CRM's block. It changes nothing, except that the CRM's block may read the CRM's totals into the Deals file.
 import type { OverviewRead } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { Fragment } from 'react';
 import { withTitles } from '@/programs/title';
 import { buttonVariants } from '@/ui/button';
 import { AppLink } from '@/ui/preview';
+import { CrmBlock, type OverviewClock, type ReadTotals } from './crm-block';
 import { DealsBlock } from './deals-block';
 import { MarketsBlock } from './markets-block';
 import { ProgramsBlock } from './programs-block';
@@ -38,9 +40,11 @@ function nothingYet({ overview, partners }: OverviewRead): boolean {
  * The Overview's blocks. "To check" shows once the company has a market or a program, since the checks are about them,
  * or when the check for partners with no activity is there (it is about the partners, not a market)
  * (decision 16). Each number that opens a short list keeps it open until it is clicked again, the page is left, or
- * the period changes: a new period starts the blocks again, every list shut.
+ * the period changes: a new period starts the blocks again, every list shut. `clock` and `readTotals` are the CRM
+ * block's. [builder's call] With a CRM connected, Plan against result takes the whole row, so Deals and the CRM's block
+ * sit side by side as the design puts them. Costs if wrong: one class.
  */
-export function OverviewView({ read }: { read: OverviewRead }) {
+export function OverviewView({ read, clock, readTotals }: { read: OverviewRead; clock: OverviewClock; readTotals: ReadTotals }) {
   const { overview } = read;
   const titles = programTitles(overview);
   const checks = overview.markets.length > 0 || overview.programs.some((p) => p.programId !== null) || overview.checks.some((c) => c.kind === 'noActivity');
@@ -57,8 +61,9 @@ export function OverviewView({ read }: { read: OverviewRead }) {
         <StagesBlock read={read} />
         <MarketsBlock read={read} />
         <ProgramsBlock read={read} titles={titles} />
-        <ResultsBlock read={read} titles={titles} />
+        <ResultsBlock read={read} titles={titles} className={overview.crm === null ? undefined : 'lg:col-span-2'} />
         <DealsBlock read={read} />
+        <CrmBlock read={read} clock={clock} readTotals={readTotals} />
       </Fragment>
     </div>
   );

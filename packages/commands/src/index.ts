@@ -9,6 +9,8 @@ export {
   crmCandidates, crmConnect, crmDisconnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync,
   type CrmBudget, type CrmCandidates, type CrmFirstRead, type CrmStatus,
 } from './crm';
+// The CRM's totals for the Overview; `readTotals` and `forgetTotals` are `crmSync`'s and `crmDisconnect`'s.
+export { crmTotals } from './crm-totals';
 // `acceptInCrm` is `acceptRegistration`'s, not part of the package.
 export { CRM_EARLIER_PAGE, crmCreateDeal, crmCustomerMatches, crmEarlierDeals, crmLinkDeal, type CustomerMatches } from './crm-push';
 export * from './workspace';

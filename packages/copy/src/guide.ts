@@ -263,6 +263,13 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'A program where 3 or more reviews held in the period had a target for deals won, and more than half of them won fewer.',
       `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
       'A check only advises. It changes nothing, and it goes away when the numbers change.',
+      // CRM numbers, Task 9. The block's title as it shows for each CRM (Ruling F). [builder's call] Read now in bold, as
+      // every button the guide names. Costs if wrong: the bold. Two lines, a line holding 400 characters at most: what is
+      // counted, then what is left out and when it is read (final wave S9).
+      `With Twenty or HubSpot connected, ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty))} or ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot))} shows the CRM’s deals won in the period and open today, `
+        + 'and the part partners brought or helped with, as a number, a value and a share of the value. Only deals the CRM holds count (HubSpot: in the pipelines you ticked), in your company’s currency.',
+      'Won deals with no close date or a later one, and deals at a stage with no match, are left out; those of your partners wait among the deals that need you. '
+        + `The totals are refreshed when you open the page, with the daily read and with ${ui(COPY.CRM_READ_NOW)}.`,
     ],
   },
   {
@@ -488,6 +495,10 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       // as the rest of the line does. Costs if wrong: a line the owner rewords.
       `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(THE_CRM)}” on ${ui(COPY.NAV_DEALS)}: `
         + `click “${COPY.EARLIER_LOOK_UP(THE_CRM)}”, then link each to its deal in the CRM, or create it there.`,
+      // CRM numbers, Task 9. [builder's call] After the lines on a connected CRM: the way in from any other. Costs if
+      // wrong: its place.
+      `An agent may propose deals of one partner from another CRM. The proposal waits on the partner’s ${ui(COPY.NAV_DEALS)} tab and on ${ui(COPY.NAV_THIS_WEEK)}: `
+        + `${ui(COPY.PROPOSAL_REVIEW_DEALS)} opens the paste preview filled in.`,
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
       `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`,
       `A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, and the section says who.`,
@@ -693,7 +704,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         heading: 'What a helper may do',
         lines: [
           'You choose one of three levels when you connect it. People always decide: no helper can sign, close a partner, move a partner to another stage or send anything to a partner.',
-          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. It can never add, import or remove a deal.`,
+          `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. It can never add, import or remove a deal by itself: deals it proposes wait for you.`,
           `On registrations, a helper can read them at every level, even ${ui(COPY.AGENT_LEVEL_READ)}. It never accepts or declines one and never gives a person access.`,
           `On the ${ui(COPY.NAV_OVERVIEW)}, a helper reads the same numbers and checks you see, at every level, even ${ui(COPY.AGENT_LEVEL_READ)}.`,
           'A helper reads each operating model with get_operating_model, and a partner’s deal flow with get_deal_flow, at every level. '
@@ -706,7 +717,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
             [ui(COPY.AGENT_LEVEL_CHANGE), // [builder's call] "(a deal’s stage too)" says what level change adds, in the words of the allow page. Costs if wrong: one phrase, here and in AGENT_LEVEL_CHANGE_TEXT.
             'Also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews.', '“Mark the webinar plan done.”'],
             // [builder's call] "a partner’s" keeps a partner's step and stage apart from a deal's stage. Costs if wrong: one word.
-            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
+            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, the status of a hypothesis or a market, or deals from another CRM. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
       },
@@ -737,6 +748,16 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         lines: [
           `Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once. Your Google sign-in stays as it is.`,
           `Its waiting proposals stay, as “${COPY.PROPOSAL_BY_OFF(COPY.DESK_AGENT)}”, and you can still answer them.`,
+        ],
+      },
+      {
+        // CRM numbers, Task 9: the plan's paragraph, in two lines (a line holds 400 characters at most). [builder's call]
+        // The last part: a way to use what the parts before tell. Costs if wrong: its place.
+        heading: 'From another CRM',
+        lines: [
+          'Desk connects to Twenty and HubSpot. With another CRM, ask your agent to bring the deals in: “Every Monday, read our deals with a partner in Pipedrive '
+            + 'that changed last week. Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
+          `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
         ],
       },
     ],
@@ -990,7 +1011,9 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
     names.add(copyFor(storage).OPERATING_MODEL_NAME(model.title));
     for (const n of model.scorecard) names.add(n.name);
   }
-  // A name the app builds from the CRM's: the guide shows the one for Twenty, the CRM it describes.
+  // A name the app builds from the CRM's: the guide shows the one for Twenty, the CRM it describes; and the Overview's
+  // block for each CRM, as its title shows it (CRM numbers, Ruling F).
   names.add(copyFor(storage).CRM_FIND(CRM_NAMES.twenty));
+  for (const crm of Object.values(CRM_NAMES)) names.add(copyFor(storage).OVERVIEW_CRM_TITLE(crm));
   return names;
 }

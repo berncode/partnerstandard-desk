@@ -220,6 +220,8 @@ export const COPY = {
   /** The CRM cleared or changed the partner of a deal that partner's registration still protects. `until`: its last day. */
   CRM_PROBLEM_PROTECTED: (crm: string, partner: string, deal: string, until: string) =>
     `${crm} no longer names ${partner} on ${deal}; their registration protects it until ${until}.`,
+  /** A deal won in the CRM with no close date there, or a later one than today: it counts in none of the CRM's numbers. */
+  CRM_PROBLEM_CLOSE_DATE: (crm: string, deal: string) => `Set the close date of ${deal} in ${crm}.`,
   CRM_MATCH_STAGES: 'Match the stages',
   CRM_MATCH_PARTNERS: 'Match the partners',
   /** The CRM refused a new company: a company in its trash has that website. */
@@ -645,7 +647,7 @@ export const COPY = {
   AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
-  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
+  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners, the status of a hypothesis or a market, and deals from another CRM. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
   AGENT_ALLOW: 'Allow',
   /** The allow page's address is old, changed, or names an app that isn't registered. */
   AGENT_ALLOW_INVALID_TITLE: 'This request has run out',
@@ -962,6 +964,39 @@ export const COPY = {
   /** A sum in Plan against result, named by its row and column and by the reviews it opens. */
   OVERVIEW_SUM: (row: string, column: string, value: string, reviews: number) =>
     `${row}, ${column}: ${value}, from ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
+  /**
+   * The block of the connected CRM's numbers beside Deals (design "The Overview, with a CRM connected"): its title, its
+   * two totals and their partner lines by who brought them, and the table's columns. `crm`: the CRM's name (`CRM_NAMES`).
+   */
+  OVERVIEW_CRM_TITLE: (crm: string) => `In ${crm}`,
+  OVERVIEW_CRM_WON: (crm: string) => `Won in ${crm}`,
+  OVERVIEW_CRM_OPEN: (crm: string) => `Open in ${crm} today`,
+  OVERVIEW_CRM_BY_PARTNER: 'Brought by partners',
+  OVERVIEW_CRM_BY_US: 'Brought by us, with a partner',
+  OVERVIEW_CRM_NOT_SET: 'Not set yet',
+  OVERVIEW_CRM_DEALS: 'Deals',
+  OVERVIEW_CRM_VALUE: 'Value',
+  OVERVIEW_CRM_SHARE: 'Share',
+  /** Beside the block's title: when the totals were read, a time today ("06:12"), else with its day ("29 Nov, 06:12"). */
+  OVERVIEW_CRM_READ_AT: (when: string) => `totals of ${when}`,
+  /** While the Overview reads the CRM's totals in the background; the kept totals show meanwhile. */
+  OVERVIEW_CRM_READING: (crm: string) => `Reading ${crm}…`,
+  OVERVIEW_CRM_FAILED: (crm: string, when: string) => `${crm} couldn’t be read; these are the totals of ${when}.`,
+  /** No totals kept yet, for whoever reads them now (the owner's open). */
+  OVERVIEW_CRM_FIRST: (crm: string) => `PartnerStandard Desk reads ${crm}’s totals now.`,
+  /** No totals kept yet, for someone who can't read them now (a viewer, an agent): the owner's open or the daily read brings them. */
+  OVERVIEW_CRM_NONE: (crm: string) => `No totals from ${crm} yet.`,
+  OVERVIEW_CRM_OTHER_CURRENCY: (n: number) => (n === 1
+    ? '1 deal in another currency is left out of the values.'
+    : `${n} deals in other currencies are left out of the values.`),
+  /** Under Won (Ruling 5): the CRM's won deals with no close date, or a later one, counted in no total. */
+  OVERVIEW_CRM_UNDATED: (crm: string, n: number) => (n === 1
+    ? `1 won deal in ${crm} has no close date, or a later one, and is left out.`
+    : `${n} won deals in ${crm} have no close date, or a later one, and are left out.`),
+  /** A share above 0 and below 1% (rounded, it would read 0%). */
+  OVERVIEW_CRM_UNDER_ONE: 'under 1%',
+  /** Without a connected CRM: the one line, a link to Settings, CRM. */
+  OVERVIEW_CRM_CONNECT: 'Connect your CRM to see the share partners bring.',
 
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',
@@ -3008,6 +3043,17 @@ export const COPY = {
   /** A new partners proposal (spec 10.1): what it is, and the button that opens the import preview filled with it. */
   PROPOSAL_COMPANIES: (n: number, market: string) => `${n === 1 ? '1 company' : `${n} companies`} for ${market}`,
   PROPOSAL_REVIEW_COMPANIES: 'Review the companies',
+  /**
+   * A deals proposal (design "What partnerships bring, from your CRM", 2026-11-30): its card on the partner's Deals tab and
+   * its line on This week, and the button that opens the paste's preview filled with its deals. `agent`: COPY.DESK_AGENT,
+   * or PROPOSAL_AGENT_OFF of it.
+   */
+  PROPOSAL_DEALS: (agent: string, n: number) => `${agent} proposes ${n === 1 ? '1 deal' : `${n} deals`}`,
+  PROPOSAL_REVIEW_DEALS: 'Review the deals',
+  /** A deals proposal's agent turned off since, as PROPOSAL_BY_OFF names it. */
+  PROPOSAL_AGENT_OFF: (agent: string) => `${agent} (turned off)`,
+  /** To an agent proposing deals while Twenty or HubSpot is connected, and on its card. `crm`: the CRM's name (`CRM_NAMES`). */
+  PROPOSAL_DEALS_IN_CRM: (crm: string) => `${crm} fills the deals, so an agent can’t propose them.`,
   /** A card whose target holds what it proposes already (on every page; a market's rows may have failed after it, spec 7.3). */
   PROPOSAL_ALREADY: 'Already as proposed.',
   /** An accept refused because the market or hypothesis changed after the page was opened: the page reads again. */
@@ -3281,12 +3327,13 @@ export const SHEET_COPY = {
     LABELS: {
       kind: {
         fourC: '4C scores', stage: 'Stage', close: 'Close', signed: 'Signed', partners: 'New partner', hypothesisStatus: 'Hypothesis status',
-        marketStatus: 'Market status',
+        marketStatus: 'Market status', deals: 'Deals',
       },
       what: {
         'desk.customerBase': 'Customer base (desk check)', 'desk.credibility': 'Credibility (desk check)',
         'desk.capability': 'Capability (desk check)', 'desk.commitment': 'Commitment (desk check)', step: 'Step', stage: 'Stage',
         closed: 'Close as', signedDate: 'Signed date', company: 'New partner', hypothesisStatus: 'Hypothesis status', marketStatus: 'Market status',
+        deal: 'Deal',
       },
       status: {
         waiting: 'Waiting', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', replaced: 'Replaced', expired: 'Expired',

@@ -1,0 +1,29 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{name: {like: \"Desk check%\"}}, {stage: {in: [NEW, SCREENING, MEETING, PROPOSAL]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunitiesGroupBy": [
+        {
+          "groupByDimensionValues": [
+            null
+          ],
+          "totalCount": 1,
+          "sumAmountAmountMicros": null
+        },
+        {
+          "groupByDimensionValues": [
+            "EUR"
+          ],
+          "totalCount": 1,
+          "sumAmountAmountMicros": 400000000
+        }
+      ]
+    }
+  },
+  "note": "Open stages grouped by currency: null = no amount."
+}

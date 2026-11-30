@@ -18,3 +18,8 @@ export const timeWithZoneIn = (iso: string, timeZone: string): string =>
 /** The day `now` falls on in a timezone, as an IsoDate ("2026-11-27"): what "today" means for a protection that ends on a day. */
 export const todayIn = (timeZone: string, now: string): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+
+/** A time in the owner's timezone: only the time on the day `now` falls on there ("06:12"), else with its day ("29 Nov, 06:12"). */
+export const timeTodayIn = (iso: string, timeZone: string, now: string): string => (todayIn(timeZone, iso) === todayIn(timeZone, now)
+  ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(iso))
+  : timeIn(iso, timeZone));

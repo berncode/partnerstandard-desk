@@ -13,7 +13,7 @@
 // of its options replaces them all, puts the hidden ones last when no order is sent, and changes nothing when the list
 // is empty; a second group or property of one name is a 409; a choice or a currency the account doesn't have is a 400
 // INVALID_OPTION; '' clears a field; DELETE answers 204 for any id; a create, a change and a delete move the deal's
-// hs_lastmodifieddate.
+// hs_lastmodifieddate; with `searchCap`, a search finds that many records at most (HubSpot: 10,000).
 // Stricter than HubSpot where that catches a mistake: deals that tie in a sort come in an order Desk mustn't rely on
 // (the higher id first); an unknown filter, operator or sort is a 400; a deal, a company or a property sent with a field
 // Desk never sends is refused; values are sent as text.
@@ -55,6 +55,12 @@ export interface FakeHubSpotOptions {
   scopes?: readonly string[];
   /** The account's details over the live check's (account-details.json), which gets EUR besides USD for the suite. */
   account?: Partial<FakeHubSpotAccount>;
+  /**
+   * How many records one search finds at most: HubSpot's is 10,000 (live check 2026-11-30: past it untested). A search
+   * that matches more finds only the first of them in its order, says that many in `total`, and refuses a page past
+   * them. Default: no cap.
+   */
+  searchCap?: number;
 }
 
 export interface FakeHubSpotRequest {
@@ -353,10 +359,15 @@ export async function startFakeHubSpot(options: FakeHubSpotOptions = {}): Promis
     } else {
       kept.sort((x, y) => compareIds(how.idOf(x), how.idOf(y)));
     }
-    const page = kept.slice(offset, offset + (limit as number));
-    const more = offset + (limit as number) < kept.length;
+    // Past the cap: only the first in the search's order, and no page beyond them.
+    const found = options.searchCap === undefined ? kept : kept.slice(0, options.searchCap);
+    if (options.searchCap !== undefined && offset > 0 && offset >= options.searchCap) {
+      invalid(`A search gives its first ${options.searchCap} results at most (after: ${offset}).`);
+    }
+    const page = found.slice(offset, offset + (limit as number));
+    const more = offset + (limit as number) < found.length;
     return {
-      total: kept.length, results: page.map((row) => answer(row, wanted)),
+      total: found.length, results: page.map((row) => answer(row, wanted)),
       ...(more ? { paging: { next: { after: String(offset + (limit as number)), link: '?after=' } } } : {}),
     };
   }

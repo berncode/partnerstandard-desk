@@ -13,10 +13,13 @@ import { buildMcpServer } from './mcp-server';
 
 /** The tools spec 5.3 keeps out until the proposals design (plan, Global Constraints). */
 const DECISION_TOOLS = ['add_partners', 'score_4c', 'move_stage', 'close_partner', 'mark_signed', 'record_review'];
-/** What the proposals design adds (agent proposals spec 6): seven propose tools, list_proposals and withdraw_proposal. */
+/**
+ * What the proposals design adds (agent proposals spec 6): seven propose tools, list_proposals and withdraw_proposal; and
+ * propose_deals (design "What partnerships bring, from your CRM").
+ */
 const PROPOSAL_TOOLS = [
   'list_proposals', 'propose_4c_scores', 'propose_stage', 'propose_close', 'propose_signed', 'propose_partners', 'propose_hypothesis_status',
-  'propose_market_status', 'withdraw_proposal',
+  'propose_market_status', 'propose_deals', 'withdraw_proposal',
 ];
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
 const CO = 'co_aaaaaaaaaa';
@@ -82,7 +85,7 @@ describe('the MCP server', () => {
     expect(tools.map((t) => t.name)).toContain('log_call');
   });
 
-  it('tools/list at propose lists the nine new tools; at change it lists none of the propose tools', async () => {
+  it('tools/list at propose lists the ten new tools; at change it lists none of the propose tools', async () => {
     const proposer = (await (await connect('propose')).client.listTools()).tools.map((t) => t.name);
     expect(proposer).toEqual(AGENT_TOOLS.map((t) => t.name));
     expect(proposer).toEqual(expect.arrayContaining([...PROPOSAL_TOOLS, 'log_call', 'get_partner', 'calculate_case']));

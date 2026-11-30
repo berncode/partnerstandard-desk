@@ -3,6 +3,7 @@ import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Actor, AgentLevel } from '../actor';
+import { addDeal, readDeals } from '../deals';
 import { changeMarket, createMarket } from '../markets';
 import { changePartner, readPartners } from '../partners';
 import { rejectProposal } from '../proposals';
@@ -68,16 +69,23 @@ async function proposals(s: Setup): Promise<Record<string, Record<string, unknow
     propose_partners: { marketId: s.marketId, companies: [{ company: 'Acme' }, { company: 'Globex', website: 'globex.example' }], reason: 'A web search.' },
     propose_hypothesis_status: { marketId: s.marketId, hypothesisId: s.hypothesisId, expectedUpdatedAt: at.hypothesis, to: 'holds', reason: 'Three calls agree.' },
     propose_market_status: { marketId: s.marketId, expectedUpdatedAt: at.market, to: 'validated', note: 'Two partners signed.', reason: 'Both signed.' },
+    propose_deals: { partnerId: s.partnerId, deals: [{ customer: 'Contoso', deal: 'Rollout', value: '12000' }], reason: 'Read from Pipedrive.' },
   };
 }
 
 const PROPOSE_TOOLS = [
   'propose_4c_scores', 'propose_stage', 'propose_close', 'propose_signed', 'propose_partners', 'propose_hypothesis_status',
-  'propose_market_status', 'withdraw_proposal',
+  'propose_market_status', 'propose_deals', 'withdraw_proposal',
 ];
+/** The tool's description, as the plan words it (Task 8), with where a new deal's stage is set (final wave S8). */
+const DEALS_DESCRIPTION = 'Proposes 1 to 50 deals of one partner type (partnerId from list_partners) with the deal table\'s columns. alreadyOnList '
+  + 'in the answer lists, by their place (0 first), the ones that look like an open deal of that partner Desk has. The person picks which to add '
+  + 'in PartnerStandard Desk; nothing is added before. A new proposal of yours for the same partner replaces your waiting one: send the whole '
+  + 'list. Refused while a CRM is connected: it fills the deals. A new open deal starts at Registered; set its stage with update_deal after it '
+  + 'is added.';
 
 describe('the propose tools', () => {
-  it('are the seven of spec 6.1 and withdraw_proposal, at level propose, with the plan’s routes', () => {
+  it('are the seven of spec 6.1, propose_deals and withdraw_proposal, at level propose, with the plan’s routes', () => {
     expect(AGENT_TOOLS.filter((t) => t.level === 'propose').map((t) => `${t.name} ${t.rest.method} ${t.rest.path}`)).toEqual([
       'propose_4c_scores POST /proposals/4c-scores',
       'propose_stage POST /proposals/stage',
@@ -86,8 +94,10 @@ describe('the propose tools', () => {
       'propose_partners POST /proposals/partners',
       'propose_hypothesis_status POST /proposals/hypothesis-status',
       'propose_market_status POST /proposals/market-status',
+      'propose_deals POST /proposals/deals',
       'withdraw_proposal POST /proposals/{proposalId}/withdraw',
     ]);
+    expect(findTool('propose_deals')!.description).toBe(DEALS_DESCRIPTION);
     expect(findTool('list_proposals')).toMatchObject({ level: 'read', rest: { method: 'GET', path: '/proposals' } });
   });
 
@@ -104,6 +114,7 @@ describe('the propose tools', () => {
     expect(fields('propose_partners')).toEqual({ all: ['companies', 'hypothesisId', 'marketId', 'reason'], required: ['companies', 'marketId', 'reason'] });
     expect(fields('propose_hypothesis_status').all).toEqual(['expectedUpdatedAt', 'hypothesisId', 'marketId', 'reason', 'to']);
     expect(fields('propose_market_status').all).toEqual(['expectedUpdatedAt', 'marketId', 'note', 'reason', 'to']);
+    expect(fields('propose_deals')).toEqual({ all: ['deals', 'partnerId', 'reason'], required: ['deals', 'partnerId', 'reason'] });
     expect(fields('withdraw_proposal').all).toEqual(['proposalId']);
     expect(fields('list_proposals')).toEqual({ all: ['cursor', 'limit', 'proposalId', 'status'], required: [] });
     for (const name of ['propose_stage', 'propose_close', 'propose_signed', 'propose_hypothesis_status', 'propose_market_status']) {
@@ -145,15 +156,14 @@ describe('the propose tools', () => {
     const before = value(await readPartners(s.deps, ruth, { companyId: CO })).value;
     for (const [name, input] of Object.entries(inputs)) {
       const answer = value(await runTool(s.ctx, name, input)) as Record<string, unknown>;
-      expect({ name, keys: Object.keys(answer).sort() }).toEqual({
-        name, keys: name === 'propose_partners' ? ['alreadyPartners', 'message', 'proposalId', 'status'] : ['message', 'proposalId', 'status'],
-      });
+      const known = { propose_partners: ['alreadyPartners'], propose_deals: ['alreadyOnList'] }[name] ?? [];
+      expect({ name, keys: Object.keys(answer).sort() }).toEqual({ name, keys: [...known, 'message', 'proposalId', 'status'].sort() });
       expect(answer).toMatchObject({ proposalId: expect.stringMatching(/^prp_/), status: 'waiting', message: 'Proposed. It waits for Ruth in PartnerStandard Desk.' });
     }
     // Acme is a reseller already; Globex is new.
     expect(s.deps.proposals.rows.map((r) => [r.kind, r.status])).toEqual([
       ['fourC', 'waiting'], ['stage', 'waiting'], ['close', 'waiting'], ['signed', 'waiting'], ['partners', 'waiting'],
-      ['hypothesisStatus', 'waiting'], ['marketStatus', 'waiting'],
+      ['hypothesisStatus', 'waiting'], ['marketStatus', 'waiting'], ['deals', 'waiting'],
     ]);
     const after = value(await readPartners(s.deps, ruth, { companyId: CO })).value;
     expect(after.partners).toEqual(before.partners);
@@ -211,6 +221,85 @@ describe('the propose tools', () => {
     expect(value(await runTool(s.ctx, 'withdraw_proposal', { proposalId }))).toEqual({ proposalId, status: 'withdrawn' });
     expect(value(await runTool(s.ctx, 'withdraw_proposal', { proposalId }))).toEqual({ proposalId, status: 'withdrawn' });
     expect(await runTool(s.ctx, 'withdraw_proposal', { proposalId: 'prp_zzzzzzzzzz' })).toMatchObject({ ok: false, error: 'not_found' });
+  });
+});
+
+describe('propose_deals', () => {
+  type Made = { proposalId: string; status: string; message: string; alreadyOnList: number[] };
+  const deals = (customers: string[]) => customers.map((customer) => ({ customer, deal: 'Rollout' }));
+
+  it('proposes deals of one partner and says which look like deals Desk has', async () => {
+    const s = await setup();
+    // Desk has an open Rollout with Northwind, and a won one with Contoso: only an open deal is on the list.
+    value(await addDeal(s.deps, ruth, { companyId: CO, values: { partnerId: s.partnerId, customer: 'Northwind', name: 'Rollout' } }));
+    value(await addDeal(s.deps, ruth, { companyId: CO, values: { partnerId: s.partnerId, customer: 'Contoso', name: 'Rollout', status: 'won', closedOn: '2026-10-01' } }));
+    const before = value(await readDeals(s.deps, ruth, { companyId: CO })).value.deals;
+    s.deps.events.events.length = 0;
+
+    const made = value(await runTool(s.ctx, 'propose_deals', {
+      partnerId: s.partnerId, reason: 'Read from Pipedrive.',
+      deals: [{ customer: 'Contoso', deal: 'Rollout', status: 'Won', closedOn: '2026-10-01' }, { customer: 'northwind', deal: 'rollout' }, { customer: 'Fabrikam' }],
+    })) as Made;
+
+    expect(made).toEqual({
+      proposalId: expect.stringMatching(/^prp_/), status: 'waiting', message: 'Proposed. It waits for Ruth in PartnerStandard Desk.', alreadyOnList: [1],
+    });
+    const items = value(await readPartners(s.deps, ruth, { companyId: CO })).value.proposalItems;
+    expect(items.map((i) => [i.kind, i.what, i.proposed, i.about, i.partnerId, i.status])).toEqual([
+      ['deals', 'deal', 'Contoso', 'Acme', s.partnerId, 'waiting'], ['deals', 'deal', 'northwind', 'Acme', s.partnerId, 'waiting'],
+      ['deals', 'deal', 'Fabrikam', 'Acme', s.partnerId, 'waiting'],
+    ]);
+    expect(s.deps.proposals.rows).toEqual([expect.objectContaining({
+      id: made.proposalId, kind: 'deals', accountId: s.accountId, partnerId: s.partnerId, marketId: null, hypothesisId: null, status: 'waiting',
+    })]);
+    // Nothing is added before the person decides.
+    expect(value(await readDeals(s.deps, ruth, { companyId: CO })).value.deals).toEqual(before);
+    expect(s.deps.events.events.map((e) => e.command)).toEqual(['proposals.create']);
+  });
+
+  it('replaces its waiting proposal for the same partner, not another partner’s', async () => {
+    const s = await setup();
+    const other = value(await changePartner(s.deps, ruth, { companyId: CO, change: { kind: 'add', entity: 'partner', values: { accountId: s.accountId, partnerType: 'distributor' } } })).entityId!;
+    const first = value(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: deals(['Contoso']), reason: 'Monday.' })) as Made;
+    const theirs = value(await runTool(s.ctx, 'propose_deals', { partnerId: other, deals: deals(['Fabrikam']), reason: 'Monday.' })) as Made;
+    const again = value(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: deals(['Contoso', 'Tailspin']), reason: 'Tuesday.' })) as Made;
+
+    expect(s.deps.proposals.rows.map((r) => [r.id, r.partnerId, r.status])).toEqual([
+      [first.proposalId, s.partnerId, 'replaced'], [theirs.proposalId, other, 'waiting'], [again.proposalId, s.partnerId, 'waiting'],
+    ]);
+    const items = value(await readPartners(s.deps, ruth, { companyId: CO })).value.proposalItems;
+    expect(items.map((i) => [i.proposalId, i.proposed, i.status])).toEqual([
+      [first.proposalId, 'Contoso', 'replaced'], [theirs.proposalId, 'Fabrikam', 'waiting'],
+      [again.proposalId, 'Contoso', 'waiting'], [again.proposalId, 'Tailspin', 'waiting'],
+    ]);
+  });
+
+  it('refuses 51 deals', async () => {
+    const s = await setup();
+    const many = Array.from({ length: 51 }, (_, i) => ({ customer: `Customer ${i}` }));
+    expect(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: many, reason: 'All of them.' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(s.deps.proposals.rows).toEqual([]);
+    expect(value(await readPartners(s.deps, ruth, { companyId: CO })).value.proposalItems).toEqual([]);
+    // 50 is the most (Ruling 1).
+    expect(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: many.slice(0, 50), reason: 'All of them.' })).toMatchObject({ ok: true });
+  });
+
+  it('refuses while a CRM is connected', async () => {
+    const s = await setup();
+    const connection = await s.deps.crmConnections.save({ userId: 'u_bern', companyId: CO, kind: 'hubspot', baseUrl: 'https://api.hubapi.com', key: 'k-1234' });
+    // Before the match, Desk's deals list works as without a CRM: an agent may propose.
+    expect(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: deals(['Contoso']), reason: 'Monday.' })).toMatchObject({ ok: true });
+    s.deps.proposals.rows.length = 0;
+    await s.deps.crmConnections.markMatched(connection.id, '2026-10-28T10:00:00.000Z');
+    s.deps.events.events.length = 0;
+    const items = value(await readPartners(s.deps, ruth, { companyId: CO })).value.proposalItems;
+
+    expect(await runTool(s.ctx, 'propose_deals', { partnerId: s.partnerId, deals: deals(['Fabrikam']), reason: 'Tuesday.' }))
+      .toEqual({ ok: false, error: 'invalid', message: 'HubSpot fills the deals, so an agent can’t propose them.' });
+    expect(COPY.PROPOSAL_DEALS_IN_CRM('HubSpot')).toBe('HubSpot fills the deals, so an agent can’t propose them.');
+    expect(s.deps.proposals.rows).toEqual([]);
+    expect(value(await readPartners(s.deps, ruth, { companyId: CO })).value.proposalItems).toEqual(items);
+    expect(s.deps.events.events).toEqual([]);
   });
 });
 
