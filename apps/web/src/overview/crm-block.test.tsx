@@ -53,8 +53,8 @@ describe('CrmBlock', () => {
       ['Brought by us, with a partner', '11', '€150,000', '5%'],
       ['Not set yet', '4', '€60,000', ''],
     ]);
-    // The won deals with no close date: one line under Won (Ruling 5), before Open.
-    const undated = within(block()).getByText('3 won deals in HubSpot have no close date yet and are left out.');
+    // The won deals with no close date, or a later one: one line under Won (Ruling 5), before Open.
+    const undated = within(block()).getByText('3 won deals in HubSpot have no close date, or a later one, and are left out.');
     const open = within(block()).getByRole('row', { name: /^Open in HubSpot today/ });
     expect(undated.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(block()).getByText('3 deals in other currencies are left out of the values.')).toBeInTheDocument();

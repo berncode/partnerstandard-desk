@@ -647,7 +647,7 @@ export const COPY = {
   AGENT_LEVEL_CHANGE_TEXT: 'It can also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews. It can never sign, close a partner, move a partner to another stage or send anything to a partner.',
   /** The third level (agent proposals spec 5.1, 10.4). No screen offers it before this plan's task 12. */
   AGENT_LEVEL_PROPOSE: 'Read, change and propose',
-  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
+  AGENT_LEVEL_PROPOSE_TEXT: 'It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners, the status of a hypothesis or a market, and deals from another CRM. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.',
   AGENT_ALLOW: 'Allow',
   /** The allow page's address is old, changed, or names an app that isn't registered. */
   AGENT_ALLOW_INVALID_TITLE: 'This request has run out',
@@ -982,15 +982,17 @@ export const COPY = {
   /** While the Overview reads the CRM's totals in the background; the kept totals show meanwhile. */
   OVERVIEW_CRM_READING: (crm: string) => `Reading ${crm}…`,
   OVERVIEW_CRM_FAILED: (crm: string, when: string) => `${crm} couldn’t be read; these are the totals of ${when}.`,
-  /** No totals kept yet. */
+  /** No totals kept yet, for whoever reads them now (the owner's open). */
   OVERVIEW_CRM_FIRST: (crm: string) => `PartnerStandard Desk reads ${crm}’s totals now.`,
+  /** No totals kept yet, for someone who can't read them now (a viewer, an agent): the owner's open or the daily read brings them. */
+  OVERVIEW_CRM_NONE: (crm: string) => `No totals from ${crm} yet.`,
   OVERVIEW_CRM_OTHER_CURRENCY: (n: number) => (n === 1
     ? '1 deal in another currency is left out of the values.'
     : `${n} deals in other currencies are left out of the values.`),
   /** Under Won (Ruling 5): the CRM's won deals with no close date, or a later one, counted in no total. */
   OVERVIEW_CRM_UNDATED: (crm: string, n: number) => (n === 1
-    ? `1 won deal in ${crm} has no close date yet and is left out.`
-    : `${n} won deals in ${crm} have no close date yet and are left out.`),
+    ? `1 won deal in ${crm} has no close date, or a later one, and is left out.`
+    : `${n} won deals in ${crm} have no close date, or a later one, and are left out.`),
   /** A share above 0 and below 1% (rounded, it would read 0%). */
   OVERVIEW_CRM_UNDER_ONE: 'under 1%',
   /** Without a connected CRM: the one line, a link to Settings, CRM. */

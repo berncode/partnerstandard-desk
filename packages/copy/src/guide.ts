@@ -264,9 +264,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Signed partners with no change to their MAP, no deal or registration and no held business review for 90 days. Click ${ui(COPY.NAV_PARTNERS)} at the end of the row to open that page with ${ui(COPY.FILTER_NO_ACTIVITY)} on; ${ui(COPY.NAV_THIS_WEEK)} has the same list, with a step to pick for each.`,
       'A check only advises. It changes nothing, and it goes away when the numbers change.',
       // CRM numbers, Task 9. The block's title as it shows for each CRM (Ruling F). [builder's call] Read now in bold, as
-      // every button the guide names. Costs if wrong: the bold.
+      // every button the guide names. Costs if wrong: the bold. Two lines, a line holding 400 characters at most: what is
+      // counted, then what is left out and when it is read (final wave S9).
       `With Twenty or HubSpot connected, ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty))} or ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot))} shows the CRM’s deals won in the period and open today, `
-        + 'and the part partners brought or helped with, as a number, a value and a share of the value. Only deals the CRM holds count, in the pipelines you ticked, in your company’s currency. '
+        + 'and the part partners brought or helped with, as a number, a value and a share of the value. Only deals the CRM holds count (HubSpot: in the pipelines you ticked), in your company’s currency.',
+      'Won deals with no close date or a later one, and deals at a stage with no match, are left out; those of your partners wait among the deals that need you. '
         + `The totals are refreshed when you open the page, with the daily read and with ${ui(COPY.CRM_READ_NOW)}.`,
     ],
   },
@@ -715,7 +717,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
             [ui(COPY.AGENT_LEVEL_CHANGE), // [builder's call] "(a deal’s stage too)" says what level change adds, in the words of the allow page. Costs if wrong: one phrase, here and in AGENT_LEVEL_CHANGE_TEXT.
             'Also log calls, update MAP activities and deals (a deal’s stage too), and fill in reviews.', '“Mark the webinar plan done.”'],
             // [builder's call] "a partner’s" keeps a partner's step and stage apart from a deal's stage. Costs if wrong: one word.
-            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, or the status of a hypothesis or a market. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
+            [ui(COPY.AGENT_LEVEL_PROPOSE), 'Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, the status of a hypothesis or a market, or deals from another CRM. Each one waits for you.', '“Move Ashgrove Data to Discovery call.”'],
           ],
         },
       },

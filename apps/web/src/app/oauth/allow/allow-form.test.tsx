@@ -64,7 +64,7 @@ describe('AllowForm', () => {
     expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['read', 'change', 'propose']);
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read, change and propose/ })).not.toBeChecked();
-    expect(screen.getByText('It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners and the status of a hypothesis or a market. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.')).toBeInTheDocument();
+    expect(screen.getByText('It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners, the status of a hypothesis or a market, and deals from another CRM. Each proposal waits for you in PartnerStandard Desk. Nothing changes until you accept it.')).toBeInTheDocument();
   });
 
   it('sends Allow with the third level when the person picks it', async () => {

@@ -119,6 +119,8 @@ describe('AgentsPanel', () => {
     // Read only first, and picked: proposing is never the default.
     expect(within(dialog).getByRole('radio', { name: /^Read only/ })).toBeChecked();
     expect(within(dialog).getByText(COPY.AGENT_LEVEL_PROPOSE_TEXT)).toBeTruthy();
+    // The level covers deals from another CRM too (final wave F5).
+    expect(within(dialog).getByText(/and deals from another CRM\./)).toBeTruthy();
     await user.type(within(dialog).getByRole('textbox', { name: COPY.API_KEY_NAME }), 'Claude');
     await user.click(within(dialog).getByRole('radio', { name: /^Read, change and propose/ }));
     await user.click(within(dialog).getByRole('button', { name: COPY.API_KEY_CREATE }));

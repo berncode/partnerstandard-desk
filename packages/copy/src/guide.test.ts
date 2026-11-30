@@ -521,6 +521,13 @@ describe('the guide after the joint pipeline, part 1', () => {
     expect(propose[1]).toContain('a partner’s step or stage, closing a partner, signing');
     expect(propose[1]).not.toMatch(/closing,/);
   });
+
+  it('agents: the Propose level names deals from another CRM, as the allow page and Settings do (final wave F5)', () => {
+    const propose = section('agents').parts!.flatMap((p) => p.table?.rows ?? []).find((row) => row[0] === ui(COPY.AGENT_LEVEL_PROPOSE))!;
+    expect(propose[1]).toBe('Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, the status of a '
+      + 'hypothesis or a market, or deals from another CRM. Each one waits for you.');
+    expect(COPY.AGENT_LEVEL_PROPOSE_TEXT).toContain('deals from another CRM');
+  });
 });
 
 describe('the guide after the joint pipeline, part 2: a review’s deal lines on the partner’s page', () => {
@@ -757,14 +764,17 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
   // The block's title as the Overview shows it for each CRM (Ruling F): the guide names both.
   const TITLES = `${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty))} or ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot))}`;
 
-  it('the Overview says what the CRM’s block counts, what the share is of, and when it is read, after the checks', () => {
+  it('the Overview says what the CRM’s block counts, what the share is of, what is left out, and when it is read, after the checks', () => {
     const does = section('overview').appDoes;
-    expect(does).toHaveLength(7);
-    expect(does[6]).toBe(
+    expect(does).toHaveLength(8);
+    // Two lines: a line holds 400 characters at most. The pipelines are HubSpot's only; what is left out waits for a
+    // person (final wave S9).
+    expect(does.slice(6)).toEqual([
       `With Twenty or HubSpot connected, ${TITLES} shows the CRM’s deals won in the period and open today, and the part partners brought or helped with, `
-        + 'as a number, a value and a share of the value. Only deals the CRM holds count, in the pipelines you ticked, in your company’s currency. '
-        + `The totals are refreshed when you open the page, with the daily read and with ${ui(COPY.CRM_READ_NOW)}.`,
-    );
+        + 'as a number, a value and a share of the value. Only deals the CRM holds count (HubSpot: in the pipelines you ticked), in your company’s currency.',
+      'Won deals with no close date or a later one, and deals at a stage with no match, are left out; those of your partners wait among the deals that '
+        + `need you. The totals are refreshed when you open the page, with the daily read and with ${ui(COPY.CRM_READ_NOW)}.`,
+    ]);
     expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty)).toBe('In Twenty');
     expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot)).toBe('In HubSpot');
     for (const storage of ['google', 'database'] as const) {
