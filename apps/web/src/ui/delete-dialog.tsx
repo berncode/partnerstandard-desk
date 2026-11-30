@@ -27,7 +27,7 @@ interface DeleteDialogProps {
   label?: string;
   remove: () => Promise<RemoteOutcome>;
   onDeleted: () => void;
-  size?: 'sm';
+  size?: 'xs' | 'sm';
   disabled?: boolean;
 }
 

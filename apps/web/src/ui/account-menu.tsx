@@ -45,9 +45,9 @@ export function AccountMenu({ name, email, notify = toastNotify }: { name: strin
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button variant="ghost" aria-label={COPY.ACCOUNT(name)} className="h-10 w-full justify-start px-2 group-data-[collapsed=true]:w-10 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0">
-          <CircleUserRound className="h-5 w-5 shrink-0" aria-hidden />
-          <span className="truncate text-sm group-data-[collapsed=true]:hidden">{name}</span>
+        <Button variant="ghost" aria-label={COPY.ACCOUNT(name)} className="h-8 w-full justify-start px-2 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0">
+          <CircleUserRound className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+          <span className="truncate text-[12.5px] text-ink group-data-[collapsed=true]:hidden">{name}</span>
         </Button>
       </MenuTrigger>
       <MenuContent align="start" side="top">

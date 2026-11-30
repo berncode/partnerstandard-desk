@@ -40,8 +40,8 @@ export function ScorePicker({ label, value, onChange, levels, disabled }: {
             onFocus={() => setPreview(score)}
             onBlur={() => setPreview(null)}
             className={cn(
-              'h-8 w-8 rounded-lg border text-sm font-semibold tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50',
-              value === score ? 'border-brand-strong bg-brand-strong text-on-brand' : 'border-line bg-surface text-ink-2 hover:bg-surface-2',
+              'h-7 w-7 rounded-md border text-xs font-semibold tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50',
+              value === score ? 'border-brand-border bg-brand-soft text-brand-strong' : 'border-line bg-surface text-ink-2 hover:bg-surface-2',
             )}
           >
             {score}
@@ -51,7 +51,7 @@ export function ScorePicker({ label, value, onChange, levels, disabled }: {
           type="button"
           disabled={disabled || value === null}
           onClick={() => onChange(null)}
-          className="h-8 rounded-lg px-2 text-xs font-medium text-ink-3 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+          className="h-7 rounded-md px-2 text-xs font-medium text-ink-3 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
         >
           {COPY.CLEAR}
         </button>
