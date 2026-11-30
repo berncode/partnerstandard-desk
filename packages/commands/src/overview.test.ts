@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { OVERVIEW_PERIODS, type HypothesisAnswer, type MapChange, type ScoreKey } from '@partner-desk/core';
+import { OVERVIEW_PERIODS, type CrmDeal, type HypothesisAnswer, type MapChange, type ScoreKey } from '@partner-desk/core';
+import { createFakeCrm } from '@partner-desk/core/crm-fake';
 import { can } from './access';
 import type { Actor } from './actor';
 import { createCase, shareCase } from './cases';
+import { crmConnect, crmMatch, crmSetUp } from './crm';
+import { crmTotals } from './crm-totals';
 import { addDeal } from './deals';
 import { changeMap, startMap } from './maps';
 import { archiveMarket, changeMarket, createMarket } from './markets';
@@ -516,5 +519,128 @@ describe('readOverview', () => {
     await addPartner(deps, 'Contoso');
     expect((await readOverview(deps, agent('read'), { companyId })).ok).toBe(true);
     expect(await readOverview(deps, atPartner, { companyId })).toMatchObject({ ok: false, error: 'forbidden' });
+  });
+
+  describe('with a CRM connected', () => {
+    const crmDeal = (id: string, over: Partial<CrmDeal>): CrmDeal => ({
+      id, name: `SECRET ${id}`, company: { id: `crm-${id}`, name: `Customer ${id}`, website: '' }, partnerCompanyIds: [], stage: 'NEW', stageChangedAt: null,
+      amount: null, closeDate: null, ownerName: '', updatedAt: '2026-10-20T09:00:00.000Z', deletedAt: null, ...over,
+    });
+    const STAGES = [['NEW', 'registered'], ['SCREENING', 'first_call'], ['MEETING', 'demo'], ['PROPOSAL', 'negotiation'], ['CUSTOMER', 'won']]
+      .map(([crmValue, desk]) => ({ crmValue, crmLabel: crmValue, desk }));
+
+    /**
+     * Twenty connected and matched (Northwind is crm-nw there): two partner deals, won this quarter and open, and a deal
+     * without a partner won this quarter (or the deals given). The match's first read brings the partner deals to the
+     * Deals file. Without `facts`, no Company facts file is made.
+     */
+    async function withCrm({ facts = true, deals }: { facts?: boolean; deals?: CrmDeal[] } = {}) {
+      const deps = facts ? await setup() : makeTestDeps({ companies: { u1: companyId, u2: 'co_bbbbbbbbbb' } });
+      if (!facts) await readPartners(deps, owner, { companyId });
+      const crm = createFakeCrm({
+        companies: [{ id: 'crm-nw', name: 'Northwind', website: '' }],
+        deals: deals ?? [
+          crmDeal('opp-won', { partnerCompanyIds: ['crm-nw'], stage: 'CUSTOMER', closeDate: '2026-10-10', amount: { value: 600, currency: 'EUR' } }),
+          crmDeal('opp-open', { partnerCompanyIds: ['crm-nw'], stage: 'MEETING', amount: { value: 300, currency: 'EUR' } }),
+          crmDeal('opp-direct', { stage: 'CUSTOMER', closeDate: '2026-10-05', amount: { value: 1400, currency: 'EUR' } }),
+        ],
+      });
+      deps.crmFor = () => crm;
+      const { accountId } = await addPartner(deps, 'Northwind');
+      value(await crmConnect(deps, owner, { companyId, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' }));
+      value(await crmSetUp(deps, owner, { companyId, lostStage: false }));
+      value(await crmMatch(deps, owner, { companyId, stages: STAGES, partners: [{ crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId }] }));
+      return { deps, crm, connection: () => deps.crmConnections.rows[0]! };
+    }
+
+    it('gives the CRM block with the partner lines’ names', async () => {
+      const { deps } = await withCrm();
+      // Before a totals read: the block is there, with nothing kept and a read due.
+      const first = value(await readOverview(deps, owner, { companyId }));
+      expect(first.overview.crm).toMatchObject({ name: 'Twenty', readAt: null, stale: true, undated: null });
+      value(await crmTotals(deps, owner, { companyId }));
+      deps.events.events.length = 0;
+
+      const read = value(await readOverview(deps, owner, { companyId }));
+      const crm = read.overview.crm!;
+      // Read at this very time: fresh.
+      expect(crm).toMatchObject({
+        name: 'Twenty', readAt: TEST_NOW, stale: false, refused: false, otherCurrency: 0, undated: 0,
+        won: { total: { deals: 2, value: 2000, otherCurrency: 0 } }, open: { total: { deals: 1, value: 300, otherCurrency: 0 } },
+      });
+      const book = await deps.dealBooks.read({ fileId: (await deps.directory.dealBook(companyId))!.fileId });
+      if (!book.ok) throw new Error('setup');
+      const byCrm = new Map(book.snapshot.value.deals.map((d) => [d.crmId, d.id]));
+      const lineIds = (total: typeof crm.won) => [...total.partner.deals, ...total.us.deals, ...total.notSet.deals];
+      expect(lineIds(crm.won)).toEqual([byCrm.get('opp-won')]);
+      expect(lineIds(crm.open)).toEqual([byCrm.get('opp-open')]);
+      // Every deal of a partner line is named, with its partner.
+      for (const id of [...lineIds(crm.won), ...lineIds(crm.open)]) {
+        expect(read.deals[id!]).toEqual(expect.objectContaining({ customer: expect.stringMatching(/^Customer opp-/) }));
+        expect(read.partners[read.deals[id!]!.partnerId]).toMatchObject({ company: 'Northwind' });
+      }
+      // A read: no event, nothing written.
+      expect(deps.events.events).toEqual([]);
+      // Twenty's are fresh for a minute (Ruling X); past it, stale: the owner's open reads them again (Ruling 3).
+      deps.clock = () => new Date(Date.parse(TEST_NOW) + 60_000).toISOString();
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: false, readAt: TEST_NOW });
+      deps.clock = () => new Date(Date.parse(TEST_NOW) + 60_001).toISOString();
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: true, readAt: TEST_NOW });
+    });
+
+    it('gives the currency the totals count in, without Company facts too, and without a Desk deal', async () => {
+      // No Company facts file: the totals count in the starting currency, as the CRM's reads take it.
+      const bare = await withCrm({ facts: false });
+      value(await crmTotals(bare.deps, owner, { companyId }));
+      expect(await bare.deps.directory.companyFacts(companyId)).toBeNull();
+      expect(value(await readOverview(bare.deps, owner, { companyId })).dealsCurrency).toBe('EUR');
+
+      // Company facts in dollars, and no Desk deal (none in Twenty names a partner): the totals' values in dollars.
+      const { deps } = await withCrm({ deals: [crmDeal('opp-direct', { stage: 'CUSTOMER', closeDate: '2026-10-05', amount: { value: 1400, currency: 'USD' } })] });
+      const facts = value(await readCompanyFacts(deps, owner, { companyId })).value;
+      value(await saveCompanyFacts(deps, owner, { companyId, facts: { ...facts, currency: 'USD' }, base: facts, expectedUpdatedAt: facts.updatedAt || null }));
+      value(await crmTotals(deps, owner, { companyId }));
+      const read = value(await readOverview(deps, owner, { companyId }));
+      expect(read.overview.deals).toMatchObject({ open: [], won: [], lost: [] });
+      expect(read.overview.crm).toMatchObject({ won: { total: { deals: 1, value: 1400, otherCurrency: 0 } } });
+      expect(read.dealsCurrency).toBe('USD');
+    });
+
+    it('canRefresh only for the connection’s owner', async () => {
+      const { deps, connection } = await withCrm();
+      const refresh = async (actor: Actor) => {
+        const read = value(await readOverview(deps, actor, { companyId }));
+        return [read.overview.crm === null ? null : read.overview.crm.name, read.canRefresh];
+      };
+      expect(await refresh(owner)).toEqual(['Twenty', true]);
+      // An agent reads the block, and never asks the CRM: the key is the person's.
+      for (const level of ['read', 'change', 'propose'] as const) {
+        const agent: Actor = { kind: 'agent', userId: 'u1', displayName: 'Ruth', agentName: 'Claude', level, via: { kind: 'app', clientId: 'c_claude' } };
+        expect(await refresh(agent)).toEqual(['Twenty', false]);
+      }
+      // On a company server, as Read now: a viewer sees the kept totals, a partner manager and an admin may read them.
+      const member = (role: 'viewer' | 'partnerManager' | 'admin'): Actor => ({ kind: 'owner', userId: 'u1', displayName: 'Anna', member: { personId: 'u_anna', role } });
+      expect(await refresh(member('viewer'))).toEqual(['Twenty', false]);
+      expect(await refresh(member('partnerManager'))).toEqual(['Twenty', true]);
+      expect(await refresh(member('admin'))).toEqual(['Twenty', true]);
+      // A refused key (Ruling R): the block stays, with the kept totals, and says so; nothing to refresh.
+      value(await crmTotals(deps, owner, { companyId }));
+      connection().status = 'needs_key';
+      expect(await refresh(owner)).toEqual(['Twenty', false]);
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({
+        refused: true, readAt: TEST_NOW, won: { total: { deals: 2, value: 2000, otherCurrency: 0 } },
+      });
+      // No block, and nothing to refresh, before a match, when off, and without a CRM.
+      connection().status = 'active';
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ refused: false });
+      connection().matchedAt = null;
+      expect(await refresh(owner)).toEqual([null, false]);
+      connection().matchedAt = TEST_NOW;
+      connection().status = 'off';
+      expect(await refresh(owner)).toEqual([null, false]);
+      deps.crmConnections.rows.length = 0;
+      expect(await refresh(owner)).toEqual([null, false]);
+      expect(value(await readOverview(makeTestDeps({ companies: { u1: companyId } }), owner, { companyId })).canRefresh).toBe(false);
+    });
   });
 });

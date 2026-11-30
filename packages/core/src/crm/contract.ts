@@ -30,12 +30,14 @@ export type CrmError = CrmFailure['error'];
  * choice value (one at most), `CrmNewDeal.partnerCompanyId` and `setPartner` take one, and `CrmDealAt.partnerName` is
  * the choice's label. trashInChanges: a deal moved to the trash comes back from `changedSince` with `deletedAt`;
  * without it, it never does, and only leaves `partnerDealIds` and `deal`. uniqueWebsites: `createCompany` answers
- * `conflict` for a website taken; without it, never.
+ * `conflict` for a website taken; without it, never. totalsFreshMs: how long totals read from the CRM stay fresh, in
+ * milliseconds; 0 where the CRM adds them up itself and a read is cheap.
  */
 export interface CrmTraits {
   partners: 'companies' | 'choices';
   trashInChanges: boolean;
   uniqueWebsites: boolean;
+  totalsFreshMs: number;
 }
 
 /** One choice of the dropdown field that names a deal's partner. Desk's own carry the Desk account id as their value. */
@@ -162,6 +164,41 @@ export interface CrmSetup {
 }
 
 /**
+ * What `totals` adds up. wonStages, openStages: the stages matched to Won, and to the open ones, by `CrmStage.value`
+ * (where the CRM has pipelines, only the stages of the pipelines Desk counts). ranges: the periods to add up won deals
+ * in, each by its `key`, from and to included. currency: the code of the currency values are added up in.
+ */
+export interface CrmTotalsQuery {
+  wonStages: string[];
+  openStages: string[];
+  ranges: { key: string; from: IsoDate; to: IsoDate }[];
+  today: IsoDate;
+  currency: string;
+}
+
+/**
+ * Deals counted and their amounts added up. value: the amounts in the currency asked (its code in any case).
+ * otherCurrency: how many have an amount in another currency, which `value` leaves out. A deal with no amount counts
+ * in `deals` only.
+ */
+export interface CrmTotal {
+  deals: number;
+  value: number;
+  otherCurrency: number;
+}
+
+/**
+ * The CRM's totals, none in the trash. won: by range key, the deals at a won stage with a close date in the range and
+ * not after today. open: the deals at an open stage, whatever their close date. undated: how many deals at a won stage
+ * have no close date, or one after today: in no range. A deal at a stage the query names neither way counts nowhere.
+ */
+export interface CrmTotals {
+  won: Record<string, CrmTotal>;
+  open: CrmTotal;
+  undated: number;
+}
+
+/**
  * Which dropdown names a deal's partner, for a CRM whose partners are choices. use: the account's own dropdown, by its
  * internal name; nothing is written. make: a new field with this label and these choices (a dropdown can't be made
  * empty: none is `invalid`; a label another field has is `conflict`).
@@ -228,6 +265,11 @@ export interface CrmAdapter {
   partnerDealIds(deadline?: CrmDeadline): Promise<CrmResult<string[]>>;
   /** The company's deals, none in the trash, the last changed first, at most 20. */
   dealsAt(companyId: string, deadline?: CrmDeadline): Promise<CrmResult<CrmDealAt[]>>;
+  /**
+   * Counts and sums of every deal, with or without a partner, as `CrmTotals` says: a read, nothing of a deal kept but
+   * the numbers. Every range of the query has its key in `won`. At the `deadline`, `unavailable`: never part of them.
+   */
+  totals(query: CrmTotalsQuery, deadline?: CrmDeadline): Promise<CrmResult<CrmTotals>>;
   /** website: a bare domain or ''. `conflict` when the website is taken, where `traits.uniqueWebsites` says so. */
   createCompany(input: { name: string; website: string }, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany>>;
   /** `invalid` with `currency` for an amount in a currency the CRM lacks. */

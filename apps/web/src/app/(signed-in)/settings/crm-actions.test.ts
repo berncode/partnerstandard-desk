@@ -83,4 +83,21 @@ describe('crmSyncAction', () => {
     state.session = null;
     expect(await crmSyncAction()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
+
+  it('Read now on Settings reads the CRM’s totals too, for the Overview (Ruling E)', async () => {
+    await readPartners(state.deps, anna, { companyId: COMPANY });
+    await partner('Kestrel Bakery');
+    expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' })).ok).toBe(true);
+    const saved = state.deps.crmConnections.rows[0]!;
+    await state.deps.crmConnections.markMatched(saved.id, TEST_NOW);
+    await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: TEST_NOW, full: true });
+    // A Deals file, as a match makes it.
+    const made = await state.deps.dealBooks.create({ userId: 'u_anna', displayName: 'Anna' }, COMPANY);
+    await state.deps.directory.addDealBook({ companyId: COMPANY, ownerUserId: 'u_anna', fileId: made.fileId });
+    const totals = vi.spyOn(state.deps.fakeCrms.twenty, 'totals');
+    expect(await crmSyncAction()).toEqual({ ok: true, changed: 0, more: false });
+    expect(totals).toHaveBeenCalledTimes(1);
+    const read = await state.deps.dealBooks.read({ fileId: made.fileId });
+    expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals')).toHaveLength(5);
+  });
 });

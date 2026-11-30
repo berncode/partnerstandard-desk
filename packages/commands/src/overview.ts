@@ -1,10 +1,11 @@
 // The Overview of all partners (plan strategy overview, Task 4): the inputs of `overviewOf`, gathered from the files, for
 // the Overview page and for agents (`get_overview`). It only reads: it makes no file, records no event and writes nothing.
 import {
-  inRange, joinPlan, levelNames, localTime, newMapPlan, OVERVIEW_PERIODS, overviewOf, periodRange, quietPartners,
-  type Currency, type DealBook, type IsoDate, type MapReview, type Overview, type OverviewMarket, type OverviewPeriod, type OverviewProgram,
-  type OverviewReview, type PartnerBook, type PeriodRange, type QuietMap,
+  CRM_TOTALS_FRESH_MS, inRange, joinPlan, levelNames, localTime, newCompanyFacts, newMapPlan, OVERVIEW_PERIODS, overviewOf, periodRange,
+  quietPartners, type Currency, type DealBook, type IsoDate, type MapReview, type Overview, type OverviewInput, type OverviewMarket, type OverviewPeriod,
+  type OverviewProgram, type OverviewReview, type PartnerBook, type PeriodRange, type QuietMap,
 } from '@partner-desk/core';
+import { CRM_NAMES } from '@partner-desk/copy';
 import type { PartnerType } from '@partner-desk/method';
 import { z } from 'zod';
 import { can } from './access';
@@ -26,8 +27,17 @@ export interface OverviewRead {
   partners: Record<string, { accountId: string; company: string; partnerType: PartnerType }>;
   /** Names for every deal id the Overview holds. */
   deals: Record<string, { customer: string; name: string; partnerId: string; value: number | null }>;
-  /** The Company facts currency the deal values are in; null when not known. */
+  /**
+   * The Company facts currency the deal values are in; null when not known. With the CRM's totals kept, the one they
+   * were counted in (the starting one before Company facts are made), so their values always show their sign.
+   */
   dealsCurrency: Currency | null;
+  /**
+   * Whether the reader may read the CRM's totals now (`crmTotals`): the connection is theirs and they may run it, as
+   * Read now (Ruling 3). False without a CRM block, while its key is refused (Ruling R), for an agent, and for a viewer,
+   * who see the kept totals.
+   */
+  canRefresh: boolean;
 }
 
 /** A file the Overview could not read: left out of its numbers, and logged with its id and the store's code only. */
@@ -41,8 +51,9 @@ const emptyBook = (companyId: string): PartnerBook => ({
  * The Overview of every partner: how they stand today, what happened in the period, and the checks on it (plan decisions
  * 6 to 18). One read of the Partners file, of the Deals file when there is one, of each market that is not archived, of
  * each program, of each signed partner's MAP and of each case a review held in the period checks against, once however
- * many reviews use it; Company facts for the currency only when the Deals file holds a deal. A new company with no Partners
- * file gets the empty Overview, and nothing is made. A file that can't be read is left out and counted, never the whole
+ * many reviews use it; Company facts for the currency only when the Deals file holds a deal or the CRM's totals; and our
+ * record of the company's CRM connection, for the CRM's block (its totals are the Deals file's). A new company with no
+ * Partners file gets the empty Overview, and nothing is made. A file that can't be read is left out and counted, never the whole
  * read's failure, except the Partners file, whose failure is the answer. Records no event (a read, the owner 2026-11-14).
  * Owner, admin, partner manager, viewer and their agents at every level; nobody at a partner. [builder's call] A store
  * that throws (Google access to reconnect) is thrown on, as This week's MAP reads are, so the app asks to reconnect.
@@ -76,17 +87,54 @@ export const readOverview = ownCompanyOnly(async function readOverview(
   // events are one read of the log (a database read, no Google read).
   const quiet = quietPartners({ book, maps: quietMaps, deals, dealsUnread, signedInDesk: await signedInDesk(deps, bookEntry.fileId), today })
     .map((line) => line.partnerId);
-  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, quiet, today, period });
+  const { crm, canRefresh } = await crmOf(deps, actor, company);
+  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, quiet, today, period, crm });
   const mayRead = (facts: { ownerUserId: string }) => isOwner(actor, facts) && can(actor, 'companyFacts.read', facts);
-  const dealsCurrency = deals !== null && deals.deals.length > 0 ? await factsCurrency(deps, company, mayRead) : null;
-  return ok({ overview, ...namesOf(overview, book, deals), dealsCurrency });
+  const totals = overview.crm !== null && (overview.crm.won.total !== null || overview.crm.open.total !== null);
+  let dealsCurrency: Currency | null = null;
+  if (totals) dealsCurrency = await totalsCurrency(deps, company, mayRead);
+  else if (deals !== null && deals.deals.length > 0) dealsCurrency = await factsCurrency(deps, company, mayRead);
+  return ok({ overview, ...namesOf(overview, book, deals), dealsCurrency, canRefresh });
 });
+
+/**
+ * The currency the CRM's kept totals were counted in, as the totals read takes it (`currencyOf`): Company facts', else,
+ * before that file is made, the starting one (final wave F1: never values without their sign). Null when the file
+ * isn't the reader's or can't be read, as `factsCurrency` answers.
+ */
+async function totalsCurrency(
+  deps: Deps, company: string, owns: (entry: { ownerUserId: string }) => boolean,
+): Promise<Currency | null> {
+  try {
+    if (!(await deps.directory.companyFacts(company))) return newCompanyFacts('').currency;
+  } catch {
+    return null;
+  }
+  return factsCurrency(deps, company, owns);
+}
+
+/**
+ * The CRM the Overview's block is about (design "The Overview, with a CRM connected"): the company's connection when it
+ * is the reader's, matched and not disconnected, named as the screens name it, fresh as long as its one limit says
+ * (`CRM_TOTALS_FRESH_MS`, Ruling P: no key is needed, a team member reads it too). A refused key keeps the block with the
+ * kept totals and says so, with nothing to refresh until a new key (Ruling R). Its totals are the Deals file's, read
+ * above. None without one, or disconnected: no block. A database read, no Google read.
+ */
+async function crmOf(deps: Deps, actor: Actor, company: string): Promise<{ crm: OverviewInput['crm']; canRefresh: boolean }> {
+  const connection = await deps.crmConnections.forCompany(company);
+  if (!connection || connection.userId !== actor.userId || connection.status === 'off' || connection.matchedAt === null) return { crm: null, canRefresh: false };
+  const refused = connection.status === 'needs_key';
+  return {
+    crm: { name: CRM_NAMES[connection.kind], freshMs: CRM_TOTALS_FRESH_MS[connection.kind], now: deps.clock(), refused },
+    canRefresh: !refused && can(actor, 'crm.totals', { ownerUserId: actor.userId }),
+  };
+}
 
 function emptyOverview(company: string, today: string, period: OverviewPeriod): OverviewRead {
   const overview = overviewOf({
-    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today, period,
+    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today, period, crm: null,
   });
-  return { overview, partners: {}, deals: {}, dealsCurrency: null };
+  return { overview, partners: {}, deals: {}, dealsCurrency: null, canRefresh: false };
 }
 
 /**
@@ -230,9 +278,10 @@ async function caseCurrencies(deps: Deps, actor: Actor, caseIds: string[]): Prom
 }
 
 /**
- * The names behind the Overview's ids: every partner id in its lists and checks, and every deal in its deals (and each
- * deal's partner, which the screen links to). [builder's call] A partner id the Partners file no longer has (a deal
- * left after a hand edit) has no entry. Costs if wrong: the screen shows that deal without its partner.
+ * The names behind the Overview's ids: every partner id in its lists and checks, and every deal in its deals and in the
+ * CRM block's partner lines (and each deal's partner, which the screen links to). [builder's call] A partner id the
+ * Partners file no longer has (a deal left after a hand edit) has no entry. Costs if wrong: the screen shows that deal
+ * without its partner.
  */
 function namesOf(overview: Overview, book: PartnerBook, deals: DealBook | null): Pick<OverviewRead, 'partners' | 'deals'> {
   const ids = new Set<string>();
@@ -267,7 +316,9 @@ function namesOf(overview: Overview, book: PartnerBook, deals: DealBook | null):
 
   const dealNames: OverviewRead['deals'] = {};
   const dealById = new Map((deals?.deals ?? []).map((d) => [d.id, d]));
-  const held = overview.deals ? [...overview.deals.open, ...overview.deals.won, ...overview.deals.lost] : [];
+  // The deals block's, and the partner deals beside the CRM's totals (each line opens its deals).
+  const lines = overview.crm === null ? [] : [overview.crm.won, overview.crm.open].flatMap((t) => [...t.partner.deals, ...t.us.deals, ...t.notSet.deals]);
+  const held = [...(overview.deals ? [...overview.deals.open, ...overview.deals.won, ...overview.deals.lost] : []), ...lines];
   for (const id of held) {
     const deal = dealById.get(id);
     if (!deal) continue;

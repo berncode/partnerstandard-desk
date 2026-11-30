@@ -3,7 +3,8 @@
 // *Paste a table* on a partner's deals: a pasted table or an uploaded file, a preview with a tick box for each row that can
 // be added, then one button that says what it does. The ticked rows go to the import in one write, all or nothing, sent
 // once: a refusal keeps the preview open and says why, with no Retry. Nothing is added without the preview. The same
-// pattern as the partner import (market/import-dialog.tsx). Words from COPY.
+// pattern as the partner import (market/import-dialog.tsx). Words from COPY. An agent's deals proposal opens on the same
+// preview, its rules unchanged (design "What partnerships bring, from your CRM": Review the deals).
 import {
   dealImportChanges, MAX_DEAL_ROWS, parseTable, previewDealImport, DEAL_TABLE,
   type DealBook, type DealChange, type DealPreviewRow, type Deal, type ParsedTable,
@@ -21,6 +22,11 @@ import { Dialog, DialogContent } from '@/ui/dialog';
 import { DisabledReason } from '@/ui/pieces';
 
 export type ImportDeals = (input: { partnerId: string; changes: DealChange[] }) => Promise<RemoteOutcome<{ snapshot: Snapshot<DealBook>; added: number }>>;
+/**
+ * Accepts an agent's deals proposal (`acceptProposal`): the rows ticked, by their place in the preview; the rest are
+ * rejected. Done, or why not.
+ */
+export type AcceptDealsProposal = (input: { proposalId: string; ticked: number[] }) => Promise<{ ok: true } | { ok: false; message: string }>;
 
 /** The table the person gave, and the rows they ticked or unticked themselves (by row of the table). */
 interface Pasted { table: ParsedTable; ticks: Record<number, boolean> }
@@ -31,14 +37,22 @@ const isTicked = (row: DealPreviewRow, ticks: Readonly<Record<number, boolean>>)
 /**
  * `deals` are this partner's deals as the section holds them: the preview checks them again whenever they change, so a
  * deal that got in meanwhile is never added twice. `onImported` hears how many were added; the section reads again.
+ * With `proposal` (an agent's deals) it opens on the preview of `initial`, the proposal's deals as the paste's table:
+ * Add accepts the ticked ones and rejects the rest through `acceptProposal`, in place of the import; closing changes
+ * nothing. Mount it with the proposal, so it starts on it.
  */
-export function DealsImportDialog({ open, onOpenChange, partnerId, deals, importDeals, onImported, onRefused }: {
+export function DealsImportDialog({ open, onOpenChange, partnerId, deals, importDeals, onImported, onRefused, initial, proposal, acceptProposal }: {
   open: boolean; onOpenChange: (open: boolean) => void; partnerId: string; deals: readonly Deal[];
   importDeals: ImportDeals; onImported: (added: number) => void; onRefused?: () => void;
+  /** The table the preview opens on: an agent's deals proposal. */
+  initial?: ParsedTable;
+  proposal?: { proposalId: string };
+  acceptProposal?: AcceptDealsProposal;
 }) {
+  const start = (): Pasted | null => (initial ? { table: initial, ticks: {} } : null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [pasted, setPasted] = useState<Pasted | null>(null);
+  const [pasted, setPasted] = useState<Pasted | null>(start);
   const [adding, setAdding] = useState(false);
   const [refusal, setRefusal] = useState<string[] | null>(null);
   const textId = useId();
@@ -59,7 +73,7 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
   const reset = () => {
     setText('');
     setError(null);
-    setPasted(null);
+    setPasted(start());
     setRefusal(null);
   };
   const changeOpen = (next: boolean) => {
@@ -104,12 +118,23 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
     setPasted((p) => p && { ...p, ticks: { ...p.ticks, [index]: selected } });
   };
 
+  /**
+   * The import, or a proposal's accept: its rows by their place in the preview. The server runs the same preview on the
+   * files as they are then, and the list read again shows what it added.
+   */
+  const send = async (): Promise<{ ok: true; added: number } | { ok: false; message: string }> => {
+    if (!proposal) return importDeals({ partnerId, changes });
+    if (!acceptProposal) return { ok: false, message: COPY.ACTION_FAILED };
+    const answer = await acceptProposal({ proposalId: proposal.proposalId, ticked: [...ticked].sort((a, b) => a - b) });
+    return answer.ok ? { ok: true, added: changes.length } : answer;
+  };
+
   const add = async () => {
     if (adding || changes.length === 0 || tooMany) return;
     setAdding(true);
     setRefusal(null);
     // Sent once: this dialog says why it failed, and offers no Retry.
-    const outcome = await importDeals({ partnerId, changes }).catch((): { ok: false; message: string } => ({ ok: false, message: COPY.ACTION_FAILED }));
+    const outcome = await send().catch((): { ok: false; message: string } => ({ ok: false, message: COPY.ACTION_FAILED }));
     setAdding(false);
     if (!outcome.ok) {
       onRefused?.();
@@ -122,7 +147,8 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent title={COPY.DEALS_IMPORT_TITLE} description={COPY.DEALS_IMPORT_HELP}
+      <DialogContent title={proposal ? COPY.PROPOSAL_REVIEW_DEALS : COPY.DEALS_IMPORT_TITLE}
+        description={proposal ? `${COPY.PROPOSAL_BY(COPY.DESK_AGENT)}. ${COPY.PROPOSAL_TICK_HINT}` : COPY.DEALS_IMPORT_HELP}
         className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
         {preview === null ? (
           <form className="mt-4 grid gap-3" onSubmit={(e) => { e.preventDefault(); showPreview(text); }}>
@@ -162,7 +188,11 @@ export function DealsImportDialog({ open, onOpenChange, partnerId, deals, import
             )}
             <div className="flex flex-wrap items-center justify-end gap-2">
               {adding && <span className="mr-auto text-sm text-ink-3">{COPY.ADDING_KEEP_OPEN}</span>}
-              <Button variant="ghost" size="sm" disabled={adding} onClick={() => { setPasted(null); setRefusal(null); }}>{COPY.BACK}</Button>
+              {proposal ? (
+                <Button variant="ghost" size="sm" disabled={adding} onClick={() => changeOpen(false)}>{COPY.CANCEL}</Button>
+              ) : (
+                <Button variant="ghost" size="sm" disabled={adding} onClick={() => { setPasted(null); setRefusal(null); }}>{COPY.BACK}</Button>
+              )}
               {!tooMany && (
                 <Button variant="primary" size="sm" disabled={adding || changes.length === 0}
                   aria-describedby={changes.length === 0 ? nothingTickedId : undefined} onClick={() => void add()}>

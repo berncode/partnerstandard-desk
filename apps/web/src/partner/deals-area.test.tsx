@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealBookChange, type DealChange, type DealFlow, type DealFlowLeads, type Registration } from '@partner-desk/core';
-import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
+import {
+  applyDealChange, applyRegistrationChange, proposalViews, type Deal, type DealBook, type DealBookChange, type DealChange, type DealFlow, type DealFlowLeads,
+  type PartnerBook, type ProposalHead, type Registration,
+} from '@partner-desk/core';
+import { aPartner, person, proposalItem, sampleBook, anAccount } from '@partner-desk/core/test-builders';
 import { COPY, CRM_BIN_WORDS, CRM_NAMES, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +12,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DealsCrm } from '@/deals/crm-info';
 import { registration } from '@/deals/registration-fixtures';
+import type { PartnerProposals } from './partner-context';
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn(), accessRead: vi.fn() }));
 vi.mock('@/app/(signed-in)/actions/partner-access', () => ({ partnerAccessRead: mocks.accessRead }));
@@ -955,6 +959,8 @@ describe('DealsArea with a connected CRM', () => {
     const crmRead = read();
     renderPartner(ui(s, vi.fn(), crmRead), signed);
     await waitFor(() => expect(crmRead).toHaveBeenCalledTimes(1));
+    // The read on opening asks for no totals (Ruling Q).
+    expect(crmRead).toHaveBeenCalledWith();
     await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
   });
 
@@ -1076,5 +1082,89 @@ describe('DealsArea: a deal from a CRM while disconnected', () => {
     await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE }));
     expect(s.remove).toHaveBeenCalledWith({ id: 'd_aaaaaa' });
     expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
+  });
+});
+
+describe('DealsArea: an agent’s deals proposal', () => {
+  const NOW = '2026-11-27T09:30:00.000Z';
+  const item = (id: string, customer: string, details = '') => proposalItem({
+    id, proposalId: 'prp_deals', kind: 'deals', what: 'deal', proposed: customer, details, evidence: 'Read from Pipedrive', targetUpdated: null,
+    proposedOn: NOW, expiresOn: '2026-12-27T09:30:00.000Z',
+  });
+  const head: ProposalHead = {
+    id: 'prp_deals', kind: 'deals', status: 'waiting', createdAt: NOW, answeredAt: null, expiresAt: '2026-12-27T09:30:00.000Z', agentName: 'Claude', makerOn: true,
+  };
+  const withProposal = sampleBook({
+    partners: [aPartner({ signedDate: '2026-09-15', stage: 'onboarding', step: null })],
+    proposalItems: [item('r_1', 'Contoso', 'Deal: Rollout\nValue: 12000'), item('r_2', 'Fabrikam', 'Status: Won'), item('r_3', 'Tailspin')],
+  });
+  const proposalsOf = (book: PartnerBook) => {
+    const proposals = {
+      views: proposalViews([head], { book, markets: {} }, NOW), timeZone: 'Europe/Berlin', now: NOW,
+      accept: vi.fn(() => ({ ok: true as const })), reject: vi.fn(() => ({ ok: true as const })),
+      acceptDeals: vi.fn(async () => ({ ok: true as const })),
+    } satisfies PartnerProposals;
+    return proposals;
+  };
+  const card = () => screen.findByRole('region', { name: 'Desk Agent proposes 3 deals' });
+
+  it('Review opens the paste preview filled in', async () => {
+    const s = server();
+    const proposals = proposalsOf(withProposal);
+    const user = userEvent.setup();
+    renderPartner(ui(s), withProposal, { proposals });
+    const found = await card();
+    expect(within(found).getByText('Read from Pipedrive')).toBeInTheDocument();
+    await user.click(within(found).getByRole('button', { name: COPY.PROPOSAL_REVIEW_DEALS }));
+
+    const dialog = await screen.findByRole('dialog', { name: COPY.PROPOSAL_REVIEW_DEALS });
+    // The proposal's deals, in the paste's preview, with its rules: a won deal without a date can't be added.
+    expect(within(dialog).getByRole('checkbox', { name: COPY.IMPORT_ROW('Contoso') })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: COPY.IMPORT_ROW('Fabrikam') })).toBeDisabled();
+    expect(within(dialog).getByRole('checkbox', { name: COPY.IMPORT_ROW('Tailspin') })).toBeChecked();
+    expect(within(dialog).getByText('12,000')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: COPY.DEALS_IMPORT_ADD(2) }));
+
+    expect(proposals.acceptDeals).toHaveBeenCalledWith(proposals.views[0], [0, 2]);
+    expect(s.importDeals).not.toHaveBeenCalled();
+    await waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith(COPY.DEALS_IMPORTED(2)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows only this partner type’s proposal, also before signing, and Reject sends the note', async () => {
+    const book = sampleBook({ proposalItems: withProposal.proposalItems });
+    const proposals = proposalsOf(book);
+    const user = userEvent.setup();
+    renderPartner(ui(server()), book, { proposals });
+    const found = await card();
+    expect(await screen.findByText(COPY.DEALS_TAB_EMPTY)).toBeInTheDocument();
+    await user.click(within(found).getByRole('button', { name: COPY.PROPOSAL_REJECT }));
+    await user.type(within(found).getByRole('textbox', { name: COPY.PROPOSAL_REJECT_ASK }), 'Not ours');
+    await user.click(within(found).getByRole('button', { name: COPY.PROPOSAL_REJECT }));
+    expect(proposals.reject).toHaveBeenCalledWith(proposals.views[0], 'Not ours');
+    // Another partner type's page shows none.
+    const other = sampleBook({ partners: [aPartner({ id: 'p_other' })], proposalItems: withProposal.proposalItems });
+    renderPartner(ui(server()), other, { partnerId: 'p_other', proposals: proposalsOf(other) });
+    await waitFor(() => expect(screen.getAllByRole('region', { name: 'Desk Agent proposes 3 deals' })).toHaveLength(1));
+  });
+
+  it('while a CRM is connected, the card says the CRM fills the deals and offers Reject only', async () => {
+    const s = server();
+    s.crm.current = {
+      kind: 'hubspot', name: 'HubSpot', status: 'active', matched: true, lastReadAt: NOW, openUrl: 'https://app.hubspot.com/{id}', problems: [],
+      stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
+    };
+    renderPartner(ui(s, vi.fn(), vi.fn(async () => ({ ok: true as const, changed: 0, more: false }))), withProposal, { proposals: proposalsOf(withProposal) });
+    const found = await card();
+    expect(await within(found).findByText(COPY.PROPOSAL_DEALS_IN_CRM('HubSpot'))).toBeInTheDocument();
+    expect(within(found).queryByRole('button', { name: COPY.PROPOSAL_REVIEW_DEALS })).toBeNull();
+    expect(within(found).getByRole('button', { name: COPY.PROPOSAL_REJECT })).toBeInTheDocument();
+  });
+
+  it('a viewer, or a page that needs a new sign-in, sees the card without buttons', async () => {
+    renderPartner(ui(server()), withProposal, { proposals: proposalsOf(withProposal), readOnly: true });
+    const found = await card();
+    expect(within(found).queryByRole('button')).toBeNull();
   });
 });

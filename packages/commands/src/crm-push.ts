@@ -18,7 +18,7 @@ import type { Actor } from './actor';
 import { crmStamp, currencyOf, readContext } from './crm';
 import { bookOf, writePlan, type Written } from './crm-book';
 import { putDeskChoices, type ChoicesFailure } from './crm-choices';
-import { connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, deadlineIn, keyRefused, pastOf, type Connected } from './crm-shared';
+import { connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, deadlineIn, keyRefused, ownerDayAt, pastOf, type Connected } from './crm-shared';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
@@ -354,8 +354,9 @@ async function readBack(
   const context = await readContext(deps, actor, company);
   if (!context.ok) return written;
   const at = deps.clock();
+  const today = await ownerDayAt(deps, actor, at);
   const plan = (book: DealBook) => planCrmRead({
-    book, deals: [deal], partners: context.partners, currency: context.currency, today: at.slice(0, 10), newId,
+    book, deals: [deal], partners: context.partners, currency: context.currency, today, newId,
   });
   const read = await writePlan(deps, actor, company, { fileId }, plan, crmStamp(at, w.name));
   if (!read.ok) return written;

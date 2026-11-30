@@ -1,9 +1,9 @@
 // The propose tools (agent proposals spec 6.1, 6.2): at the level "Read, change and propose", an agent proposes a
-// decision and withdraws one of its own that waits. Each runs `createProposal` or `withdrawProposal`: nothing changes
+// decision (or deals from another CRM, propose_deals) and withdraws one of its own that waits. Each runs `createProposal` or `withdrawProposal`: nothing changes
 // before the person accepts it in PartnerStandard Desk. Always the desk check: no tool has a field for the confirmed check.
 import {
-  CLOSED_AS, HYPOTHESIS_STATUSES, isoDateSchema, MARKET_STATUSES, PROPOSAL_MAX_COMPANIES, PROPOSAL_STAGES, PROPOSAL_TEXT_MAX,
-  proposalLettersSchema, proposedCompanySchema,
+  CLOSED_AS, HYPOTHESIS_STATUSES, isoDateSchema, MARKET_STATUSES, PROPOSAL_MAX_COMPANIES, PROPOSAL_MAX_DEALS, PROPOSAL_STAGES,
+  PROPOSAL_TEXT_MAX, proposalLettersSchema, proposedCompanySchema, proposedDealSchema,
 } from '@partner-desk/core';
 import { RECRUITMENT_STEPS } from '@partner-desk/method';
 import { z } from 'zod';
@@ -20,15 +20,18 @@ const id = z.string().min(1).max(64);
 const readAt = (what: string) => z.string().max(40).nullable().describe(`The updatedAt of ${what}, as you read it.`);
 const reason = z.string().trim().min(1).max(PROPOSAL_TEXT_MAX).describe('Why you propose it, for the person: at most 2,000 characters.');
 
-/** What an agent hears back (spec 6.1): the id, the status and the line to pass on; for new partners, the ones known. */
-export type ProposeAnswer = Pick<ProposalMade, 'proposalId' | 'status' | 'message' | 'alreadyPartners'>;
+/**
+ * What an agent hears back (spec 6.1): the id, the status and the line to pass on; for new partners, the ones known; for
+ * deals, the ones on the list already.
+ */
+export type ProposeAnswer = Pick<ProposalMade, 'proposalId' | 'status' | 'message' | 'alreadyPartners' | 'alreadyOnList'>;
 
 /** One proposal through `createProposal`, for the agent's own company. */
 async function propose(ctx: AgentContext, proposal: Record<string, unknown>): Promise<CommandResult<ProposeAnswer>> {
   const made = await createProposal(ctx.deps, ctx.actor, { companyId: ctx.companyId, proposal });
   if (!made.ok) return made;
-  const { proposalId, status, message, alreadyPartners } = made.value;
-  return ok({ proposalId, status, message, ...(alreadyPartners ? { alreadyPartners } : {}) });
+  const { proposalId, status, message, alreadyPartners, alreadyOnList } = made.value;
+  return ok({ proposalId, status, message, ...(alreadyPartners ? { alreadyPartners } : {}), ...(alreadyOnList ? { alreadyOnList } : {}) });
 }
 
 const AFTER = 'The person accepts or rejects it in PartnerStandard Desk; nothing changes before. A new proposal of yours for the same '
@@ -100,6 +103,22 @@ export const PROPOSE_TOOLS: readonly AgentTool[] = [
       note: z.string().max(PROPOSAL_TEXT_MAX).describe('The status note the market would show. Empty keeps the person\'s note.'), reason,
     }).strict(),
     run: (ctx, input) => propose(ctx, { kind: 'marketStatus', ...input }),
+  }),
+  tool({
+    name: 'propose_deals', title: 'Propose deals', level: 'propose', rest: { method: 'POST', path: '/proposals/deals' },
+    description: 'Proposes 1 to 50 deals of one partner type (partnerId from list_partners) with the deal table\'s columns. alreadyOnList in '
+      + 'the answer lists, by their place (0 first), the ones that look like an open deal of that partner Desk has. The person picks which to '
+      + 'add in PartnerStandard Desk; nothing is added before. A new proposal of yours for the same partner replaces your waiting one: send the '
+      + 'whole list. Refused while a CRM is connected: it fills the deals. A new open deal starts at Registered; set its stage with update_deal '
+      + 'after it is added.',
+    input: z.object({
+      partnerId: id,
+      deals: z.array(proposedDealSchema).min(1).max(PROPOSAL_MAX_DEALS).describe('Each deal as text in the columns of a pasted table: customer, '
+        + 'and if known customerWebsite, deal (its name), value (a number in your company\'s currency), status (Open, Won or Lost), closedOn '
+        + '(YYYY-MM-DD, needed for Won and Lost), broughtBy (The partner or Us), ourOwner and nextStep.'),
+      reason,
+    }).strict(),
+    run: (ctx, input) => propose(ctx, { kind: 'deals', ...input }),
   }),
   tool({
     name: 'withdraw_proposal', title: 'Withdraw a proposal', level: 'propose',

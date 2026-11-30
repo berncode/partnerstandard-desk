@@ -10,9 +10,10 @@ import type { DealBook, DealStage } from './types';
 
 /**
  * Older files have no `kept` row (final review, A1): it came after the first three kinds and `problem`; nor a `made`
- * row, which came with writing to the CRM; nor a `pipeline` row, which came with HubSpot.
+ * row, which came with writing to the CRM; nor a `pipeline` row, which came with HubSpot; nor a `totals` row, which came
+ * with the Overview's CRM numbers.
  */
-export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline'] as const;
+export const CRM_ROW_KINDS = ['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline', 'totals'] as const;
 export type CrmRowKind = (typeof CRM_ROW_KINDS)[number];
 /** What a CRM stage means in Desk: one of the four open stages, or the end of the deal. */
 export type CrmDeskStage = DealStage | 'won' | 'lost';
@@ -22,7 +23,8 @@ export type CrmDeskStage = DealStage | 'won' | 'lost';
  * (a Partners row); problem, a problem code; kept, a CRM deal's Desk id and Desk-only fields while it is off the list
  * (JSON, read-plan.ts), given back when it comes back under the same partner type; made, the registration a CRM deal
  * Desk created came from, or '' (a deal Desk had before it was connected); pipeline, `partners` for a pipeline ticked
- * as holding partner deals, or `new` for the ticked one new deals from Desk go to.
+ * as holding partner deals, or `new` for the ticked one new deals from Desk go to; totals, the CRM's numbers of one
+ * total as JSON (crm/totals.ts), its `updatedAt` when they were read.
  */
 export interface CrmRow {
   /** 'cr_' + 6 characters. */
@@ -30,10 +32,11 @@ export interface CrmRow {
   kind: CrmRowKind;
   /**
    * The CRM's own id for the stage, the company (or the choice's value, where partners are choices), the pick, the deal
-   * the problem is about, the deal Desk made, or the pipeline.
+   * the problem is about, the deal Desk made, or the pipeline; for totals, which total: `open`, `undated`, or
+   * `won:<from>:<to>` (crm/totals.ts).
    */
   crmId: string;
-  /** The CRM's name for it, as the CRM shows it. */
+  /** The CRM's name for it, as the CRM shows it; '' for totals. */
   crmName: string;
   desk: string;
   updatedAt: IsoDateTime | null;

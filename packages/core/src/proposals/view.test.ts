@@ -161,4 +161,22 @@ describe('proposalViews', () => {
       { itemId: 'r_2', what: 'New partner', now: '', proposed: 'Epsilon', evidence: '', status: 'waiting' },
     ]);
   });
+
+  it('gives a deals proposal one row per deal, about the partner’s company, with the agent’s reason', () => {
+    const deal = (id: string, customer: string, details = '') => proposalItem({
+      id, kind: 'deals', what: 'deal', proposed: customer, details, evidence: 'Read from Pipedrive', targetUpdated: null,
+    });
+    const book = bookOf([deal('r_1', 'Contoso', 'Deal: Rollout\nValue: 12,000'), deal('r_2', 'Fabrikam')]);
+    const [view] = views([head({ kind: 'deals' })], book);
+    expect(view).toMatchObject({
+      state: 'waiting', about: 'Acme GmbH', reason: 'Read from Pipedrive', targetUpdatedAt: null,
+      target: { accountId: 'a_abc123', partnerId: 'p_abc123', marketId: null, hypothesisId: null },
+    });
+    expect(view!.rows).toEqual([
+      { itemId: 'r_1', what: 'Deal', now: '', proposed: 'Contoso', evidence: '', status: 'waiting' },
+      { itemId: 'r_2', what: 'Deal', now: '', proposed: 'Fabrikam', evidence: '', status: 'waiting' },
+    ]);
+    // Its partner type removed since: it can't apply any more.
+    expect(views([head({ kind: 'deals' })], { ...book, partners: [] })[0]).toMatchObject({ state: 'cannot', cannot: 'This item no longer exists' });
+  });
 });

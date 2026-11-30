@@ -94,6 +94,11 @@ export interface MarketStore extends FileStore<Market, MarketChange> {
 export interface DealBookStore extends FileStore<DealBook, DealBookChange> {
   /** Makes the company's Deals file, with no deals, in the person's PartnerStandard Desk folder. */
   create(owner: OwnerContext, companyId: string): Promise<CreatedFile>;
+  /**
+   * As `PartnerBookStore.exclusive`, for the Deals file: one read of the CRM's totals at a time (`crm-totals`, Ruling 4).
+   * `serializeApplies` gives it, and the memory store has its own in-process one.
+   */
+  exclusive?<R>(ref: FileRef, scope: ExclusiveScope, work: () => Promise<R>): Promise<R | StoreError>;
 }
 
 /**

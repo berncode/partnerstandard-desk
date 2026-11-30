@@ -7,8 +7,12 @@ import type {
 
 export type ReleaseLock = () => Promise<void>;
 
-/** The scopes of `PartnerBookStore.exclusive`: work that must not interleave, beside the file's own writes. */
-export const EXCLUSIVE_SCOPES = ['proposals'] as const;
+/**
+ * The scopes of `exclusive` (the Partners store's and the Deals store's): work that must not interleave, beside the
+ * file's own writes. proposals: an agent's proposals (Partners file); crm-totals: one read of the CRM's totals at a time
+ * (Deals file, Ruling 4).
+ */
+export const EXCLUSIVE_SCOPES = ['proposals', 'crm-totals'] as const;
 export type ExclusiveScope = (typeof EXCLUSIVE_SCOPES)[number];
 
 /** A scope's lock key: the file id and the scope. */
@@ -86,11 +90,10 @@ export function serializeApplies(inner: AnyFileStore, lock: FileLock): AnyFileSt
     applyMany: (ref, changes, stamp) => holding(ref.fileId, () => store.applyMany(ref, changes, stamp)),
   };
   // A Partner book store's trash, like discard, holds no lock: it writes no cells.
-  if (store.trash) {
-    wrapped.trash = (ref) => store.trash!(ref);
-    // Work that reads, checks and writes as one: its own key beside the file's, so the applies inside take theirs.
-    wrapped.exclusive = (ref, scope, work) => holding(exclusiveKey(ref.fileId, scope), work);
-  }
+  if (store.trash) wrapped.trash = (ref) => store.trash!(ref);
+  // Work that reads, checks and writes as one: its own key beside the file's, so the applies inside take theirs. Every
+  // wrapped store has it; the Partners and Deals stores' types name it.
+  wrapped.exclusive = (ref, scope, work) => holding(exclusiveKey(ref.fileId, scope), work);
   // A program's outputs are written under the file's lock too: two rewrites at once would mix their rows.
   if (store.writeOutputs) {
     wrapped.writeOutputs = async (ref, ...args) => {

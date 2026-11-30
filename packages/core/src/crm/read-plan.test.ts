@@ -485,7 +485,28 @@ describe('planCrmRead', () => {
 
   it('[builder’s call] keeps the day Desk saw a deal close, when the CRM gives no close date', () => {
     const b = book([deskDeal({ status: 'won', stage: null, closedOn: '2026-11-26' })]);
-    expect(planCrmRead(input({ book: b, deals: [crmDeal({ stage: 'CUSTOMER', closeDate: null })] }))).toEqual([]);
+    expect(planCrmRead(input({ book: b, deals: [crmDeal({ stage: 'CUSTOMER', closeDate: null })] }))).toEqual([put('cr_new1', 'close_date')]);
+  });
+
+  it('asks for the close date of a won deal with none or a later one', () => {
+    const won = { ...VALUES, status: 'won', stage: null, closedOn: TODAY } as const;
+    // None, or one after today: the problem, the deal closed on the day closedOnOf gives it.
+    expect(planCrmRead(input({ deals: [crmDeal({ stage: 'CUSTOMER', closeDate: null })] }))).toEqual([
+      { kind: 'crmSet', values: won }, put('cr_new1', 'close_date'),
+    ]);
+    expect(planCrmRead(input({ deals: [crmDeal({ stage: 'CUSTOMER', closeDate: '2026-11-30' })] }))).toEqual([
+      { kind: 'crmSet', values: won }, put('cr_new1', 'close_date'),
+    ]);
+    // Today or before, a lost deal, an open one: none.
+    for (const deal of [crmDeal({ stage: 'CUSTOMER', closeDate: TODAY }), crmDeal({ stage: 'LOST', closeDate: null }), crmDeal({ closeDate: null })]) {
+      expect(planCrmRead(input({ deals: [deal] })).filter((change) => change.kind === 'crmPut'), deal.stage).toEqual([]);
+    }
+    // While it holds, a read changes nothing; once the CRM has a close date, the deal takes it and the problem goes.
+    const held = book([deskDeal({ status: 'won', stage: null, closedOn: TODAY })], [problemRow('cr_prob1', 'close_date')]);
+    expect(planCrmRead(input({ book: held, deals: [crmDeal({ stage: 'CUSTOMER', closeDate: null })] }))).toEqual([]);
+    expect(planCrmRead(input({ book: held, deals: [crmDeal({ stage: 'CUSTOMER', closeDate: '2026-11-25' })] }))).toEqual([
+      { kind: 'crmSet', id: 'd_aaaaaa', values: { ...won, closedOn: '2026-11-25' } }, { kind: 'crmDrop', id: 'cr_prob1' },
+    ]);
   });
 
   it('names the customer after the company, else the deal, and cuts long names', () => {

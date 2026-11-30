@@ -27,7 +27,7 @@ const ALL: CommandName[] = ['partners.read', 'partners.change', 'partners.import
   'registrations.withdraw', 'partnerView.read', 'partnerView.deals', 'partnerView.cases', 'partnerView.reviews', 'partnerView.plan', 'partnerView.nextStep',
   'partnerView.reviewDeals', 'overview.read',
   'crm.status', 'crm.connect', 'crm.setUp', 'crm.match', 'crm.pickType', 'crm.sync', 'crm.candidates', 'crm.searchCompanies',
-  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal', 'crm.disconnect'];
+  'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal', 'crm.disconnect', 'crm.totals'];
 /** A company server's members and invites: never without a member (plan 15). */
 const MEMBERS: CommandName[] = ['members.list', 'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel'];
 /** Commands only an agent at propose may run; a person never proposes. */
@@ -192,6 +192,8 @@ describe('can', () => {
       'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
       // Disconnecting changes the connection: a person's.
       'crm.disconnect',
+      // The CRM's totals: asked with the key and kept in the Deals file as the CRM's (Ruling 3); an agent reads them in get_overview.
+      'crm.totals',
     ] as const;
     for (const command of ['crm.status', ...crmOwners] as const) {
       expect(can(owner, command, mine)).toBe(true);

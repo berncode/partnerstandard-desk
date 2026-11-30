@@ -63,8 +63,9 @@ export function acceptChange(
       return only?.field === 'signedDate'
         ? { change: { kind: 'markSigned', partnerId, signedDate: pick.signedDate ?? only.date }, with: [] }
         : refuse(COPY.GONE);
-    case 'partners': case 'hypothesisStatus': case 'marketStatus':
-      // Not a change of a partner type: new partners go through the import preview, a status through the market.
+    case 'partners': case 'hypothesisStatus': case 'marketStatus': case 'deals':
+      // Not a change of a partner type: new partners go through the import preview, a status through the market, deals
+      // through the paste's preview.
       return refuse(COPY.GONE);
   }
 }

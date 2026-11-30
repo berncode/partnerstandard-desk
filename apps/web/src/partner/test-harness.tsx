@@ -8,7 +8,7 @@ import type { DispatchOptions } from '@/editor/use-editor';
 import type { MarketOption } from '@/partners/partners-model';
 import type { ProgramLevels } from '@/programs/links';
 import type { ProgramOption } from '@/programs/title';
-import { PartnerContext, type AddHypothesis } from './partner-context';
+import { PartnerContext, type AddHypothesis, type PartnerProposals } from './partner-context';
 import type { MarketState } from './partner-model';
 
 export interface HarnessOptions {
@@ -27,6 +27,8 @@ export interface HarnessOptions {
   levels?: Record<string, ProgramLevels>;
   /** The owner's today, as the server reads it (default `OWNER_TODAY`). */
   today?: string;
+  /** Agents' proposals as the page gives them; none when not given. */
+  proposals?: PartnerProposals;
 }
 
 /** The owner's today the harness gives the page unless a test says otherwise. */
@@ -62,7 +64,7 @@ function Harness({ start, options, log, children }: { start: PartnerBook; option
       marketStates: options.marketStates ?? {}, addHypothesis: options.addHypothesis ?? (async () => ({ ok: false, message: 'no' })),
       idFor: (id) => id, showMarkets: options.showMarkets ?? (() => {}),
       programs: options.programs ?? [], programsListed: options.programsListed ?? true, levelsOf: (id) => options.levels?.[id] ?? { status: 'loading' },
-      today: options.today ?? OWNER_TODAY,
+      today: options.today ?? OWNER_TODAY, ...(options.proposals ? { proposals: options.proposals } : {}),
     }}>
       {children}
     </PartnerContext.Provider>

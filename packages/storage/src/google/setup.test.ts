@@ -103,10 +103,10 @@ describe('setupRequests: the Partners workbook', () => {
 
   it('gives the Proposals tab its Kind, What and Status dropdowns', () => {
     const at = (key: string) => choices(dropdownAt('Proposals', PARTNERS_LAYOUT.columns.proposalItem.findIndex((c) => c.key === key)));
-    expect(at('kind')).toEqual(['4C scores', 'Stage', 'Close', 'Signed', 'New partner', 'Hypothesis status', 'Market status']);
+    expect(at('kind')).toEqual(['4C scores', 'Stage', 'Close', 'Signed', 'New partner', 'Hypothesis status', 'Market status', 'Deals']);
     expect(at('what')).toEqual([
       'Customer base (desk check)', 'Credibility (desk check)', 'Capability (desk check)', 'Commitment (desk check)', 'Step', 'Stage',
-      'Close as', 'Signed date', 'New partner', 'Hypothesis status', 'Market status',
+      'Close as', 'Signed date', 'New partner', 'Hypothesis status', 'Market status', 'Deal',
     ]);
     expect(at('status')).toEqual(['Waiting', 'Accepted', 'Rejected', 'Withdrawn', 'Replaced', 'Expired', 'Not sent']);
   });

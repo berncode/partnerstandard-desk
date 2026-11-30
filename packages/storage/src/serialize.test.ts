@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MarketChange } from '@partner-desk/core';
 import { NOW, sampleMarket } from '@partner-desk/core/test-builders';
 import { COPY } from '@partner-desk/copy';
+import { createMemoryDealBookStore } from './memory/deal-book-store';
 import { createMemoryMarketStore } from './memory/market-store';
 import { createMemoryPartnerBookStore } from './memory/partner-book-store';
 import { lockKeysOf, MemoryFileLock, serializeApplies, type FileLock } from './serialize';
@@ -100,8 +101,29 @@ describe('serializeApplies', () => {
     expect(ran).toBe(false);
   });
 
+  it('runs a Deals file’s exclusive work one at a time per file and scope, with the file’s applies inside it', async () => {
+    const keys: string[] = [];
+    const memoryLock = new MemoryFileLock();
+    const lock: FileLock = { acquire: (key) => { keys.push(key); return memoryLock.acquire(key); } };
+    const store = serializeApplies(createMemoryDealBookStore(), lock);
+    const { fileId } = await store.create(owner, 'co_abcdefghij');
+    let running = 0;
+    let peak = 0;
+    const work = async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const out = await store.applyMany({ fileId }, [{ kind: 'crmPut', row: { id: 'cr_tot001', kind: 'totals', crmId: 'open', crmName: '', desk: '{"deals":0}' } }], stamp);
+      running -= 1;
+      return out.ok;
+    };
+    expect(await Promise.all([store.exclusive!({ fileId }, 'crm-totals', work), store.exclusive!({ fileId }, 'crm-totals', work)])).toEqual([true, true]);
+    expect(peak).toBe(1);
+    expect(keys).toEqual([`${fileId}:crm-totals`, `${fileId}:crm-totals`, fileId, fileId]);
+  });
+
   it('names every lock key of a file, for account deletion', () => {
-    expect(lockKeysOf('f_1')).toEqual(['f_1', 'f_1:proposals']);
+    expect(lockKeysOf('f_1')).toEqual(['f_1', 'f_1:proposals', 'f_1:crm-totals']);
   });
 
   it('holds the lock by the bare file id, so account deletion can remove it by file id', async () => {

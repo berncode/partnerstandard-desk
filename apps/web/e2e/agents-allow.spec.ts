@@ -87,7 +87,7 @@ test('a registered client reaches the allow page, which names where it sends you
 /** The propose tools (agent proposals spec 6.1, 6.2): only at "Read, change and propose". */
 const PROPOSE_TOOLS = [
   'propose_4c_scores', 'propose_stage', 'propose_close', 'propose_signed', 'propose_partners', 'propose_hypothesis_status',
-  'propose_market_status', 'withdraw_proposal',
+  'propose_market_status', 'propose_deals', 'withdraw_proposal',
 ];
 
 /** tools/list through POST /mcp with the token, from a client with no cookies: the tools' names. */

@@ -1,22 +1,23 @@
 // Agents' proposals (agent proposals design, spec 5 to 10): an agent at level propose proposes a decision, lists its own
 // proposals and withdraws one that waits; the person accepts or rejects it. The content goes into the Partners file's
 // Proposals tab, written by these commands only; our index keeps one row per proposal with ids, codes and times (spec
-// 7.2). Accepting runs the command a person runs (changePartner, importPartners, changeMarket), as the person with the
-// proposal attached (spec 10.3).
+// 7.2). Accepting runs the command a person runs (changePartner, importPartners, changeMarket, importDeals), as the
+// person with the proposal attached (spec 10.3).
 import {
-  acceptChange, canTick, checkProposal, CLOSED_AS, companyItems, expiresAt, importChanges, isoDateSchema, newId, newProposalId,
-  overallStatus, previewImport, PROPOSAL_INDEX_KEEP_DAYS, PROPOSAL_MAX_COMPANIES, PROPOSAL_STATUSES, PROPOSAL_TEXT_MAX,
-  proposalInputSchema, proposalRows, proposalTable, proposalViews, proposedValue, statusRows, targetOf, targetUpdatedAt, tidyRows,
-  toFieldErrors,
-  type IsoDateTime, type Market, type MarketChange, type PartnerBook, type PartnerChange, type ProposalInput, type ProposalItem,
-  type ProposalScene, type ProposalStatus, type ProposalTarget, type ProposalView,
+  acceptChange, canTick, checkProposal, CLOSED_AS, companyItems, dealImportChanges, dealItems, dealProposalTable, expiresAt, importChanges,
+  isoDateSchema, newId, newProposalId, overallStatus, previewDealImport, previewImport, PROPOSAL_INDEX_KEEP_DAYS, PROPOSAL_MAX_COMPANIES,
+  PROPOSAL_MAX_DEALS, PROPOSAL_STATUSES, PROPOSAL_TEXT_MAX, proposalInputSchema, proposalRows, proposalTable, proposalViews, proposedValue,
+  statusRows, targetOf, targetUpdatedAt, tidyRows, toFieldErrors,
+  type DealBook, type IsoDateTime, type Market, type MarketChange, type PartnerBook, type PartnerChange, type ProposalInput,
+  type ProposalItem, type ProposalScene, type ProposalStatus, type ProposalTarget, type ProposalView,
 } from '@partner-desk/core';
 import { FOUR_C } from '@partner-desk/method';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
 import { can } from './access';
 import { actorLabel, withProposal, type Actor, type AgentActor, type OwnerActor } from './actor';
+import { crmWrites, dealsEntry, emptyBook, importDeals } from './deals';
 import type { Deps } from './deps';
 import { ownerToday } from './map-shared';
 import { changeMarket } from './markets';
@@ -24,6 +25,7 @@ import { companyOf, ownCompanyOnly } from './own-company';
 import { changePartner, importPartners } from './partners';
 import { makerOf, sameMaker, type ProposalEntry } from './proposal-index';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
+import { logQuietly } from './shared';
 import { proposalWebhooks } from './webhooks';
 
 /** What an agent hears back once its proposal is made (spec 6.1). */
@@ -39,6 +41,11 @@ export interface ProposalMade {
    * (in this market or not) or of another. One on the market's Exclusions isn't a partner and isn't named.
    */
   alreadyPartners?: number[];
+  /**
+   * Deals only: the deals (by their 0-based index in the proposal) the paste's preview marks as on the list already: an
+   * open deal of that partner type with the same customer and name.
+   */
+  alreadyOnList?: number[];
 }
 
 const companyId = z.string().regex(/^co_[0-9a-z]{10}$/);
@@ -182,6 +189,11 @@ export const createProposal = ownCompanyOnly(async function createProposal(
   if (!entry || !isOwner(actor, entry)) return NOT_FOUND_FILE;
   if (actor.kind !== 'agent' || !can(actor, 'proposals.create', entry)) return FORBIDDEN;
   const agent: AgentActor = actor;
+  if (proposal.data.kind === 'deals') {
+    // While Twenty or HubSpot is connected (and matched) the CRM fills the deals, as Add deal and the paste say.
+    const connection = await crmWrites(deps, company);
+    if (connection) return { ok: false, error: 'invalid', message: COPY.PROPOSAL_DEALS_IN_CRM(CRM_NAMES[connection.kind]) };
+  }
   const made = await oneAtATime(deps, entry.fileId, () => propose(deps, agent, company, entry.fileId, proposal.data));
   if (!made.ok) return made;
   const { index, answer } = made.value;
@@ -197,9 +209,18 @@ async function propose(
   const loaded = await sceneOf(deps, actor, company, fileId, input);
   if (!loaded.ok) return loaded;
   const { scene } = loaded;
-  if (input.kind !== 'partners' && input.expectedUpdatedAt !== targetUpdatedAt(input, scene)) return READ_AGAIN;
+  // New partners and deals add rows: there is nothing of the target's the agent read.
+  if ('expectedUpdatedAt' in input && input.expectedUpdatedAt !== targetUpdatedAt(input, scene)) return READ_AGAIN;
   const verdict = checkProposal(input, scene);
   if (!verdict.ok) return { ok: false, error: 'invalid', message: verdict.message };
+  // Deals: the Deals file as it is now, for the paste's check of what is on the list already. Read before anything is
+  // written, so a file that can't be read leaves no proposal behind.
+  let dealBook: DealBook | null = null;
+  if (input.kind === 'deals') {
+    const read = await dealBookOf(deps, actor, company);
+    if (!read.ok) return read;
+    dealBook = read.book;
+  }
 
   const now = deps.clock();
   const maker = makerOf(actor);
@@ -240,7 +261,25 @@ async function propose(
     const known = new Set(['linked', 'existing', 'other_type']);
     answer.alreadyPartners = rows.flatMap((r, i) => (r.duplicate && known.has(r.duplicate.kind) ? [i] : []));
   }
+  if (input.kind === 'deals' && dealBook) {
+    // The paste's own check, run once at proposing; it runs again at accepting, on the Deals file as it is then.
+    const items = out.snapshot.value.proposalItems.filter((i) => i.proposalId === id);
+    const { rows } = previewDealImport(dealProposalTable(items), dealBook, input.partnerId);
+    answer.alreadyOnList = rows.flatMap((r) => (r.state === 'same' ? [r.index] : []));
+  }
   return ok({ index: { ...row, status: 'waiting', answeredAt: null, agentName: actor.agentName, makerOn: true }, answer });
+}
+
+/**
+ * The company's deals as they are now, for the paste's preview: an empty book before the first deal (no file is made). The
+ * actor's own read access is checked; a read of the Deals file records no event.
+ */
+async function dealBookOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; book: DealBook } | Failure> {
+  const target = await dealsEntry(deps, actor, company, 'deals.read');
+  if (!target.ok) return target;
+  if (!target.entry) return { ok: true, book: emptyBook(company) };
+  const read = await deps.dealBooks.read({ fileId: target.entry.fileId });
+  return read.ok ? { ok: true, book: read.snapshot.value } : fromStore(read);
 }
 
 /**
@@ -339,14 +378,16 @@ function refusal(status: ProposalStatus, expires: IsoDateTime, now: IsoDateTime,
 // proposal's own event and the `proposal.answered` webhook.
 
 const answerTarget = { companyId, proposalId };
+/** The most rows a preview of a proposal holds: its companies or its deals. */
+const MOST_ROWS = Math.max(PROPOSAL_MAX_COMPANIES, PROPOSAL_MAX_DEALS);
 const acceptInput = z.object({
   ...answerTarget,
   /** The target's `updatedAt` as the card showed it (`ProposalView.targetUpdatedAt`); else the proposal's own. */
   expectedUpdatedAt: z.string().min(1).max(64).nullable().optional(),
   /** 4C: the letters accepted ("Accept some"); the others are rejected. All when not given. */
   letters: z.array(z.enum(FOUR_C)).min(1).max(FOUR_C.length).optional(),
-  /** New partners: the preview's rows ticked, by index. The preview's own choice when not given. */
-  ticked: z.array(z.number().int().min(0).max(PROPOSAL_MAX_COMPANIES - 1)).max(PROPOSAL_MAX_COMPANIES).optional(),
+  /** New partners and deals: the preview's rows ticked, by index. The preview's own choice when not given. */
+  ticked: z.array(z.number().int().min(0).max(MOST_ROWS - 1)).max(MOST_ROWS).optional(),
   /** The sign dialog's date, the close dialog's choice and reason: they win over the proposal's. */
   signedDate: isoDateSchema.optional(),
   as: z.enum(CLOSED_AS).optional(),
@@ -359,12 +400,16 @@ const acceptInput = z.object({
 const rejectInput = z.object({ ...answerTarget, note: z.string().max(PROPOSAL_TEXT_MAX).optional() }).strict();
 type AcceptInput = z.infer<typeof acceptInput>;
 
-/** What the person's accept answers: the proposal's status, the Partners file (and the market) as written. */
+/**
+ * What the person's accept answers: the proposal's status, the Partners file (and the market) as written; for deals, how
+ * many it added to the Deals file.
+ */
 export interface ProposalAccepted {
   status: 'accepted' | 'partly_accepted';
   book: Snapshot<PartnerBook>;
   market?: Snapshot<Market>;
   mapDates?: { moved: boolean; days: number };
+  added?: number;
 }
 
 /** The target changed again after the person opened the page: nothing is written, and the page offers Refresh. */
@@ -377,8 +422,8 @@ const conflictOf = (out: Failure): Failure => (out.error === 'conflict' ? CHANGE
 
 /** Which of the accept's choices fit which kind: one that doesn't fit is invalid, not ignored. */
 const FITS: Record<'letters' | 'ticked' | 'signedDate' | 'as' | 'reason' | 'shiftMapDates' | 'note', readonly ProposalEntry['kind'][]> = {
-  letters: ['fourC'], ticked: ['partners'], signedDate: ['signed'], as: ['close'], reason: ['close'], shiftMapDates: ['signed'],
-  note: ['fourC', 'partners'],
+  letters: ['fourC'], ticked: ['partners', 'deals'], signedDate: ['signed'], as: ['close'], reason: ['close'], shiftMapDates: ['signed'],
+  note: ['fourC', 'partners', 'deals'],
 };
 const fits = (input: AcceptInput, kind: ProposalEntry['kind']) =>
   (Object.keys(FITS) as Array<keyof typeof FITS>).every((field) => input[field] === undefined || FITS[field].includes(kind));
@@ -441,6 +486,7 @@ function answerRows(items: readonly ProposalItem[], accepted: (item: ProposalIte
  *   side effect of a person's change runs (webhooks, the MAP's summary, `shiftMapDates`).
  * - New partners: the import preview on the file as it is now, the ticked rows through `importPartners`, one write.
  * - A hypothesis's or market's status: `changeMarket`, then the rows, then the index (spec 7.3).
+ * - Deals: the paste's preview on the Deals file as it is now, the ticked rows through `importDeals`, then the rows.
  * A target that is as proposed already is not written again: the proposal closes as accepted [builder's call].
  */
 export const acceptProposal = ownCompanyOnly(async function acceptProposal(
@@ -488,7 +534,8 @@ async function accepting(
   if (view.state === 'answered') return answeredInFile(deps, owner, index, items);
 
   const scene: Scene = {
-    deps, owner: withProposal(owner, { id: index.id, agentName: index.agentName }) as OwnerActor, input, fileId, index, view, items, book, now,
+    deps, owner: withProposal(owner, { id: index.id, agentName: index.agentName }) as OwnerActor, input, fileId, index, view, items, book,
+    read: read.snapshot, now,
     tidied: await tidy(deps, owner.userId, book.proposalItems.filter((i) => i.proposalId !== index.id), now),
   };
   let answer: CommandResult<ProposalAccepted>;
@@ -501,6 +548,9 @@ async function accepting(
       break;
     case 'hypothesisStatus': case 'marketStatus':
       answer = market.market ? await acceptMarketKind(scene, market.market) : ROWS_GONE;
+      break;
+    case 'deals':
+      answer = await acceptDeals(scene);
       break;
   }
   if (!answer.ok) return answer;
@@ -518,6 +568,8 @@ interface Scene {
   view: ProposalView;
   items: ProposalItem[];
   book: PartnerBook;
+  /** The Partners file as read before the accept: `book` is its value. */
+  read: Snapshot<PartnerBook>;
   now: IsoDateTime;
   /** The tab's tidy-up, written with the answer like every proposals write. */
   tidied: PartnerChange[];
@@ -625,6 +677,41 @@ async function acceptMarketKind(s: Scene, market: Snapshot<Market>): Promise<Com
   const rows = await writeAnswers(s, answers.changes);
   if (!rows.ok) return rows;
   return ok({ status: answers.status, book: rows.value, market: written });
+}
+
+/**
+ * Deals: the paste's preview (`previewDealImport`) on the Deals file as it is now, its rules unchanged (a won or lost row
+ * needs a close date, a row on the list already can't be added), the ticked rows that can be added through `importDeals`
+ * (the Deals file, made by the first one), then the index's answer, then every deal's answer in the Partners file. Two
+ * files, so two writes: a rows write that fails leaves the deals added and the rows waiting, but the index answered, so a
+ * retry is refused and no deal is added twice (Task 8 review); the card shows the index's answer. That failure is
+ * logged (ids and its code) and the accept answers done, with the Partners file as read before it, so its event and the
+ * webhook `proposal.answered` go out as for any accept (final wave S3). A CRM connected since refuses in `importDeals`'
+ * words, and nothing is written.
+ */
+async function acceptDeals(s: Scene): Promise<CommandResult<ProposalAccepted>> {
+  const { deps, input, items, view } = s;
+  const partnerId = view.target.partnerId;
+  if (partnerId === null) return ROWS_GONE;
+  const deals = dealItems(items);
+  const read = await dealBookOf(deps, s.owner, input.companyId);
+  if (!read.ok) return read;
+  const { rows } = previewDealImport(dealProposalTable(items), read.book, partnerId);
+  if (rows.length !== deals.length || rows.some((row, i) => row.index !== i)) return ROWS_GONE;
+  const ticked = input.ticked ?? rows.flatMap((row) => (row.state === 'new' ? [row.index] : []));
+  if (ticked.some((i) => i >= rows.length)) return invalid();
+  const chosen = new Set(ticked.filter((i) => rows[i]!.state === 'new'));
+  if (chosen.size === 0) return NOTHING_TICKED;
+  const added = await importDeals(deps, s.owner, { companyId: input.companyId, partnerId, changes: dealImportChanges(rows, chosen, partnerId) });
+  if (!added.ok) return conflictOf(added);
+  const yes = new Set(deals.filter((_, i) => chosen.has(i)).map((item) => item.id));
+  const answers = answerRows(items, (i) => yes.has(i.id), s.now, input.note);
+  // The deals are in: the index takes the answer now, before the rows, so a rows write that fails (or a stop between the
+  // two) leaves a proposal a retry finds answered ("You already answered this proposal.") and adds nothing twice.
+  await answerIndex(deps, s.owner.userId, s.index.id, answers.status, s.now);
+  const written = await writeAnswers(s, answers.changes);
+  if (!written.ok) logQuietly(deps, 'proposal_rows_failed', { proposalId: s.index.id, error: written.error });
+  return ok({ status: answers.status, book: written.ok ? written.value : s.read, added: added.value.added });
 }
 
 /**

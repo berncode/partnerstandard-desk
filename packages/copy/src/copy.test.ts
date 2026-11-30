@@ -156,8 +156,42 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
     expect(COPY.CRM_PROBLEM_PROTECTED(crm, 'Northwind', 'Rollout', '12 Mar 2027'))
       .toBe('Twenty no longer names Northwind on Rollout; their registration protects it until 12 Mar 2027.');
+    expect(COPY.CRM_PROBLEM_CLOSE_DATE(crm, 'Rollout')).toBe('Set the close date of Rollout in Twenty.');
+    expect(COPY.CRM_PROBLEM_CLOSE_DATE(CRM_NAMES.hubspot, 'Rollout')).toBe('Set the close date of Rollout in HubSpot.');
     expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
     expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
+  });
+
+  it('says the Propose level covers deals from another CRM too (final wave F5)', () => {
+    expect(COPY.AGENT_LEVEL_PROPOSE_TEXT).toBe('It can also propose 4C scores, moving a partner to another stage, closing a partner, signing, new partners, '
+      + 'the status of a hypothesis or a market, and deals from another CRM. Each proposal waits for you in PartnerStandard Desk. Nothing changes until '
+      + 'you accept it.');
+  });
+
+  it('words the Overview’s block of the CRM’s numbers', () => {
+    const crm = CRM_NAMES.hubspot;
+    expect(COPY.OVERVIEW_CRM_TITLE(crm)).toBe('In HubSpot');
+    expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty)).toBe('In Twenty');
+    expect(COPY.OVERVIEW_CRM_WON(crm)).toBe('Won in HubSpot');
+    expect(COPY.OVERVIEW_CRM_OPEN(crm)).toBe('Open in HubSpot today');
+    expect(COPY.OVERVIEW_CRM_BY_PARTNER).toBe('Brought by partners');
+    expect(COPY.OVERVIEW_CRM_BY_US).toBe('Brought by us, with a partner');
+    expect(COPY.OVERVIEW_CRM_NOT_SET).toBe('Not set yet');
+    expect([COPY.OVERVIEW_CRM_DEALS, COPY.OVERVIEW_CRM_VALUE, COPY.OVERVIEW_CRM_SHARE]).toEqual(['Deals', 'Value', 'Share']);
+    expect(COPY.OVERVIEW_CRM_READ_AT('06:12')).toBe('totals of 06:12');
+    expect(COPY.OVERVIEW_CRM_READ_AT('29 Nov, 06:12')).toBe('totals of 29 Nov, 06:12');
+    expect(COPY.OVERVIEW_CRM_READING(crm)).toBe('Reading HubSpot…');
+    expect(COPY.OVERVIEW_CRM_FAILED(crm, '06:12')).toBe('HubSpot couldn’t be read; these are the totals of 06:12.');
+    expect(COPY.OVERVIEW_CRM_FIRST(crm)).toBe('PartnerStandard Desk reads HubSpot’s totals now.');
+    // Nothing kept, for someone who can't read them now (final wave S6).
+    expect(COPY.OVERVIEW_CRM_NONE(crm)).toBe('No totals from HubSpot yet.');
+    expect(COPY.OVERVIEW_CRM_OTHER_CURRENCY(1)).toBe('1 deal in another currency is left out of the values.');
+    expect(COPY.OVERVIEW_CRM_OTHER_CURRENCY(3)).toBe('3 deals in other currencies are left out of the values.');
+    // A later close date too (final wave S7).
+    expect(COPY.OVERVIEW_CRM_UNDATED(crm, 1)).toBe('1 won deal in HubSpot has no close date, or a later one, and is left out.');
+    expect(COPY.OVERVIEW_CRM_UNDATED(crm, 4)).toBe('4 won deals in HubSpot have no close date, or a later one, and are left out.');
+    expect(COPY.OVERVIEW_CRM_UNDER_ONE).toBe('under 1%');
+    expect(COPY.OVERVIEW_CRM_CONNECT).toBe('Connect your CRM to see the share partners bring.');
   });
 
   it('says why Desk can’t write a deal to the CRM', () => {

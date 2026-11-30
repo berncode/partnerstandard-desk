@@ -1,0 +1,29 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{name: {like: \"Desk check%\"}}, {stage: {in: [CUSTOMER]}}, {closeDate: {gte: \"2026-10-01T00:00:00.000Z\"}}, {closeDate: {lte: \"2026-11-30T23:59:59.999Z\"}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunitiesGroupBy": [
+        {
+          "groupByDimensionValues": [
+            "USD"
+          ],
+          "totalCount": 1,
+          "sumAmountAmountMicros": 500000000
+        },
+        {
+          "groupByDimensionValues": [
+            "EUR"
+          ],
+          "totalCount": 1,
+          "sumAmountAmountMicros": 1000000000
+        }
+      ]
+    }
+  },
+  "note": "Won stage, close date in 2026-10-01..2026-11-30, grouped by currency."
+}

@@ -1,8 +1,9 @@
 'use client';
 
 // The line under a list of deals that come from a connected CRM: where the stages and values come from and when they
-// were last read, with Read now. Opening the page reads once in the background when the last read is older than two
-// minutes, then the page takes the new read. A refused key replaces the line with where to paste a new one, and a
+// were last read, with Read now, which reads the CRM's totals for the Overview too (Ruling Q). Opening the page reads
+// once in the background when the last read is older than two minutes, the totals only with the day's full pass (Ruling
+// U), then the page takes the new read. A refused key replaces the line with where to paste a new one, and a
 // connection not matched yet with where to finish connecting.
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
@@ -16,7 +17,8 @@ import type { DealsCrm } from './crm-info';
 /** A page opened within this long of the last read shows it as it is. */
 export const FRESH_FOR_MS = 2 * 60_000;
 
-export type ReadCrm = () => Promise<RemoteOutcome<{ changed: number; more: boolean }>>;
+/** `totals`: the button's read, which reads the CRM's totals too; the read on opening gives none. */
+export type ReadCrm = (input?: { totals: true }) => Promise<RemoteOutcome<{ changed: number; more: boolean }>>;
 
 export function CrmFreshness({ crm, canRead, read, onRead }: {
   crm: Pick<DealsCrm, 'name' | 'status' | 'matched' | 'lastReadAt' | 'timeZone'>;
@@ -35,7 +37,7 @@ export function CrmFreshness({ crm, canRead, read, onRead }: {
   const readNow = async () => {
     setBusy(true);
     try {
-      const out = await read();
+      const out = await read({ totals: true });
       if (!out.ok) {
         toast.error(out.message);
         return;

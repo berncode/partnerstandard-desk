@@ -9,7 +9,7 @@ import { COPY } from '@partner-desk/copy';
 import { useId, useState } from 'react';
 import { Button, buttonVariants } from '@/ui/button';
 import { AppLink } from '@/ui/preview';
-import { cardTitle, madeWhen, proposalHref, proposalWhat } from '@/proposals/proposal-model';
+import { cardTitle, madeWhen, namesAgent, proposalHref, proposalWhat } from '@/proposals/proposal-model';
 
 const NOTE_MAX = 2000;
 const TEXTAREA = 'w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25';
@@ -77,7 +77,10 @@ export function ProposalLines({ proposals, limit, answered, busy, showOnly, read
                 {proposalWhat(view)}
                 {view.head.kind !== 'partners' && view.about && <span className="font-normal text-ink-2"> · {view.about}</span>}
               </p>
-              <p className="mt-0.5 text-xs text-ink-3">{cardTitle(view.head)} · {madeWhen(view.head.createdAt, now, timeZone)}</p>
+              {/* A deals proposal's first line names the agent already ("Desk Agent proposes 3 deals"): only when, here. */}
+              <p className="mt-0.5 text-xs text-ink-3">
+                {namesAgent(view) ? madeWhen(view.head.createdAt, now, timeZone) : `${cardTitle(view.head)} · ${madeWhen(view.head.createdAt, now, timeZone)}`}
+              </p>
               {done && <p className="mt-0.5 text-xs font-medium text-ink-2">{done === 'accepted' ? COPY.PROPOSAL_ACCEPTED : COPY.PROPOSAL_REJECTED}</p>}
               {note && <p className={note.danger ? 'mt-0.5 text-xs text-danger' : 'mt-0.5 text-xs text-warn'}>{note.text}</p>}
             </div>

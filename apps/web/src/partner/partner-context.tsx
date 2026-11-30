@@ -29,6 +29,11 @@ export interface PartnerProposals {
   now: string;
   accept: (view: ProposalView, pick?: ProposalPick) => LocalAnswer;
   reject: (view: ProposalView, note: string) => LocalAnswer;
+  /**
+   * A deals proposal accepted from the paste's preview: `ticked`, its deals by their place in the preview, accepted and the
+   * rest rejected, on screen at once. Resolves once saved, or with why not, for the preview to say.
+   */
+  acceptDeals: (view: ProposalView, ticked: number[]) => Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
 export interface PartnerContextValue {

@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "query Totals($test: OpportunityFilterInput) { wonQ: opportunities(filter: {and: [$test, {stage: {in: [CUSTOMER]}}, {closeDate: {gte: \"2026-10-01\"}}, {closeDate: {lte: \"2026-11-30T23:59:59.999Z\"}}]}) { totalCount sumAmountAmountMicros } wonQEur: opportunities(filter: {and: [$test, {stage: {in: [CUSTOMER]}}, {closeDate: {gte: \"2026-10-01\"}}, {closeDate: {lte: \"2026-11-30T23:59:59.999Z\"}}, {amount: {currencyCode: {eq: \"EUR\"}}}]}) { totalCount sumAmountAmountMicros } wonQOther: opportunities(filter: {and: [$test, {stage: {in: [CUSTOMER]}}, {closeDate: {gte: \"2026-10-01\"}}, {closeDate: {lte: \"2026-11-30T23:59:59.999Z\"}}, {amount: {currencyCode: {neq: \"EUR\"}}}]}) { totalCount } undated: opportunities(filter: {and: [$test, {stage: {in: [CUSTOMER]}}, {closeDate: {is: NULL}}]}) { totalCount } open: opportunities(filter: {and: [$test, {stage: {in: [NEW, SCREENING, MEETING, PROPOSAL]}}]}) { totalCount sumAmountAmountMicros } openEur: opportunities(filter: {and: [$test, {stage: {in: [NEW, SCREENING, MEETING, PROPOSAL]}}, {amount: {currencyCode: {eq: \"EUR\"}}}]}) { totalCount sumAmountAmountMicros } }",
+    "variables": {
+      "test": {
+        "name": {
+          "like": "Desk check%"
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "data": {},
+    "errors": [
+      {
+        "message": "Duplicate root resolver: \"opportunities\"",
+        "extensions": {
+          "code": "BAD_USER_INPUT"
+        }
+      }
+    ]
+  },
+  "note": "Two aliased opportunities roots in one request are refused."
+}

@@ -9,6 +9,9 @@ import { PageHeader } from '@/ui/page-header';
 import { WithStorage } from '@/with-storage';
 
 export const metadata = { title: COPY.NAV_OVERVIEW };
+// Its block reads the CRM's totals and saves them to Google, which can take a while (Recruitment's rule for every page
+// that saves).
+export const maxDuration = 60;
 
 /** The period the address names, in the header row: read only inside its Suspense child, as the loader reads it. */
 async function Period({ searchParams }: { searchParams: PageProps<'/overview'>['searchParams'] }) {

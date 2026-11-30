@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { anAccount, aPartner, marketLink, sampleBook } from '../test-builders';
 import { makeReviewNumber } from '../maps/test-builders';
+import type { CrmTotal } from '../crm/contract';
+import { totalsQueryOf } from '../crm/totals';
+import type { CrmRow } from '../deals/crm-rows';
 import type { Deal } from '../deals/types';
 import type { Registration } from '../deals/registrations';
 import type { Partner, PartnerAccount } from '../partners/types';
@@ -23,7 +26,7 @@ function bookOf(list: Array<ReturnType<typeof p>>, over: Record<string, unknown>
 function input(over: Partial<OverviewInput> = {}): OverviewInput {
   return {
     book: bookOf([]), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [],
-    today: TODAY, period: 'quarter', ...over,
+    today: TODAY, period: 'quarter', crm: null, ...over,
   };
 }
 function review(over: Partial<OverviewReview> = {}): OverviewReview {
@@ -278,5 +281,170 @@ describe('overviewNumbers: deals', () => {
     const n = overviewNumbers(input({ dealsUnread: true, unreadMaps: 2 }));
     expect(n.deals).toBeNull();
     expect(n.unread).toEqual({ maps: 2, markets: 0, programs: 0, cases: 0, deals: true });
+  });
+});
+
+describe('overviewNumbers: the CRM’s numbers', () => {
+  /** HubSpot, matched and active; read 8 minutes before `now`, its limit 15 minutes. */
+  const CRM = { name: 'HubSpot', freshMs: 15 * 60 * 1000, now: '2026-11-28T06:20:00.000Z', refused: false };
+  const READ_AT = '2026-11-28T06:12:00.000Z';
+  /** This quarter on TODAY. */
+  const QUARTER = 'won:2026-10-01:2026-11-28';
+  const at = (n: number) => `cr_${String(n).padStart(6, '0')}`;
+  const totalsRow = (n: number, crmId: string, desk: object, updatedAt = READ_AT): CrmRow => ({
+    id: at(n), kind: 'totals', crmId, crmName: '', desk: JSON.stringify(desk), updatedAt, updatedBy: 'Desk Sync',
+  });
+  const problemRow = (n: number, crmId: string, desk: string): CrmRow => ({
+    id: at(100 + n), kind: 'problem', crmId, crmName: 'Rollout', desk, updatedAt: READ_AT, updatedBy: 'Desk Sync',
+  });
+  /** What one read keeps: the open deals today, the undated ones, and the won deals of each range it read. */
+  const kept = (open: CrmTotal, undated: number, won: Record<string, CrmTotal>, readAt = READ_AT): CrmRow[] => [
+    totalsRow(1, 'open', open, readAt), totalsRow(2, 'undated', { deals: undated }, readAt),
+    ...Object.entries(won).map(([key, total], i) => totalsRow(3 + i, key, total, readAt)),
+  ];
+  const crmBook = (deals: Deal[], crm: CrmRow[]) => ({ ...dealBook(deals), crm });
+  const none = { deals: [], value: 0, share: null };
+  /** No deal, beside a CRM value above 0: 0%. */
+  const zero = { deals: [], value: 0, share: 0 };
+  const book = bookOf([p('1'), p('2')]);
+
+  it('splits the CRM’s won and open deals by who brought them', () => {
+    const won = (id: string, partnerId: string, closedOn: string, over: Partial<Deal> = {}) =>
+      deal({ id, partnerId, status: 'won', closedOn, crmId: `c_${id}`, ...over });
+    const deals = crmBook([
+      won('d_w1', 'p_2', '2026-11-01', { value: 200000 }),
+      won('d_w2', 'p_1', '2026-10-15', { value: 40000 }),
+      won('d_w3', 'p_1', '2026-10-20', { value: 90000, broughtBy: 'us' }),
+      won('d_w4', 'p_1', '2026-11-02', { value: 40000, broughtBy: 'unset' }),
+      // Before the quarter: in no line.
+      won('d_w5', 'p_1', '2026-09-30', { value: 999 }),
+      // No value (another currency): counted, adds nothing.
+      won('d_w6', 'p_1', '2026-11-03', { value: null }),
+      deal({ id: 'd_o1', partnerId: 'p_1', value: 610000, crmId: 'c_o1' }),
+      deal({ id: 'd_o2', partnerId: 'p_2', value: 150000, broughtBy: 'us', crmId: 'c_o2' }),
+      deal({ id: 'd_o3', partnerId: 'p_1', value: 60000, broughtBy: 'unset', crmId: 'c_o3' }),
+      deal({ id: 'd_l1', partnerId: 'p_1', status: 'lost', closedOn: '2026-11-01', value: 1, crmId: 'c_l1' }),
+    ], kept({ deals: 140, value: 3200000, otherCurrency: 1 }, 3, {
+      [QUARTER]: { deals: 65, value: 1100000, otherCurrency: 2 }, 'won:2026-07-01:2026-09-30': { deals: 50, value: 900000, otherCurrency: 0 },
+    }));
+    const n = overviewNumbers(input({ book, deals, crm: CRM }));
+    expect(n.crm).toEqual({
+      name: 'HubSpot', readAt: READ_AT, stale: false, refused: false,
+      won: {
+        total: { deals: 65, value: 1100000, otherCurrency: 2 },
+        partner: { deals: ['d_w2', 'd_w6', 'd_w1'], value: 240000, share: 240000 / 1100000 },
+        us: { deals: ['d_w3'], value: 90000, share: 90000 / 1100000 },
+        notSet: { deals: ['d_w4'], value: 40000, share: null },
+      },
+      open: {
+        total: { deals: 140, value: 3200000, otherCurrency: 1 },
+        partner: { deals: ['d_o1'], value: 610000, share: 610000 / 3200000 },
+        us: { deals: ['d_o2'], value: 150000, share: 150000 / 3200000 },
+        notSet: { deals: ['d_o3'], value: 60000, share: null },
+      },
+      otherCurrency: 3, undated: 3,
+    });
+    // The last quarter by its own range.
+    const last = overviewNumbers(input({ book, deals, crm: CRM, period: 'last-quarter' })).crm!;
+    expect(last.won.total).toEqual({ deals: 50, value: 900000, otherCurrency: 0 });
+    expect(last.won.partner).toEqual({ deals: ['d_w5'], value: 999, share: 999 / 900000 });
+    // The Deals block stays Desk's own numbers (Ruling 6).
+    expect(n.deals!.won).toEqual(['d_w2', 'd_w3', 'd_w4', 'd_w6', 'd_w1']);
+    // No CRM connected: no block.
+    expect(overviewNumbers(input({ book, deals, crm: null })).crm).toBeNull();
+  });
+
+  it('counts a deal with a stage or close-date problem nowhere', () => {
+    // HubSpot's Sales Pipeline is ticked; Renewals isn't, so its stages have no match and a deal there has a stage problem.
+    const match: CrmRow[] = [
+      { id: 'cr_stg001', kind: 'stage', crmId: 'default:appointment', crmName: 'Appointment', desk: 'registered', updatedAt: READ_AT, updatedBy: 'Ruth' },
+      { id: 'cr_stg002', kind: 'stage', crmId: 'default:closedwon', crmName: 'Closed won', desk: 'won', updatedAt: READ_AT, updatedBy: 'Ruth' },
+      { id: 'cr_pip001', kind: 'pipeline', crmId: 'default', crmName: 'Sales Pipeline', desk: 'new', updatedAt: READ_AT, updatedBy: 'Ruth' },
+    ];
+    const deals = crmBook([
+      deal({ id: 'd_1', status: 'won', closedOn: '2026-11-20', value: 100, crmId: 'c_1' }),
+      deal({ id: 'd_2', value: 200, crmId: 'c_2' }),
+      deal({ id: 'd_3', value: null, crmId: 'c_3' }),
+      deal({ id: 'd_4', value: 400, crmId: 'c_4' }),
+      deal({ id: 'd_5', status: 'won', closedOn: '2026-11-21', value: 500, crmId: 'c_5' }),
+    ], [
+      ...match,
+      problemRow(1, 'c_1', 'close_date'),
+      problemRow(2, 'c_2', 'stage:renewals:open'),
+      // Another currency, or a problem of another CRM deal: still counted.
+      problemRow(3, 'c_3', 'currency:USD'),
+      problemRow(4, 'c_other', 'close_date'),
+      ...kept({ deals: 10, value: 1000, otherCurrency: 1 }, 1, { [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 } }),
+    ]);
+    const crm = overviewNumbers(input({ book, deals, crm: CRM })).crm!;
+    expect(crm.won.partner).toEqual({ deals: ['d_5'], value: 500, share: 0.5 });
+    expect(crm.open.partner).toEqual({ deals: ['d_3', 'd_4'], value: 400, share: 0.4 });
+    // Nor does the CRM count Renewals' stages (Review Focus 3).
+    expect(totalsQueryOf(deals, { today: TODAY, currency: 'EUR', ranges: [] })).toMatchObject({
+      wonStages: ['default:closedwon'], openStages: ['default:appointment'],
+    });
+  });
+
+  it('never shows another range’s totals: stale with no lines for the period', () => {
+    const deals = [
+      deal({ id: 'd_1', status: 'won', closedOn: '2026-11-20', value: 100, crmId: 'c_1' }), deal({ id: 'd_2', value: 200, crmId: 'c_2' }),
+    ];
+    // Read yesterday: its quarter ended yesterday, and today's isn't kept.
+    const yesterday = '2026-11-27T06:12:00.000Z';
+    const old = crmBook(deals, kept({ deals: 10, value: 1000, otherCurrency: 1 }, 2, {
+      'won:2026-10-01:2026-11-27': { deals: 5, value: 1000, otherCurrency: 1 }, 'won:2026-07-01:2026-09-30': { deals: 4, value: 800, otherCurrency: 0 },
+    }, yesterday));
+    const empty = { total: null, partner: none, us: none, notSet: none };
+    expect(overviewNumbers(input({ book, deals: old, crm: CRM })).crm).toEqual({
+      name: 'HubSpot', readAt: yesterday, stale: true, refused: false, won: empty, open: empty, otherCurrency: 0, undated: null,
+    });
+    // The last quarter is kept: shown, stale since read too long ago.
+    const last = overviewNumbers(input({ book, deals: old, crm: CRM, period: 'last-quarter' })).crm!;
+    expect(last).toMatchObject({ readAt: yesterday, stale: true, won: { total: { deals: 4, value: 800, otherCurrency: 0 } }, undated: 2 });
+    expect(last.open.partner).toEqual({ deals: ['d_2'], value: 200, share: 0.2 });
+    // Never read: stale, with nothing.
+    expect(overviewNumbers(input({ book, deals: crmBook(deals, []), crm: CRM })).crm).toEqual({
+      name: 'HubSpot', readAt: null, stale: true, refused: false, won: empty, open: empty, otherCurrency: 0, undated: null,
+    });
+    // Fresh up to the CRM's limit, stale past it; a limit of 0 is stale at once.
+    const today = crmBook(deals, kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, { [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 } }));
+    expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.000Z' } })).crm!.stale).toBe(false);
+    expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.001Z' } })).crm!.stale).toBe(true);
+    expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, freshMs: 0, now: '2026-11-28T06:12:00.001Z' } })).crm!.stale).toBe(true);
+  });
+
+  it('keeps the kept totals beside a refused key, and says the key was refused (Ruling R)', () => {
+    const deals = crmBook([deal({ id: 'd_1', value: 200, crmId: 'c_1' })], kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, {
+      [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 },
+    }));
+    const n = overviewNumbers(input({ book, deals, crm: { ...CRM, refused: true } })).crm!;
+    expect(n).toMatchObject({ name: 'HubSpot', refused: true, readAt: READ_AT, stale: false, won: { total: { deals: 5, value: 1000, otherCurrency: 0 } } });
+    expect(n.open.partner).toEqual({ deals: ['d_1'], value: 200, share: 0.2 });
+    // Nothing kept yet: the block still says the key was refused.
+    expect(overviewNumbers(input({ book, deals: crmBook([], []), crm: { ...CRM, refused: true } })).crm).toMatchObject({ refused: true, readAt: null, stale: true });
+  });
+
+  it('under 1% is a ratio above 0 and below 0.01; no share when the CRM’s value is 0', () => {
+    const deals = crmBook([
+      deal({ id: 'd_1', status: 'won', closedOn: '2026-11-20', value: 5000, crmId: 'c_1' }),
+      deal({ id: 'd_2', value: null, crmId: 'c_2' }), deal({ id: 'd_3', value: 0, broughtBy: 'us', crmId: 'c_3' }),
+    ], kept({ deals: 3, value: 0, otherCurrency: 3 }, 0, { [QUARTER]: { deals: 120, value: 1000000, otherCurrency: 0 } }));
+    const crm = overviewNumbers(input({ book, deals, crm: CRM })).crm!;
+    expect(crm.won.partner.share).toBe(5000 / 1000000);
+    expect(crm.won.partner.share).toBeGreaterThan(0);
+    expect(crm.won.partner.share).toBeLessThan(0.01);
+    expect(crm.won.us).toEqual(zero);
+    expect(crm.open.partner).toEqual({ deals: ['d_2'], value: 0, share: null });
+    expect(crm.open.us).toEqual({ deals: ['d_3'], value: 0, share: null });
+  });
+
+  it('leaves out a deal the CRM doesn’t hold', () => {
+    const deals = crmBook([
+      deal({ id: 'd_1', status: 'won', closedOn: '2026-11-20', value: 100 }), deal({ id: 'd_2', value: 200, broughtBy: 'us' }),
+      deal({ id: 'd_3', status: 'won', closedOn: '2026-11-20', value: 300, crmId: 'c_3' }),
+    ], kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, { [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 } }));
+    const crm = overviewNumbers(input({ book, deals, crm: CRM })).crm!;
+    expect(crm.won).toEqual({ total: { deals: 5, value: 1000, otherCurrency: 0 }, partner: { deals: ['d_3'], value: 300, share: 0.3 }, us: zero, notSet: none });
+    expect(crm.open).toEqual({ total: { deals: 10, value: 1000, otherCurrency: 0 }, partner: zero, us: zero, notSet: none });
   });
 });

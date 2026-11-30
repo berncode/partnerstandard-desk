@@ -6,7 +6,7 @@
 import type { ProposalView } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { sayIfRefused } from '@/partner/partner-context';
-import { ProposalCard } from './proposal-card';
+import { ownWords, ProposalCard } from './proposal-card';
 
 export function GoneProposals({ views, timeZone, now, readOnly, onReject }: {
   views: readonly ProposalView[];
@@ -19,7 +19,7 @@ export function GoneProposals({ views, timeZone, now, readOnly, onReject }: {
   return (
     <div className="grid gap-2">
       {views.map((view) => (
-        <ProposalCard key={view.head.id} view={view} timeZone={timeZone} now={now} readOnly={readOnly}
+        <ProposalCard key={view.head.id} view={view} timeZone={timeZone} now={now} readOnly={readOnly} {...ownWords(view)}
           // Never offered: a proposal whose target is gone can't apply. Should one still come here, it says why.
           onAccept={() => sayIfRefused({ ok: false, message: view.cannot ?? COPY.GONE })}
           onReject={(note) => onReject(view, note)} />

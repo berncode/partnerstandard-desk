@@ -52,6 +52,8 @@ describe('CrmFreshness', () => {
     const { read, onRead } = show({ lastReadAt: new Date(Date.parse(NOW) - FRESH_FOR_MS - 1000).toISOString() });
     await waitFor(() => expect(onRead).toHaveBeenCalledTimes(1));
     expect(read).toHaveBeenCalledTimes(1);
+    // The read on opening never asks for the CRM's totals: only the button does (Ruling Q).
+    expect(read).toHaveBeenCalledWith();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -83,6 +85,8 @@ describe('CrmFreshness', () => {
     const { read, onRead } = show();
     await user.click(screen.getByRole('button', { name: COPY.CRM_READ_NOW }));
     expect(read).toHaveBeenCalledTimes(1);
+    // A person pressed it: the CRM's totals are read too (Ruling Q).
+    expect(read).toHaveBeenCalledWith({ totals: true });
     await waitFor(() => expect(onRead).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith(COPY.CRM_READ_DONE);
   });
