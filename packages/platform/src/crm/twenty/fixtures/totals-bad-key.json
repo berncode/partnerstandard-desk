@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{stage: true}]) { totalCount } }"
+  },
+  "status": 200,
+  "body": {
+    "errors": [
+      {
+        "message": "Invalid token type",
+        "extensions": {
+          "subCode": "INVALID_JWT_TOKEN_TYPE",
+          "userFriendlyMessage": {
+            "id": "XyOToQ",
+            "message": "An error occurred."
+          },
+          "code": "FORBIDDEN"
+        }
+      }
+    ]
+  },
+  "note": "Live 2026-11-30: a made-up Bearer token on /graphql: HTTP 200 with code FORBIDDEN (not UNAUTHENTICATED). REST answers 401 (unauthorized.json)."
+}
