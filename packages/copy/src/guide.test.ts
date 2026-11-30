@@ -122,7 +122,7 @@ describe('the How it works guide', () => {
     for (const s of GUIDE_SECTIONS) if (s.diagram) expect(GUIDE_DIAGRAM_IDS, s.id).toContain(s.diagram);
   });
 
-  it('the guide names the third level and has a proposals line in each of the five sections', () => {
+  it('the guide names the third level and has a proposals line in each of the six sections', () => {
     const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
     // Agents and the API: the third level by its name on screen, and what a proposal is (agent proposals spec 10.4).
     const agents = texts(section('agents')).join('\n');
@@ -142,6 +142,8 @@ describe('the How it works guide', () => {
     expect(one('markets')).toContain(ui(COPY.PROPOSAL_REVIEW_COMPANIES));
     expect(one('signing')).toContain(ui(COPY.MARK_SIGNED));
     expect(one('closing')).toContain(ui(COPY.CLOSE_PARTNER));
+    // A proposal of deals from another CRM (CRM numbers, Task 9): its card's button.
+    expect(one('deals')).toContain(ui(COPY.PROPOSAL_REVIEW_DEALS));
   });
 
   it('has the deals section after onboarding and before the reviews, told with the app’s own words', () => {
@@ -184,7 +186,7 @@ describe('the How it works guide', () => {
     expect(reviews).toContain('Closing keeps the deal lines as they stand, in the MAP’s file.');
     expect(reviews).toContain(`Under ${ui(COPY.REVIEW_AREA_DEALS)}, go through the open deals by name.`);
     expect(section('deals')).toContain(`In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`);
-    expect(section('agents')).toMatch(/can never add, import or remove a deal/);
+    expect(section('agents')).toContain('It can never add, import or remove a deal by itself: deals it proposes wait for you.');
     expect(section('closing')).toMatch(/also removes its deals/);
   });
 
@@ -209,11 +211,12 @@ describe('the How it works guide', () => {
     expect(names.has('Mark as signed')).toBe(false);
   });
 
-  it('Agents and the API is told in six parts with two wide pictures (owner, 2026-11-14)', () => {
+  it('Agents and the API is told in seven parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30)', () => {
     const agents = GUIDE_SECTIONS.find((s) => s.id === 'agents')!;
     expect(agents.why).toMatch(/^Desk Agent is not an AI inside PartnerStandard Desk\. It is how the Desk shows any assistant or tool you connect/);
     expect(agents.parts?.map((p) => p.heading)).toEqual([
       'The big picture', 'How you connect a helper', 'What a helper may do', 'The path of a proposal', 'Which name shows where', 'Turning a helper off',
+      'From another CRM',
     ]);
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
@@ -352,11 +355,11 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).toContain('while the deal is open and your partnership runs.');
   });
 
-  it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal', () => {
+  it('agents: a helper moves a deal’s stage at level change, never a partner’s, and never adds, imports or removes a deal by itself', () => {
     const body = text('agents');
     expect(body).toContain('move a partner to another stage');
     expect(body).toContain('its stage too');
-    expect(body).toMatch(/can never add, import or remove a deal/);
+    expect(body).toContain('It can never add, import or remove a deal by itself: deals it proposes wait for you.');
     expect(body).not.toContain('move a stage or');
     expect(body).toContain('sign, close a partner, move a partner to another stage');
   });
@@ -438,7 +441,8 @@ describe('the guide after the Strategy overview', () => {
   });
 
   it('says each check in the owner’s words with its limits, and that a check only advises', () => {
-    expect(section('overview').appDoes).toEqual([
+    // The CRM's numbers follow them, as the last line (the guide after the CRM's numbers, below).
+    expect(section('overview').appDoes.slice(0, 6)).toEqual([
       `A market where 5 or more partners reached ${ui(STEP_LABELS.qualification)} and none signed.`,
       'A partner hypothesis that 2 or more reviews in the period say doesn’t hold.',
       'A program where fewer than half of the partners signed 90 days ago or more have a deal on the list. Channel and service programs only.',
@@ -745,5 +749,58 @@ describe('the guide after the HubSpot connection', () => {
     expect(body.replaceAll('Twenty or HubSpot', '')).not.toMatch(/Twenty/);
     expect(body).not.toMatch(/in Twenty/);
     expect(body).toContain('which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.');
+  });
+});
+
+describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+  // The block's title as the Overview shows it for each CRM (Ruling F): the guide names both.
+  const TITLES = `${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty))} or ${ui(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot))}`;
+
+  it('the Overview says what the CRM’s block counts, what the share is of, and when it is read, after the checks', () => {
+    const does = section('overview').appDoes;
+    expect(does).toHaveLength(7);
+    expect(does[6]).toBe(
+      `With Twenty or HubSpot connected, ${TITLES} shows the CRM’s deals won in the period and open today, and the part partners brought or helped with, `
+        + 'as a number, a value and a share of the value. Only deals the CRM holds count, in the pipelines you ticked, in your company’s currency. '
+        + `The totals are refreshed when you open the page, with the daily read and with ${ui(COPY.CRM_READ_NOW)}.`,
+    );
+    expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty)).toBe('In Twenty');
+    expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.hubspot)).toBe('In HubSpot');
+    for (const storage of ['google', 'database'] as const) {
+      for (const crm of Object.values(CRM_NAMES)) expect(guideNames(storage).has(COPY.OVERVIEW_CRM_TITLE(crm)), `${storage}: ${crm}`).toBe(true);
+    }
+  });
+
+  it('Deals says where an agent’s deals from another CRM wait, right after the lines on a connected CRM', () => {
+    const does = section('deals').appDoes;
+    const earlier = does.findIndex((l) => l.startsWith(`Open deals you had before connecting show under “${COPY.EARLIER_TITLE('the CRM')}”`));
+    expect(earlier).toBeGreaterThan(-1);
+    expect(does[earlier + 1]).toBe(
+      `An agent may propose deals of one partner from another CRM. The proposal waits on the partner’s ${ui(COPY.NAV_DEALS)} tab and on ${ui(COPY.NAV_THIS_WEEK)}: `
+        + `${ui(COPY.PROPOSAL_REVIEW_DEALS)} opens the paste preview filled in.`,
+    );
+  });
+
+  it('Agents and the API ends with From another CRM: what to ask your agent, and the paste without one', () => {
+    const part = section('agents').parts!.at(-1)!;
+    expect(part.heading).toBe('From another CRM');
+    // One paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
+    expect(part.lines).toEqual([
+      'Desk connects to Twenty and HubSpot. With another CRM, ask your agent to bring the deals in: “Every Monday, read our deals with a partner in Pipedrive '
+        + 'that changed last week. Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
+      `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
+    ]);
+    expect(part.groups ?? []).toEqual([]);
+    expect(part.table).toBeUndefined();
+    expect(part.diagram).toBeUndefined();
+  });
+
+  it('What a helper may do says a helper adds no deal by itself: the deals it proposes wait for you', () => {
+    const may = section('agents').parts!.find((p) => p.heading === 'What a helper may do')!;
+    expect(may.lines).toContain(
+      `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. `
+        + 'It can never add, import or remove a deal by itself: deals it proposes wait for you.',
+    );
   });
 });
