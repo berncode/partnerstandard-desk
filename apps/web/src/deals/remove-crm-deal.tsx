@@ -12,11 +12,13 @@ import { Dialog, DialogContent } from '@/ui/dialog';
 /** The answer to the question, as `removeDeal` takes it (`inCrm`). */
 export type InCrm = 'delete' | 'keep';
 
-export function RemoveCrmDeal({ deal, crm, made, busy = false, onAnswer, onCancel }: {
+export function RemoveCrmDeal({ deal, crm, bin, made, busy = false, onAnswer, onCancel }: {
   /** The deal asked about; null: no question open. */
   deal: Pick<Deal, 'name' | 'customer'> | null;
   /** The CRM's name as a person reads it ("Twenty"). */
   crm: string;
+  /** What that CRM calls its place for deleted records (CRM_BIN_WORDS by its kind: "trash", "recycling bin"). */
+  bin: string;
   /** PartnerStandard Desk added this deal to the CRM (a made row of the CRM tab has its id): the question says so. */
   made: boolean;
   /** The answer is on its way: nothing can be pressed again, and the question stays. */
@@ -24,7 +26,7 @@ export function RemoveCrmDeal({ deal, crm, made, busy = false, onAnswer, onCance
   onAnswer: (inCrm: InCrm) => void;
   onCancel: () => void;
 }) {
-  const text = made ? `${COPY.REMOVE_CRM_MADE(crm)} ${COPY.REMOVE_CRM_TRASH(crm)}` : COPY.REMOVE_CRM_TRASH(crm);
+  const text = made ? `${COPY.REMOVE_CRM_MADE(crm)} ${COPY.REMOVE_CRM_TRASH(crm, bin)}` : COPY.REMOVE_CRM_TRASH(crm, bin);
   const answer = (inCrm: InCrm) => { if (!busy) onAnswer(inCrm); };
   return (
     <Dialog open={deal !== null} onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>

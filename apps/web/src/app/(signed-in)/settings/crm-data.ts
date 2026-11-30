@@ -1,7 +1,12 @@
 import { crmStatus, type Actor, type Deps } from '@partner-desk/commands';
+import type { CrmKind } from '@partner-desk/core';
 
-/** What the panel starts from: the connection's address and the key's last four characters, never the key. */
+/**
+ * What the panel starts from: which CRM, the connection's address (HubSpot: where the account opens) and the key's last
+ * four characters, never the key.
+ */
 export interface CrmPanelConnection {
+  kind: CrmKind;
   baseUrl: string;
   keyLast4: string;
   status: 'active' | 'needs_key' | 'off';
@@ -17,7 +22,7 @@ export async function crmPanelData(deps: Deps, actor: Actor, companyId: string):
     const status = await crmStatus(deps, actor, { companyId });
     if (!status.ok) return { ok: false };
     const c = status.value.connection;
-    return { ok: true, connection: c ? { baseUrl: c.baseUrl, keyLast4: c.keyLast4, status: c.status, matched: c.matched } : null };
+    return { ok: true, connection: c ? { kind: c.kind, baseUrl: c.baseUrl, keyLast4: c.keyLast4, status: c.status, matched: c.matched } : null };
   } catch {
     return { ok: false };
   }

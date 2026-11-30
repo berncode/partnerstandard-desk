@@ -1,6 +1,6 @@
 // A company's connection to its CRM (Connect a CRM, part 1). Our database holds only what reading needs: the CRM's
 // kind and address, the key encrypted with its last four characters, a status, the read cursor (a time and a deal id)
-// and times (matched, read, full pass, tried, first walk done). Never a deal's name, value or stage, nor a company's
+// and times (matched, read, full pass, tried, first walk done), and the internal name of the deal field Desk uses. Never a deal's name, value or stage, nor a company's
 // name: those stay in the CRM and the Deals file.
 import type { CrmCursor, CrmKind, IsoDateTime } from '@partner-desk/core';
 
@@ -34,6 +34,11 @@ export interface CrmConnection {
    * lists only the deals that name a partner, so a deal marked today comes in with the first reads (final review, B-I2).
    */
   walkedAt: IsoDateTime | null;
+  /**
+   * The internal name of the deal field Desk uses in the CRM (HubSpot's dropdown); null for Twenty, and for HubSpot until
+   * it is set up. It names a field of the CRM, nothing of a deal. The adapter needs it for every read.
+   */
+  partnerField: string | null;
 }
 
 export interface CrmConnectionStore {
@@ -49,6 +54,8 @@ export interface CrmConnectionStore {
    * what was changed in Desk meanwhile (the match stays). Null when there is no such connection.
    */
   replaceKey(id: string, key: string): Promise<CrmConnection | null>;
+  /** The deal field Desk uses is set up or chosen: its internal name. A new connection (`save`) forgets it; nothing else does. */
+  setPartnerField(id: string, name: string): Promise<void>;
   /** Matched (again): the next read walks the partner deals from the start, the cursor and the first walk cleared. */
   markMatched(id: string, at: IsoDateTime): Promise<void>;
   /** A read is done: where the next one starts, and when. `full`: it was the full pass too. `walked`: the first walk ended. */

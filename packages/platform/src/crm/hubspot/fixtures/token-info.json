@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/oauth/v2/private-apps/get/access-token-info",
+  "request": {
+    "tokenKey": "<key>"
+  },
+  "status": 200,
+  "body": {
+    "userId": 1111111,
+    "hubId": 1234567,
+    "appId": 7654321,
+    "scopes": [
+      "oauth",
+      "crm.objects.companies.write",
+      "crm.objects.companies.read",
+      "crm.objects.deals.read",
+      "crm.objects.deals.write",
+      "crm.schemas.deals.read",
+      "crm.schemas.deals.write",
+      "crm.objects.owners.read"
+    ],
+    "isUserToken": false
+  }
+}

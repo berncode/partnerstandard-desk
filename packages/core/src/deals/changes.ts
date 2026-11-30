@@ -17,12 +17,13 @@ import { DEAL_STAGES, type Deal, type DealBook } from './types';
 
 /**
  * `crmOff` on an update or a delete: no CRM is connected (none, disconnected, or not matched yet), so a deal from the
- * CRM is changed or removed as a deal Desk holds; it keeps its CRM id. Without it, the CRM holds that deal's fields.
+ * CRM is changed or removed as a deal Desk holds; it keeps its CRM id. Without it, the CRM holds that deal's fields, and
+ * `crmName` is the connected CRM's name, which its refusals say ("Change this in HubSpot."); Twenty when not given.
  */
 export type DealChange =
   | { kind: 'add'; values: Record<string, unknown> }
-  | { kind: 'update'; id: string; patch: Record<string, unknown>; expectedUpdatedAt?: IsoDateTime | null; crmOff?: true }
-  | { kind: 'delete'; id: string; crmOff?: true }
+  | { kind: 'update'; id: string; patch: Record<string, unknown>; expectedUpdatedAt?: IsoDateTime | null; crmOff?: true; crmName?: string }
+  | { kind: 'delete'; id: string; crmOff?: true; crmName?: string }
   /**
    * The deal's owner at the partner changes its next step from their own page (joint pipeline, decision 12): only a deal
    * of `partnerIds` (their company's partner types) whose partner's owner is `partnerOwnerId`, while it is open, and only
@@ -112,11 +113,10 @@ const DEFAULTS = {
 } as const;
 
 /**
- * [builder's call] The CRM is named in the refusal by its only name for now (Twenty), since core does not know which
- * CRM a deal came from. Costs if wrong: the second CRM's task gives the change a name.
+ * The refusals of a deal the connected CRM holds, in its name: the change's `crmName`, else Twenty's (core doesn't know
+ * which CRM a deal came from; the commands name the one connected).
  */
-const CRM_HELD_REFUSAL = COPY.CRM_HELD(CRM_NAMES.twenty);
-const CRM_REMOVE_REFUSAL: ApplyFailure = { ok: false, error: 'invalid', message: COPY.CRM_REMOVE_THERE(CRM_NAMES.twenty) };
+const crmRemoveRefusal = (crm: string): ApplyFailure => ({ ok: false, error: 'invalid', message: COPY.CRM_REMOVE_THERE(crm) });
 /** `crmRemove` of a deal Desk made itself: only a person removes that. */
 const CRM_REMOVE_ONLY: ApplyFailure = { ok: false, error: 'invalid', message: COPY.FIX_FIELDS };
 /**
@@ -124,10 +124,11 @@ const CRM_REMOVE_ONLY: ApplyFailure = { ok: false, error: 'invalid', message: CO
  * for one it reads closed.
  */
 const LINK_CLOSED: ApplyFailure = { ok: false, error: 'invalid', message: COPY.REGISTRATION_ONTO_CLOSED };
-/** A CRM-held field of a deal from the CRM, named in a patch: refused at the first such field. */
-const crmHeldBlock = (patch: Record<string, unknown>): ApplyFailure | null => {
+/** A CRM-held field of a deal from the CRM, named in a patch: refused at the first such field, in the CRM's name. */
+const crmHeldBlock = (patch: Record<string, unknown>, crm: string): ApplyFailure | null => {
   const field = CRM_HELD_FIELDS.find((key) => key in patch);
-  return field === undefined ? null : { ok: false, error: 'invalid', message: CRM_HELD_REFUSAL, fieldErrors: { [field]: CRM_HELD_REFUSAL } };
+  const message = COPY.CRM_HELD(crm);
+  return field === undefined ? null : { ok: false, error: 'invalid', message, fieldErrors: { [field]: message } };
 };
 
 function omitKeys(values: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
@@ -209,7 +210,7 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       const current = book.deals[index]!;
       if (change.expectedUpdatedAt !== undefined && current.updatedAt !== change.expectedUpdatedAt) return CONFLICT;
       if ('partnerId' in change.patch) return PARTNER_FIXED;
-      const held = current.crmId !== null && change.crmOff !== true ? crmHeldBlock(change.patch) : null;
+      const held = current.crmId !== null && change.crmOff !== true ? crmHeldBlock(change.patch, change.crmName ?? CRM_NAMES.twenty) : null;
       if (held !== null) return held;
       const patch = omitKeys(change.patch, DEAL_MANAGED);
       // Checked before anything else of the patch, so a refused stage never opens, closes or dates the deal.
@@ -233,7 +234,7 @@ export function applyDealChange(book: DealBook, change: DealBookChange, stamp: C
       if (!found) return GONE;
       // A deal from the connected CRM is removed there, or by clearing its partner there; a read removes it here
       // (`crmRemove`). With no CRM connected, it goes as a deal Desk holds.
-      if (found.crmId !== null && change.crmOff !== true) return CRM_REMOVE_REFUSAL;
+      if (found.crmId !== null && change.crmOff !== true) return crmRemoveRefusal(change.crmName ?? CRM_NAMES.twenty);
       return { ok: true, value: { ...book, deals: book.deals.filter((deal) => deal.id !== change.id) }, entityId: null };
     }
 

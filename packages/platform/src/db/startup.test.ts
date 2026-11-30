@@ -66,7 +66,7 @@ describe('prepareDatabase (plan 17, task 1)', () => {
 
     const out = await prepareDatabase({ url, migrationsFolder: MIGRATIONS, now: NOW });
     expect(out.migrated).toBe(1);
-    expect(out.backup).toMatch(/backups\/partner-desk-0020_partner_links-2026-11-09T21-00-00-000Z\.db$/);
+    expect(out.backup).toMatch(/backups\/partner-desk-0021_crm_connections-2026-11-09T21-00-00-000Z\.db$/);
     const copy = createDb(`file:${out.backup}`);
     expect(await copy.all(sql`SELECT name FROM companies`)).toEqual([{ name: 'Halden' }]);
     copy.$client.close();
@@ -131,14 +131,14 @@ describe('prepareDatabase (plan 17, task 1)', () => {
     mkdirSync(join(dir, 'backups'));
     for (let day = 1; day <= 4; day++) writeFileSync(join(dir, 'backups', `partner-desk-0014_x-2026-11-0${day}T08-00-00-000Z.db`), '');
     const broken = folderWithBroken(0);
-    // The failing release's own journal ends with 9999_broken; the database waits on 0021 and it.
+    // The failing release's own journal ends with 9999_broken; the database waits on 0022 and it.
     await expect(prepareDatabase({ url, migrationsFolder: broken, now: NOW })).rejects.toThrow();
     for (let i = 1; i <= 6; i++) {
       await expect(prepareDatabase({ url, migrationsFolder: broken, now: new Date(NOW.getTime() + i * 60_000) })).rejects.toThrow();
     }
     const copies = copiesIn(dir);
     expect(copies).toHaveLength(5);
-    expect(copies.filter((f) => f.includes('0020_partner_links'))).toEqual(['partner-desk-0020_partner_links-2026-11-09T21-00-00-000Z.db']);
+    expect(copies.filter((f) => f.includes('0021_crm_connections'))).toEqual(['partner-desk-0021_crm_connections-2026-11-09T21-00-00-000Z.db']);
   });
 
   it('a change after the copy gets a new copy at the next start', async () => {
@@ -174,7 +174,7 @@ describe('prepareDatabase (plan 17, task 1)', () => {
       const url = folderName === 'my desk' ? plain.replace(' ', '%20') : plain;
       const out = await prepareDatabase({ url, migrationsFolder: MIGRATIONS, now: NOW });
       expect(out).toMatchObject({ migrated: 1 });
-      expect(out.backup).toBe(join(dir, 'backups', 'partner-desk-0020_partner_links-2026-11-09T21-00-00-000Z.db'));
+      expect(out.backup).toBe(join(dir, 'backups', 'partner-desk-0021_crm_connections-2026-11-09T21-00-00-000Z.db'));
       expect(existsSync(out.backup!)).toBe(true);
     }
   });
@@ -202,9 +202,9 @@ describe('prepareDatabase (plan 17, task 1)', () => {
     await oldDatabase(url);
     mkdirSync(join(dir, 'backups'));
     // What a copy stopped half-way leaves behind.
-    writeFileSync(join(dir, 'backups', 'partner-desk-0020_partner_links-2026-11-09T21-00-00-000Z.db.part'), 'half');
+    writeFileSync(join(dir, 'backups', 'partner-desk-0021_crm_connections-2026-11-09T21-00-00-000Z.db.part'), 'half');
     const out = await prepareDatabase({ url, migrationsFolder: MIGRATIONS, now: NOW });
-    expect(readdirSync(join(dir, 'backups'))).toEqual(['partner-desk-0020_partner_links-2026-11-09T21-00-00-000Z.db']);
+    expect(readdirSync(join(dir, 'backups'))).toEqual(['partner-desk-0021_crm_connections-2026-11-09T21-00-00-000Z.db']);
     const copy = createDb(`file:${out.backup}`);
     expect(await copy.all(sql`SELECT name FROM companies`)).toEqual([{ name: 'Halden' }]);
     copy.$client.close();

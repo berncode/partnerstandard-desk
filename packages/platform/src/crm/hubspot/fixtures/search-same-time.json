@@ -1,0 +1,50 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "hs_lastmodifieddate",
+            "operator": "EQ",
+            "value": "2026-11-29T20:38:19.143Z"
+          },
+          {
+            "propertyName": "hs_object_id",
+            "operator": "GT",
+            "value": "9"
+          }
+        ]
+      }
+    ],
+    "sorts": [
+      {
+        "propertyName": "hs_object_id",
+        "direction": "ASCENDING"
+      }
+    ],
+    "properties": [
+      "hs_lastmodifieddate"
+    ],
+    "limit": 200
+  },
+  "status": 200,
+  "body": {
+    "total": 1,
+    "results": [
+      {
+        "id": "549684958419",
+        "properties": {
+          "createdate": "2026-11-29T20:38:09.250Z",
+          "hs_lastmodifieddate": "2026-11-29T20:38:19.143Z",
+          "hs_object_id": "549684958419"
+        },
+        "createdAt": "2026-11-29T20:38:09.250Z",
+        "updatedAt": "2026-11-29T20:38:19.143Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549684958419"
+      }
+    ]
+  }
+}

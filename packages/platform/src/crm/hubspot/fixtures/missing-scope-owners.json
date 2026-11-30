@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/crm/owners/2026-09?limit=100",
+  "status": 403,
+  "body": {
+    "status": "error",
+    "message": "This app hasn't been granted all required scopes to make this call. Read more about required scopes here: https://developers.hubspot.com/scopes.",
+    "errors": [
+      {
+        "message": "One or more of the following scopes are required.",
+        "context": {
+          "requiredGranularScopes": [
+            "crm.objects.owners.read"
+          ]
+        }
+      }
+    ],
+    "links": {
+      "scopes": "https://developers.hubspot.com/scopes"
+    },
+    "category": "MISSING_SCOPES"
+  },
+  "note": "Edited from missing-scope.json (a real 403 on a contacts read): the scope list names the owners right."
+}

@@ -1,0 +1,14 @@
+{
+  "method": "PATCH",
+  "path": "/crm/objects/2026-09/deals/1",
+  "request": {
+    "properties": {
+      "dealname": "x"
+    }
+  },
+  "status": 404,
+  "body": {
+    "status": "error",
+    "message": "resource not found"
+  }
+}

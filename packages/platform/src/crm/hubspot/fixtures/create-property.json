@@ -1,0 +1,54 @@
+{
+  "method": "POST",
+  "path": "/crm/properties/2026-09/deals",
+  "request": {
+    "name": "partnerstandard_desk_partner",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "groupName": "partnerstandard_desk",
+    "description": "Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.",
+    "options": [
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "hidden": true,
+        "displayOrder": 0
+      }
+    ]
+  },
+  "status": 201,
+  "body": {
+    "updatedAt": "2026-11-29T20:37:10.691Z",
+    "createdAt": "2026-11-29T20:37:10.691Z",
+    "name": "partnerstandard_desk_partner",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "description": "Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.",
+    "groupName": "partnerstandard_desk",
+    "options": [
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "displayOrder": 0,
+        "hidden": true
+      }
+    ],
+    "createdUserId": "2222222",
+    "updatedUserId": "2222222",
+    "displayOrder": -1,
+    "calculated": false,
+    "externalOptions": false,
+    "archived": false,
+    "hasUniqueValue": false,
+    "hidden": false,
+    "modificationMetadata": {
+      "archivable": true,
+      "readOnlyDefinition": false,
+      "readOnlyValue": false
+    },
+    "formField": false,
+    "dataSensitivity": "non_sensitive"
+  }
+}

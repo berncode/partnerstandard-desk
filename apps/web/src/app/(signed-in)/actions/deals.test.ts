@@ -1,7 +1,7 @@
-import { addDeal, changePartner, ownerOf, readPartners, type Actor } from '@partner-desk/commands';
+import { addDeal, changePartner, crmConnect, crmSetUp, ownerOf, readPartners, type Actor } from '@partner-desk/commands';
 import { newCompanyFacts, type CrmDeal } from '@partner-desk/core';
 import { createFakeCrm } from '@partner-desk/core/crm-fake';
-import { makeTestDeps } from '@partner-desk/commands/testing';
+import { makeTestDeps, TEST_NOW } from '@partner-desk/commands/testing';
 import { COPY } from '@partner-desk/copy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnerSession } from '@/server/runtime';
@@ -229,6 +229,20 @@ describe('the CRM on the Deals page', () => {
     expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
     state.session = null;
     expect(await crmReadNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
+  });
+
+  it('crmReadNow puts a partner added in Desk into HubSpot at once, not only with the daily pass (Ruling 4)', async () => {
+    await partnerType('reseller');
+    expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'hubspot', key: 'pat-eu1-key-1234' })).ok).toBe(true);
+    expect((await crmSetUp(state.deps, anna, { companyId: COMPANY, lostStage: false, field: { make: 'Partner' } })).ok).toBe(true);
+    const saved = state.deps.crmConnections.rows[0]!;
+    await state.deps.crmConnections.markMatched(saved.id, TEST_NOW);
+    // The full pass ran just now: the daily one isn't due.
+    await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: TEST_NOW, full: true });
+    await partnerType('technology');
+    expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    const choices = await state.deps.fakeCrms.hubspot.choices!.list();
+    expect(choices.ok && choices.value.map((c) => c.label)).toEqual(['Acme reseller', 'Acme technology']);
   });
 
   it('dealsRead names the CRM deals PartnerStandard Desk added there (the CRM tab’s made rows)', async () => {

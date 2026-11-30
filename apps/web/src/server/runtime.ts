@@ -86,6 +86,7 @@ function shared(): Shared {
       localLock: new MemoryFileLock(),
       outbox: new MemoryMailer(),
       log,
+      ...(env.HUBSPOT_API_URL ? { hubspotApiUrl: env.HUBSPOT_API_URL } : {}),
       webhooks: {
         key: env.BETTER_AUTH_SECRET, allowPrivate: env.WEBHOOKS_ALLOW_PRIVATE,
         // Right after the command when the function has time (spec 7.4); what is left, the scheduled job sends.

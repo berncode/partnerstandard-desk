@@ -39,6 +39,25 @@ function folderThrough(tag: string): string {
 }
 
 describe('migrations', () => {
+  it('0022 adds the deal field to the CRM connections, empty for every connection before, right after 0021, and keeps every row', async () => {
+    const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
+    await migrate(db, { migrationsFolder: folderBefore('0022_crm_partner_field') });
+    const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags[tags.indexOf('0022_crm_partner_field') - 1]).toBe('0021_crm_connections');
+    await db.run(sql`INSERT INTO crm_connections (id, user_id, company_id, kind, base_url, key_enc, key_last4, status, created_at)
+      VALUES ('crm_1', 'u1', 'co_1', 'twenty', 'https://crm.example.com', 'enc', 'abcd', 'active', 'x')`);
+
+    await migrate(db, { migrationsFolder: MIGRATIONS });
+
+    const columns = (await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('crm_connections')`)).map((c) => c.name);
+    expect(columns).toEqual([
+      'id', 'user_id', 'company_id', 'kind', 'base_url', 'key_enc', 'key_last4', 'status', 'created_at', 'matched_at', 'cursor_at', 'cursor_id',
+      'last_read_at', 'last_full_at', 'last_tried_at', 'walked_at', 'partner_field',
+    ]);
+    expect(await db.select({ id: crmConnections.id, field: crmConnections.partnerField }).from(crmConnections)).toEqual([{ id: 'crm_1', field: null }]);
+  });
+
   it('0021 only creates the CRM connections table, empty, with its indexes, right after 0020, and keeps every row', async () => {
     const db = createDb(`file:${join(mkdtempSync(join(tmpdir(), 'pd-db-')), 'test.db')}`);
     await migrate(db, { migrationsFolder: folderBefore('0021_crm_connections') });
@@ -56,7 +75,7 @@ describe('migrations', () => {
     expect(after.filter((name) => !before.includes(name))).toEqual(['crm_connections']);
     expect(await db.all(sql`SELECT id, owner_user_id FROM companies`)).toEqual([{ id: 'co_1', owner_user_id: 'u1' }]);
     expect(await db.select({ id: webhooks.id }).from(webhooks)).toEqual([{ id: 'wh_1' }]);
-    expect(await db.select().from(crmConnections)).toEqual([]);
+    expect(await db.select({ id: crmConnections.id }).from(crmConnections)).toEqual([]);
     const indexes = (await db.all<{ name: string }>(
       sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'crm_connections' AND name NOT LIKE 'sqlite_%'`,
     )).map((i) => i.name).sort();
@@ -68,11 +87,10 @@ describe('migrations', () => {
       'last_read_at', 'last_full_at', 'last_tried_at', 'walked_at',
     ]);
     // One connection per company: the database refuses a second.
-    const row = {
-      userId: 'u1', companyId: 'co_1', kind: 'twenty' as const, baseUrl: 'https://crm.example.com', keyEnc: 'enc', keyLast4: 'abcd', status: 'active' as const, createdAt: 'x',
-    };
-    await db.insert(crmConnections).values({ ...row, id: 'crm_1' });
-    await expect(db.insert(crmConnections).values({ ...row, id: 'crm_2' })).rejects.toThrow();
+    const insert = (id: string) => db.run(sql`INSERT INTO crm_connections (id, user_id, company_id, kind, base_url, key_enc, key_last4, status, created_at)
+      VALUES (${id}, 'u1', 'co_1', 'twenty', 'https://crm.example.com', 'enc', 'abcd', 'active', 'x')`);
+    await insert('crm_1');
+    await expect(insert('crm_2')).rejects.toThrow();
   });
 
   it('0020 only creates the personal link tables with their indexes, right after 0019, and keeps every row', async () => {

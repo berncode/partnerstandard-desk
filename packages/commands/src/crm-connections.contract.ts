@@ -20,13 +20,36 @@ export function describeCrmConnectionsContract(name: string, make: (now: () => D
       expect(saved).toEqual({
         id: expect.stringMatching(/^crm_[0-9a-z]{16}$/), userId: 'u_anna', companyId: 'co_anna', kind: 'twenty', baseUrl: 'https://crm.example.com',
         keyLast4: 'Zr9q', status: 'active', createdAt: T0, matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null,
-        walkedAt: null,
+        walkedAt: null, partnerField: null,
       });
       expect(JSON.stringify(saved)).not.toContain(KEY);
       expect(await store.forCompany('co_anna')).toEqual(saved);
       expect(await store.forCompany('co_ben')).toBeNull();
       expect(await store.key(saved.id)).toBe(KEY);
       expect(await store.key('crm_missing0000000')).toBeNull();
+    });
+
+    it('keeps the deal field through a new key, a disconnect and a match, and forgets it on a new connection', async () => {
+      const store = await make(() => new Date(T0));
+      const first = await store.save(input({ kind: 'hubspot', baseUrl: 'https://app.hubspot.com/contacts/123' }));
+      expect(first).toMatchObject({ kind: 'hubspot', partnerField: null });
+      await store.setPartnerField(first.id, 'partnerstandard_desk_partner');
+      expect(await store.forCompany('co_anna')).toMatchObject({ partnerField: 'partnerstandard_desk_partner' });
+      await store.markMatched(first.id, at(1));
+      expect(await store.forCompany('co_anna')).toMatchObject({ partnerField: 'partnerstandard_desk_partner', matchedAt: at(1) });
+      expect(await store.replaceKey(first.id, 'renewed-key-wxyz')).toMatchObject({ partnerField: 'partnerstandard_desk_partner', status: 'active' });
+      await store.markNeedsKey(first.id);
+      await store.markRead(first.id, { cursor: null, at: at(2), full: false });
+      expect(await store.forCompany('co_anna')).toMatchObject({ partnerField: 'partnerstandard_desk_partner' });
+      await store.disconnect(first.id);
+      expect(await store.forCompany('co_anna')).toMatchObject({ status: 'off', partnerField: 'partnerstandard_desk_partner' });
+      expect(await store.replaceKey(first.id, 'again-key-abcd')).toMatchObject({ partnerField: 'partnerstandard_desk_partner' });
+      // A new connection forgets it; a connection that is gone changes nothing.
+      const second = await store.save(input({ kind: 'hubspot' }));
+      expect(second.partnerField).toBeNull();
+      expect(await store.forCompany('co_anna')).toMatchObject({ partnerField: null });
+      await store.setPartnerField('crm_missing0000000', 'x');
+      expect(await store.forCompany('co_anna')).toMatchObject({ partnerField: null });
     });
 
     it('a second save replaces the company’s connection: a new one, not matched and never read', async () => {

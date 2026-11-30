@@ -132,9 +132,12 @@ export async function dealsRecreate(input?: unknown): Promise<RemoteOutcome<Snap
   });
 }
 
-/** Reads the connected CRM once, now (no input): the Deals page's Read now, and its read when the page opens. */
+/**
+ * Reads the connected CRM once, now (no input): the Deals page's Read now, and its read when the page opens. A choice
+ * CRM's choices are updated with it (Ruling 4).
+ */
 export async function crmReadNow(): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
-  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId() })));
+  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId(), choices: true })));
 }
 
 /**

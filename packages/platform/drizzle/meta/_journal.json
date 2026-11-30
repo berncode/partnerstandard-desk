@@ -155,6 +155,13 @@
       "when": 1795919637336,
       "tag": "0021_crm_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1795923237336,
+      "tag": "0022_crm_partner_field",
+      "breakpoints": true
     }
   ]
 }

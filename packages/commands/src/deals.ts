@@ -258,9 +258,11 @@ export const changeDeal = ownCompanyOnly(async function changeDeal(
     }
   }
   // Not connected (none, off, not matched yet): a deal from the CRM is changed as a Desk deal, with its last values.
-  const crmOff = (await crmWrites(deps, company)) === null;
+  // Connected: its refusal names the CRM (fix wave F7).
+  const connection = await crmWrites(deps, company);
   const change: DealChange = {
-    kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}), ...(crmOff ? { crmOff: true as const } : {}),
+    kind: 'update', id: dealId, patch, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}),
+    ...(connection === null ? { crmOff: true as const } : { crmName: CRM_NAMES[connection.kind] }),
   };
   const out = await deps.dealBooks.apply({ fileId }, change, stampOf(deps, actor));
   if (!out.ok) return fromStore(out);
@@ -342,12 +344,17 @@ export const removeDeal = ownCompanyOnly(async function removeDeal(
     await record(deps, actor, 'deals.remove', fileId, [dealId]);
     return ok({ snapshot: withCompany(snapshot, company) });
   };
-  /** The deal goes from Desk only, as a deal Desk holds (`crmOff`: not connected, so a deal from the CRM too). */
+  const connection = await crmWrites(deps, company);
+  /**
+   * The deal goes from Desk only, as a deal Desk holds (`crmOff`: not connected, so a deal from the CRM too); connected,
+   * a deal from the CRM is refused in the CRM's name (fix wave F7).
+   */
   const here = async (crmOff: boolean) => {
-    const out = await deps.dealBooks.apply({ fileId }, { kind: 'delete', id: dealId, ...(crmOff ? { crmOff: true as const } : {}) }, stamp);
+    const off = crmOff || connection === null ? { crmOff: true as const } : { crmName: CRM_NAMES[connection.kind] };
+    const out = await deps.dealBooks.apply({ fileId }, { kind: 'delete', id: dealId, ...off }, stamp);
     return out.ok ? removed(out.snapshot) : fromStore(out);
   };
-  if ((await crmWrites(deps, company)) === null) return inCrm === undefined ? here(true) : invalid();
+  if (connection === null) return inCrm === undefined ? here(true) : invalid();
 
   const read = await deps.dealBooks.read({ fileId });
   if (!read.ok) return fromStore(read);
@@ -362,7 +369,7 @@ export const removeDeal = ownCompanyOnly(async function removeDeal(
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const sent = inCrm === 'delete' ? await connected.crm.trashDeal(crmId, deadline) : await connected.crm.setPartner(crmId, null, deadline);
   // In the trash already, or gone for good: nothing is left to do there.
-  if (!sent.ok && sent.error !== 'not_found') return crmFailed(deps, connected.connection, sent, connected.name);
+  if (!sent.ok && sent.error !== 'not_found') return crmFailed(deps, connected.connection, sent);
 
   let snapshot = read.snapshot;
   for (let attempt = 1; ; attempt++) {

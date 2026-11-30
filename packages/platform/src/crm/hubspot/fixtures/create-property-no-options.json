@@ -1,0 +1,51 @@
+{
+  "method": "POST",
+  "path": "/crm/properties/2026-09/deals",
+  "request": {
+    "name": "desk_check_partner_two",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "groupName": "partnerstandard_desk",
+    "options": [
+      {
+        "label": "x",
+        "value": "x"
+      }
+    ]
+  },
+  "status": 201,
+  "body": {
+    "updatedAt": "2026-11-29T20:37:11.415Z",
+    "createdAt": "2026-11-29T20:37:11.415Z",
+    "name": "desk_check_partner_two",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "description": "",
+    "groupName": "partnerstandard_desk",
+    "options": [
+      {
+        "label": "x",
+        "value": "x",
+        "displayOrder": 0,
+        "hidden": false
+      }
+    ],
+    "createdUserId": "2222222",
+    "updatedUserId": "2222222",
+    "displayOrder": -1,
+    "calculated": false,
+    "externalOptions": false,
+    "archived": false,
+    "hasUniqueValue": false,
+    "hidden": false,
+    "modificationMetadata": {
+      "archivable": true,
+      "readOnlyDefinition": false,
+      "readOnlyValue": false
+    },
+    "formField": false,
+    "dataSensitivity": "non_sensitive"
+  }
+}

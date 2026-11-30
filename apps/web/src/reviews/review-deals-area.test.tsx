@@ -35,9 +35,9 @@ const KEPT_BEFORE: ReviewDeal = {
   nextStep: '', ourOwner: '', partnerOwner: '',
 };
 
-function liveOf(deals: Deal[], crmOff = false): ReviewDeals {
+function liveOf(deals: Deal[], crmOff = false, crmKind: 'twenty' | 'hubspot' = 'twenty'): ReviewDeals {
   const input = { deals, partnerId: PARTNER, from: '2026-09-01', partnerOwners: { e_lena01: 'Lena Ortiz' }, previous: [KEPT_BEFORE] };
-  return { kind: 'live', lines: liveDealLines(input), crmOff, ...input };
+  return { kind: 'live', lines: liveDealLines(input), crmOff, crmKind: crmOff ? null : crmKind, ...input };
 }
 const readOf = (deals: ReviewDeals): ReviewRead => reviewRead(makeMapPlan({ reviews: [makeReview({ id: 'rv_1', horizon: 2, state: 'prep' })] }), undefined, { deals });
 
@@ -112,6 +112,14 @@ describe('the region Deals', () => {
     await user.clear(box);
     await user.type(box, 'Call{Enter}');
     expect(change).toHaveBeenCalledWith({ id: 'd_north1', patch: { nextStep: 'Call' }, expectedUpdatedAt: NORTHWIND.updatedAt });
+  });
+
+  it('a deal from HubSpot says it changes in HubSpot', () => {
+    setup({ deals: liveOf([TAILSPIN, { ...NORTHWIND, crmId: '4711' }, FOURTH], false, 'hubspot') });
+    const north = line('Northwind');
+    expect(within(north).getByText(COPY.CRM_HELD('HubSpot'))).toBeInTheDocument();
+    expect(within(north).queryByRole('combobox', { name: 'Stage' })).toBeNull();
+    expect(screen.queryByText(/Twenty/)).toBeNull();
   });
 
   it('with no CRM connected, a deal that came from Twenty has its Stage control again, and a stage picked is sent', async () => {

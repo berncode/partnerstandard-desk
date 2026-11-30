@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES } from '@partner-desk/copy';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ type Props = Parameters<typeof RemoveCrmDeal>[0];
 function ask(over: Partial<Props> = {}) {
   const onAnswer = vi.fn();
   const onCancel = vi.fn();
-  render(<RemoveCrmDeal deal={{ name: 'Northwind rollout', customer: 'Northwind' }} crm="Twenty" made={false} onAnswer={onAnswer} onCancel={onCancel} {...over} />);
+  render(<RemoveCrmDeal deal={{ name: 'Northwind rollout', customer: 'Northwind' }} crm="Twenty" bin={CRM_BIN_WORDS.twenty} made={false} onAnswer={onAnswer} onCancel={onCancel} {...over} />);
   return { onAnswer, onCancel, user: userEvent.setup() };
 }
 const dialog = (deal = 'Northwind rollout') => screen.getByRole('dialog', { name: COPY.REMOVE_CRM_TITLE(deal) });
@@ -21,11 +21,20 @@ describe('RemoveCrmDeal: the question on Remove for a deal in Twenty (the owner,
   it('asks by the deal’s name, says deleting moves it to the trash, and offers both answers and Cancel', () => {
     ask();
     const asked = dialog();
-    expect(asked).toHaveTextContent(COPY.REMOVE_CRM_TRASH('Twenty'));
+    expect(asked).toHaveTextContent(COPY.REMOVE_CRM_TRASH(CRM_NAMES.twenty, CRM_BIN_WORDS.twenty));
     expect(asked).not.toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
     expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('Twenty') })).toBeEnabled();
     expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') })).toBeEnabled();
     expect(within(asked).getByRole('button', { name: COPY.CANCEL })).toBeEnabled();
+  });
+
+  it('names HubSpot and its recycling bin for a deal in HubSpot', () => {
+    ask({ crm: CRM_NAMES.hubspot, bin: CRM_BIN_WORDS.hubspot, made: true });
+    const asked = dialog();
+    expect(asked).toHaveTextContent(`${COPY.REMOVE_CRM_MADE('HubSpot')} ${COPY.REMOVE_CRM_TRASH('HubSpot', 'recycling bin')}`);
+    expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('HubSpot') })).toBeEnabled();
+    expect(within(asked).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('HubSpot') })).toBeEnabled();
+    expect(asked).not.toHaveTextContent(/Twenty|trash/);
   });
 
   it('names the customer when the deal has no name', () => {

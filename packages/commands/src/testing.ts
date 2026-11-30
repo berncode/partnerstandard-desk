@@ -2,6 +2,7 @@ import {
   decodeAccess, encodeAccess, INVITE_DAYS, newCompanyId, newInviteId, newWorkspaceId, normalizeAddress as normalEmail, randomSuffix, WEBHOOK_TEST_EVENT, type IsoDateTime, type WorkspaceRole,
 } from '@partner-desk/core';
 import { createFakeCrm } from '@partner-desk/core/crm-fake';
+import type { CrmKind } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import {
   createMemoryCaseStore, createMemoryCompanyFactsStore, createMemoryDealBookStore, createMemoryMapStore, createMemoryMarketStore,
@@ -741,7 +742,7 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
   const plain = (r: CrmConnection): CrmConnection => ({
     id: r.id, userId: r.userId, companyId: r.companyId, kind: r.kind, baseUrl: r.baseUrl, keyLast4: r.keyLast4, status: r.status,
     createdAt: r.createdAt, matchedAt: r.matchedAt, cursor: r.cursor && { ...r.cursor }, lastReadAt: r.lastReadAt, lastFullAt: r.lastFullAt,
-    lastTriedAt: r.lastTriedAt, walkedAt: r.walkedAt,
+    lastTriedAt: r.lastTriedAt, walkedAt: r.walkedAt, partnerField: r.partnerField,
   });
   /** Nulls first, then the oldest: as SQLite orders a text column of times. */
   const oldest = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1);
@@ -761,7 +762,7 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.companyId === companyId) rows.splice(i, 1);
       const row = {
         id: `crm_${randomSuffix(16)}`, userId, companyId, kind, baseUrl, keyLast4: key.slice(-4), status: 'active' as const, createdAt: now().toISOString(),
-        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, key,
+        matchedAt: null, cursor: null, lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, partnerField: null, key,
       };
       rows.push(row);
       return plain(row);
@@ -773,6 +774,10 @@ export function createMemoryCrmConnections(now: () => Date = () => new Date(TEST
       Object.assign(row, { key, keyLast4: key.slice(-4), status: 'active' as const });
       if (wasOff) Object.assign(row, { cursor: null, walkedAt: null, lastFullAt: null });
       return plain(row);
+    },
+    async setPartnerField(id, name) {
+      const row = find(id);
+      if (row) row.partnerField = name;
     },
     async markMatched(id, at) {
       const row = find(id);
@@ -932,10 +937,13 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
   directory: MemoryDirectory; events: MemoryEventSink; companies: MemoryCompanyNames; shareLinks: MemoryShareLinks; reviewLinks: MemoryReviewLinks;
   mapLinks: MemoryMapLinks; mapSessions: MemoryMapSessions; partnerLinks: MemoryPartnerLinks; partnerSessions: MemoryPartnerSessions; mapEvents: MemoryMapEventLog; webhooks: MemoryWebhooks; proposals: MemoryProposals;
   crmConnections: MemoryCrmConnections;
+  /** The one fake CRM of each kind that `crmFor` gives, for a test to seed and look into. */
+  fakeCrms: Record<CrmKind, ReturnType<typeof createFakeCrm>>;
 } {
   let n = 0;
   const access = createMemoryMapAccess();
   const partnerAccess = createMemoryPartnerAccess();
+  const fakeCrms = { twenty: createFakeCrm({ kind: 'twenty' }), hubspot: createFakeCrm({ kind: 'hubspot' }) };
   return {
     partnerBooks: createMemoryPartnerBookStore(),
     markets: createMemoryMarketStore(),
@@ -959,7 +967,8 @@ export function makeTestDeps({ companies = {} }: { companies?: Record<string, st
     proposals: createMemoryProposals(),
     crmConnections: createMemoryCrmConnections(),
     // A fake CRM, set here on purpose: without `crmFor` the commands answer that the CRM can't be reached (A4).
-    crmFor: () => createFakeCrm(),
+    fakeCrms,
+    crmFor: (connection) => fakeCrms[connection.kind],
     clock: () => TEST_NOW,
     undoKey: undoTokenKey('test-secret-of-at-least-32-characters'),
     log: () => {},

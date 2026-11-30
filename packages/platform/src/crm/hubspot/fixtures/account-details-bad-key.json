@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path": "/account-info/2026-09/details",
+  "note": "Live answer for a made-up key (2026-11-29).",
+  "status": 401,
+  "body": {
+    "status": "error",
+    "message": "Authentication credentials not found. This API supports OAuth 2.0 authentication and you can find more details at https://developers.hubspot.com/docs/methods/auth/oauth-overview",
+    "category": "INVALID_AUTHENTICATION"
+  }
+}

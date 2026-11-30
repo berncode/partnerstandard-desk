@@ -1,8 +1,8 @@
 // What the CRM commands share: reaching the company's CRM with its key, a CRM's failure in Desk's words, and a
 // command's deadline. Not exported from the package. It imports nothing of the Deals file's commands, so `deals.ts`
 // (Remove asks the CRM) uses it as `crm.ts` and `crm-push.ts` do, without an import going round in a circle.
-import type { CrmAdapter, CrmDeadline, CrmFailure } from '@partner-desk/core';
-import { COPY, CRM_NAMES } from '@partner-desk/copy';
+import type { CrmAdapter, CrmDeadline, CrmFailure, CrmKind } from '@partner-desk/core';
+import { COPY, CRM_NAMES, crmUnreachable } from '@partner-desk/copy';
 import type { Actor } from './actor';
 import type { CrmConnection } from './crm-connections';
 import type { Deps } from './deps';
@@ -30,24 +30,33 @@ export const pastOf = (deadline: CrmDeadline): boolean => (deadline.now ?? Date.
  * reached (final review, A4). Never a fake CRM: an empty one's full pass would remove every CRM deal. The commands'
  * test deps set the fake on purpose.
  */
-export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'>, key: string): CrmAdapter | null {
-  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl }, key) : null;
+export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'baseUrl'> & { partnerField?: string | null }, key: string): CrmAdapter | null {
+  return deps.crmFor ? deps.crmFor({ kind: connection.kind, baseUrl: connection.baseUrl, partnerField: connection.partnerField ?? null }, key) : null;
 }
-/** No CRM adapter to call (`crmOf` null). */
-export const noCrm = (crm: string): Failure => ({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) });
+/** No CRM adapter to call (`crmOf` null): the CRM couldn't be reached, in its own words (copy's `crmUnreachable`). */
+export const noCrm = (kind: CrmKind): Failure => ({ ok: false, error: 'unavailable', message: crmUnreachable(kind) });
 
-/** A CRM's failure in Desk's words, never the CRM's own text. An old version is the adapter's, naming the version found. */
-export function fromCrm(failure: CrmFailure, crm: string): Failure {
+/** The CRM refused the key: a new one must be pasted on Settings. */
+export const keyRefused = (crm: string): Failure => ({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) });
+
+/**
+ * A CRM's failure in Desk's words, never the CRM's own text, named by the CRM's kind. An old version is the adapter's,
+ * naming the version found. A key that lacks a right the CRM names (HubSpot's) says which (Ruling 6); without one, the
+ * key was refused.
+ */
+export function fromCrm(failure: CrmFailure, kind: CrmKind): Failure {
   switch (failure.error) {
-    case 'auth':
     case 'forbidden':
-      return { ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) };
+      if (failure.right !== undefined) return { ok: false, error: 'invalid', message: COPY.HUBSPOT_RIGHT_MISSING(failure.right) };
+      return keyRefused(CRM_NAMES[kind]);
+    case 'auth':
+      return keyRefused(CRM_NAMES[kind]);
     case 'address':
       return { ok: false, error: 'invalid', message: COPY.CRM_ADDRESS };
     case 'old_version':
       return { ok: false, error: 'invalid', message: failure.message };
     default:
-      return { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE(crm) };
+      return { ok: false, error: 'unavailable', message: crmUnreachable(kind) };
   }
 }
 
@@ -59,19 +68,19 @@ export async function connectedOf(deps: Deps, actor: Actor, company: string): Pr
   // Disconnected (`off`) is no connection: nothing is read or written, and there is no key.
   if (!connection || connection.userId !== actor.userId || connection.status === 'off') return NOT_CONNECTED;
   const name = CRM_NAMES[connection.kind];
-  if (connection.status === 'needs_key') return fromCrm({ ok: false, error: 'auth', message: '' }, name);
+  if (connection.status === 'needs_key') return keyRefused(name);
   const key = await deps.crmConnections.key(connection.id);
   // A key that can't be decrypted any more (the server's secret changed) is no key: a new one must be pasted.
   if (key === null) {
     await deps.crmConnections.markNeedsKey(connection.id);
-    return fromCrm({ ok: false, error: 'auth', message: '' }, name);
+    return keyRefused(name);
   }
   const crm = crmOf(deps, connection, key);
-  return crm === null ? noCrm(name) : { ok: true, connection, crm, name };
+  return crm === null ? noCrm(connection.kind) : { ok: true, connection, crm, name };
 }
 
 /** A call to the CRM failed: a refused key marks the connection, so nothing is read until a new one is saved. */
-export async function crmFailed(deps: Deps, connection: CrmConnection, failure: CrmFailure, name: string): Promise<Failure> {
+export async function crmFailed(deps: Deps, connection: CrmConnection, failure: CrmFailure): Promise<Failure> {
   if (failure.error === 'auth') await deps.crmConnections.markNeedsKey(connection.id);
-  return fromCrm(failure, name);
+  return fromCrm(failure, connection.kind);
 }

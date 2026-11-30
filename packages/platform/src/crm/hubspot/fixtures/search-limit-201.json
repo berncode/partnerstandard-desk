@@ -1,0 +1,36 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "hs_object_id",
+            "operator": "GT",
+            "value": "0"
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "dealname",
+      "hs_lastmodifieddate",
+      "partnerstandard_desk_partner",
+      "dealstage",
+      "pipeline"
+    ],
+    "limit": 201
+  },
+  "status": 400,
+  "body": {
+    "status": "error",
+    "message": "limit must be in range [0..200] (actual value: 201)",
+    "context": {
+      "limit": [
+        "201"
+      ]
+    },
+    "category": "VALIDATION_ERROR"
+  }
+}

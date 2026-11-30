@@ -63,8 +63,10 @@ export const DECLINE_REASON_LABELS = {
   known: 'The customer is already known', details: 'Required details are missing', further: 'Another partner is further along with this customer',
 } as const;
 export const DEAL_BROUGHT_BY_LABELS = { partner: 'The partner', us: 'Us', unset: 'Not set yet' } as const;
-/** The CRMs Desk can connect to, as a person reads their names. Only one in part 1. */
-export const CRM_NAMES = { twenty: 'Twenty' } as const;
+/** The CRMs Desk can connect to, as a person reads their names. Keys are core's CrmKind. */
+export const CRM_NAMES = { twenty: 'Twenty', hubspot: 'HubSpot' } as const;
+/** What a CRM calls the place a deleted record goes. Keys are core's CrmKind. */
+export const CRM_BIN_WORDS = { twenty: 'trash', hubspot: 'recycling bin' } as const;
 /**
  * Who leads a stage of a partner type's deals (owner, point 12): the deal-flow agreement's four stages and a deal's own
  * Who leads, in the Deals file and on screen. Keys are core's DEAL_LEADS, in its order.

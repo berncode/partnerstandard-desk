@@ -71,9 +71,9 @@ test.describe('connecting Twenty', () => {
     await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();
 
     // What Desk will add: the field Partner, and the stage Lost when ticked. The fake records both.
-    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE })).toBeVisible();
+    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty) })).toBeVisible();
     await crm.getByLabel(COPY.CRM_PREVIEW_LOST).check();
-    await crm.getByRole('button', { name: COPY.CRM_SET_UP }).click();
+    await crm.getByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }).click();
     await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
     const fields = await (await fetch(`${twenty.url}/rest/metadata/objects`, { headers: { authorization: `Bearer ${twenty.key}` } })).json() as {
       data: Array<{ nameSingular: string; fields: Array<{ name: string; options?: Array<{ value: string }> }> }>;
@@ -102,7 +102,7 @@ test.describe('connecting Twenty', () => {
     await crm.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
     // The first read: the three deals that name Litware, one of them in another currency.
-    await expect(crm.getByText(COPY.CRM_FIRST_READ(3, 1))).toBeVisible();
+    await expect(crm.getByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 3, 1))).toBeVisible();
 
     // The two deals fill the list; Twenty holds them: the value is text, with a link into Twenty.
     await page.goto('/deals');
@@ -115,7 +115,7 @@ test.describe('connecting Twenty', () => {
     await expect(main(page).getByRole('link', { name: COPY.CRM_OPEN(TWENTY) }).first()).toBeVisible();
     // A value in dollars when the company counts in euros: a problem line, no value.
     await expect(main(page).getByText(COPY.CRM_PROBLEMS_TITLE(TWENTY))).toBeVisible();
-    await expect(main(page).getByText(COPY.CRM_PROBLEM_CURRENCY('Lakeside deal', 'USD'))).toBeVisible();
+    await expect(main(page).getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Lakeside deal', 'USD'))).toBeVisible();
     await expect(main(page).getByText('Negotiation')).toHaveCount(0);
 
     // Twenty moves Harbor upgrade to Proposal; the job, 16 minutes later, reads it: the deal is at Negotiation.
@@ -146,7 +146,7 @@ test.describe('connecting Twenty', () => {
     await crm.getByRole('button', { name: COPY.CRM_CONNECT, exact: true }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
     await expect(crm.getByText(COPY.CRM_KEY_SHOWN('0001'))).toBeVisible();
-    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE })).toHaveCount(0);
+    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty) })).toHaveCount(0);
     const renewed = await tick(page, new Date(Date.now() + 48 * 60_000));
     expect(renewed.crmRead).toBeGreaterThanOrEqual(1);
     expect(renewed.crmFailed).toBe(0);

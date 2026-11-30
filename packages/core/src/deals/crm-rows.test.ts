@@ -29,7 +29,7 @@ describe('the CRM tab', () => {
   it('refuses an unknown kind', () => {
     const out = applyDealChange(book(), { kind: 'crmPut', row: { ...row, kind: 'colour' as never } }, stamp());
     expect(out).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { kind: expect.any(String) } });
-    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept', 'made']);
+    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline']);
     expect(crmRowSchema.safeParse({ ...row, updatedAt: null, updatedBy: 'x' }).success).toBe(true);
   });
 
@@ -38,6 +38,13 @@ describe('the CRM tab', () => {
     const put = applyDealChange(book(), { kind: 'crmPut', row: made }, stamp());
     expect(put.ok && put.value.crm).toEqual([{ ...made, updatedAt: NOW, updatedBy: 'Ruth' }]);
     expect(applyDealChange(book(), { kind: 'crmPut', row: { ...made, desk: '' } }, stamp()).ok).toBe(true);
+  });
+
+  it('keeps a ticked pipeline, and the one new deals go to', () => {
+    const pipeline = { id: 'cr_pipe01', kind: 'pipeline', crmId: 'default', crmName: 'Sales Pipeline', desk: 'new' } as const;
+    const put = applyDealChange(book(), { kind: 'crmPut', row: pipeline }, stamp());
+    expect(put.ok && put.value.crm).toEqual([{ ...pipeline, updatedAt: NOW, updatedBy: 'Ruth' }]);
+    expect(applyDealChange(book(), { kind: 'crmPut', row: { ...pipeline, desk: 'partners' } }, stamp()).ok).toBe(true);
   });
 
   it('refuses a row with no CRM id', () => {
