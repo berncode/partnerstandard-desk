@@ -33,11 +33,11 @@ export function NavLink({ item: { href, label, Icon }, onNavigate, badge }: { it
       aria-current={current ? 'page' : undefined}
       onClick={onNavigate}
       className={cn(
-        'relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0',
-        current ? 'bg-brand-soft text-brand-strong' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+        'relative flex h-7 items-center gap-2 rounded-[5px] px-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0',
+        current ? 'bg-surface-3 font-medium text-ink' : 'font-normal text-ink-2 hover:bg-surface-2 hover:text-ink',
       )}
     >
-      <Icon className="h-4 w-4 shrink-0" aria-hidden />
+      <Icon className={cn('h-3.5 w-3.5 shrink-0', current ? 'text-ink' : 'text-ink-3')} aria-hidden />
       <span className="truncate group-data-[collapsed=true]:hidden">{label}</span>
       {badge && <span id={badgeId} className="ml-auto flex group-data-[collapsed=true]:absolute group-data-[collapsed=true]:top-0 group-data-[collapsed=true]:right-0.5">{badge}</span>}
       <PendingDot alone={!badge} />
@@ -57,7 +57,7 @@ export function ProposalsWaiting({ count, readAt }: { count: number; readAt?: st
   const shown = Math.max(0, count - answered);
   if (shown === 0) return null;
   return (
-    <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-white tabular-nums">
+    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-brand-strong px-1 text-[10.5px] leading-none font-semibold text-on-brand tabular-nums">
       <span aria-hidden>{shown}</span>
       <span className="sr-only">{COPY.NAV_ANSWERS_WAITING(shown)}</span>
     </span>
@@ -100,13 +100,13 @@ export function NavLinks({ onNavigate, proposalsWaiting }: { onNavigate?: () => 
   }, [pathname, preview]);
   const groups = [{ items: NAV_PARTS[part].items }, ...SHARED_GROUPS];
   return (
-    <nav aria-label={COPY.NAV_LABEL} className="flex flex-1 flex-col gap-3">
+    <nav aria-label={COPY.NAV_LABEL} className="flex flex-1 flex-col gap-2.5">
       <PartSwitch part={part} onNavigate={onNavigate} proposalsWaiting={part === 'strategy' ? proposalsWaiting : undefined} />
       {groups.map((group, index) => (
         // The last group (Settings) sits at the bottom of the sidebar.
         <div key={group.label ?? index} className={cn('flex flex-col gap-0.5', index === groups.length - 1 && 'mt-auto')}>
           {group.label && (
-            <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold tracking-wider text-ink-3 uppercase group-data-[collapsed=true]:hidden">{group.label}</p>
+            <p className="px-2 pt-2 pb-0.5 text-[10.5px] font-semibold tracking-wider text-ink-3 uppercase group-data-[collapsed=true]:hidden">{group.label}</p>
           )}
           {group.items.map((item) => (
             <NavLink key={item.href} item={item} onNavigate={onNavigate} badge={item.href === WEEK_HREF ? proposalsWaiting : undefined} />

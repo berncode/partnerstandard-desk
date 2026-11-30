@@ -46,7 +46,7 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
     router.push(NAV_PARTS[next].home);
   };
   return (
-    <div role="group" aria-label={COPY.NAV_PART_LABEL} className="flex gap-0.5 rounded-lg bg-surface-2 p-0.5 group-data-[collapsed=true]:flex-col">
+    <div role="group" aria-label={COPY.NAV_PART_LABEL} className="flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5 group-data-[collapsed=true]:flex-col">
       {NAV_PART_ORDER.map((value) => {
         const { label, Icon } = NAV_PARTS[value];
         const badge = value === 'operations' ? proposalsWaiting : undefined;
@@ -61,13 +61,13 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
             disabled={inert}
             onClick={() => choose(value)}
             className={cn(
-              'relative flex h-7 flex-auto items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink-3 outline-none',
-              'focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm',
-              'group-data-[collapsed=true]:h-8 group-data-[collapsed=true]:px-0',
+              'relative flex h-6 flex-auto items-center justify-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-ink-3 outline-none',
+              'focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-xs',
+              'group-data-[collapsed=true]:h-7 group-data-[collapsed=true]:px-0',
               !inert && 'hover:text-ink',
             )}
           >
-            <Icon className="hidden h-4 w-4 shrink-0 group-data-[collapsed=true]:block" aria-hidden />
+            <Icon className="hidden h-3.5 w-3.5 shrink-0 group-data-[collapsed=true]:block" aria-hidden />
             <span className="whitespace-nowrap group-data-[collapsed=true]:hidden">{label}</span>
             {badge && (
               <span id={badgeId} ref={setBadgePlace}
