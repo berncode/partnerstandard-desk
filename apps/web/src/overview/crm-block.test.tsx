@@ -102,7 +102,7 @@ describe('CrmBlock', () => {
     await answer({ ok: true, read: true });
     // Then the page reads again, and takes the new totals.
     expect(router.refresh).toHaveBeenCalledTimes(1);
-    // A limit of 0 (Twenty's) leaves the new read stale too: the refresh starts no second read.
+    // A limit of 0 leaves the new read stale too: the refresh starts no second read.
     const again = owner(crmSample({ crm: { now: '2026-11-28T05:33:00.000Z', freshMs: 0 }, totals: totalsRows(
       { deals: 141, value: 3210000, otherCurrency: 1 }, 3, { [QUARTER]: { deals: 66, value: 1110000, otherCurrency: 2 } }, '2026-11-28T05:32:30.000Z',
     ) }));
@@ -158,6 +158,29 @@ describe('CrmBlock', () => {
     await waitFor(() => expect(status()).toHaveTextContent(COPY.ACTION_FAILED));
   });
 
+  it('names no totals the block doesn’t show: a failed read on a new day says only what went wrong (final wave F4)', async () => {
+    // Read yesterday: today's quarter isn't kept, so the block shows no totals; the failure line can't point at any.
+    const yesterday = totalsRows({ deals: 10, value: 1000, otherCurrency: 0 }, 2, {
+      'won:2026-10-01:2026-11-27': { deals: 5, value: 1000, otherCurrency: 0 }, 'won:2026-07-01:2026-09-30': { deals: 4, value: 800, otherCurrency: 0 },
+    }, '2026-11-27T05:12:00.000Z');
+    const tooSlow = vi.fn(async (): Promise<Outcome> => ({ ok: false, error: 'unavailable', message: COPY.CRM_TOO_SLOW('HubSpot') }));
+    show(owner(crmSample({ totals: yesterday })), tooSlow);
+    await waitFor(() => expect(status()).toHaveTextContent(/^HubSpot answered too slowly\. Try again in a minute\.$/));
+    expect(within(block()).queryByText(/these are the totals/)).not.toBeInTheDocument();
+    expect(within(block()).queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('a key refused during the background read says so, with the way to Settings, beside the kept totals (final wave S6)', async () => {
+    const refused = vi.fn(async (): Promise<Outcome> => ({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') }));
+    show(owner(crmSample({ crm: { now: LATER } })), refused);
+    await waitFor(() => expect(status()).toHaveTextContent(COPY.CRM_KEY_REFUSED('HubSpot')));
+    expect(within(block()).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(within(block()).queryByText(/couldn’t be read/)).not.toBeInTheDocument();
+    expect(lines()).toHaveLength(8);
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
   it('shows the connect line without a CRM', () => {
     const { readTotals } = show(build());
     const link = screen.getByRole('link', { name: 'Connect your CRM to see the share partners bring.' });
@@ -175,9 +198,10 @@ describe('CrmBlock', () => {
     await answer({ ok: true, read: true });
     expect(router.refresh).toHaveBeenCalledTimes(1);
     cleanup();
-    // Someone who may not read them sees the same line: the owner's visit or the daily read brings them.
+    // Someone who may not read them is told there are none yet: the owner's visit or the daily read brings them (final
+    // wave S6), never that Desk reads them now.
     expect(show(crmSample({ totals: [] })).readTotals).not.toHaveBeenCalled();
-    expect(status()).toHaveTextContent(/^PartnerStandard Desk reads HubSpot’s totals now\.$/);
+    expect(status()).toHaveTextContent(/^No totals from HubSpot yet\.$/);
   });
 
   it('never shows another day’s range: the owner reads, someone else sees the kept time and no lines (Review Focus 1)', () => {

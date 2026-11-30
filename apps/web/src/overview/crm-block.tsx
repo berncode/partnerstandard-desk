@@ -81,17 +81,23 @@ function TotalRows({ label, total, read, className, children }: {
   );
 }
 
-/** How the background read went: not done, done (the page has read again), or failed with the words to show. */
-type Outcome = { kind: 'none' } | { kind: 'done' } | { kind: 'failed'; message: string };
+/**
+ * How the background read went: not done, done (the page has read again), the key refused (the read marked the
+ * connection, as the next page read shows), or failed with the words to show.
+ */
+type Outcome = { kind: 'none' } | { kind: 'done' } | { kind: 'refused' } | { kind: 'failed'; message: string };
 
 /**
- * The line beside the title: a refused key (Ruling R) with the way to Settings; while the read runs, "Reading …" (or,
- * with nothing kept, that Desk reads them now); after a failure, the kept totals' time, or with none kept the failure's
- * own words; else when the totals were read.
+ * The line beside the title: a refused key (Ruling R, or met by the background read: final wave S6) with the way to
+ * Settings; while the read runs, "Reading …" (or, with nothing kept, that Desk reads them now, and for someone who can't
+ * read them, that there are none yet: S6); after a failure, that the CRM couldn't be read with the kept totals' time
+ * when the block shows them, else the failure's own words (final wave F4); else when the totals were read.
  */
-function StatusLine({ crm, clock, reading, outcome }: { crm: OverviewCrm; clock: OverviewClock; reading: boolean; outcome: Outcome }) {
+function StatusLine({ crm, clock, reading, outcome, canRefresh }: {
+  crm: OverviewCrm; clock: OverviewClock; reading: boolean; outcome: Outcome; canRefresh: boolean;
+}) {
   const when = crm.readAt === null ? null : timeTodayIn(crm.readAt, clock.timeZone, clock.now);
-  if (crm.refused) {
+  if (crm.refused || outcome.kind === 'refused') {
     return (
       <p role="status" className="flex flex-wrap items-baseline gap-x-2 text-xs text-warn">
         <span>{COPY.CRM_KEY_REFUSED(crm.name)}</span>
@@ -100,20 +106,22 @@ function StatusLine({ crm, clock, reading, outcome }: { crm: OverviewCrm; clock:
     );
   }
   if (outcome.kind === 'failed') {
-    return <p role="status" className="text-xs text-warn">{when === null ? outcome.message : COPY.OVERVIEW_CRM_FAILED(crm.name, when)}</p>;
+    const shown = crm.won.total !== null && when !== null;
+    return <p role="status" className="text-xs text-warn">{shown ? COPY.OVERVIEW_CRM_FAILED(crm.name, when) : outcome.message}</p>;
   }
-  let text = when === null ? COPY.OVERVIEW_CRM_FIRST(crm.name) : COPY.OVERVIEW_CRM_READ_AT(when);
-  if (reading && when !== null) text = COPY.OVERVIEW_CRM_READING(crm.name);
+  let text: string;
+  if (when === null) text = canRefresh ? COPY.OVERVIEW_CRM_FIRST(crm.name) : COPY.OVERVIEW_CRM_NONE(crm.name);
+  else text = reading ? COPY.OVERVIEW_CRM_READING(crm.name) : COPY.OVERVIEW_CRM_READ_AT(when);
   return <p role="status" className="text-xs text-ink-3">{text}</p>;
 }
 
 /**
  * The block of a connected CRM. With `canRefresh` (whoever may run Read now, Ruling T; never while the key is refused,
  * Ruling R) and stale totals, it reads them in the background once per opening, as the Deals page's line does, then the
- * page reads again: a read that leaves them stale (Twenty's limit is 0) starts no other. A period's range that isn't kept
- * shows no lines at all (Review Focus 1): the owner sees "Reading …", others the kept time. [builder's call] A new period
- * is a new opening (the blocks start again), so it reads again when stale. Costs if wrong: one read per period switch
- * with Twenty.
+ * page reads again: a read that leaves them stale (a limit shorter than the read) starts no other. A period's range that
+ * isn't kept shows no lines at all (Review Focus 1): the owner sees "Reading …", others the kept time. [builder's call] A
+ * new period is a new opening (the blocks start again), so it reads again when stale. Costs if wrong: one read per
+ * period switch past the CRM's limit (Twenty's minute, Ruling X); within it, they are fresh.
  */
 function CrmNumbers({ crm, read, clock, readTotals }: { crm: OverviewCrm; read: OverviewRead; clock: OverviewClock; readTotals: ReadTotals }) {
   const router = useRouter();
@@ -124,7 +132,10 @@ function CrmNumbers({ crm, read, clock, readTotals }: { crm: OverviewCrm; read: 
     if (started.current || !due) return;
     started.current = true;
     readTotals().then((out) => {
-      if (!out.ok) return setOutcome({ kind: 'failed', message: out.message });
+      // A refused key is the key's line, as when the page reads it (S6); any other failure, the failure's.
+      if (!out.ok) {
+        return setOutcome(out.message === COPY.CRM_KEY_REFUSED(crm.name) ? { kind: 'refused' } : { kind: 'failed', message: out.message });
+      }
       // Read, or another read wrote them meanwhile: the page reads again, and the line stays as it is until it has them.
       startTransition(() => {
         setOutcome({ kind: 'done' });
@@ -138,7 +149,10 @@ function CrmNumbers({ crm, read, clock, readTotals }: { crm: OverviewCrm; read: 
   const reading = due && outcome.kind === 'none';
   const { undated } = crm;
   return (
-    <Block title={COPY.OVERVIEW_CRM_TITLE(crm.name)} aside={<StatusLine crm={crm} clock={clock} reading={reading} outcome={outcome} />}>
+    <Block
+      title={COPY.OVERVIEW_CRM_TITLE(crm.name)}
+      aside={<StatusLine crm={crm} clock={clock} reading={reading} outcome={outcome} canRefresh={read.canRefresh} />}
+    >
       {crm.won.total !== null && (
         // A size container, so a short list below a row keeps to the width the card shows (`ListRow`).
         <div className="@container overflow-x-auto">

@@ -40,11 +40,10 @@ function quarterStart(): string {
 }
 
 /**
- * A day this quarter has had: yesterday, or today on a quarter's first day. Yesterday, as the CRM read's today is UTC's
- * (an hour or two behind Berlin's after midnight) and a close date later than that is a problem. On a quarter's first
- * day, in its first hour or two in Berlin, the won deals would be such a problem: a run then fails.
+ * A day this quarter has had: today in Berlin. The CRM read and the totals both count in the owner's time zone (final
+ * wave F2), so a deal won today counts on both sides, after Berlin's midnight too.
  */
-const wonThisQuarter = (): string => (iso(-1) >= quarterStart() ? iso(-1) : iso(0));
+const wonThisQuarter = (): string => iso(0);
 /** A day in the middle of last quarter. */
 function wonLastQuarter(): string {
   const [year, month] = quarterStart().split('-').map(Number);
@@ -175,8 +174,10 @@ test.describe('the Overview with Twenty (hosted only: a company server reads the
     await expect(main(page).getByText(COPY.CRM_PROBLEMS_TITLE(TWENTY))).toBeVisible();
     await expect(main(page).getByText(COPY.CRM_PROBLEM_CLOSE_DATE(TWENTY, 'Lakeside deal'))).toBeVisible();
 
-    // The Overview: opening it reads Twenty's totals again (Twenty's are fresh only as they are read), then shows them.
-    const asked = () => twenty.requests.filter((r) => r.method === 'POST' && r.path === '/graphql').length;
+    // The Overview: opening it reads Twenty's totals (none are kept yet), then shows them. Only the totals' own requests
+    // count: Twenty's group-bys.
+    const asked = () => twenty.requests.filter((r) => r.method === 'POST' && r.path === '/graphql'
+      && typeof (r.body as { query?: unknown } | null)?.query === 'string' && (r.body as { query: string }).query.includes('opportunitiesGroupBy')).length;
     const before = asked();
     await page.goto('/overview');
     const block = crmBlock(page);

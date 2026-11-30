@@ -531,13 +531,15 @@ describe('readOverview', () => {
 
     /**
      * Twenty connected and matched (Northwind is crm-nw there): two partner deals, won this quarter and open, and a deal
-     * without a partner won this quarter. The match's first read brings the partner deals to the Deals file.
+     * without a partner won this quarter (or the deals given). The match's first read brings the partner deals to the
+     * Deals file. Without `facts`, no Company facts file is made.
      */
-    async function withCrm() {
-      const deps = await setup();
+    async function withCrm({ facts = true, deals }: { facts?: boolean; deals?: CrmDeal[] } = {}) {
+      const deps = facts ? await setup() : makeTestDeps({ companies: { u1: companyId, u2: 'co_bbbbbbbbbb' } });
+      if (!facts) await readPartners(deps, owner, { companyId });
       const crm = createFakeCrm({
         companies: [{ id: 'crm-nw', name: 'Northwind', website: '' }],
-        deals: [
+        deals: deals ?? [
           crmDeal('opp-won', { partnerCompanyIds: ['crm-nw'], stage: 'CUSTOMER', closeDate: '2026-10-10', amount: { value: 600, currency: 'EUR' } }),
           crmDeal('opp-open', { partnerCompanyIds: ['crm-nw'], stage: 'MEETING', amount: { value: 300, currency: 'EUR' } }),
           crmDeal('opp-direct', { stage: 'CUSTOMER', closeDate: '2026-10-05', amount: { value: 1400, currency: 'EUR' } }),
@@ -584,6 +586,24 @@ describe('readOverview', () => {
       expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: false, readAt: TEST_NOW });
       deps.clock = () => new Date(Date.parse(TEST_NOW) + 60_001).toISOString();
       expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: true, readAt: TEST_NOW });
+    });
+
+    it('gives the currency the totals count in, without Company facts too, and without a Desk deal', async () => {
+      // No Company facts file: the totals count in the starting currency, as the CRM's reads take it.
+      const bare = await withCrm({ facts: false });
+      value(await crmTotals(bare.deps, owner, { companyId }));
+      expect(await bare.deps.directory.companyFacts(companyId)).toBeNull();
+      expect(value(await readOverview(bare.deps, owner, { companyId })).dealsCurrency).toBe('EUR');
+
+      // Company facts in dollars, and no Desk deal (none in Twenty names a partner): the totals' values in dollars.
+      const { deps } = await withCrm({ deals: [crmDeal('opp-direct', { stage: 'CUSTOMER', closeDate: '2026-10-05', amount: { value: 1400, currency: 'USD' } })] });
+      const facts = value(await readCompanyFacts(deps, owner, { companyId })).value;
+      value(await saveCompanyFacts(deps, owner, { companyId, facts: { ...facts, currency: 'USD' }, base: facts, expectedUpdatedAt: facts.updatedAt || null }));
+      value(await crmTotals(deps, owner, { companyId }));
+      const read = value(await readOverview(deps, owner, { companyId }));
+      expect(read.overview.deals).toMatchObject({ open: [], won: [], lost: [] });
+      expect(read.overview.crm).toMatchObject({ won: { total: { deals: 1, value: 1400, otherCurrency: 0 } } });
+      expect(read.dealsCurrency).toBe('USD');
     });
 
     it('canRefresh only for the connection’s owner', async () => {
