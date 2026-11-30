@@ -200,7 +200,7 @@ function crmNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: s
   const age = kept.readAt === null ? Number.NaN : Date.parse(crm.now) - Date.parse(kept.readAt);
   const stale = wonTotal === null || !(age <= crm.freshMs);
   if (wonTotal === null || book === null) {
-    return { name: crm.name, readAt: kept.readAt, stale, won: noLines(), open: noLines(), otherCurrency: 0, undated: null };
+    return { name: crm.name, readAt: kept.readAt, stale, refused: crm.refused, won: noLines(), open: noLines(), otherCurrency: 0, undated: null };
   }
 
   const left = new Set(crmProblems(book).filter((p) => p.kind === 'stage' || p.kind === 'close_date').map((p) => p.crmDealId));
@@ -208,7 +208,7 @@ function crmNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: s
     .filter((d) => d.crmId !== null && !left.has(d.crmId))
     .sort((a, b) => byPartnerId(a.partnerId, b.partnerId) || a.id.localeCompare(b.id));
   return {
-    name: crm.name, readAt: kept.readAt, stale,
+    name: crm.name, readAt: kept.readAt, stale, refused: crm.refused,
     won: linesOf(held.filter((d) => d.status === 'won' && inRange(d.closedOn, range)), wonTotal),
     open: linesOf(held.filter((d) => d.status === 'open'), kept.open),
     otherCurrency: wonTotal.otherCurrency + (kept.open?.otherCurrency ?? 0),

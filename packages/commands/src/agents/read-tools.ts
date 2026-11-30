@@ -244,7 +244,8 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + '(deals, value in the company\'s currency, otherCurrency: deals in another currency, left out of the value) with the '
       + 'partner lines (partner, us, notSet), each with its deal ids, named in deals, their value and share of the CRM\'s value; '
       + 'undated counts the CRM\'s won deals with no close date or a later one, in no total; readAt is when the totals were '
-      + 'read, and stale says a read is due.',
+      + 'read, and stale says a read is due; refused says the CRM refused its key, so the totals stay as last read until a '
+      + 'person pastes a new key in Settings.',
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),

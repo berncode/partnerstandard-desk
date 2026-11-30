@@ -31,7 +31,8 @@ export interface OverviewRead {
   dealsCurrency: Currency | null;
   /**
    * Whether the reader may read the CRM's totals now (`crmTotals`): the connection is theirs and they may run it, as
-   * Read now (Ruling 3). False without a CRM block, for an agent, and for a viewer, who see the kept totals.
+   * Read now (Ruling 3). False without a CRM block, while its key is refused (Ruling R), for an agent, and for a viewer,
+   * who see the kept totals.
    */
   canRefresh: boolean;
 }
@@ -92,16 +93,18 @@ export const readOverview = ownCompanyOnly(async function readOverview(
 
 /**
  * The CRM the Overview's block is about (design "The Overview, with a CRM connected"): the company's connection when it
- * is the reader's, active and matched, named as the screens name it, fresh as long as its one limit says
- * (`CRM_TOTALS_FRESH_MS`, Ruling P: no key is needed, a team member reads it too). Its totals are the Deals file's, read
- * above. None without one: no block. A database read, no Google read.
+ * is the reader's, matched and not disconnected, named as the screens name it, fresh as long as its one limit says
+ * (`CRM_TOTALS_FRESH_MS`, Ruling P: no key is needed, a team member reads it too). A refused key keeps the block with the
+ * kept totals and says so, with nothing to refresh until a new key (Ruling R). Its totals are the Deals file's, read
+ * above. None without one, or disconnected: no block. A database read, no Google read.
  */
 async function crmOf(deps: Deps, actor: Actor, company: string): Promise<{ crm: OverviewInput['crm']; canRefresh: boolean }> {
   const connection = await deps.crmConnections.forCompany(company);
-  if (!connection || connection.userId !== actor.userId || connection.status !== 'active' || connection.matchedAt === null) return { crm: null, canRefresh: false };
+  if (!connection || connection.userId !== actor.userId || connection.status === 'off' || connection.matchedAt === null) return { crm: null, canRefresh: false };
+  const refused = connection.status === 'needs_key';
   return {
-    crm: { name: CRM_NAMES[connection.kind], freshMs: CRM_TOTALS_FRESH_MS[connection.kind], now: deps.clock() },
-    canRefresh: can(actor, 'crm.totals', { ownerUserId: actor.userId }),
+    crm: { name: CRM_NAMES[connection.kind], freshMs: CRM_TOTALS_FRESH_MS[connection.kind], now: deps.clock(), refused },
+    canRefresh: !refused && can(actor, 'crm.totals', { ownerUserId: actor.userId }),
   };
 }
 

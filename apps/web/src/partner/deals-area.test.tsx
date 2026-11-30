@@ -955,6 +955,8 @@ describe('DealsArea with a connected CRM', () => {
     const crmRead = read();
     renderPartner(ui(s, vi.fn(), crmRead), signed);
     await waitFor(() => expect(crmRead).toHaveBeenCalledTimes(1));
+    // The read on opening asks for no totals (Ruling Q).
+    expect(crmRead).toHaveBeenCalledWith();
     await waitFor(() => expect(s.load).toHaveBeenCalledTimes(2));
   });
 

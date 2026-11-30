@@ -56,10 +56,11 @@ export interface OverviewInput {
   today: IsoDate;
   period: OverviewPeriod;
   /**
-   * The connected CRM, matched and active; null without one. name: as the screen names it. freshMs: how long its totals
-   * stay fresh (`CrmTraits.totalsFreshMs`). now: the time the Overview is read. Its totals are the Deals file's.
+   * The connected CRM, matched and not disconnected; null without one. name: as the screen names it. freshMs: how long
+   * its totals stay fresh (`CrmTraits.totalsFreshMs`). now: the time the Overview is read. refused: the CRM refused its
+   * key, so nothing is read until a new one and the kept totals stay (Ruling R). Its totals are the Deals file's.
    */
-  crm: { name: string; freshMs: number; now: IsoDateTime } | null;
+  crm: { name: string; freshMs: number; now: IsoDateTime; refused: boolean } | null;
 }
 /**
  * Desk's deals the CRM holds that count in one of the CRM's totals, brought by one side. deals: their ids, in the Deals
@@ -80,6 +81,8 @@ export interface OverviewCrmTotal { total: CrmTotal | null; partner: OverviewCrm
  */
 export interface OverviewCrm {
   name: string;
+  /** The CRM refused its key (`OverviewInput.crm.refused`): the screen says so, beside the kept totals. */
+  refused: boolean;
   readAt: IsoDateTime | null;
   stale: boolean;
   won: OverviewCrmTotal;

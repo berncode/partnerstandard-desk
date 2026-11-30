@@ -6,10 +6,11 @@ import { MemoryFileStore } from './file-store';
 
 class MemoryDealBookStore extends MemoryFileStore<DealBook, DealBookChange> implements DealBookStore {
   /** The in-process lock of `exclusive`: the commands' tests use this store unwrapped and still meet it. */
-  private readonly lock = new MemoryFileLock();
+  private readonly lock: MemoryFileLock;
 
-  constructor() {
+  constructor(options: { lockWaitMs?: number }) {
     super({ apply: applyDealChange, applyMany: applyDealChanges });
+    this.lock = new MemoryFileLock(options.lockWaitMs === undefined ? {} : { waitMs: options.lockWaitMs });
   }
 
   async create(_owner: OwnerContext, companyId: string): Promise<CreatedFile> {
@@ -28,5 +29,5 @@ class MemoryDealBookStore extends MemoryFileStore<DealBook, DealBookChange> impl
   }
 }
 
-/** A Deals store in memory: for development, the demo and tests. */
-export const createMemoryDealBookStore = (): DealBookStore => new MemoryDealBookStore();
+/** A Deals store in memory: for development, the demo and tests. `lockWaitMs`: how long `exclusive` waits (10 seconds). */
+export const createMemoryDealBookStore = (options: { lockWaitMs?: number } = {}): DealBookStore => new MemoryDealBookStore(options);

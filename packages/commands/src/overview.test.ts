@@ -563,7 +563,7 @@ describe('readOverview', () => {
       const crm = read.overview.crm!;
       // Read at this very time: fresh, even with Twenty's limit of 0.
       expect(crm).toMatchObject({
-        name: 'Twenty', readAt: TEST_NOW, stale: false, otherCurrency: 0, undated: 0,
+        name: 'Twenty', readAt: TEST_NOW, stale: false, refused: false, otherCurrency: 0, undated: 0,
         won: { total: { deals: 2, value: 2000, otherCurrency: 0 } }, open: { total: { deals: 1, value: 300, otherCurrency: 0 } },
       });
       const book = await deps.dealBooks.read({ fileId: (await deps.directory.dealBook(companyId))!.fileId });
@@ -601,10 +601,16 @@ describe('readOverview', () => {
       expect(await refresh(member('viewer'))).toEqual(['Twenty', false]);
       expect(await refresh(member('partnerManager'))).toEqual(['Twenty', true]);
       expect(await refresh(member('admin'))).toEqual(['Twenty', true]);
-      // No block, and nothing to refresh, while the key is refused, before a match, when off, and without a CRM.
+      // A refused key (Ruling R): the block stays, with the kept totals, and says so; nothing to refresh.
+      value(await crmTotals(deps, owner, { companyId }));
       connection().status = 'needs_key';
-      expect(await refresh(owner)).toEqual([null, false]);
+      expect(await refresh(owner)).toEqual(['Twenty', false]);
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({
+        refused: true, readAt: TEST_NOW, won: { total: { deals: 2, value: 2000, otherCurrency: 0 } },
+      });
+      // No block, and nothing to refresh, before a match, when off, and without a CRM.
       connection().status = 'active';
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ refused: false });
       connection().matchedAt = null;
       expect(await refresh(owner)).toEqual([null, false]);
       connection().matchedAt = TEST_NOW;

@@ -21,6 +21,7 @@ const changeInput = z.object({ id: z.unknown(), patch: z.unknown(), expectedUpda
 const removeInput = z.object({ id: z.unknown(), inCrm: z.unknown().optional() }).strict();
 const recreateInput = z.object({}).strict();
 const pickTypeInput = z.object({ crmDealId: z.unknown(), partnerId: z.unknown() }).strict();
+const readNowInput = z.object({ totals: z.literal(true).optional() }).strict();
 const matchesInput = z.object({ website: z.unknown(), partnerId: z.unknown() }).strict();
 const earlierInput = z.object({ after: z.unknown().optional() }).strict();
 const linkInput = z.object({ dealId: z.unknown(), crmDealId: z.unknown() }).strict();
@@ -133,11 +134,17 @@ export async function dealsRecreate(input?: unknown): Promise<RemoteOutcome<Snap
 }
 
 /**
- * Reads the connected CRM once, now (no input): the Deals page's Read now, and its read when the page opens. A choice
- * CRM's choices are updated with it (Ruling 4), and the CRM's totals for the Overview read after it (Ruling E).
+ * Reads the connected CRM once, now: the Deals page's and the partner Deals tab's Read now (`{ totals: true }`), and
+ * their read when the page opens (no input). A choice CRM's choices are updated with it (Ruling 4). Only the button reads
+ * the CRM's totals for the Overview too (Rulings E and Q): a person pressed it.
  */
-export async function crmReadNow(): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
-  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId(), choices: true, totals: true })));
+export async function crmReadNow(input?: unknown): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
+  return asOwner(async ({ deps, actor, companyId }) => {
+    const parsed = readNowInput.safeParse(input ?? {});
+    if (!parsed.success) return refused(invalid());
+    const totals = parsed.data.totals === true ? { totals: true } : {};
+    return done(await crmSync(deps, actor, { companyId: await companyId(), choices: true, ...totals }));
+  });
 }
 
 /**

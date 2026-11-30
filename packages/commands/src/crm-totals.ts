@@ -18,7 +18,7 @@ import { dealsEntry, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownerTimeZone } from './map-shared';
 import { ownCompanyOnly } from './own-company';
-import { fromStore, invalid, NOT_FOUND_FILE, ok, record, type CommandResult } from './result';
+import { invalid, NOT_FOUND_FILE, ok, record, type CommandResult } from './result';
 import { logQuietly } from './shared';
 
 const totalsInput = z.object({ companyId: z.string().regex(/^co_[0-9a-z]{10}$/), force: z.boolean().optional() }).strict();
@@ -28,12 +28,18 @@ const SCOPE = 'crm-totals';
 
 /**
  * `work` while no other read or drop of this Deals file's totals runs (`DealBookStore.exclusive`, Ruling 4); a store
- * without the lock runs it at once. The lock not had within its wait: the store's answer (busy), and `work` doesn't run.
+ * without the lock runs it at once. The lock not had within its wait: `waited`, and `work` doesn't run.
  */
-async function oneAtATime<T>(deps: Deps, fileId: string, work: () => Promise<CommandResult<T>>): Promise<CommandResult<T>> {
+async function oneAtATime<T>(deps: Deps, fileId: string, work: () => Promise<CommandResult<T>>): Promise<CommandResult<T> | 'waited'> {
   if (!deps.dealBooks.exclusive) return work();
-  const out = await deps.dealBooks.exclusive({ fileId }, SCOPE, work);
-  return out.ok ? out : fromStore(out);
+  let ran = false;
+  const out = await deps.dealBooks.exclusive({ fileId }, SCOPE, () => {
+    ran = true;
+    return work();
+  });
+  // Once `work` ran, the answer is its own; before, only the lock's.
+  if (!ran) return 'waited';
+  return out as CommandResult<T>;
 }
 
 /**
@@ -78,7 +84,7 @@ export async function readTotals(
   // change seen while waiting tells its read from an older one. One that fails tells nothing.
   const seen = await bookOf(deps, company, entry.fileId);
   const seenAt = seen.ok ? keptTotalsOf(seen.snapshot.value).readAt : undefined;
-  return oneAtATime(deps, entry.fileId, async (): Promise<CommandResult<{ read: boolean }>> => {
+  const out = await oneAtATime(deps, entry.fileId, async (): Promise<CommandResult<{ read: boolean }>> => {
     const before = await bookOf(deps, company, entry.fileId);
     if (!before.ok) return before;
     const kept = keptTotalsOf(before.snapshot.value);
@@ -109,6 +115,8 @@ export async function readTotals(
     if (written.wrote) await record(deps, actor, 'crm.totals', entry.fileId, [connection.id]);
     return ok({ read: true });
   });
+  // Another read held the lock past its wait (Ruling S): it reads them, so this one read nothing, and that is no failure.
+  return out === 'waited' ? ok({ read: false }) : out;
 }
 
 /**
@@ -143,5 +151,5 @@ export async function forgetTotals(deps: Deps, actor: Actor, company: string, en
     const written = await writePlan(deps, actor, company, entry, dropTotals, stampOf(deps, actor));
     return written.ok ? ok(null) : written;
   });
-  if (!out.ok) logQuietly(deps, 'crm_totals_drop_failed', { connectionId, error: out.error });
+  if (out === 'waited' || !out.ok) logQuietly(deps, 'crm_totals_drop_failed', { connectionId, error: out === 'waited' ? 'unavailable' : out.error });
 }

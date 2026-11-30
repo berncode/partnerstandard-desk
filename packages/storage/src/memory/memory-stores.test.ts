@@ -65,6 +65,16 @@ describe('a Deals file in memory', () => {
     expect(peak).toBe(2);
   });
 
+  it('answers busy when the lock isn’t had within its wait, and runs nothing', async () => {
+    const store = createMemoryDealBookStore({ lockWaitMs: 10 });
+    const { fileId } = await store.create(owner, 'co_aaaaaaaaaa');
+    let ran = false;
+    const held = await store.exclusive!({ fileId }, 'crm-totals', async () =>
+      store.exclusive!({ fileId }, 'crm-totals', async () => { ran = true; }));
+    expect(held).toEqual({ ok: false, error: 'unavailable', message: COPY.BUSY_MESSAGE });
+    expect(ran).toBe(false);
+  });
+
   it('lets the next one in when the work throws', async () => {
     const store = createMemoryDealBookStore();
     const { fileId } = await store.create(owner, 'co_aaaaaaaaaa');

@@ -231,15 +231,21 @@ describe('the CRM on the Deals page', () => {
     expect(await crmReadNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 
-  it('crmReadNow reads the CRM’s totals too, for the Overview (Ruling E)', async () => {
+  it('crmReadNow reads the CRM’s totals too when the button asks, never on the page’s read when it opens (Rulings E, Q)', async () => {
     const partnerId = await partnerType('reseller');
     await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
     const saved = await connect();
-    // The full pass ran just now: only Read now asks for the totals.
+    // The full pass ran just now: only the button asks for the totals.
     await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: TEST_NOW, full: true });
     const totals = vi.spyOn(state.deps.fakeCrms.twenty, 'totals');
+    // The Deals page's and the partner Deals tab's read on opening.
     expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    expect(totals).not.toHaveBeenCalled();
+    // The Read now button.
+    expect(await crmReadNow({ totals: true })).toEqual({ ok: true, changed: 0, more: false });
     expect(totals).toHaveBeenCalledTimes(1);
+    expect(await crmReadNow({ totals: 'yes' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await crmReadNow({ companyId: 'co_bbbbbbbbbb' })).toMatchObject({ ok: false, error: 'invalid' });
     const read = await state.deps.dealBooks.read({ fileId: (await state.deps.directory.dealBook(COMPANY))!.fileId });
     expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals').map((r) => r.crmId)).toEqual([
       'open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28',

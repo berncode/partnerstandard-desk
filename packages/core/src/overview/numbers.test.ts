@@ -286,7 +286,7 @@ describe('overviewNumbers: deals', () => {
 
 describe('overviewNumbers: the CRM’s numbers', () => {
   /** HubSpot, matched and active; read 8 minutes before `now`, its limit 15 minutes. */
-  const CRM = { name: 'HubSpot', freshMs: 15 * 60 * 1000, now: '2026-11-28T06:20:00.000Z' };
+  const CRM = { name: 'HubSpot', freshMs: 15 * 60 * 1000, now: '2026-11-28T06:20:00.000Z', refused: false };
   const READ_AT = '2026-11-28T06:12:00.000Z';
   /** This quarter on TODAY. */
   const QUARTER = 'won:2026-10-01:2026-11-28';
@@ -329,7 +329,7 @@ describe('overviewNumbers: the CRM’s numbers', () => {
     }));
     const n = overviewNumbers(input({ book, deals, crm: CRM }));
     expect(n.crm).toEqual({
-      name: 'HubSpot', readAt: READ_AT, stale: false,
+      name: 'HubSpot', readAt: READ_AT, stale: false, refused: false,
       won: {
         total: { deals: 65, value: 1100000, otherCurrency: 2 },
         partner: { deals: ['d_w2', 'd_w6', 'd_w1'], value: 240000, share: 240000 / 1100000 },
@@ -396,7 +396,7 @@ describe('overviewNumbers: the CRM’s numbers', () => {
     }, yesterday));
     const empty = { total: null, partner: none, us: none, notSet: none };
     expect(overviewNumbers(input({ book, deals: old, crm: CRM })).crm).toEqual({
-      name: 'HubSpot', readAt: yesterday, stale: true, won: empty, open: empty, otherCurrency: 0, undated: null,
+      name: 'HubSpot', readAt: yesterday, stale: true, refused: false, won: empty, open: empty, otherCurrency: 0, undated: null,
     });
     // The last quarter is kept: shown, stale since read too long ago.
     const last = overviewNumbers(input({ book, deals: old, crm: CRM, period: 'last-quarter' })).crm!;
@@ -404,13 +404,24 @@ describe('overviewNumbers: the CRM’s numbers', () => {
     expect(last.open.partner).toEqual({ deals: ['d_2'], value: 200, share: 0.2 });
     // Never read: stale, with nothing.
     expect(overviewNumbers(input({ book, deals: crmBook(deals, []), crm: CRM })).crm).toEqual({
-      name: 'HubSpot', readAt: null, stale: true, won: empty, open: empty, otherCurrency: 0, undated: null,
+      name: 'HubSpot', readAt: null, stale: true, refused: false, won: empty, open: empty, otherCurrency: 0, undated: null,
     });
     // Fresh up to the CRM's limit, stale past it; Twenty's limit 0 is stale at once.
     const today = crmBook(deals, kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, { [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 } }));
     expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.000Z' } })).crm!.stale).toBe(false);
     expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.001Z' } })).crm!.stale).toBe(true);
-    expect(overviewNumbers(input({ book, deals: today, crm: { name: 'Twenty', freshMs: 0, now: '2026-11-28T06:12:00.001Z' } })).crm!.stale).toBe(true);
+    expect(overviewNumbers(input({ book, deals: today, crm: { name: 'Twenty', freshMs: 0, now: '2026-11-28T06:12:00.001Z', refused: false } })).crm!.stale).toBe(true);
+  });
+
+  it('keeps the kept totals beside a refused key, and says the key was refused (Ruling R)', () => {
+    const deals = crmBook([deal({ id: 'd_1', value: 200, crmId: 'c_1' })], kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, {
+      [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 },
+    }));
+    const n = overviewNumbers(input({ book, deals, crm: { ...CRM, refused: true } })).crm!;
+    expect(n).toMatchObject({ name: 'HubSpot', refused: true, readAt: READ_AT, stale: false, won: { total: { deals: 5, value: 1000, otherCurrency: 0 } } });
+    expect(n.open.partner).toEqual({ deals: ['d_1'], value: 200, share: 0.2 });
+    // Nothing kept yet: the block still says the key was refused.
+    expect(overviewNumbers(input({ book, deals: crmBook([], []), crm: { ...CRM, refused: true } })).crm).toMatchObject({ refused: true, readAt: null, stale: true });
   });
 
   it('under 1% is a ratio above 0 and below 0.01; no share when the CRM’s value is 0', () => {

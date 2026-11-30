@@ -1,5 +1,6 @@
 import { keptTotalsOf, type CrmDeal, type CrmTotalsQuery, type DealBook } from '@partner-desk/core';
 import { createFakeCrm } from '@partner-desk/core/crm-fake';
+import { createMemoryDealBookStore } from '@partner-desk/storage';
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
@@ -48,8 +49,9 @@ function value<T>(r: { ok: true; value: T } | { ok: false }): T {
 }
 
 /** A company with Northwind, Twenty (or HubSpot) connected and matched, events cleared, and a spy on the CRM's totals. */
-async function world({ kind = 'twenty' }: { kind?: 'twenty' | 'hubspot' } = {}) {
+async function world({ kind = 'twenty', lockWaitMs }: { kind?: 'twenty' | 'hubspot'; lockWaitMs?: number } = {}) {
   const deps = makeTestDeps({ companies: { u1: companyId } });
+  if (lockWaitMs !== undefined) deps.dealBooks = createMemoryDealBookStore({ lockWaitMs });
   const crm = createFakeCrm({ kind, companies: [{ id: 'crm-nw', name: 'Northwind', website: 'northwind.example' }], deals: kind === 'twenty' ? DEALS : [] });
   deps.crmFor = () => crm;
   await readPartners(deps, owner, { companyId });
@@ -214,6 +216,24 @@ describe('crmTotals', () => {
     expect(both.map((out) => value(out).read)).toEqual([true, false]);
     expect(w.totals).toHaveBeenCalledTimes(1);
     expect(keptTotalsOf(await bookOf(w)).readAt).toBe(after(60_000));
+  });
+
+  it('a read that waits past the lock’s wait for another read answers that it read nothing, not a failure (Ruling S)', async () => {
+    const w = await world({ lockWaitMs: 20 });
+    value(await read(w));
+    const before = await totalsRows(w);
+    w.totals.mockClear();
+    w.deps.events.events.length = 0;
+    // Another read holds the lock longer than the wait: this one gives up quietly; the screen shows the kept totals.
+    let answer: unknown;
+    await w.deps.dealBooks.exclusive!({ fileId: w.fileId }, 'crm-totals', async () => {
+      w.deps.clock = () => after(60_000);
+      answer = await read(w, { force: true });
+    });
+    expect(answer).toEqual({ ok: true, value: { read: false } });
+    expect(w.totals).not.toHaveBeenCalled();
+    expect(await totalsRows(w)).toEqual(before);
+    expect(w.deps.events.events).toEqual([]);
   });
 
   it('a failed read keeps the kept rows', async () => {

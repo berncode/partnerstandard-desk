@@ -305,6 +305,7 @@ describe('the read tools', () => {
     expect(description).toContain('crm');
     expect(description).toMatch(/won deals in the period and its open deals today/);
     expect(description).toMatch(/partner lines \(partner, us, notSet\), each with its deal ids/);
+    expect(description).toContain('refused says the CRM refused its key');
     expect(description).not.toContain('\u2014');
   });
 
