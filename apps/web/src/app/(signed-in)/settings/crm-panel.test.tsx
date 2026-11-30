@@ -82,7 +82,8 @@ describe('CrmPanel', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('HubSpot'))).toBeTruthy();
-    expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('HubSpot'))).toBeTruthy();
+    // The field by the name Desk makes, as no look at HubSpot has said another yet (fix wave F5).
+    expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('HubSpot', COPY.HUBSPOT_FIELD_LABEL))).toBeTruthy();
     expect(screen.queryByText(/Twenty/)).toBeNull();
     cleanup();
 
@@ -183,7 +184,7 @@ describe('CrmPanel', () => {
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty, COPY.TWENTY_FIELD_LABEL))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeNull();
   });
 
@@ -195,7 +196,7 @@ describe('CrmPanel', () => {
     render(<CrmPanel admin connection={null} />);
     await fillAndConnect(user);
     expect(await screen.findByText(COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty))).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE(CRM_NAMES.twenty, COPY.TWENTY_FIELD_LABEL))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_FIELD)).toBeNull();
     expect((screen.getByLabelText(COPY.CRM_PREVIEW_LOST) as HTMLInputElement).checked).toBe(false);
     await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }));
@@ -414,7 +415,7 @@ describe('CrmPanel', () => {
       await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
       const dialog = within(await screen.findByRole('dialog'));
       expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
-      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty'))).toBeTruthy();
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty', COPY.TWENTY_FIELD_LABEL))).toBeTruthy();
       await user.click(dialog.getByRole('button', { name: COPY.CANCEL }));
       expect(disconnect).not.toHaveBeenCalled();
       expect(screen.getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
@@ -464,7 +465,7 @@ describe('CrmPanel', () => {
       await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
       const dialog = within(await screen.findByRole('dialog'));
       expect(dialog.getByText(COPY.CRM_DISCONNECT_TITLE('Twenty'))).toBeTruthy();
-      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty'))).toBeTruthy();
+      expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('Twenty', COPY.TWENTY_FIELD_LABEL))).toBeTruthy();
       await user.click(dialog.getByRole('button', { name: COPY.CRM_DISCONNECT }));
       expect(await screen.findByText(COPY.CRM_OFF('Twenty'))).toBeTruthy();
       expect(disconnect).toHaveBeenCalledTimes(1);

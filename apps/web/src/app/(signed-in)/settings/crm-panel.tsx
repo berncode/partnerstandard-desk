@@ -4,13 +4,12 @@
 // preview what is added to it, match the pipelines (HubSpot), the stages and the partners, then a summary. Every call
 // goes through a server action; the key is typed once and never comes back. Every text names the CRM picked or
 // connected; HubSpot's own steps are drawn by crm-hubspot.tsx.
-import { COPY, CRM_NAMES, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
+import { COPY, CRM_NAMES, crmUnreachable, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import type { CrmCandidates, CrmFirstRead } from '@partner-desk/commands';
 import type { CrmChoice, CrmCompany, CrmKind, CrmPipeline, CrmSetup } from '@partner-desk/core';
 import { Search } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { crmUnreachable } from '@/deals/crm-info';
 import { Field, fieldControl } from '@/markets/fields';
 import { Button } from '@/ui/button';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
@@ -107,6 +106,11 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
    * has Lost in every pipeline: its preview is for the field only.
    */
   const needsPreview = (found: CrmSetup) => found.partnerLink !== 'present' || (!hub && !found.lostStage && !lostAsked.current);
+  /**
+   * The deal field Desk uses, by its name (fix wave F5): Twenty's Partner; HubSpot's as its last look found it, else
+   * the one Desk makes (the panel hasn't looked at HubSpot yet, as when it opens on the summary).
+   */
+  const fieldLabel = (of: CrmKind) => (of === 'hubspot' ? setup?.partnerField?.label || COPY.HUBSPOT_FIELD_LABEL : COPY.TWENTY_FIELD_LABEL);
   /** The stages to match, by pipeline: HubSpot's of the ticked pipelines only. */
   const groups = stageGroups(stages, hub ? pipelines : null, pipelinePick.ticked);
   const shownStages = groups.flatMap((group) => group.stages);
@@ -137,7 +141,8 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       setPartnerChoice({});
       setSearched({});
       setFoundNone(new Set());
-      // HubSpot: the pipelines as saved, else as proposed (every one ticked, the first for new deals); the step its field asks for.
+      // HubSpot: the pipelines as saved, else as proposed (its own pipeline ticked and for new deals); the step its field
+      // asks for.
       setPipelines(out.pipelines);
       setPipelinePick(out.pipelines.length > 0 ? out.current.pipelines : { ticked: [], forNew: null });
       setPipelinesError(null);
@@ -386,7 +391,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
     }
   });
   const askDisconnect = (
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} busy={busy} title={COPY.CRM_DISCONNECT_TITLE(connectedName)} text={COPY.CRM_DISCONNECT_TEXT(connectedName)}
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} busy={busy} title={COPY.CRM_DISCONNECT_TITLE(connectedName)} text={COPY.CRM_DISCONNECT_TEXT(connectedName, fieldLabel(connectedKind ?? kind))}
       action={COPY.CRM_DISCONNECT} onConfirm={disconnect} />
   );
 
@@ -437,7 +442,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
           <p className="text-sm text-ink-2">{COPY.CRM_FIELD_WRONG}</p>
         ) : (
           <>
-            <p className="text-sm text-ink-2">{setup?.partnerLink === 'present' ? COPY.CRM_FIELD_THERE(name) : COPY.CRM_PREVIEW_FIELD}</p>
+            <p className="text-sm text-ink-2">{setup?.partnerLink === 'present' ? COPY.CRM_FIELD_THERE(name, fieldLabel(kind)) : COPY.CRM_PREVIEW_FIELD}</p>
             {!setup?.lostStage && (
               <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input type="checkbox" checked={lostStage} onChange={(e) => setLostStage(e.target.checked)} />
@@ -459,7 +464,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
   if (step === 'match') {
     return (
       <div className="space-y-4">
-        <p className="text-[13px] text-ink-3">{COPY.CRM_FIELD_THERE(name)}</p>
+        <p className="text-[13px] text-ink-3">{COPY.CRM_FIELD_THERE(name, fieldLabel(kind))}</p>
         {hub && <HubSpotPipelines pipelines={pipelines} pick={pipelinePick} error={pipelinesError} onTick={tick} onForNew={pickForNew} />}
         <section aria-labelledby="crm-stages-heading" className="space-y-2">
           <h3 id="crm-stages-heading" className="text-sm font-medium">{COPY.CRM_STAGES_TITLE}</h3>
@@ -539,7 +544,8 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
 
   return (
     <form noValidate className="space-y-3" onSubmit={(event) => { event.preventDefault(); connect(); }}>
-      <p className="text-sm text-ink-2">{off ? COPY.CRM_OFF(connectedName) : COPY.CRM_INTRO}</p>
+      {/* Disconnected: HubSpot's own words, a Service Key of the same account; Twenty's, its address (fix wave F6). */}
+      <p className="text-sm text-ink-2">{off ? (connectedKind === 'hubspot' ? COPY.HUBSPOT_OFF : COPY.CRM_OFF(connectedName)) : COPY.CRM_INTRO}</p>
       {message}
       <div className="grid max-w-md gap-3">
         <fieldset className="grid content-start gap-1">

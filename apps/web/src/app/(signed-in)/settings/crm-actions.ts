@@ -4,7 +4,7 @@
 // Each action acts for the signed-in person, on their own company only: the company id comes from the session, never
 // from the input. The key goes in once, on connect, and is never sent back.
 import {
-  crmCandidates, crmConnect, crmDisconnect, crmMatch, crmSearchCompanies, crmSetUp, crmStatus, crmSync, type CrmCandidates, type CrmFirstRead,
+  crmCandidates, crmConnect, crmDisconnect, crmMatch, crmSearchCompanies, crmSetUp, crmSync, type CrmCandidates, type CrmFirstRead,
 } from '@partner-desk/commands';
 import type { CrmCompany, CrmSetup } from '@partner-desk/core';
 import type { RemoteOutcome } from '@/editor/remote';
@@ -16,19 +16,11 @@ const fields = (input: unknown): Record<string, unknown> => (typeof input === 'o
 /**
  * Connects the CRM (Twenty: `{ kind, baseUrl, key }`; HubSpot: `{ kind, key }`): the key is checked before it is kept.
  * Answers what the CRM has, for the preview, and whether the connection is matched (a new key at the same address keeps
- * its match). For HubSpot also its `home`, where the account opens: its address, which nobody typed, read back from our
- * records (`crmStatus`) for the summary; left out when that read fails, and the next visit shows it.
+ * its match). For HubSpot also its `home`, where the account opens: its address, which nobody typed, as the connect
+ * answers it (F8: no second read, which could fail after the connection was saved).
  */
 export async function crmConnectAction(input: unknown): Promise<RemoteOutcome<{ setup: CrmSetup; matched: boolean; home?: string }>> {
-  return asOwner(async ({ deps, actor, companyId }) => {
-    const company = await companyId();
-    const given = fields(input);
-    const out = await crmConnect(deps, actor, { ...given, companyId: company });
-    if (!out.ok || given.kind !== 'hubspot') return done(out);
-    const status = await crmStatus(deps, actor, { companyId: company });
-    const home = status.ok ? status.value.connection?.baseUrl : undefined;
-    return done({ ok: true as const, value: { ...out.value, ...(home ? { home } : {}) } });
-  });
+  return asOwner(async ({ deps, actor, companyId }) => done(await crmConnect(deps, actor, { ...fields(input), companyId: await companyId() })));
 }
 
 /**

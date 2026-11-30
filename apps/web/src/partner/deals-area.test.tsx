@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
 import { toast } from 'sonner';
 
-const { DealsArea } = await import('./deals-area');
+const { DealsArea, checkDealPatch } = await import('./deals-area');
 const { AccessProvider } = await import('./access-context');
 const { renderPartner } = await import('./test-harness');
 const { StorageProvider } = await import('@/storage-context');
@@ -93,6 +93,17 @@ const rowOf = async (customer: string) => {
 };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('checkDealPatch', () => {
+  it('refuses a field the connected CRM holds in that CRM’s name, Twenty when none is given, and changes it when none is connected (fix wave F7)', () => {
+    const fromCrm = deal({ crmId: 'hub-1' });
+    expect(checkDealPatch(fromCrm, { value: 5 }, false, CRM_NAMES.hubspot)).toEqual({
+      ok: false, message: COPY.CRM_HELD(CRM_NAMES.hubspot), fieldErrors: { value: COPY.CRM_HELD(CRM_NAMES.hubspot) },
+    });
+    expect(checkDealPatch(fromCrm, { value: 5 })).toMatchObject({ ok: false, message: COPY.CRM_HELD(CRM_NAMES.twenty) });
+    expect(checkDealPatch(fromCrm, { value: 5 }, true, CRM_NAMES.hubspot)).toMatchObject({ ok: true, deal: { value: 5 } });
+  });
+});
 
 describe('DealsArea: when it shows', () => {
   it('shows for a signed partner type, even with no deal yet', async () => {

@@ -14,12 +14,11 @@ import {
   dayLabel, registrationConflicts, DECLINE_REASONS, REGISTRATION_NOTE_MAX,
   type CrmKind, type Currency, type Deal, type DealBook, type DeclineReason, type Registration, type RegistrationRules,
 } from '@partner-desk/core';
-import { COPY, DEAL_STATUS_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
+import { COPY, crmUnreachable, DEAL_STATUS_LABELS, DECLINE_REASON_LABELS, REGISTRATION_STATE_LABELS } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import type { Snapshot } from '@partner-desk/storage';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { crmUnreachable } from '@/deals/crm-info';
 import { dealValue } from '@/deals/deal-row';
 import type { DealPartner } from '@/deals/deals-page';
 import { registeredBy, type DealPerson } from '@/deals/registration-rows';

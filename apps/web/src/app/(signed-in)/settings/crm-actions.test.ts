@@ -47,6 +47,23 @@ describe('crmConnectAction', () => {
       ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot'), fieldErrors: { key: COPY.CRM_KEY_REFUSED('HubSpot') },
     });
   });
+
+  it('takes the home from the connect itself: no second read that could turn a saved connection into a failure (fix wave F8)', async () => {
+    await readPartners(state.deps, anna, { companyId: COMPANY });
+    // Our records answer the connect's own look, then fail: a read after the connect would throw.
+    const forCompany = state.deps.crmConnections.forCompany.bind(state.deps.crmConnections);
+    let reads = 0;
+    state.deps.crmConnections.forCompany = async (company) => {
+      reads += 1;
+      if (reads > 1) throw new Error('the store failed');
+      return forCompany(company);
+    };
+    expect(await crmConnectAction({ kind: 'hubspot', key: 'pat-eu1-key-1234' })).toEqual({
+      ok: true, setup: expect.objectContaining({ partnerLink: 'missing' }), matched: false, home: 'https://app.hubspot.com/contacts/1234567',
+    });
+    expect(reads).toBe(1);
+    expect(state.deps.crmConnections.rows).toEqual([expect.objectContaining({ kind: 'hubspot', baseUrl: 'https://app.hubspot.com/contacts/1234567' })]);
+  });
 });
 
 describe('crmSyncAction', () => {

@@ -27,7 +27,7 @@ afterEach(() => {
 
 const HOME = 'https://app-eu1.hubspot.com/contacts/1234567';
 const KEY = 'pat-eu1-test-key-9876';
-const PIPELINES = [{ id: 'default', label: 'Sales Pipeline', position: 0 }, { id: '9001', label: 'Renewals', position: 1 }];
+const PIPELINES = [{ id: 'default', label: 'Sales Pipeline', position: 0, isDefault: true }, { id: '9001', label: 'Renewals', position: 1 }];
 /** HubSpot's stage values are the pipeline's id and the stage's: never shown, only their labels. Both pipelines have a Closed Won. */
 const STAGES = [
   { value: 'default:appointmentscheduled', label: 'Appointment Scheduled', position: 0, pipelineId: 'default', outcome: 'open' as const },
@@ -52,7 +52,8 @@ const found = (over: Partial<{
   ok: true as const, setup: hubSetup('present', over.field ?? OURS), pipelines: PIPELINES, stages: STAGES,
   proposed: PROPOSED as Record<string, 'registered' | 'won' | 'lost' | null>, partnerStep: over.partnerStep ?? 'none' as const, choices: over.choices ?? [],
   partners: (over.partners ?? []) as never,
-  current: { stages: {}, partners: over.partnersNow ?? {}, pipelines: over.pipelines ?? { ticked: ['default', '9001'], forNew: 'default' } } as never,
+  // Before a match the command proposes HubSpot's own pipeline only, ticked and for new deals (Ruling 29).
+  current: { stages: {}, partners: over.partnersNow ?? {}, pipelines: over.pipelines ?? { ticked: ['default'], forNew: 'default' } } as never,
   more: false,
 });
 const hubConnection = (over: Partial<{ status: 'active' | 'needs_key' | 'off'; matched: boolean }> = {}) => ({
@@ -97,7 +98,7 @@ describe('CrmPanel with HubSpot', () => {
     await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP('HubSpot') }));
     expect(await screen.findByText(COPY.CRM_STAGES_TITLE)).toBeTruthy();
     expect(setUp).toHaveBeenCalledWith({ lostStage: false, field: { make: 'Partner' } });
-    expect(screen.getByText(COPY.CRM_FIELD_THERE('HubSpot'))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE('HubSpot', 'Partner'))).toBeTruthy();
   });
 
   it('Desk’s own field there already: no preview, straight to the pipelines and stages', async () => {
@@ -107,7 +108,7 @@ describe('CrmPanel with HubSpot', () => {
     render(<CrmPanel admin connection={null} />);
     await pickHubSpotAndConnect(user);
     expect(await screen.findByText(COPY.HUBSPOT_PIPELINES_TITLE)).toBeTruthy();
-    expect(screen.getByText(COPY.CRM_FIELD_THERE('HubSpot'))).toBeTruthy();
+    expect(screen.getByText(COPY.CRM_FIELD_THERE('HubSpot', 'Partner'))).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_PREVIEW_TITLE('HubSpot'))).toBeNull();
     expect(setUp).not.toHaveBeenCalled();
   });
@@ -170,12 +171,34 @@ describe('CrmPanel with HubSpot', () => {
 
   it('no partner yet: HubSpot can’t make an empty dropdown, and the line says so', async () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('missing'), matched: false });
-    setUp.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.HUBSPOT_NO_PARTNERS, fieldErrors: { field: COPY.HUBSPOT_NO_PARTNERS } });
+    setUp.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.HUBSPOT_NO_PARTNERS('Partner'), fieldErrors: { field: COPY.HUBSPOT_NO_PARTNERS('Partner') } });
     const user = userEvent.setup();
     render(<CrmPanel admin connection={null} />);
     await pickHubSpotAndConnect(user);
     await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP('HubSpot') }));
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', COPY.HUBSPOT_NO_PARTNERS);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', COPY.HUBSPOT_NO_PARTNERS('Partner'));
+  });
+
+  it('names the field by the name typed: on the match step and in Disconnect’s question (fix wave F5)', async () => {
+    const dealSource: FieldOf = { name: 'partnerstandard_desk_partner', label: 'Deal source', ours: true };
+    connect.mockResolvedValue({ ok: true, setup: hubSetup('theirs', THEIRS), matched: false });
+    setUp.mockResolvedValue({ ok: true, setup: hubSetup('present', dealSource) });
+    candidates.mockResolvedValue(found({ field: dealSource }));
+    match.mockResolvedValue({ ok: true, firstRead: { deals: 0, problems: 0 } });
+    const user = userEvent.setup();
+    render(<CrmPanel admin connection={null} />);
+    await pickHubSpotAndConnect(user);
+    await user.click(await screen.findByRole('radio', { name: COPY.HUBSPOT_FIELD_MAKE }));
+    await user.type(screen.getByLabelText(COPY.HUBSPOT_FIELD_NAME), 'Deal source');
+    await user.click(screen.getByRole('button', { name: COPY.CRM_SET_UP('HubSpot') }));
+    expect(await screen.findByText(COPY.CRM_FIELD_THERE('HubSpot', 'Deal source'))).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_FIELD_THERE('HubSpot', 'Partner'))).toBeNull();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_STAGES_SAVE }));
+    await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
+    expect(await screen.findByText(COPY.CRM_CONNECTED('HubSpot'))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: COPY.CRM_DISCONNECT }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(COPY.CRM_DISCONNECT_TEXT('HubSpot', 'Deal source'))).toBeTruthy();
   });
 
   it('ticks pipelines and shows only their stages', async () => {
@@ -244,10 +267,8 @@ describe('CrmPanel with HubSpot', () => {
     await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
     const pipelines = within(screen.getByRole('region', { name: COPY.HUBSPOT_PIPELINES_TITLE }));
     expect(await pipelines.findByText(COPY.HUBSPOT_PIPELINES_NONE)).toBeTruthy();
-    // Both ticked, as HubSpot proposes before a match, the first for new deals.
-    expect(match.mock.calls[0]?.[0]).toMatchObject({
-      pipelines: [{ crmId: 'default', crmName: 'Sales Pipeline', forNew: true }, { crmId: '9001', crmName: 'Renewals', forNew: false }],
-    });
+    // As proposed before a match: HubSpot's own pipeline only, for new deals (Ruling 29).
+    expect((match.mock.calls[0]?.[0] as { pipelines: unknown }).pipelines).toEqual([{ crmId: 'default', crmName: 'Sales Pipeline', forNew: true }]);
   });
 
   it('matches partners to the account’s choices, New choice first', async () => {
@@ -316,7 +337,9 @@ describe('CrmPanel with HubSpot', () => {
   it('the other CRM picked on the form starts from its own fields: no HubSpot home as Twenty’s address, no key carried over', async () => {
     const user = userEvent.setup();
     render(<CrmPanel admin connection={hubConnection({ status: 'off', matched: true })} />);
-    expect(screen.getByText(COPY.CRM_OFF('HubSpot'))).toBeTruthy();
+    // HubSpot's own words: a Service Key of the same account, no address (fix wave F6).
+    expect(screen.getByText(COPY.HUBSPOT_OFF)).toBeTruthy();
+    expect(screen.queryByText(COPY.CRM_OFF('HubSpot'))).toBeNull();
     await user.type(screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL), KEY);
     await user.click(screen.getByRole('radio', { name: 'Twenty' }));
     expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe('');

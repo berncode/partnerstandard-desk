@@ -69,7 +69,7 @@ export function ReviewDealsArea({ change }: { change: ChangeDeal }) {
     if (!before || busy.has(before.id)) return { ok: false, message: COPY.GONE };
     // What core's rules refuse is said before anything is sent, as on the deal's row: a next step keeps its text in its
     // box and says why there.
-    const checked = checkDealPatch(before, patch, section.crmOff);
+    const checked = checkDealPatch(before, patch, section.crmOff, section.crmKind === null ? undefined : CRM_NAMES[section.crmKind]);
     if (!checked.ok) return checked;
     const id = before.id;
     setBusy((all) => new Set(all).add(id));
