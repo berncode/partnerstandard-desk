@@ -804,6 +804,7 @@ function slowCrm(crm: CrmAdapter, clock: { at: number }, ms: number): CrmAdapter
     deal: (id, d) => slow(d, () => crm.deal(id)),
     partnerDealIds: (d) => slow(d, () => crm.partnerDealIds()),
     dealsAt: (companyId, d) => slow(d, () => crm.dealsAt(companyId)),
+    totals: (query, d) => slow(d, () => crm.totals(query)),
     createCompany: (input, d) => slow(d, () => crm.createCompany(input)),
     createDeal: (input, d) => slow(d, () => crm.createDeal(input)),
     setPartner: (dealId, partner, d) => slow(d, () => crm.setPartner(dealId, partner)),

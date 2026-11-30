@@ -7,7 +7,7 @@ import { copyChoice, putChoices, sameChoices, sameFieldLabel } from './choice-me
 import {
   pipelineStageValue, type CrmAccountField, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeal,
   type CrmDealAt, type CrmError, type CrmFailure, type CrmKind, type CrmResult, type CrmSeeder, type CrmSetup, type CrmStage,
-  type CrmTraits,
+  type CrmTotal, type CrmTraits,
 } from './contract';
 
 export interface FakeCrmControls extends CrmSeeder {
@@ -59,9 +59,10 @@ const DESK_FIELD = 'partnerstandard_desk_partner';
 /** The right to change deal properties, as HubSpot names it. */
 const MODEL_RIGHT = 'crm.schemas.deals.write';
 
+/** The fake adds up its deals at once: its totals are never kept, unless the seed says (`totalsFreshMs`). */
 const TRAITS: Record<CrmKind, CrmTraits> = {
-  twenty: { partners: 'companies', trashInChanges: true, uniqueWebsites: true },
-  hubspot: { partners: 'choices', trashInChanges: false, uniqueWebsites: false },
+  twenty: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 },
+  hubspot: { partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 0 },
 };
 
 /** A search's words and answers at most, as the contract says. */
@@ -100,11 +101,13 @@ export function createFakeCrm(
     accountField?: CrmAccountField;
     /** As HubSpot: the account's currencies. Given, a deal in another one is refused; not given, any is taken. */
     currencies?: string[];
+    /** How long its totals stay fresh (`CrmTraits.totalsFreshMs`): 0 when not given. */
+    totalsFreshMs?: number;
   } = {},
 ): CrmAdapter & FakeCrmControls {
   const kind = seed.kind ?? 'twenty';
   const hubspot = kind === 'hubspot';
-  const traits = TRAITS[kind];
+  const traits = { ...TRAITS[kind], ...(seed.totalsFreshMs === undefined ? {} : { totalsFreshMs: seed.totalsFreshMs }) };
   const stages = (seed.stages ?? (hubspot ? HUBSPOT_STAGES : TWENTY_STAGES)).map((stage) => ({ ...stage }));
   const companies = new Map<string, CrmCompany>();
   const trashedCompanies = new Set<string>();
@@ -312,6 +315,24 @@ export function createFakeCrm(
     dealsAt: (companyId) => answer(() => {
       const mine = [...deals.values()].filter((deal) => deal.deletedAt === null && deal.company?.id === companyId).sort((a, b) => compare(b, a));
       return ok(mine.slice(0, DEALS_AT_MAX).map((deal): CrmDealAt => ({ ...copyDeal(deal), partnerName: partnerNameOf(deal) })));
+    }),
+    totals: (query) => answer(() => {
+      const currency = query.currency.toUpperCase();
+      const sum = (counted: CrmDeal[]): CrmTotal => ({
+        deals: counted.length,
+        value: counted.reduce((total, deal) => total + (deal.amount !== null && deal.amount.currency.toUpperCase() === currency ? deal.amount.value : 0), 0),
+        otherCurrency: counted.filter((deal) => deal.amount !== null && deal.amount.currency.toUpperCase() !== currency).length,
+      });
+      // Never a deal in the trash. A won deal is dated when its close date is today or before.
+      const kept = [...deals.values()].filter((deal) => deal.deletedAt === null);
+      const won = kept.filter((deal) => query.wonStages.includes(deal.stage));
+      const dated = ({ closeDate }: CrmDeal) => closeDate !== null && closeDate <= query.today;
+      const between = ({ closeDate }: CrmDeal, from: string, to: string) => closeDate !== null && closeDate >= from && closeDate <= to;
+      return ok({
+        won: Object.fromEntries(query.ranges.map((range) => [range.key, sum(won.filter((deal) => dated(deal) && between(deal, range.from, range.to)))])),
+        open: sum(kept.filter((deal) => query.openStages.includes(deal.stage))),
+        undated: won.filter((deal) => !dated(deal)).length,
+      });
     }),
     createCompany: (input) => answer(() => {
       const domain = domainOf(input.website);

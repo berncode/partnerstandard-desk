@@ -416,8 +416,9 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   return {
     kind: 'twenty',
     // A deal names its partner by a company (the field Partner); Twenty lists its trash in its changes, and refuses a
-    // second company with one website (live check).
-    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true },
+    // second company with one website (live check). Its totals stay fresh 15 minutes until Desk asks Twenty for its own
+    // sums.
+    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 15 * 60_000 },
 
     async check(deadline) {
       const left = leftOf(deadline);
@@ -746,6 +747,11 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       const out = await restRaw('DELETE', `/rest/opportunities/${encodeURIComponent(dealId)}?soft_delete=true`, undefined, undefined, leftOf(deadline));
       if (!out.ok) return out;
       return succeeded(out.value) ? ok(null) : failureOf(out.value);
+    },
+
+    // Not read from Twenty yet.
+    async totals() {
+      return unreachable();
     },
 
     dealUrl: (id) => `${typed}/object/opportunity/${encodeURIComponent(id)}`,

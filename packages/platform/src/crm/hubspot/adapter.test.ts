@@ -133,7 +133,7 @@ describe('the HubSpot adapter', () => {
     expect(await adapter.check()).toEqual({ ok: true, value: { version: '2026-09', home: HOME } });
     expect(adapter.dealUrl('19')).toBe(`${HOME}/record/0-3/19`);
     expect(adapter.kind).toBe('hubspot');
-    expect(adapter.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false });
+    expect(adapter.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 15 * 60_000 });
     // The key's rights from its own body, the only place it goes besides the header.
     expect(seen.find((s) => s.call === TOKEN_INFO)?.body).toEqual({ tokenKey: 'replay-key' });
 

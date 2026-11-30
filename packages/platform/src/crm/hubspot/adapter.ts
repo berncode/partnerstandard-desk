@@ -703,8 +703,9 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
   return {
     kind: 'hubspot',
     // A deal names its partner by a choice; HubSpot's search never shows a deleted deal, and takes a second company with
-    // one domain (live check).
-    traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false },
+    // one domain (live check). It counts in one search but sums only by paging through deals: its totals stay fresh 15
+    // minutes (live check).
+    traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 15 * 60_000 },
     choices,
 
     /** The account's currencies, read once with the account (Ruling 11): asked before anything is written (Ruling 33). */
@@ -994,6 +995,11 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const out = await call('DELETE', `${DEALS}/${encodeURIComponent(dealId)}`, undefined, leftOf(deadline));
       if (!out.ok) return out;
       return succeeded(out.value) ? ok(null) : failureOf(out.value);
+    },
+
+    // Not read from HubSpot yet.
+    async totals() {
+      return unreachable();
     },
 
     dealUrl: (id) => `${home}/record/0-3/${encodeURIComponent(id)}`,
