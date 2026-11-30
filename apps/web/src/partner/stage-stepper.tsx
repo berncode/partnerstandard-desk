@@ -17,20 +17,20 @@ import { SignDialog } from './sign-dialog';
 import { formatDate } from '@/partners/partners-model';
 import { hypothesisHolds, pastRecruitment, stageBoxes, stepperHint, stepPills, type Place, type StepPill } from './partner-model';
 
-const PILL = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50';
+const PILL = 'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11.5px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50';
 const PILL_PLACE: Record<Place, string> = {
-  current: 'cursor-default border-brand bg-brand-soft text-brand-strong',
-  done: 'border-line text-ink-2 hover:border-ink-3',
-  later: 'border-dashed border-line text-ink-3 hover:border-ink-3',
+  current: 'cursor-default border-brand-border bg-brand-soft font-semibold text-brand-strong',
+  done: 'border-line bg-surface text-ink-2 hover:border-line-strong',
+  later: 'border-dashed border-line text-ink-3 hover:border-line-strong',
   plain: 'border-line text-ink-3',
 };
 const BOX_PLACE: Record<Place, string> = {
-  current: 'border-brand bg-brand-soft/60',
-  done: 'border-line',
-  later: 'border-dashed border-line',
-  plain: 'border-line',
+  current: 'bg-brand-soft shadow-[inset_0_-2px_0_var(--brand)]',
+  done: 'bg-canvas',
+  later: 'bg-sidebar',
+  plain: 'bg-sidebar',
 };
-const BOX_LABEL: Record<Place, string> = { current: 'text-brand-strong', done: 'text-ink-2', later: 'text-ink-3', plain: 'text-ink-3' };
+const BOX_LABEL: Record<Place, string> = { current: 'text-brand-strong font-semibold', done: 'text-ink-2 font-medium', later: 'text-ink-3 font-medium', plain: 'text-ink-3 font-medium' };
 
 /** A step: a button, one back or forward. */
 function Pill({ pill, describedBy, onChoose }: {
@@ -49,8 +49,8 @@ function Pill({ pill, describedBy, onChoose }: {
 
 function StageName({ stage, place }: { stage: Stage; place: Place }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 text-sm font-semibold', BOX_LABEL[place])}>
-      {place === 'done' && <Check className="h-3.5 w-3.5" aria-hidden />}
+    <span className={cn('inline-flex items-center gap-1 text-xs', BOX_LABEL[place])}>
+      {place === 'done' && <Check className="h-3 w-3 text-brand-strong" aria-hidden />}
       {STAGE_LABELS[stage]}
     </span>
   );
@@ -140,16 +140,16 @@ export function StageStepper() {
 
   return (
     <div className="grid gap-2">
-      <ol aria-label={COPY.STAGE_GROUP} className="grid gap-2 md:grid-cols-4 xl:grid-cols-[auto_repeat(4,minmax(0,1fr))]">
+      <ol aria-label={COPY.STAGE_GROUP} className="grid divide-y divide-line overflow-hidden rounded-md border border-line bg-sidebar md:grid-cols-4 md:divide-x md:divide-y-0 xl:grid-cols-[auto_repeat(4,minmax(0,1fr))]">
         {stageBoxes(partner, readOnly, words.SAVE_READ_ONLY).map(({ stage, state, movable, blocked }) => {
-          const box = cn('min-w-0 rounded-lg border px-2.5 py-2', BOX_PLACE[state]);
+          const box = cn('min-w-0 px-3 py-2', BOX_PLACE[state]);
           if (stage === 'recruitment') {
             return (
-              <li key={stage} aria-current={state === 'current' ? 'step' : undefined} className={cn(box, 'grid gap-2 md:col-span-4 xl:col-span-1')}>
+              <li key={stage} aria-current={state === 'current' ? 'step' : undefined} className={cn(box, 'grid gap-1.5 md:col-span-4 md:border-r-0 md:border-b md:border-line xl:col-span-1 xl:border-r xl:border-b-0')}>
                 <StageName stage={stage} place={state} />
                 {signed ? (
                   // The steps taken before signing aren't recorded, so none are shown.
-                  <p className="text-xs text-ink-2">{signedOn ? COPY.RECRUITMENT_SIGNED(signedOn) : COPY.SIGNED_ON_UNKNOWN}</p>
+                  <p className="text-[11.5px] tabular-nums text-ink-3">{signedOn ? COPY.RECRUITMENT_SIGNED(signedOn) : COPY.SIGNED_ON_UNKNOWN}</p>
                 ) : (
                   <ol role="group" aria-label={COPY.STEP_GROUP} className="flex flex-wrap gap-1 xl:flex-nowrap">
                     {stepPills(partner, readOnly, words.SAVE_READ_ONLY).map((pill) => (
@@ -168,15 +168,15 @@ export function StageStepper() {
               {movable ? (
                 <button type="button" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => moveStage(stage)}
                   aria-describedby={blocked && hint ? hintId : undefined}
-                  className={cn(box, 'flex h-full w-full flex-col items-start justify-start text-left outline-none hover:border-ink-3 focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50')}>
+                  className={cn(box, 'flex h-full w-full flex-col items-start justify-center text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50')}>
                   <StageName stage={stage} place={state} />
                 </button>
               ) : (
-                <div className={cn(box, 'h-full')}>
+                <div className={cn(box, 'flex h-full flex-col justify-center')}>
                   <StageName stage={stage} place={state} />
-                  {underWay && <p className="mt-1 text-xs text-ink-2">{COPY.EXIT_UNDER_WAY}</p>}
+                  {underWay && <p className="mt-0.5 text-[11.5px] text-ink-2">{COPY.EXIT_UNDER_WAY}</p>}
                   {stage === 'exit' && partner.exitedDate !== null && (
-                    <p className="mt-1 text-xs text-ink-2">{COPY.EXITED_ON_DATE(formatDate(partner.exitedDate))}</p>
+                    <p className="mt-0.5 text-[11.5px] tabular-nums text-ink-2">{COPY.EXITED_ON_DATE(formatDate(partner.exitedDate))}</p>
                   )}
                 </div>
               )}

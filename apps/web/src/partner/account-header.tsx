@@ -25,14 +25,14 @@ export function AccountHeader() {
   const update = (patch: Partial<PartnerAccount>) =>
     sayIfRefused(dispatch({ kind: 'update', entity: 'account', id: account.id, patch }, { label: COPY.PARTNER_UPDATED }));
   return (
-    <header className="grid gap-1">
-      <h1 className="text-xl font-semibold tracking-tight break-words">
+    <header className="grid gap-0.5">
+      <h1 className="text-[18px] font-semibold tracking-[-0.015em] text-ink break-words">
         {readOnly ? account.company : (
           <InlineText value={account.company} label={COPY.FIELD_COMPANY} field="company"
             onCommit={(company) => update({ company: company.trim() })} />
         )}
       </h1>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-3">
         {readOnly ? <Website website={account.website} /> : (
           <InlineText value={account.website} label={COPY.FIELD_WEBSITE} field="website" placeholder="https://"
             onCommit={(website) => update({ website: website.trim() })} />

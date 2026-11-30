@@ -43,13 +43,13 @@ export function PartnersBoard({ view, partners, book, markets, savedIdFor }: {
 function Card({ partner: p, name, names, href, view }: { partner: Partner; name: string; names: string[]; href: string | null; view: View }) {
   const recommendation = view === 'potential' ? (confirmedRecommendation(p.confirmed) ?? deskRecommendation(p.desk)) : null;
   return (
-    <li data-testid="partner-card" className="relative min-w-0 rounded-xl border border-line bg-surface p-3 focus-within:ring-2 focus-within:ring-brand hover:border-ink-3">
+    <li data-testid="partner-card" className="relative min-w-0 rounded-md border border-line bg-surface p-2.5 transition-colors focus-within:ring-2 focus-within:ring-brand hover:border-line-strong">
       {href
-        ? <Link href={href} className="block text-sm font-semibold break-words outline-none after:absolute after:inset-0 after:rounded-xl">{name}</Link>
-        : <SavingName className="text-sm font-semibold">{name}</SavingName>}
+        ? <Link href={href} className="block text-[13px] font-medium text-ink break-words outline-none after:absolute after:inset-0 after:rounded-md">{name}</Link>
+        : <SavingName className="text-[13px] font-medium text-ink">{name}</SavingName>}
       <p className="mt-0.5 text-xs break-words text-ink-3">{PARTNER_TYPE_LABELS[p.partnerType]}</p>
-      {recommendation && <div className="mt-2"><Chip tone={RECOMMENDATION_TONE[recommendation.kind]}>{recommendation.text}</Chip></div>}
-      <p className="mt-2 text-xs break-words text-ink-3">{names.length > 0 ? names.join(' and ') : COPY.NO_MARKET}</p>
+      {recommendation && <div className="mt-1.5"><Chip tone={RECOMMENDATION_TONE[recommendation.kind]}>{recommendation.text}</Chip></div>}
+      <p className="mt-1.5 text-xs break-words text-ink-3">{names.length > 0 ? names.join(' and ') : COPY.NO_MARKET}</p>
     </li>
   );
 }

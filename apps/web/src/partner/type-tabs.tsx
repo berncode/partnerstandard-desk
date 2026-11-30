@@ -23,17 +23,17 @@ export function TypeTabs({ sections, value, onValueChange, onAdd, readOnly, chil
   return (
     <Tabs.Root value={value} onValueChange={onValueChange} className="grid gap-4">
       <div className="flex items-end gap-2">
-        <Tabs.List aria-label={COPY.TYPE_TABS} className="flex min-w-0 flex-1 gap-1 overflow-x-auto border-b border-line">
+        <Tabs.List aria-label={COPY.TYPE_TABS} className="flex min-w-0 flex-1 gap-4 overflow-x-auto border-b border-line">
           {sections.map((section) => (
             <Tabs.Trigger key={section.id} value={section.partnerType}
-              className="-mb-px shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink">
+              className="-mb-px shrink-0 border-b-2 border-transparent py-2 text-[13px] font-medium whitespace-nowrap text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink">
               {PARTNER_TYPE_LABELS[section.partnerType]}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
         {!readOnly && (
-          <Button variant="ghost" size="sm" className="mb-1 shrink-0" onClick={onAdd}>
-            <Plus className="h-4 w-4" aria-hidden />
+          <Button variant="ghost" size="sm" className="mb-0.5 shrink-0" onClick={onAdd}>
+            <Plus className="h-3.5 w-3.5" aria-hidden />
             {COPY.ADD_PARTNER_TYPE}
           </Button>
         )}

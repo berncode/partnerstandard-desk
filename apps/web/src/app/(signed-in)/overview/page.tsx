@@ -1,9 +1,11 @@
 import { COPY } from '@partner-desk/copy';
+import { LayoutDashboard } from 'lucide-react';
 import { Suspense } from 'react';
 import { OverviewLoader } from './overview-loader';
 import { periodOf } from '@/overview/overview-links';
 import { PeriodSelect } from '@/overview/period-select';
 import { StackLoading } from '@/ui/loading';
+import { PageHeader } from '@/ui/page-header';
 import { WithStorage } from '@/with-storage';
 
 export const metadata = { title: COPY.NAV_OVERVIEW };
@@ -20,16 +22,17 @@ async function Period({ searchParams }: { searchParams: PageProps<'/overview'>['
  */
 export default function OverviewPage(props: PageProps<'/overview'>) {
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <h1 className="text-xl font-semibold tracking-tight">{COPY.NAV_OVERVIEW}</h1>
-          <p className="mt-1 text-sm text-ink-3">{COPY.OVERVIEW_SUBTITLE}</p>
-        </div>
-        <Suspense fallback={null}>
-          <Period searchParams={props.searchParams} />
-        </Suspense>
-      </div>
+    <div>
+      <PageHeader
+        icon={<LayoutDashboard className="h-3.5 w-3.5" />}
+        title={COPY.NAV_OVERVIEW}
+        subtitle={COPY.OVERVIEW_SUBTITLE}
+        actions={(
+          <Suspense fallback={null}>
+            <Period searchParams={props.searchParams} />
+          </Suspense>
+        )}
+      />
       <Suspense fallback={<StackLoading count={4} />}>
         <WithStorage><OverviewLoader searchParams={props.searchParams} /></WithStorage>
       </Suspense>

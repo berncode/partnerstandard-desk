@@ -49,21 +49,21 @@ function Card({ deal, partner, currency, today, lead }: {
 }) {
   const since = sinceLine(stageSinceOf(deal), lead, today);
   return (
-    <li data-testid="deal-card" className="relative min-w-0 rounded-xl border border-line bg-surface p-3 focus-within:ring-2 focus-within:ring-brand hover:border-ink-3">
-      <p className="text-sm font-semibold break-words">{deal.customer}</p>
+    <li data-testid="deal-card" className="relative min-w-0 rounded-md border border-line bg-surface p-2.5 transition-colors focus-within:ring-2 focus-within:ring-brand hover:border-line-strong">
+      <p className="text-[13px] font-medium text-ink break-words">{deal.customer}</p>
       {deal.name && <p className="mt-0.5 text-xs break-words text-ink-3">{deal.name}</p>}
       {partner ? (
         <>
-          <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="mt-2 block text-xs font-medium break-words outline-none after:absolute after:inset-0 after:rounded-xl">{partner.company}</Link>
-          <p className="text-xs break-words text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>
+          <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="mt-1.5 block text-xs font-medium text-ink-2 break-words outline-none after:absolute after:inset-0 after:rounded-md">{partner.company}</Link>
+          <p className="text-[11.5px] break-words text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>
         </>
       ) : (
-        <p className="mt-2 text-xs font-medium text-ink-3">{COPY.DEALS_REMOVED_PARTNER}</p>
+        <p className="mt-1.5 text-xs font-medium text-ink-3">{COPY.DEALS_REMOVED_PARTNER}</p>
       )}
       {(deal.value !== null || since !== null) && (
-        <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink-3">
-          {deal.value !== null && <span className="tabular-nums text-ink-2">{dealValue(deal.value, currency)}</span>}
-          {since !== null && <span>{since}</span>}
+        <p className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink-3">
+          {deal.value !== null && <span className="tabular-nums text-ink">{dealValue(deal.value, currency)}</span>}
+          {since !== null && <span className="tabular-nums">{since}</span>}
         </p>
       )}
     </li>

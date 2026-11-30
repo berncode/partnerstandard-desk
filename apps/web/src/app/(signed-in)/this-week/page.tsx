@@ -1,7 +1,9 @@
 import { COPY } from '@partner-desk/copy';
+import { CalendarDays } from 'lucide-react';
 import { Suspense } from 'react';
 import { ThisWeekLoader } from './this-week-loader';
 import { StackLoading } from '@/ui/loading';
+import { PageHeader } from '@/ui/page-header';
 import { WithStorage } from '@/with-storage';
 
 export const metadata = { title: COPY.NAV_THIS_WEEK };
@@ -13,11 +15,12 @@ export const metadata = { title: COPY.NAV_THIS_WEEK };
  */
 export default function ThisWeekPage() {
   return (
-    <div className="grid gap-4">
-      <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight">{COPY.NAV_THIS_WEEK}</h1>
-        <p className="mt-1 text-sm text-ink-3">{COPY.WEEK_SUBTITLE}</p>
-      </div>
+    <div>
+      <PageHeader
+        icon={<CalendarDays className="h-3.5 w-3.5" />}
+        title={COPY.NAV_THIS_WEEK}
+        subtitle={COPY.WEEK_SUBTITLE}
+      />
       <Suspense fallback={<StackLoading count={4} />}>
         <WithStorage><ThisWeekLoader /></WithStorage>
       </Suspense>

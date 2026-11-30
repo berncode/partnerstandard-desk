@@ -64,21 +64,21 @@ function QuietRow({ line, today, readOnly, busy, onStep, onReview, onExit }: {
   return (
     <li className="py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <AppLink href={plan} className="min-w-0 rounded font-medium break-words outline-none hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-brand">{line.name}</AppLink>
-        <span className="text-sm text-ink-3">{typeLabel}</span>
+        <AppLink href={plan} className="min-w-0 rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{line.name}</AppLink>
+        <span className="text-xs text-ink-3">{typeLabel}</span>
       </div>
-      <p className="text-sm break-words text-ink-3">{factsOf(line, today)}</p>
+      <p className="mt-0.5 text-xs break-words text-ink-3">{factsOf(line, today)}</p>
       {!readOnly && (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {line.mapId === null ? (
-            <AppLink href={plan} aria-label={COPY.WEEK_QUIET_START_MAP_FOR(line.name)} className={buttonVariants({ size: 'sm' })}>{COPY.WEEK_QUIET_START_MAP}</AppLink>
+            <AppLink href={plan} aria-label={COPY.WEEK_QUIET_START_MAP_FOR(line.name)} className={buttonVariants({ size: 'xs' })}>{COPY.WEEK_QUIET_START_MAP}</AppLink>
           ) : (
             <>
-              <Button size="sm" aria-label={COPY.WEEK_QUIET_ADD_STEP_FOR(line.name)} aria-expanded={form === 'step'} onClick={() => toggle('step')}>{COPY.WEEK_QUIET_ADD_STEP}</Button>
-              <Button size="sm" aria-label={COPY.WEEK_QUIET_SCHEDULE_FOR(line.name)} aria-expanded={form === 'review'} onClick={() => toggle('review')}>{COPY.WEEK_QUIET_SCHEDULE}</Button>
+              <Button size="xs" aria-label={COPY.WEEK_QUIET_ADD_STEP_FOR(line.name)} aria-expanded={form === 'step'} onClick={() => toggle('step')}>{COPY.WEEK_QUIET_ADD_STEP}</Button>
+              <Button size="xs" aria-label={COPY.WEEK_QUIET_SCHEDULE_FOR(line.name)} aria-expanded={form === 'review'} onClick={() => toggle('review')}>{COPY.WEEK_QUIET_SCHEDULE}</Button>
             </>
           )}
-          <Button size="sm" aria-label={COPY.WEEK_QUIET_EXIT_FOR(line.name)} onClick={() => setAsking(true)}>{COPY.WEEK_QUIET_EXIT}</Button>
+          <Button size="xs" aria-label={COPY.WEEK_QUIET_EXIT_FOR(line.name)} onClick={() => setAsking(true)}>{COPY.WEEK_QUIET_EXIT}</Button>
         </div>
       )}
       {!readOnly && form !== null && (
@@ -195,7 +195,7 @@ export function QuietLines({ lines, today, limit, readOnly, change, partner, onG
 
   return (
     <>
-      <p className="pb-1 text-sm text-ink-3">{COPY.WEEK_QUIET_TEXT}</p>
+      <p className="pt-2 pb-1 text-xs text-ink-3">{COPY.WEEK_QUIET_TEXT}</p>
       <ul className="divide-y divide-line">
         {lines.slice(0, limit).map((line) => (
           <QuietRow key={line.partnerId} line={line} today={today} readOnly={readOnly} busy={busy.has(line.partnerId)}

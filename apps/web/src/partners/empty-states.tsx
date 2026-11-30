@@ -12,20 +12,20 @@ const EMPTY_VIEW: Record<View, string> = { potential: COPY.EMPTY_POTENTIAL, acti
 
 function Box({ title, text, children }: { title?: string; text: string; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center">
-      {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
-      <p className={title ? 'mx-auto mt-1 max-w-md text-sm text-ink-3' : 'mx-auto max-w-md text-sm text-ink-3'}>{text}</p>
-      {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
+    <div className="rounded-lg border border-dashed border-line px-4 py-6 text-center">
+      {title && <h2 className="text-[13px] font-semibold text-ink">{title}</h2>}
+      <p className={title ? 'mx-auto mt-1 max-w-md text-xs text-ink-3' : 'mx-auto max-w-md text-xs text-ink-3'}>{text}</p>
+      {children && <div className="mt-3.5 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
   );
 }
 
 export const FIND_PARTNERS_HREF = '/markets?find=partners';
 
-export function FindPartnersLink({ variant = 'secondary' }: { variant?: 'primary' | 'secondary' }) {
+export function FindPartnersLink({ variant = 'secondary', size = 'md' }: { variant?: 'primary' | 'secondary'; size?: 'sm' | 'md' }) {
   return (
-    <Link href={FIND_PARTNERS_HREF} className={buttonVariants({ variant })}>
-      <Sparkles className="h-4 w-4" aria-hidden />
+    <Link href={FIND_PARTNERS_HREF} className={buttonVariants({ variant, size })}>
+      <Sparkles className="h-3.5 w-3.5" aria-hidden />
       {COPY.FIND_PARTNERS}
     </Link>
   );

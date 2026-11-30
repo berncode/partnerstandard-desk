@@ -6,10 +6,12 @@ import {
   customerValue, directRatio, formatMoney, formatPerOne, parseCompanyFacts, type CompanyFacts, type Currency, type Rules,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
+import { Building2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { RemoteResult } from '@/editor/remote';
+import { PageHeader } from '@/ui/page-header';
 import { Section } from '@/ui/pieces';
 import { Field } from './field';
 import { control, ROW2, ROW3, textarea } from './form-styles';
@@ -103,21 +105,21 @@ export function CompanyFactsForm({ initial, companyName, fileUrl, save }: {
   const { currency } = c;
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <h1 className="text-xl font-semibold tracking-tight">{COPY.FACTS_TITLE}</h1>
-          <p className="mt-1 text-sm text-ink-3">{COPY.FACTS_SUBTITLE}</p>
-        </div>
-        {fileUrl && (
+    <div>
+      <PageHeader
+        icon={<Building2 className="h-3.5 w-3.5" />}
+        title={COPY.FACTS_TITLE}
+        subtitle={COPY.FACTS_SUBTITLE}
+        actions={fileUrl && (
           <a href={fileUrl} {...fileLink}
-            className="inline-flex items-center gap-1 rounded text-sm font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
+            className="inline-flex items-center gap-1 rounded text-xs font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
             {words.OPEN_IN_SHEETS}
             <FileLinkIcon />
           </a>
         )}
-      </div>
-      <SaveStatusLine className="mt-2 mb-2" status={status} retry={() => void autosave.flush()} reload={() => router.refresh()} />
+      />
+      <div className="w-full max-w-3xl">
+        <SaveStatusLine className="mb-2" status={status} retry={() => void autosave.flush()} reload={() => router.refresh()} />
       <ViewerLine className="mb-4" />
       <ClosedForViewer>
       <div className="grid gap-4">
@@ -213,6 +215,7 @@ export function CompanyFactsForm({ initial, companyName, fileUrl, save }: {
         <OurFiguresCard ours={c.ours} currency={currency} issues={issues} onChange={(ours) => update({ ...latest(), ours })} />
       </div>
       </ClosedForViewer>
+      </div>
     </div>
   );
 }

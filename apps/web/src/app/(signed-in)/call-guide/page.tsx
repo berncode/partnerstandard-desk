@@ -28,8 +28,8 @@ export default function CallGuidePage() {
           {TOPICS.map((topic, index) => {
             const { title, learn, questions, notePrompt } = CALL_GUIDE[topic];
             return (
-              <li key={topic} className="break-inside-avoid rounded-xl border border-line bg-surface p-5 print:rounded-none print:border-x-0 print:border-b-0 print:p-0 print:pt-4">
-                <h2 className="text-base font-semibold tracking-tight">
+              <li key={topic} className="break-inside-avoid rounded-lg border border-line bg-surface p-4 print:rounded-none print:border-x-0 print:border-b-0 print:p-0 print:pt-4">
+                <h2 className="text-[14px] font-semibold tracking-tight">
                   <span className="mr-2 text-ink-3" aria-hidden>{index + 1}.</span>{title}
                 </h2>
                 <p className="mt-2"><span className="font-medium">{COPY.CALL_GUIDE_LEARN}</span> {learn}</p>

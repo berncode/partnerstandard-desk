@@ -1,7 +1,9 @@
 import { COPY } from '@partner-desk/copy';
+import { CalendarCheck } from 'lucide-react';
 import { Suspense } from 'react';
 import { ReviewsLoader } from './reviews-loader';
 import { StackLoading } from '@/ui/loading';
+import { PageHeader } from '@/ui/page-header';
 import { WithStorage } from '@/with-storage';
 
 export const metadata = { title: COPY.NAV_REVIEWS };
@@ -12,11 +14,12 @@ export const metadata = { title: COPY.NAV_REVIEWS };
  */
 export default function ReviewsPage() {
   return (
-    <div className="grid gap-4">
-      <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight">{COPY.NAV_REVIEWS}</h1>
-        <p className="mt-1 text-sm text-ink-3">{COPY.REVIEWS_SUBTITLE}</p>
-      </div>
+    <div>
+      <PageHeader
+        icon={<CalendarCheck className="h-3.5 w-3.5" />}
+        title={COPY.NAV_REVIEWS}
+        subtitle={COPY.REVIEWS_SUBTITLE}
+      />
       <Suspense fallback={<StackLoading count={2} />}>
         <WithStorage><ReviewsLoader /></WithStorage>
       </Suspense>
