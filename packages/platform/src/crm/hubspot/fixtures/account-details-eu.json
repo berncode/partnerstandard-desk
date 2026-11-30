@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/account-info/2026-09/details",
+  "status": 200,
+  "body": {
+    "portalId": 1234567,
+    "accountType": "DEVELOPER_TEST",
+    "timeZone": "US/Eastern",
+    "companyCurrency": "USD",
+    "additionalCurrencies": [],
+    "utcOffset": "-05:00",
+    "utcOffsetMilliseconds": -18000000,
+    "portalName": "Desk test",
+    "createdAt": 1795984104000,
+    "uiDomain": "app-eu1.hubspot.com",
+    "dataHostingLocation": "eu1"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "hs_lastmodifieddate",
+            "operator": "GT",
+            "value": "1795984600000"
+          }
+        ]
+      }
+    ],
+    "sorts": [
+      {
+        "propertyName": "hs_lastmodifieddate",
+        "direction": "ASCENDING"
+      }
+    ],
+    "properties": [
+      "dealname",
+      "hs_lastmodifieddate",
+      "partnerstandard_desk_partner",
+      "dealstage",
+      "pipeline"
+    ],
+    "limit": 200
+  },
+  "status": 200,
+  "body": {
+    "total": 3,
+    "results": [
+      {
+        "id": "549684958419",
+        "properties": {
+          "createdate": "2026-11-29T20:38:09.250Z",
+          "dealname": "Desk check deal one (test)",
+          "dealstage": "qualifiedtobuy",
+          "hs_lastmodifieddate": "2026-11-29T20:38:19.143Z",
+          "hs_object_id": "549684958419",
+          "partnerstandard_desk_partner": "a_k3m9x2",
+          "pipeline": "default"
+        },
+        "createdAt": "2026-11-29T20:38:09.250Z",
+        "updatedAt": "2026-11-29T20:38:19.143Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549684958419"
+      },
+      {
+        "id": "549656280290",
+        "properties": {
+          "createdate": "2026-11-29T20:38:30.269Z",
+          "dealname": "Desk check lag 0 renamed (test)",
+          "dealstage": "appointmentscheduled",
+          "hs_lastmodifieddate": "2026-11-29T20:38:36.068Z",
+          "hs_object_id": "549656280290",
+          "partnerstandard_desk_partner": null,
+          "pipeline": "default"
+        },
+        "createdAt": "2026-11-29T20:38:30.269Z",
+        "updatedAt": "2026-11-29T20:38:36.068Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549656280290"
+      },
+      {
+        "id": "549699634421",
+        "properties": {
+          "createdate": "2026-11-29T20:38:40.278Z",
+          "dealname": "Desk check lag 1 renamed (test)",
+          "dealstage": "appointmentscheduled",
+          "hs_lastmodifieddate": "2026-11-29T20:38:46.163Z",
+          "hs_object_id": "549699634421",
+          "partnerstandard_desk_partner": null,
+          "pipeline": "default"
+        },
+        "createdAt": "2026-11-29T20:38:40.278Z",
+        "updatedAt": "2026-11-29T20:38:46.163Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549699634421"
+      }
+    ]
+  }
+}

@@ -247,7 +247,7 @@ export function DealsPage({
   ) : <p className="text-xs text-ink-3">{COPY.DEALS_CRM_NOTE}</p>;
   // The CRM as Desk writes to it: connected and matched (as `crmWrites`). Then the answer shows what it has at the
   // customer, and the open deals from before it was connected wait to be linked or created there. A viewer asks it nothing.
-  const writes = crm?.matched && crmActions ? { name: crm.name, actions: crmActions } : null;
+  const writes = crm?.matched && crmActions ? { kind: crm.kind, name: crm.name, actions: crmActions } : null;
   // A link or a create: the page shows the file as it is now (the deal then shows its deal in the CRM).
   const tookEarlier = (snapshot: Snapshot<DealBook>) => {
     setDeals(snapshot.value.deals);
@@ -348,7 +348,7 @@ export function DealsPage({
         <RegistrationAnswer key={open.id} registration={open} deals={deals} registrations={registrations} partners={partners} people={people}
           rules={rules} currency={currency} mail={mail} canAnswer={!viewer && open.state === 'waiting'} answers={answers}
           onClose={closeAnswer} onAnswered={answered} onConflict={() => void readAgain()} onCloseAutoFocus={focusAfterAnswer}
-          {...(writes ? { crm: { name: writes.name, matches: writes.actions.matches } } : {})} />
+          {...(writes ? { crm: { kind: writes.kind, name: writes.name, matches: writes.actions.matches } } : {})} />
       )}
     </div>
   );

@@ -1100,6 +1100,20 @@ describe('the section Deals', () => {
     expect(await crmOff()).toBe(true);
   });
 
+  it('a prep names the connected CRM’s kind, so a deal it holds says where it changes; none while not connected', async () => {
+    const { deps, m } = await withLines();
+    const crmKind = async () => (value(await openReview(deps, owner, { mapId: m.mapId })).deals as unknown as { crmKind: string | null }).crmKind;
+    expect(await crmKind()).toBeNull();
+    const connection = await deps.crmConnections.save({ userId: 'u1', companyId, kind: 'hubspot', baseUrl: 'https://app.hubspot.com/contacts/1234567', key: 'pat-eu1-1234' });
+    expect(await crmKind()).toBeNull();
+    await deps.crmConnections.markMatched(connection.id, TEST_NOW);
+    expect(await crmKind()).toBe('hubspot');
+    await deps.crmConnections.markNeedsKey(connection.id);
+    expect(await crmKind()).toBe('hubspot');
+    await deps.crmConnections.disconnect(connection.id);
+    expect(await crmKind()).toBeNull();
+  });
+
   it('a prep lists this partner type\'s open deals by stage and those won or lost since the horizon\'s start, without values', async () => {
     const { deps, m } = await withLines();
     const read = value(await openReview(deps, owner, { mapId: m.mapId }));

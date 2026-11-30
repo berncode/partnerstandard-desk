@@ -1,0 +1,32 @@
+{
+  "method": "POST",
+  "path": "/crm/properties/2026-09/deals",
+  "request": {
+    "name": "partnerstandard_desk_partner",
+    "label": "Partner",
+    "type": "enumeration",
+    "fieldType": "select",
+    "groupName": "partnerstandard_desk",
+    "description": "Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.",
+    "options": [
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "hidden": true,
+        "displayOrder": 0
+      }
+    ]
+  },
+  "status": 409,
+  "body": {
+    "status": "error",
+    "message": "A property named 'partnerstandard_desk_partner' already exists.",
+    "context": {
+      "name": [
+        "partnerstandard_desk_partner"
+      ]
+    },
+    "category": "OBJECT_ALREADY_EXISTS",
+    "subCategory": "Properties.PROPERTY_WITH_NAME_EXISTS"
+  }
+}

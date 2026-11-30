@@ -1,0 +1,43 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/companies",
+  "request": {
+    "properties": {
+      "name": "Desk check Northwind two (test)",
+      "domain": "desk-check-northwind.example"
+    }
+  },
+  "status": 201,
+  "body": {
+    "id": "475002792138",
+    "properties": {
+      "createdate": "2026-11-29T20:37:46.186Z",
+      "domain": "desk-check-northwind.example",
+      "hs_annual_revenue_currency_code": "USD",
+      "hs_lastmodifieddate": "2026-11-29T20:37:46.186Z",
+      "hs_num_active_contracts": "0",
+      "hs_num_blockers": "0",
+      "hs_num_child_companies": "0",
+      "hs_num_contacts_with_buying_roles": "0",
+      "hs_num_decision_makers": "0",
+      "hs_num_open_deals": "0",
+      "hs_object_id": "475002792138",
+      "hs_object_source": "INTEGRATION",
+      "hs_object_source_id": "7654321",
+      "hs_object_source_label": "INTEGRATION",
+      "hs_pipeline": "companies-lifecycle-pipeline",
+      "hs_task_label": "Desk check Northwind two (test)",
+      "hs_v2_date_entered_current_stage": "2026-11-29T20:37:46.186Z",
+      "hs_v2_time_in_current_stage": "2026-11-29T20:37:46.186Z",
+      "lifecyclestage": "lead",
+      "name": "Desk check Northwind two (test)",
+      "num_associated_contacts": "0",
+      "num_notes": "0",
+      "website": "desk-check-northwind.example"
+    },
+    "createdAt": "2026-11-29T20:37:46.186Z",
+    "updatedAt": "2026-11-29T20:37:46.186Z",
+    "archived": false,
+    "url": "https://app.hubspot.com/contacts/1234567/record/0-2/475002792138"
+  }
+}

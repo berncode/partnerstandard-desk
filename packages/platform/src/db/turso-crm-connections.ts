@@ -22,12 +22,12 @@ const connectionOf = (row: typeof crmConnections.$inferSelect): CrmConnection =>
   id: row.id, userId: row.userId, companyId: row.companyId, kind: row.kind, baseUrl: row.baseUrl, keyLast4: row.keyLast4, status: row.status,
   createdAt: row.createdAt, matchedAt: row.matchedAt,
   cursor: row.cursorAt !== null && row.cursorId !== null ? { updatedAt: row.cursorAt, id: row.cursorId } : null,
-  lastReadAt: row.lastReadAt, lastFullAt: row.lastFullAt, lastTriedAt: row.lastTriedAt, walkedAt: row.walkedAt,
+  lastReadAt: row.lastReadAt, lastFullAt: row.lastFullAt, lastTriedAt: row.lastTriedAt, walkedAt: row.walkedAt, partnerField: row.partnerField,
 });
 
 /**
  * Each company's CRM connection (Connect a CRM, part 1): kind, address, the key encrypted with BETTER_AUTH_SECRET and
- * its last four characters, a status, the read cursor and times. The key comes back in plain only through `key`, for
+ * its last four characters, a status, the read cursor, times and the name of the deal field Desk uses. The key comes back in plain only through `key`, for
  * the call to the CRM. Every call fails with the operation's name only: its parameters include the key and addresses.
  */
 export class TursoCrmConnections implements CrmConnectionStore {
@@ -62,7 +62,7 @@ export class TursoCrmConnections implements CrmConnectionStore {
     const row = {
       id: `crm_${randomSuffix(16)}`, userId: input.userId, companyId: input.companyId, kind: input.kind, baseUrl: input.baseUrl, keyEnc,
       keyLast4: input.key.slice(-4), status: 'active' as const, createdAt: this.now().toISOString(), matchedAt: null, cursorAt: null, cursorId: null,
-      lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null,
+      lastReadAt: null, lastFullAt: null, lastTriedAt: null, walkedAt: null, partnerField: null,
     };
     await guarded('crm_save_failed', () => this.db.batch([
       this.db.delete(crmConnections).where(eq(crmConnections.companyId, input.companyId)),
@@ -81,6 +81,10 @@ export class TursoCrmConnections implements CrmConnectionStore {
     const [row] = await guarded('crm_replace_key_failed', () => this.db.update(crmConnections)
       .set({ keyEnc, keyLast4: key.slice(-4), status: 'active', ...again }).where(eq(crmConnections.id, id)).returning());
     return row ? connectionOf(row) : null;
+  }
+
+  async setPartnerField(id: string, name: string): Promise<void> {
+    await guarded('crm_partner_field_failed', () => this.db.update(crmConnections).set({ partnerField: name }).where(eq(crmConnections.id, id)));
   }
 
   async markMatched(id: string, at: IsoDateTime): Promise<void> {

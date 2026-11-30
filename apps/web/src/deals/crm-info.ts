@@ -1,10 +1,12 @@
-import type { CrmProblem, CrmRow } from '@partner-desk/core';
+import type { CrmKind, CrmProblem, CrmRow } from '@partner-desk/core';
 
 /**
  * What the Deals page and a partner's Deals tab know of the connected CRM, read with the deals (`dealsCrm`, server side).
  * Our own records and the Deals file's CRM tab only: the page makes no call to the CRM to draw it.
  */
 export interface DealsCrm {
+  /** Which CRM: its name, its word for the place deleted records go, and its own texts follow from it. */
+  kind: CrmKind;
   /** The CRM's name as a person reads it ("Twenty"). */
   name: string;
   /** needs_key: the CRM refused the key, and nothing is read until a new one is saved in Settings. */

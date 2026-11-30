@@ -172,9 +172,9 @@ test.describe('writing to Twenty', () => {
     await crm.getByLabel(COPY.CRM_ADDRESS_LABEL).fill(twenty.url);
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
     await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();
-    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE })).toBeVisible();
+    await expect(crm.getByRole('heading', { name: COPY.CRM_PREVIEW_TITLE(CRM_NAMES.twenty) })).toBeVisible();
     await crm.getByLabel(COPY.CRM_PREVIEW_LOST).check();
-    await crm.getByRole('button', { name: COPY.CRM_SET_UP }).click();
+    await crm.getByRole('button', { name: COPY.CRM_SET_UP(CRM_NAMES.twenty) }).click();
     await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
     for (const stage of ['New', 'Screening', 'Meeting', 'Proposal', 'Customer', 'Lost']) {
       await expect(crm.getByLabel(stage, { exact: true }), stage).not.toHaveValue('');
@@ -185,7 +185,7 @@ test.describe('writing to Twenty', () => {
     await crm.getByRole('button', { name: COPY.CRM_PARTNERS_SAVE }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();
     // No deal in Twenty names Litware yet.
-    await expect(crm.getByText(COPY.CRM_FIRST_READ(0, 0))).toBeVisible();
+    await expect(crm.getByText(COPY.CRM_FIRST_READ(CRM_NAMES.twenty, 0, 0))).toBeVisible();
 
     // 3. Lena registers three deals at /p.
     const lenaLink = await copyLink(page, accountId, 'Lena Ortiz');

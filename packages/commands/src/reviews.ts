@@ -4,7 +4,7 @@
 import {
   addDays, caseAgainstActual, closeReviewChanges, currentHorizon, dealCounts, dealLineRows, daysBetween, keptDealLines, liveDealLines, previousKept, horizonWork, isOpen, isoDateSchema,
   joinPlan, mapValidationFor, nearestHorizonLength, newMapEntityId, prefill, prepOf, reviewDateOf, reviewStatus, scoreKeysOf, stageSuggestion, summarizeMap, targetsFor,
-  sellerLines, type Activity, type BusinessCase, type CaseAgainstActual, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
+  sellerLines, type Activity, type BusinessCase, type CaseAgainstActual, type CrmKind, type Currency, type Deal, type DealLines, type HypothesisAnswer, type ExitTrigger, type IsoDate, type JoinedPlan,
   type LiveDealLinesInput, type MapChange, type MapPerson, type MapPlan, type MapRecord, type MapReview, type MapView, type Milestone, type Objective,
   type PartnerBook, type PlanInfo, type Registration, type ReviewItem, type ReviewNumber, type ReviewStatus, type ScoreTargets, type SellerLine,
 } from '@partner-desk/core';
@@ -57,6 +57,11 @@ export type ReviewDeals =
     deals: Deal[];
     /** No CRM is connected (`crmWrites` answers none): a deal from the CRM is changed as a Desk deal, its stage a control. */
     crmOff: boolean;
+    /**
+     * The CRM that is connected: a deal it holds says it changes there, by its name. Null when `crmOff`, and in the
+     * section a closing builds, which keeps the lines only.
+     */
+    crmKind: CrmKind | null;
   })
   | { kind: 'kept'; lines: DealLines }
   | { kind: 'noLines' }
@@ -273,7 +278,8 @@ async function dealsOffer(deps: Deps, mapId: string, entry: MapEntry, book: Deal
  * before lines were kept, Deals file unreadable at close). Costs if wrong: the page can't tell them apart].
  */
 function dealsSection(
-  at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead, crmOff: boolean,
+  at: { entry: MapEntry; facts: RecordRead }, joined: JoinedPlan, review: MapReview, from: IsoDate, book: DealBookRead,
+  crm: { crmOff: boolean; crmKind: CrmKind | null },
 ): ReviewDeals {
   const previous = previousKept(joined, review);
   if (review.state === 'held') {
@@ -287,7 +293,7 @@ function dealsSection(
   );
   const deals = book.deals.filter((d) => d.partnerId === entry.partnerId);
   const input: LiveDealLinesInput = { deals, partnerId: entry.partnerId, from, partnerOwners, previous };
-  return { kind: 'live', ...input, deals, crmOff, lines: liveDealLines(input) };
+  return { kind: 'live', ...input, deals, ...crm, lines: liveDealLines(input) };
 }
 
 /**
@@ -344,7 +350,8 @@ async function reviewRead(
   // One Deals read serves the scorecard's offer and the section's lines; the quiet read reads none.
   const dealBook = cases ? await readDealBook(deps, mapId, entry) : null;
   const offered = dealBook ? await dealsOffer(deps, mapId, entry, dealBook, period.from, period.until, caseCurrency) : NO_DEALS;
-  const deals: ReviewDeals = review && dealBook ? dealsSection({ entry, facts }, joined, review, period.from, dealBook, (await crmWrites(deps, entry.companyId)) === null) : { kind: 'none' };
+  const crmKind = review && dealBook ? (await crmWrites(deps, entry.companyId))?.kind ?? null : null;
+  const deals: ReviewDeals = review && dealBook ? dealsSection({ entry, facts }, joined, review, period.from, dealBook, { crmOff: crmKind === null, crmKind }) : { kind: 'none' };
 
   return {
     mapId, partnerName: facts.record.partnerName, partnerType: entry.partnerType, record: facts.record, info,
@@ -530,8 +537,8 @@ export async function closeReview(
   if (asked?.state === 'prep' && scored) {
     const section = dealsSection(
       { entry, facts }, joined, asked, dealsPeriodOf(joined, asked, scored.horizon, today).from, await readDealBook(deps, mapId, entry),
-      // The closing keeps the lines only; whether a CRM is connected doesn't change them.
-      false,
+      // The closing keeps the lines only; whether a CRM is connected doesn't change them. Not off, as before (fix wave S9).
+      { crmOff: false, crmKind: null },
     );
     if (section.kind === 'live') deals = dealLineRows(section.lines);
     else dealLines = 'unread';

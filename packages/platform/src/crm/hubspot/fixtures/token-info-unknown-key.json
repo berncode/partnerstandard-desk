@@ -1,0 +1,13 @@
+{
+  "method": "POST",
+  "path": "/oauth/v2/private-apps/get/access-token-info",
+  "note": "Live answer for a made-up key (2026-11-29): an HTML 404 page, with or without the Authorization header.",
+  "request": {
+    "tokenKey": "<a key HubSpot does not know>"
+  },
+  "status": 404,
+  "headers": {
+    "content-type": "text/html;charset=iso-8859-1"
+  },
+  "body": "<html>\n<head>\n<meta http-equiv=\"Content-Type\" content=\"text/html;charset=utf-8\"/>\n<title>Error 404 Not Found</title>\n</head>\n<body><h2>HTTP ERROR 404</h2>\n<p>Resource not found</p>\n</body>\n</html>\n"
+}

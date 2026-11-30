@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/crm/properties/2026-09/deals/groups",
+  "request": {
+    "name": "partnerstandard_desk",
+    "label": "PartnerStandard Desk",
+    "displayOrder": -1
+  },
+  "status": 201,
+  "body": {
+    "name": "partnerstandard_desk",
+    "label": "PartnerStandard Desk",
+    "displayOrder": 3,
+    "archived": false
+  }
+}

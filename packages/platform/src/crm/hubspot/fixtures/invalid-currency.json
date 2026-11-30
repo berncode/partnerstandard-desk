@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals",
+  "note": "Recorded by hand from the live answer (the raw record was overwritten).",
+  "request": {
+    "properties": {
+      "dealname": "Desk check deal one (test)",
+      "pipeline": "default",
+      "dealstage": "appointmentscheduled",
+      "amount": "12000",
+      "deal_currency_code": "EUR"
+    }
+  },
+  "status": 400,
+  "body": {
+    "status": "error",
+    "message": "Property values were not valid: [{\"isValid\":false,\"message\":\"\\\"EUR\\\" is not a part of the current effective currency codes for portal 1234567\",\"error\":\"INVALID_OPTION\",\"name\":\"deal_currency_code\",\"details\":[]}]",
+    "errors": [
+      {
+        "message": "\"EUR\" is not a part of the current effective currency codes for portal 1234567",
+        "code": "INVALID_OPTION",
+        "context": {
+          "propertyName": [
+            "deal_currency_code"
+          ]
+        }
+      }
+    ],
+    "category": "VALIDATION_ERROR"
+  }
+}

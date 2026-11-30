@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { CrmProblem, DealBroughtBy, Registration } from '@partner-desk/core';
-import { COPY } from '@partner-desk/copy';
+import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,15 +23,17 @@ const DEALS: Array<{ id: string; customer: string; name: string; broughtBy: Deal
 ];
 
 const problem = (kind: CrmProblem['kind'], detail = '', dealName = 'Rollout', crmDealId = 'crm-1'): CrmProblem => ({ crmDealId, dealName, kind, detail });
-const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}): Pick<DealsCrm, 'name' | 'problems' | 'stageLabels'> => ({ name: 'Twenty', problems, stageLabels });
+const crm = (problems: CrmProblem[], stageLabels: Record<string, string> = {}, kind: DealsCrm['kind'] = 'twenty'): Pick<DealsCrm, 'kind' | 'name' | 'problems' | 'stageLabels'> => ({
+  kind, name: CRM_NAMES[kind], problems, stageLabels,
+});
 
 function show(problems: CrmProblem[], over: {
   deals?: typeof DEALS; stageLabels?: Record<string, string>; canPick?: boolean; pick?: ReturnType<typeof vi.fn>; onPicked?: () => void;
-  registrations?: Registration[]; today?: string;
+  registrations?: Registration[]; today?: string; kind?: DealsCrm['kind'];
 } = {}) {
   const pick = over.pick ?? vi.fn(async () => ({ ok: true as const }));
   const onPicked = over.onPicked ?? vi.fn();
-  render(<CrmProblems crm={crm(problems, over.stageLabels)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
+  render(<CrmProblems crm={crm(problems, over.stageLabels, over.kind)} deals={over.deals ?? DEALS} partners={[LIT_RES, LIT_REF, LIT_TECH, OTHER]} canPick={over.canPick ?? true}
     pick={pick as never} onPicked={onPicked} registrations={over.registrations ?? []} today={over.today ?? '2026-12-01'} />);
   return { pick, onPicked, user: userEvent.setup() };
 }
@@ -84,16 +86,26 @@ describe('CrmProblems', () => {
     ], { stageLabels: { NEGOTIATION: 'Haggling' } });
     expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Haggling'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY('Rollout B', 'USD'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER('Rollout C'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Rollout B', 'USD'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_PARTNER(CRM_NAMES.twenty, 'Rollout C'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_TYPE('Rollout D', 'Litware Group'))).toBeInTheDocument();
-    expect(screen.getByText(COPY.CRM_PROBLEM_TWO('Rollout E'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_TWO(CRM_NAMES.twenty, 'Rollout E'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_SAME('Rollout F', 'Support plan'))).toBeInTheDocument();
   });
 
   it('names a stage by its value when the CRM tab has no label for it', () => {
     show([problem('stage', 'DISQUALIFIED')]);
     expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout', 'DISQUALIFIED'))).toBeInTheDocument();
+  });
+
+  it('names a HubSpot stage by its label from the CRM tab, and never by HubSpot’s value for it', () => {
+    // A ticked pipeline's stage has its label on the CRM tab; one of a pipeline that isn't ticked, or added since, has none.
+    show([problem('stage', '9001:11', 'Rollout A', 'c1'), problem('stage', '9002:21', 'Rollout B', 'c2')], { kind: 'hubspot', stageLabels: { '9001:11': 'Renewal due' } });
+    expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('HubSpot') })).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Renewal due'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.HUBSPOT_PROBLEM_STAGE('Rollout B'))).toBeInTheDocument();
+    expect(screen.queryByText(/9001|9002/)).toBeNull();
+    expect(screen.getAllByRole('link', { name: COPY.CRM_MATCH_STAGES })).toHaveLength(2);
   });
 
   it('names the same deal by its customer when it has no name, and leaves out one that is gone', () => {

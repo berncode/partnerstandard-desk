@@ -26,6 +26,7 @@ export { TursoProposals } from './db/turso-proposals';
 export { TursoCrmConnections, type CrmConnectionOptions } from './db/turso-crm-connections';
 export { crmRequest, type CrmRequestOptions, type CrmResponse } from './crm/request';
 export { createTwentyAdapter, CRM_CALL_TIMEOUT_MS, type TwentyOptions } from './crm/twenty/adapter';
+export { createHubSpotAdapter, type HubSpotOptions } from './crm/hubspot/adapter';
 export { newSecret, signatureHeaders } from './webhooks/sign';
 export { checkTarget, isPrivateAddress, RESOLVE_TIMEOUT_MS, type TargetCheck } from './webhooks/target';
 export { postWebhook, type PostOptions } from './webhooks/send';

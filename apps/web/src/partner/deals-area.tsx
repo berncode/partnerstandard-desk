@@ -8,7 +8,7 @@ import {
   applyDealChange, DEFAULT_REGISTRATION_RULES, dayLabel, dealFlowOf, leadsOf, openStage, sharedDealsViewers, sortDeals, type Currency, type Deal,
   type DealBook, type DealFlow, type DealFlowLeads, type Registration, type RegistrationRules,
 } from '@partner-desk/core';
-import { COPY, SHEET_COPY } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, SHEET_COPY } from '@partner-desk/copy';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
 import { ClipboardPaste, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -84,8 +84,12 @@ const STALE = new Set(['conflict', 'not_found']);
  * on), for the screen to show until the server answers (final review C5). [builder's call] That deal keeps its Updated
  * and Updated by: the check's stamp is no one's. Costs if wrong: "Last updated by" shows the person a moment later.
  */
-export function checkDealPatch(deal: Deal, patch: DealPatch, crmOff = false): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
-  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch, ...(crmOff ? { crmOff: true as const } : {}) }, { now: new Date().toISOString(), actor: 'check' });
+export function checkDealPatch(
+  deal: Deal, patch: DealPatch, crmOff = false, crmName?: string,
+): { ok: true; deal: Deal } | Extract<CommitOutcome, { ok: false }> {
+  // Connected, a refusal names the CRM, as the command's does (fix wave F7).
+  const crm = crmOff ? { crmOff: true as const } : crmName === undefined ? {} : { crmName };
+  const out = applyDealChange({ companyId: '', deals: [deal], registrations: [], dealFlows: [], crm: [] }, { kind: 'update', id: deal.id, patch, ...crm }, { now: new Date().toISOString(), actor: 'check' });
   if (!out.ok) return { ok: false, message: out.message, ...(out.fieldErrors ? { fieldErrors: out.fieldErrors } : {}) };
   return { ok: true, deal: { ...out.value.deals[0]!, updatedAt: deal.updatedAt, updatedBy: deal.updatedBy } };
 }
@@ -198,7 +202,7 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
     if (!before) return { ok: false, message: COPY.GONE };
     // Without a connected CRM (none, disconnected, or not matched yet) a deal from it is changed as a Desk deal (as the
     // command does, `crmWrites`), so core's check says the same.
-    const checked = checkDealPatch(before, patch, !ready?.crm?.matched);
+    const checked = checkDealPatch(before, patch, !ready?.crm?.matched, ready?.crm?.name);
     if (!checked.ok) return checked;
     const fields = Object.keys(patch);
     // On screen as core makes it, not the patch laid over the deal, so a stage move never shows the old lead as changed.
@@ -384,7 +388,8 @@ export function DealsArea({ load, add, change, remove, importDeals, recreate, ex
       <ConfirmDialog open={removing !== null && askedInCrm === null} onOpenChange={(open) => { if (!open) setRemoving(null); }} busy={busy}
         title={COPY.DEAL_REMOVE_TITLE} text={COPY.DEAL_REMOVE_TEXT} action={COPY.REMOVE} onConfirm={() => void confirmRemove()} />
       {connected && (
-        <RemoveCrmDeal deal={removing && askedInCrm !== null ? removing : null} crm={connected.name} made={askedInCrm !== null && connected.made.includes(askedInCrm)}
+        <RemoveCrmDeal deal={removing && askedInCrm !== null ? removing : null} crm={connected.name} bin={CRM_BIN_WORDS[connected.kind]}
+          made={askedInCrm !== null && connected.made.includes(askedInCrm)}
           busy={busy} onAnswer={(inCrm) => void confirmRemove(inCrm)} onCancel={() => setRemoving(null)} />
       )}
     </Section>

@@ -1,0 +1,99 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/batch/read",
+  "request": {
+    "properties": [
+      "dealstage",
+      "pipeline"
+    ],
+    "propertiesWithHistory": [
+      "dealstage"
+    ],
+    "inputs": [
+      {
+        "id": "549684958419"
+      },
+      {
+        "id": "549656280290"
+      },
+      {
+        "id": "1"
+      }
+    ]
+  },
+  "status": 207,
+  "body": {
+    "completedAt": "2026-11-29T20:39:36.295Z",
+    "status": "COMPLETE",
+    "startedAt": "2026-11-29T20:39:36.288Z",
+    "results": [
+      {
+        "id": "549684958419",
+        "properties": {
+          "createdate": "2026-11-29T20:38:09.250Z",
+          "dealstage": "qualifiedtobuy",
+          "hs_lastmodifieddate": "2026-11-29T20:38:19.143Z",
+          "hs_object_id": "549684958419",
+          "pipeline": "default"
+        },
+        "propertiesWithHistory": {
+          "dealstage": [
+            {
+              "value": "qualifiedtobuy",
+              "timestamp": "2026-11-29T20:38:14.950Z",
+              "sourceType": "INTEGRATION",
+              "sourceId": "7654321"
+            },
+            {
+              "value": "appointmentscheduled",
+              "timestamp": "2026-11-29T20:38:09.250Z",
+              "sourceType": "INTEGRATION",
+              "sourceId": "7654321"
+            }
+          ]
+        },
+        "createdAt": "2026-11-29T20:38:09.250Z",
+        "updatedAt": "2026-11-29T20:38:19.143Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549684958419"
+      },
+      {
+        "id": "549656280290",
+        "properties": {
+          "createdate": "2026-11-29T20:38:30.269Z",
+          "dealstage": "appointmentscheduled",
+          "hs_lastmodifieddate": "2026-11-29T20:38:36.068Z",
+          "hs_object_id": "549656280290",
+          "pipeline": "default"
+        },
+        "propertiesWithHistory": {
+          "dealstage": [
+            {
+              "value": "appointmentscheduled",
+              "timestamp": "2026-11-29T20:38:30.269Z",
+              "sourceType": "INTEGRATION",
+              "sourceId": "7654321"
+            }
+          ]
+        },
+        "createdAt": "2026-11-29T20:38:30.269Z",
+        "updatedAt": "2026-11-29T20:38:36.068Z",
+        "archived": false,
+        "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549656280290"
+      }
+    ],
+    "errors": [
+      {
+        "status": "error",
+        "category": "OBJECT_NOT_FOUND",
+        "message": "Could not get some DEAL objects, they may be deleted or not exist. Check that ids are valid.",
+        "context": {
+          "ids": [
+            "1"
+          ]
+        }
+      }
+    ],
+    "numErrors": 1
+  }
+}

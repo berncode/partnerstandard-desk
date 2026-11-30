@@ -23,6 +23,8 @@ const E2E_ENV = {
   PD_TEST_AUTH: '1',
   // Webhooks may go to a local http address: the e2e receiver runs inside the test (the env module refuses it on Vercel).
   WEBHOOKS_ALLOW_PRIVATE: '1',
+  // HubSpot's API is the test server (startFakeHubSpot) at this address, never api.hubapi.com.
+  HUBSPOT_API_URL: 'http://127.0.0.1:3810',
   // The scheduled job's secret: the e2e tests call /api/cron/tick with it. Test sign-in keeps every email in memory.
   CRON_SECRET: 'e2e-cron-secret-0000000000',
   // The tests call the job themselves, at the times they choose: a company server's own timer stays off (plan 17).

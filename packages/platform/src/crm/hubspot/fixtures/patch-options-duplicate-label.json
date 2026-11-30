@@ -1,0 +1,50 @@
+{
+  "method": "PATCH",
+  "path": "/crm/properties/2026-09/deals/desk_check_partner_two",
+  "request": {
+    "options": [
+      {
+        "label": "Acme",
+        "value": "x1",
+        "hidden": false,
+        "displayOrder": 0
+      },
+      {
+        "label": "Old",
+        "value": "x2",
+        "hidden": true,
+        "displayOrder": 1
+      },
+      {
+        "label": "Desk check Northwind (test)",
+        "value": "a_k3m9x2",
+        "hidden": false,
+        "displayOrder": 2
+      },
+      {
+        "label": "Acme",
+        "value": "a_dup",
+        "hidden": false,
+        "displayOrder": 3
+      }
+    ]
+  },
+  "status": 400,
+  "body": {
+    "status": "error",
+    "message": "Property option labels must be unique. For the property 'desk_check_partner_two' of object type '0-3' these labels are duplicated: Acme",
+    "context": {
+      "property": [
+        "desk_check_partner_two"
+      ],
+      "objectTypeId": [
+        "0-3"
+      ],
+      "labels": [
+        "Acme"
+      ]
+    },
+    "category": "VALIDATION_ERROR",
+    "subCategory": "PropertyValidationError.NON_UNIQUE_OPTION_LABELS"
+  }
+}

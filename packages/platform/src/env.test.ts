@@ -92,6 +92,16 @@ describe('parseEnv', () => {
     }
   });
 
+  it('HUBSPOT_API_URL is optional, an http or https address, and refused without WEBHOOKS_ALLOW_PRIVATE', () => {
+    expect(parseEnv(base).HUBSPOT_API_URL).toBeUndefined();
+    expect(parseEnv({ ...base, HUBSPOT_API_URL: '' }).HUBSPOT_API_URL).toBeUndefined();
+    expect(parseEnv({ ...base, HUBSPOT_API_URL: 'http://127.0.0.1:3810', WEBHOOKS_ALLOW_PRIVATE: '1' }).HUBSPOT_API_URL).toBe('http://127.0.0.1:3810');
+    expect(() => parseEnv({ ...base, HUBSPOT_API_URL: 'http://127.0.0.1:3810' }))
+      .toThrow('HUBSPOT_API_URL is for tests only: it needs WEBHOOKS_ALLOW_PRIVATE=1');
+    expect(() => parseEnv({ ...base, HUBSPOT_API_URL: 'ftp://x.example.com', WEBHOOKS_ALLOW_PRIVATE: '1' })).toThrow(/HUBSPOT_API_URL/);
+    expect(() => parseEnv({ ...base, HUBSPOT_API_URL: 'not a url', WEBHOOKS_ALLOW_PRIVATE: '1' })).toThrow(/HUBSPOT_API_URL/);
+  });
+
   it('requires APP_URL on Vercel, with no localhost default', () => {
     for (const VERCEL_ENV of ['production', 'preview']) {
       expect(() => parseEnv({ ...base, VERCEL_ENV })).toThrow(/APP_URL is required on Vercel/);

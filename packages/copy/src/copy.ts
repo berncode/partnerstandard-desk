@@ -1,4 +1,4 @@
-import { PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
+import { CRM_NAMES, PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
 
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
@@ -111,38 +111,80 @@ export const COPY = {
   /** Settings, CRM panel (design-crm-connection, "Connecting"). */
   CRM_TITLE: 'CRM',
   CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
-  CRM_KIND_LABEL: 'CRM',
+  CRM_KIND_LABEL: 'Your CRM',
+  /** HubSpot's own texts (design-hubspot-connection). */
+  HUBSPOT_KEY_LABEL: 'Service Key',
+  HUBSPOT_KEY_HINT: 'Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.',
+  HUBSPOT_RIGHT_MISSING: (right: string) => `This key lacks the right ${right}. Add it to the key in HubSpot, then connect again.`,
+  HUBSPOT_PREVIEW_FIELD: (label: string) => `The field ${label} on deals, a dropdown of your partners, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.`,
+  HUBSPOT_FIELD_THEIRS: 'HubSpot has a dropdown named Partner already.',
+  HUBSPOT_FIELD_USE: 'Use this field',
+  HUBSPOT_FIELD_MAKE: 'Make a new field',
+  HUBSPOT_FIELD_OTHER_KIND: 'HubSpot has a field named Partner that isn’t a dropdown. Name the new field.',
+  HUBSPOT_FIELD_NAME: 'Name of the new field',
+  HUBSPOT_FIELD_NAME_TAKEN: (label: string) => `HubSpot has a field named ${label} already. Pick another name.`,
+  HUBSPOT_PIPELINES_TITLE: 'Pipelines',
+  HUBSPOT_PIPELINES_INTRO: 'Tick the pipelines that hold partner deals, and pick the one new deals from PartnerStandard Desk go to.',
+  HUBSPOT_PIPELINE_FOR_NEW: 'New deals go here',
+  HUBSPOT_PIPELINES_NONE: 'Tick at least one pipeline, and pick one for new deals.',
+  HUBSPOT_PARTNERS_OURS: (label: string) => `Your partners are the choices of the field ${label} in HubSpot. PartnerStandard Desk keeps them up to date.`,
+  HUBSPOT_PARTNERS_INTRO: 'PartnerStandard Desk proposes the choice with the partner’s name. A partner without a choice gets a new one.',
+  HUBSPOT_PARTNERS_SHARED: 'Deals in HubSpot with a matched choice come in at the first read, shared with that partner.',
+  HUBSPOT_NEW_CHOICE: 'New choice',
+  /** HubSpot refuses two choices with one label (the live check). */
+  HUBSPOT_CHOICE_TAKEN: (name: string) => `HubSpot has the choice ${name} already. Pick it for this partner.`,
+  /** `label`: the field to be made, as named (HUBSPOT_FIELD_LABEL unless the admin typed another). */
+  HUBSPOT_NO_PARTNERS: (label: string) => `Add a partner first: the field ${label} lists your partners, and HubSpot needs at least one.`,
+  HUBSPOT_CURRENCY_MISSING: (code: string) => `HubSpot doesn’t have the currency ${code}. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.`,
+  /**
+   * HubSpot's words for CRM_OTHER_ADDRESS and CRM_UNREACHABLE: no address is typed for it (Ruling 25). `home`: where the
+   * account opens. No "another" (Ruling 26): it also answers a Twenty key while HubSpot's deals are on the list.
+   */
+  HUBSPOT_OTHER_ACCOUNT: (home: string) => `PartnerStandard Desk has deals from the HubSpot account at ${home}. Paste a Service Key of that account.`,
+  HUBSPOT_UNREACHABLE: 'PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.',
+  /** HubSpot's words for CRM_OFF: a Service Key of the same account, no address (fix wave F6). */
+  HUBSPOT_OFF: 'HubSpot is disconnected. Paste a Service Key to connect it again: with a key of the same HubSpot account the matches stay, and PartnerStandard Desk reads every partner deal again.',
+  /** The label of the field Desk makes in HubSpot, unless the admin types another (owner, point 4). */
+  HUBSPOT_FIELD_LABEL: 'Partner',
+  /**
+   * A HubSpot deal at a stage the Deals file has no name for: in a pipeline that isn't ticked, or at a stage added since
+   * the match [builder's call: in place of CRM_PROBLEM_STAGE, which would show HubSpot's own id for the stage].
+   */
+  HUBSPOT_PROBLEM_STAGE: (deal: string) => `${deal} is in a pipeline that isn’t ticked, or at a stage that has no match. It keeps its last stage here.`,
   CRM_ADDRESS_LABEL: 'Twenty address',
   CRM_ADDRESS_HINT: 'The address you open Twenty at, for example https://crm.example.com.',
   CRM_KEY_LABEL: 'API key',
   CRM_KEY_HINT: 'Make one in Twenty under Settings, APIs & Webhooks, and name it PartnerStandard Desk. It needs access to the data model, so PartnerStandard Desk can add the field Partner.',
   CRM_CONNECT: 'Connect',
-  CRM_PREVIEW_TITLE: 'PartnerStandard Desk will add to Twenty',
+  CRM_PREVIEW_TITLE: (crm: string) => `PartnerStandard Desk will add to ${crm}`,
   CRM_PREVIEW_FIELD: 'The field Partner on opportunities, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.',
   CRM_PREVIEW_LOST: 'Also add the stage Lost, so a lost deal can be closed in Twenty',
-  CRM_SET_UP: 'Add to Twenty',
-  CRM_FIELD_THERE: 'Twenty already has the field Partner.',
+  CRM_SET_UP: (crm: string) => `Add to ${crm}`,
+  /** The label of the field Desk adds in Twenty (design point 11). */
+  TWENTY_FIELD_LABEL: 'Partner',
+  /** `label`: the field Desk uses there by its name (Twenty: TWENTY_FIELD_LABEL; HubSpot: the one in use, else HUBSPOT_FIELD_LABEL). */
+  CRM_FIELD_THERE: (crm: string, label: string) => `${crm} already has the field ${label}.`,
   CRM_FIELD_WRONG: 'Twenty has a field named Partner that isn’t a link to a company. Rename it in Twenty, then press Check again.',
   CRM_BY_HAND: 'This key may not change Twenty’s data model. Add the field by hand: in Twenty, open Settings, Data model, Opportunities, and add a Relation field named Partner that points to Companies. Then press Check again.',
   CRM_CHECK_AGAIN: 'Check again',
   CRM_STAGES_TITLE: 'Match the stages',
-  CRM_STAGES_INTRO: 'For each stage in Twenty, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?',
+  CRM_STAGES_INTRO: (crm: string) => `For each stage in ${crm}, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?`,
   CRM_STAGES_SAVE: 'Save the stages',
   CRM_PICK_ONE: 'Pick one',
   CRM_PARTNERS_TITLE: 'Match the partners',
-  CRM_PARTNERS_INTRO: 'PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.',
+  CRM_PARTNERS_INTRO: (crm: string) => `PartnerStandard Desk proposes the ${crm} company with the same website or name. A partner without a match can get one later.`,
   CRM_NO_MATCH: 'No match yet',
   /** A partner row's search for its company in the CRM by name, when its website and name differ there. */
-  CRM_FIND: 'Find in Twenty',
+  CRM_FIND: (crm: string) => `Find in ${crm}`,
   /** The search found nothing [builder's call: a line of its own, so a search never seems to do nothing]. */
-  CRM_FIND_NONE: 'Twenty has no company by that name.',
+  CRM_FIND_NONE: (crm: string) => `${crm} has no company by that name.`,
   CRM_PARTNERS_SAVE: 'Save the partners',
   CRM_PARTNERS_MORE: 'Look up more partners',
   CRM_TOO_SLOW: (crm: string) => `${crm} answered too slowly. Try again in a minute.`,
   CRM_CONNECTED: (crm: string) => `Connected to ${crm}. PartnerStandard Desk reads it every 15 minutes.`,
   /** Once, right after the match: what its first read brought. The second sentence only when a deal needs a person. */
-  CRM_FIRST_READ: (deals: number, problems: number) => {
-    const came = deals === 0 ? 'No deals came in from Twenty yet.' : `${deals} ${deals === 1 ? 'deal' : 'deals'} came in from Twenty.`;
+  CRM_FIRST_READ: (crm: string, deals: number, problems: number) => {
+    const came = deals === 0 ? `No deals came in from ${crm} yet.` : `${deals} ${deals === 1 ? 'deal' : 'deals'} came in from ${crm}.`;
     return problems === 0 ? came : `${came} ${problems} ${problems === 1 ? 'needs' : 'need'} you.`;
   },
   CRM_KEY_SHOWN: (last4: string) => `Key ending in ${last4}`,
@@ -152,13 +194,14 @@ export const COPY = {
   /** Disconnect (part 2, point 9): Desk stops reading, keeps the matches, and leaves everything in the CRM as it is. */
   CRM_DISCONNECT: 'Disconnect',
   CRM_DISCONNECT_TITLE: (crm: string) => `Disconnect ${crm}?`,
-  CRM_DISCONNECT_TEXT: (crm: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field Partner too.`,
+  /** `label`: the field Desk uses there, by its name, as CRM_FIELD_THERE has it. */
+  CRM_DISCONNECT_TEXT: (crm: string, label: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field ${label} too.`,
   CRM_DISCONNECTED: (crm: string) => `Disconnected from ${crm}.`,
   CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.`,
   /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
   CRM_OTHER_ADDRESS: (crm: string, address: string) => `PartnerStandard Desk has deals from the ${crm} at ${address}. Connect that address again.`,
   CRM_CONNECT_AGAIN: 'Connect again',
-  CRM_LOADING: 'Looking at Twenty…',
+  CRM_LOADING: (crm: string) => `Looking at ${crm}…`,
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
   CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
@@ -168,11 +211,11 @@ export const COPY = {
   CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
   CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,
   CRM_PROBLEM_STAGE: (deal: string, stage: string) => `${deal} is at the stage ${stage}, which has no match. It keeps its last stage here.`,
-  CRM_PROBLEM_CURRENCY: (deal: string, code: string) => `${deal}: value in ${code} in Twenty. It shows no value here and counts in no sum.`,
+  CRM_PROBLEM_CURRENCY: (crm: string, deal: string, code: string) => `${deal}: value in ${code} in ${crm}. It shows no value here and counts in no sum.`,
   /** The problem can't name the company; it also means the partner type of the match has ended. */
-  CRM_PROBLEM_PARTNER: (deal: string) => `${deal} names a partner in Twenty that isn’t matched here, or whose partnership has ended.`,
+  CRM_PROBLEM_PARTNER: (crm: string, deal: string) => `${deal} names a partner in ${crm} that isn’t matched here, or whose partnership has ended.`,
   CRM_PROBLEM_TYPE: (deal: string, company: string) => `${deal}: ${company} is more than one partner type here. Which one is it?`,
-  CRM_PROBLEM_TWO: (deal: string) => `${deal} names two partners in Twenty. It shows for neither until one is left.`,
+  CRM_PROBLEM_TWO: (crm: string, deal: string) => `${deal} names two partners in ${crm}. It shows for neither until one is left.`,
   CRM_PROBLEM_SAME: (deal: string, other: string) => `${deal} may be the same deal as ${other}.`,
   /** The CRM cleared or changed the partner of a deal that partner's registration still protects. `until`: its last day. */
   CRM_PROBLEM_PROTECTED: (crm: string, partner: string, deal: string, until: string) =>
@@ -2381,7 +2424,7 @@ export const COPY = {
   REMOVE_CRM_TITLE: (deal: string) => `Remove ${deal} from PartnerStandard Desk?`,
   /** Only for a deal Desk added to the CRM (a made row of the CRM tab has its id). */
   REMOVE_CRM_MADE: (crm: string) => `PartnerStandard Desk added this deal to ${crm}.`,
-  REMOVE_CRM_TRASH: (crm: string) => `Deleting moves it to ${crm}’s trash.`,
+  REMOVE_CRM_TRASH: (crm: string, bin: string) => `Deleting moves it to ${crm}’s ${bin}.`,
   REMOVE_CRM_DELETE: (crm: string) => `Also delete it in ${crm}`,
   REMOVE_CRM_KEEP: (crm: string) => `Keep it in ${crm}, without a partner`,
   /** The Deals page, every deal of every partner (the deals list's spec). */
@@ -2981,6 +3024,13 @@ export const COPY = {
   /** The waiting count beside This week in the sidebar (proposals and registrations together), as a screen reader says it. */
   NAV_ANSWERS_WAITING: (n: number) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`,
 } as const;
+
+/**
+ * The CRM didn't answer, in its own words, chosen by its kind for the commands and the screens alike (fix wave S8):
+ * Twenty at its address; HubSpot, which has no address to type (Ruling 25). A screen tells this apart from a CRM that
+ * answered too slowly.
+ */
+export const crmUnreachable = (kind: keyof typeof CRM_NAMES): string => (kind === 'hubspot' ? COPY.HUBSPOT_UNREACHABLE : COPY.CRM_UNREACHABLE(CRM_NAMES[kind]));
 
 /** Text as a store or a screen reads it: the type of a COPY text, a fixed string (or a function's) widened to any string. */
 type Text<T> = T extends string ? string : T extends (...args: infer A) => string ? (...args: A) => string : T;

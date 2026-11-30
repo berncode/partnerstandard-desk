@@ -1,0 +1,37 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "hs_object_id",
+            "operator": "GT",
+            "value": "0"
+          }
+        ]
+      }
+    ],
+    "sorts": [
+      {
+        "propertyName": "hs_lastmodifieddate",
+        "direction": "ASCENDING"
+      },
+      {
+        "propertyName": "hs_object_id",
+        "direction": "ASCENDING"
+      }
+    ],
+    "properties": [
+      "hs_lastmodifieddate"
+    ],
+    "limit": 200
+  },
+  "status": 400,
+  "body": {
+    "status": "error",
+    "message": "too many sorts (count: 2, max allowed: 1)",
+    "category": "VALIDATION_ERROR"
+  }
+}

@@ -1,0 +1,281 @@
+{
+  "method": "GET",
+  "path": "/crm/properties/2026-09/deals",
+  "status": 200,
+  "body": {
+    "results": [
+      {
+        "updatedAt": "2026-03-25T21:20:30.200Z",
+        "createdAt": "2020-06-30T15:57:38.293Z",
+        "name": "amount",
+        "label": "Amount",
+        "type": "number",
+        "fieldType": "number",
+        "description": "The total amount of the deal",
+        "groupName": "deal_revenue",
+        "options": [],
+        "displayOrder": 2,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "showCurrencySymbol": true,
+        "currencyPropertyName": "deal_currency_code",
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": true,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2024-09-05T17:14:04.747Z",
+        "createdAt": "2020-06-30T15:57:38.500Z",
+        "name": "closedate",
+        "label": "Close Date",
+        "type": "datetime",
+        "fieldType": "date",
+        "description": "Date the deal was closed. This property is set automatically by HubSpot.",
+        "groupName": "dealinformation",
+        "options": [],
+        "displayOrder": 5,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2025-01-29T17:22:05.562Z",
+        "createdAt": "2020-06-30T15:57:38.478Z",
+        "name": "deal_currency_code",
+        "label": "Currency",
+        "type": "enumeration",
+        "fieldType": "select",
+        "description": "Currency code for the deal.",
+        "groupName": "deal_revenue",
+        "options": [],
+        "displayOrder": -1,
+        "calculated": false,
+        "externalOptions": true,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2024-09-05T17:14:04.747Z",
+        "createdAt": "2019-08-06T02:41:52.132Z",
+        "name": "dealname",
+        "label": "Deal Name",
+        "type": "string",
+        "fieldType": "text",
+        "description": "The name given to this deal.",
+        "groupName": "dealinformation",
+        "options": [],
+        "displayOrder": 0,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2024-09-05T17:14:04.747Z",
+        "createdAt": "2020-06-30T15:57:38.180Z",
+        "name": "dealstage",
+        "label": "Deal Stage",
+        "type": "enumeration",
+        "fieldType": "radio",
+        "description": "The stage of the deal. Deal stages allow you to categorize and track the progress of the deals that you are working on.",
+        "groupName": "deal_activity",
+        "options": [],
+        "displayOrder": 3,
+        "calculated": false,
+        "externalOptions": true,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyOptions": false,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2022-05-28T00:02:40.168Z",
+        "createdAt": "2020-06-30T15:57:38.258Z",
+        "name": "hs_lastmodifieddate",
+        "label": "Last Modified Date",
+        "type": "datetime",
+        "fieldType": "date",
+        "description": "Most recent timestamp of any property update for this deal. This includes HubSpot internal properties, which can be visible or hidden. This property is updated automatically.",
+        "groupName": "deal_activity",
+        "options": [],
+        "displayOrder": -1,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": true
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "name": "hs_object_id",
+        "label": "Record ID",
+        "type": "number",
+        "fieldType": "number",
+        "description": "The unique ID for this record. This value is set automatically by HubSpot.",
+        "groupName": "dealinformation",
+        "options": [],
+        "displayOrder": -1,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": true
+        },
+        "formField": false,
+        "numberDisplayHint": "unformatted",
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2026-03-26T15:40:34.893Z",
+        "createdAt": "2026-03-26T15:40:34.893Z",
+        "name": "hs_partner_tech_win",
+        "label": "Partner Tech Win",
+        "type": "enumeration",
+        "fieldType": "select",
+        "description": "Tech Win field is used to identify where we are in achieving a technical win. Tech Win occurs when HubSpot technically fulfills the customer’s specific needs, marking a pivotal point in the sales process.Set to \"In Progress\" by Partner when joining the first disco call. Set to \"Yes\" by Partner when prospect verbally agrees that HS satisfies their technical/ business needs. Set to \"No\" by Partner when HS is not a fit based on customer feedback. How this property gets set: Manual Entry by Partner Consumer: SalesProperty Create Date: March 19, 2026",
+        "groupName": "dealinformation",
+        "options": [
+          {
+            "label": "In Progress",
+            "value": "in_progress",
+            "description": "",
+            "displayOrder": 0,
+            "hidden": false
+          },
+          {
+            "label": "Yes",
+            "value": "Yes",
+            "description": "",
+            "displayOrder": 1,
+            "hidden": false
+          },
+          {
+            "label": "No",
+            "value": "No",
+            "description": "",
+            "displayOrder": 2,
+            "hidden": false
+          },
+          {
+            "label": "Incomplete",
+            "value": "Incomplete",
+            "description": "",
+            "displayOrder": 3,
+            "hidden": false
+          }
+        ],
+        "displayOrder": -1,
+        "calculated": false,
+        "externalOptions": false,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": false,
+          "readOnlyValue": false
+        },
+        "formField": true,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2024-09-05T17:14:04.747Z",
+        "createdAt": "2020-06-30T15:57:38.418Z",
+        "name": "hubspot_owner_id",
+        "label": "Deal owner",
+        "type": "enumeration",
+        "fieldType": "select",
+        "description": "User the deal is assigned to. Assign additional users to a deal record by creating a custom user property.",
+        "groupName": "dealinformation",
+        "options": [],
+        "referencedObjectType": "OWNER",
+        "displayOrder": 6,
+        "calculated": false,
+        "externalOptions": true,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      },
+      {
+        "updatedAt": "2024-09-05T17:14:04.747Z",
+        "createdAt": "2020-06-30T15:57:38.191Z",
+        "name": "pipeline",
+        "label": "Pipeline",
+        "type": "enumeration",
+        "fieldType": "select",
+        "description": "The pipeline the deal is in. This determines which stages are options for the deal.",
+        "groupName": "deal_activity",
+        "options": [],
+        "displayOrder": 4,
+        "calculated": false,
+        "externalOptions": true,
+        "hasUniqueValue": false,
+        "hidden": false,
+        "hubspotDefined": true,
+        "modificationMetadata": {
+          "archivable": true,
+          "readOnlyDefinition": true,
+          "readOnlyValue": false
+        },
+        "formField": false,
+        "dataSensitivity": "non_sensitive"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { applyDealChange, applyRegistrationChange, type Deal, type DealBook, type DealBookChange, type DealChange, type DealFlow, type DealFlowLeads, type Registration } from '@partner-desk/core';
 import { aPartner, person, sampleBook, anAccount } from '@partner-desk/core/test-builders';
-import { COPY, copyFor } from '@partner-desk/copy';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES, copyFor } from '@partner-desk/copy';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PersonLinkView } from '@partner-desk/commands';
@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: mocks.toastError, success: mocks.toastSuccess }) }));
 import { toast } from 'sonner';
 
-const { DealsArea } = await import('./deals-area');
+const { DealsArea, checkDealPatch } = await import('./deals-area');
 const { AccessProvider } = await import('./access-context');
 const { renderPartner } = await import('./test-harness');
 const { StorageProvider } = await import('@/storage-context');
@@ -93,6 +93,17 @@ const rowOf = async (customer: string) => {
 };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('checkDealPatch', () => {
+  it('refuses a field the connected CRM holds in that CRM’s name, Twenty when none is given, and changes it when none is connected (fix wave F7)', () => {
+    const fromCrm = deal({ crmId: 'hub-1' });
+    expect(checkDealPatch(fromCrm, { value: 5 }, false, CRM_NAMES.hubspot)).toEqual({
+      ok: false, message: COPY.CRM_HELD(CRM_NAMES.hubspot), fieldErrors: { value: COPY.CRM_HELD(CRM_NAMES.hubspot) },
+    });
+    expect(checkDealPatch(fromCrm, { value: 5 })).toMatchObject({ ok: false, message: COPY.CRM_HELD(CRM_NAMES.twenty) });
+    expect(checkDealPatch(fromCrm, { value: 5 }, true, CRM_NAMES.hubspot)).toMatchObject({ ok: true, deal: { value: 5 } });
+  });
+});
 
 describe('DealsArea: when it shows', () => {
   it('shows for a signed partner type, even with no deal yet', async () => {
@@ -855,7 +866,7 @@ describe('DealsArea: who can see the list', () => {
 describe('DealsArea with a connected CRM', () => {
   const NOW = '2026-11-27T09:30:00.000Z';
   const CRM: DealsCrm = {
-    name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
+    kind: 'twenty', name: 'Twenty', status: 'active', matched: true, lastReadAt: '2026-11-27T09:29:00.000Z', openUrl: 'https://crm.example.com/object/opportunity/{id}', problems: [],
     stageLabels: {}, timeZone: 'Europe/Berlin', made: [],
   };
   const read = () => vi.fn(async () => ({ ok: true as const, changed: 0, more: false }));
@@ -932,7 +943,7 @@ describe('DealsArea with a connected CRM', () => {
     renderPartner(ui(s, vi.fn(), read()), signed);
     const region = await screen.findByRole('region', { name: COPY.DEALS_AREA_TITLE });
     expect(await within(region).findByText(COPY.CRM_PROBLEM_STAGE('Fabrikam rollout', 'HAGGLE'))).toBeInTheDocument();
-    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY('Fabrikam rollout', 'USD'))).toBeInTheDocument();
+    expect(within(region).getByText(COPY.CRM_PROBLEM_CURRENCY(CRM_NAMES.twenty, 'Fabrikam rollout', 'USD'))).toBeInTheDocument();
     expect(within(region).getByText(COPY.CRM_PROBLEM_SAME('Support again', 'Support plan'))).toBeInTheDocument();
     expect(within(region).getByText(COPY.CRM_PROBLEM_BROUGHT_BY('Tailspin'))).toBeInTheDocument();
     expect(within(region).queryByText(/Elsewhere|Unplaced/)).toBeNull();
@@ -969,7 +980,7 @@ describe('DealsArea with a connected CRM', () => {
       s.crm.current = CRM;
       const user = userEvent.setup();
       const dialog = await ask(s, user);
-      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH('Twenty'));
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH(CRM_NAMES.twenty, CRM_BIN_WORDS.twenty));
       expect(dialog).not.toHaveTextContent(COPY.REMOVE_CRM_MADE('Twenty'));
       expect(screen.queryByRole('dialog', { name: COPY.DEAL_REMOVE_TITLE })).toBeNull();
       expect(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_KEEP('Twenty') })).toBeInTheDocument();
@@ -977,6 +988,17 @@ describe('DealsArea with a connected CRM', () => {
       expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'delete' });
       expect(await screen.findByText(COPY.DEALS_AREA_EMPTY)).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a deal from HubSpot: the question names HubSpot and its recycling bin', async () => {
+      const s = server([FROM_TWENTY]);
+      s.crm.current = { ...CRM, kind: 'hubspot', name: CRM_NAMES.hubspot, openUrl: 'https://app-eu1.hubspot.com/contacts/1234567/record/0-3/{id}' };
+      const user = userEvent.setup();
+      const dialog = await ask(s, user);
+      expect(dialog).toHaveTextContent(COPY.REMOVE_CRM_TRASH('HubSpot', CRM_BIN_WORDS.hubspot));
+      expect(dialog).not.toHaveTextContent(/Twenty|trash/);
+      await user.click(within(dialog).getByRole('button', { name: COPY.REMOVE_CRM_DELETE('HubSpot') }));
+      expect(s.remove).toHaveBeenCalledWith({ id: 'd_crm001', inCrm: 'delete' });
     });
 
     it('Keep sends keep', async () => {

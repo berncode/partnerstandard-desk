@@ -1,0 +1,68 @@
+{
+  "method": "POST",
+  "path": "/crm/associations/2026-09/deals/companies/batch/read",
+  "request": {
+    "inputs": [
+      {
+        "id": "549684958419"
+      },
+      {
+        "id": "549656280290"
+      }
+    ]
+  },
+  "status": 207,
+  "body": {
+    "completedAt": "2026-11-29T20:39:36.692Z",
+    "status": "COMPLETE",
+    "startedAt": "2026-11-29T20:39:36.684Z",
+    "results": [
+      {
+        "from": {
+          "id": "549684958419"
+        },
+        "to": [
+          {
+            "toObjectId": 475001948350,
+            "associationTypes": [
+              {
+                "category": "HUBSPOT_DEFINED",
+                "typeId": 5,
+                "label": "Primary",
+                "fromObjectTypeId": null,
+                "toObjectTypeId": null
+              },
+              {
+                "category": "HUBSPOT_DEFINED",
+                "typeId": 341,
+                "label": null,
+                "fromObjectTypeId": null,
+                "toObjectTypeId": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "status": "error",
+        "category": "OBJECT_NOT_FOUND",
+        "subCategory": "crm.associations.NO_ASSOCIATIONS_FOUND",
+        "message": "No company is associated with deal 549656280290.",
+        "context": {
+          "fromObjectId": [
+            "549656280290"
+          ],
+          "fromObjectType": [
+            "deal"
+          ],
+          "toObjectType": [
+            "company"
+          ]
+        }
+      }
+    ],
+    "numErrors": 1
+  }
+}
