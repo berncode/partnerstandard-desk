@@ -268,7 +268,7 @@ describe('the CRM on the Deals page', () => {
     expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals').map((r) => r.crmId)).toEqual([
       'open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28',
     ]);
-    // Read again at the same moment: fresh even by Twenty's limit of 0, and not forced, so the CRM isn't asked.
+    // Read again at the same moment: fresh by Twenty's minute, and not forced, so the CRM isn't asked.
     expect(await overviewTotalsNow()).toEqual({ ok: true, read: false });
     expect(totals).toHaveBeenCalledTimes(1);
     state.session = null;

@@ -6,6 +6,7 @@ import type { Actor } from './actor';
 import { crmCandidates, crmConnect, crmDisconnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync, CRM_PAGE } from './crm';
 import { crmTotals } from './crm-totals';
 import { addDeal, changeDeal, removeDeal } from './deals';
+import { readOverview } from './overview';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN } from './result';
 import { makeTestDeps, TEST_NOW } from './testing';
@@ -584,6 +585,61 @@ describe('crmSync', () => {
     totals.mockClear();
     value(await crmSync(w.deps, owner, { companyId }, budget));
     expect(totals).not.toHaveBeenCalled();
+  });
+
+  /** The deals of the Overview's partner lines beside the CRM's won total, this quarter, at `deps`' clock. */
+  const wonLines = async (deps: World['deps']) => {
+    const { crm } = value(await readOverview(deps, owner, { companyId })).overview;
+    if (crm === null || crm.won.total === null) throw new Error('no won total');
+    return [...crm.won.partner.deals, ...crm.won.us.deals, ...crm.won.notSet.deals];
+  };
+  const problemsOf = async (w: World, crmId: string) => (await bookOf(w)).crm.filter((r) => r.kind === 'problem' && r.crmId === crmId).map((r) => r.desk);
+
+  it('takes today in the owner’s time zone: a deal won just after midnight in Berlin has no close date problem and counts (final wave F2)', async () => {
+    const w = await connected();
+    // 00:30 on 31 October in Berlin is 23:30 UTC on the 30th; Twenty's close date is Berlin's day.
+    const night = { ...w.deps, clock: () => '2026-10-30T23:30:00.000Z' };
+    await w.crm.update('opp-1', { stage: 'CUSTOMER', closeDate: '2026-10-31' });
+    value(await crmSync(night, owner, { companyId, totals: true }));
+    expect(await problemsOf(w, 'opp-1')).toEqual([]);
+    const deal = (await bookOf(w)).deals.find((d) => d.crmId === 'opp-1')!;
+    expect(deal).toMatchObject({ status: 'won', closedOn: '2026-10-31' });
+    expect(await wonLines(night)).toEqual([deal.id]);
+  });
+
+  it('the full pass reads again the deals with a later close date: once that day comes, the problem goes and the deal counts (final wave F3)', async () => {
+    const w = await connected();
+    // Won in Twenty, with tomorrow as its close date: it counts nowhere, and needs a person.
+    await w.crm.update('opp-1', { stage: 'CUSTOMER', closeDate: '2026-10-29' });
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect(await problemsOf(w, 'opp-1')).toEqual(['close_date']);
+    // The next day nothing changed in Twenty, so no change read brings the deal: the daily full pass asks for it by its id.
+    const nextDay = { ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' };
+    const asked = vi.spyOn(w.crm, 'deal');
+    expect(await crmSync(nextDay, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect(asked.mock.calls.map((call) => call[0])).toEqual(['opp-1']);
+    expect(await problemsOf(w, 'opp-1')).toEqual([]);
+    const deal = (await bookOf(w)).deals.find((d) => d.crmId === 'opp-1')!;
+    expect(deal).toMatchObject({ status: 'won', closedOn: '2026-10-29' });
+    expect(await wonLines(nextDay)).toEqual([deal.id]);
+    // A read that isn't the full pass asks for no deal by its id.
+    asked.mockClear();
+    value(await crmSync(nextDay, owner, { companyId }));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('the job’s full pass reads no totals while the kept ones are fresh; Read now reads them all the same (final wave S5)', async () => {
+    const w = await connected();
+    const totals = vi.spyOn(w.crm, 'totals');
+    // An Overview open read them a moment ago.
+    value(await crmTotals(w.deps, owner, { companyId }));
+    totals.mockClear();
+    const budget = { until: 1_000_000, now: () => 1_000 };
+    value(await crmSync(w.deps, owner, { companyId, full: true }, budget));
+    expect(connection(w).lastFullAt).toBe(TEST_NOW);
+    expect(totals).not.toHaveBeenCalled();
+    value(await crmSync(w.deps, owner, { companyId, totals: true }));
+    expect(totals).toHaveBeenCalledTimes(1);
   });
 
   it('is refused before the stages are matched, and for an agent; never makes a Deals file for nothing', async () => {

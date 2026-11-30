@@ -73,7 +73,7 @@ async function world({ kind = 'twenty', lockWaitMs }: { kind?: 'twenty' | 'hubsp
   const fileId = (await deps.directory.dealBook(companyId))!.fileId;
   const answer = crm.totals.bind(crm);
   const totals = vi.spyOn(crm, 'totals');
-  return { deps, crm, answer, totals, fileId, connection: () => deps.crmConnections.rows[0]! };
+  return { deps, crm, answer, totals, fileId, accountId, connection: () => deps.crmConnections.rows[0]! };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -141,23 +141,24 @@ describe('crmTotals', () => {
     const w = await world();
     value(await read(w));
     const writes = vi.spyOn(w.deps.dealBooks, 'applyMany');
-    // Twenty's totals are fresh only at the time they were read (its limit is 0): asked again then, nothing is asked.
+    // Twenty's totals are fresh for a minute (Ruling X): a reload or a period switch within it reads nothing, writes nothing.
+    w.deps.clock = () => after(60_000);
     expect(await read(w)).toEqual({ ok: true, value: { read: false } });
     expect(w.totals).toHaveBeenCalledTimes(1);
     expect(writes).not.toHaveBeenCalled();
     expect(w.deps.events.events.filter((e) => e.command === 'crm.totals')).toHaveLength(1);
-    // Forced (Read now, the daily full pass): read all the same.
+    // Forced (Read now): read all the same.
     expect(await read(w, { force: true })).toEqual({ ok: true, value: { read: true } });
     expect(w.totals).toHaveBeenCalledTimes(2);
-    // A moment later, Twenty's are stale.
-    w.deps.clock = () => after(1);
+    // Past the minute, Twenty's are stale.
+    w.deps.clock = () => after(60_000 + 60_001);
     expect(await read(w)).toEqual({ ok: true, value: { read: true } });
     expect(w.totals).toHaveBeenCalledTimes(3);
 
     // Kept totals that leave out one of today's periods aren't fresh, whenever they were read.
     const book = await bookOf(w);
     const year = book.crm.find((r) => r.kind === 'totals' && r.crmId === YEAR)!;
-    expect((await w.deps.dealBooks.applyMany({ fileId: w.fileId }, [{ kind: 'crmDrop', id: year.id }], { now: after(1), actor: 'Test' })).ok).toBe(true);
+    expect((await w.deps.dealBooks.applyMany({ fileId: w.fileId }, [{ kind: 'crmDrop', id: year.id }], { now: after(60_000 + 60_001), actor: 'Test' })).ok).toBe(true);
     expect(await read(w)).toEqual({ ok: true, value: { read: true } });
     expect(w.totals).toHaveBeenCalledTimes(4);
   });
@@ -175,9 +176,11 @@ describe('crmTotals', () => {
 
   it('two reads at once reach the CRM once', async () => {
     const w = await world();
-    // A clock that moves a second each time it is read: by Twenty's limit of 0 alone, every read would be stale.
+    // A clock that moves past Twenty's minute each time it is read: by the limit alone, every read would be stale. Each
+    // read's deadline runs on real time, so the clock's leaps don't spend it.
     let ticks = 0;
-    w.deps.clock = () => after(1000 * ticks++);
+    w.deps.clock = () => after(61_000 * ticks++);
+    const timed = (input: Record<string, unknown> = {}) => crmTotals(w.deps, owner, { companyId, ...input }, { until: Date.now() + 25_000 });
     // A CRM that takes a while to answer, so the two reads overlap.
     w.totals.mockImplementation(async (query, deadline) => {
       await sleep(20);
@@ -186,19 +189,19 @@ describe('crmTotals', () => {
     const exclusive = vi.spyOn(w.deps.dealBooks, 'exclusive');
 
     // Two owner tabs open the Overview: the second waits, then finds totals read after it began, and skips.
-    const both = await Promise.all([read(w), read(w)]);
+    const both = await Promise.all([timed(), timed()]);
     expect(both.map((out) => value(out).read).sort()).toEqual([false, true]);
     expect(w.totals).toHaveBeenCalledTimes(1);
     expect(exclusive).toHaveBeenCalledWith({ fileId: w.fileId }, 'crm-totals', expect.any(Function));
-    // The job's full pass and Read now at once: forced, still once.
-    const forced = await Promise.all([read(w, { force: true }), read(w, { force: true })]);
+    // Read now twice at once: forced, still once.
+    const forced = await Promise.all([timed({ force: true }), timed({ force: true })]);
     expect(forced.map((out) => value(out).read).sort()).toEqual([false, true]);
     expect(w.totals).toHaveBeenCalledTimes(2);
     expect(w.deps.events.events.filter((e) => e.command === 'crm.totals')).toHaveLength(2);
     expect(await totalsRows(w)).toHaveLength(5);
   });
 
-  it('the job’s full pass and an Overview open at once reach the CRM once, though the job dates its read when its run began', async () => {
+  it('the job’s full pass and Read now at once reach the CRM once, though the job dates its read when its run began', async () => {
     const w = await world();
     value(await read(w));
     w.totals.mockClear();
@@ -206,16 +209,17 @@ describe('crmTotals', () => {
       await sleep(20);
       return w.answer(query, deadline);
     });
-    // The job's commands' clock stays at the run's start; the owner opens the Overview 30 seconds into the run.
-    const job = { ...w.deps, clock: () => after(60_000) };
-    const overview = { ...w.deps, clock: () => after(90_000) };
-    const both = await Promise.all([crmTotals(job, owner, { companyId, force: true }), (async () => {
+    // The job's commands' clock stays at the run's start; the owner presses Read now 30 seconds into the run. Both are
+    // past Twenty's minute since the last read, and Read now is forced: only the job's write seen meanwhile stops it.
+    const job = { ...w.deps, clock: () => after(120_000) };
+    const readNow = { ...w.deps, clock: () => after(150_000) };
+    const both = await Promise.all([crmTotals(job, owner, { companyId }), (async () => {
       await sleep(5);
-      return crmTotals(overview, owner, { companyId });
+      return crmTotals(readNow, owner, { companyId, force: true });
     })()]);
     expect(both.map((out) => value(out).read)).toEqual([true, false]);
     expect(w.totals).toHaveBeenCalledTimes(1);
-    expect(keptTotalsOf(await bookOf(w)).readAt).toBe(after(60_000));
+    expect(keptTotalsOf(await bookOf(w)).readAt).toBe(after(120_000));
   });
 
   it('a read that waits past the lock’s wait for another read answers that it read nothing, not a failure (Ruling S)', async () => {
@@ -245,9 +249,14 @@ describe('crmTotals', () => {
     w.crm.failNext('unavailable');
     expect(await read(w, { force: true })).toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
     expect(await totalsRows(w)).toEqual(before);
-    // A read whose budget is spent asks nothing, and writes nothing.
+    // A read whose budget is spent asks nothing, and writes nothing: it answers first, before it reads the Deals file or
+    // waits for the lock (final wave S1).
+    const reads = vi.spyOn(w.deps.dealBooks, 'read');
+    const exclusive = vi.spyOn(w.deps.dealBooks, 'exclusive');
     expect(await crmTotals(w.deps, owner, { companyId, force: true }, { until: 1_000, now: () => 1_000 }))
       .toEqual({ ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') });
+    expect(reads).not.toHaveBeenCalled();
+    expect(exclusive).not.toHaveBeenCalled();
     expect(w.totals).toHaveBeenCalledTimes(2);
     expect(await totalsRows(w)).toEqual(before);
     expect(w.deps.events.events.filter((e) => e.command === 'crm.totals')).toHaveLength(1);
@@ -281,6 +290,48 @@ describe('crmTotals', () => {
     expect(await waiting).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
     expect(w.totals).not.toHaveBeenCalled();
     expect(await totalsRows(w)).toEqual([]);
+  });
+
+  it('a match while a read is in flight: the totals of the old match are never written (final wave S2)', async () => {
+    const w = await world();
+    const { accountId } = w;
+    // The CRM answers after the owner matched again: Proposal now means Won. The new match drops the kept totals; the
+    // totals counted by the old stages are not written under it. The test's clock stands still, so the match's time is
+    // the same: the Deals file's stage rows tell.
+    w.totals.mockImplementation(async (query, deadline) => {
+      const stages = STAGES.map((s) => (s.crmValue === 'PROPOSAL' ? { ...s, desk: 'won' } : s));
+      value(await crmMatch(w.deps, owner, { companyId, stages, partners: [{ crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId }] }));
+      return w.answer(query, deadline);
+    });
+    w.deps.events.events.length = 0;
+    expect(await read(w)).toEqual({ ok: true, value: { read: false } });
+    expect(await totalsRows(w)).toEqual([]);
+    expect(w.deps.events.events.map((e) => e.command)).not.toContain('crm.totals');
+    // The next read counts by the new match.
+    w.totals.mockImplementation((query, deadline) => w.answer(query, deadline));
+    expect(await read(w)).toEqual({ ok: true, value: { read: true } });
+    expect(w.totals.mock.lastCall![0]).toMatchObject({ wonStages: ['PROPOSAL', 'CUSTOMER'], openStages: ['NEW', 'SCREENING', 'MEETING'] });
+
+    // Matched again at another time while a read is in flight (the rows the same): nothing written either.
+    w.deps.clock = () => after(120_000);
+    const before = await totalsRows(w);
+    w.totals.mockImplementation(async (query, deadline) => {
+      w.connection().matchedAt = after(120_000);
+      return w.answer(query, deadline);
+    });
+    expect(await read(w)).toEqual({ ok: true, value: { read: false } });
+    expect(await totalsRows(w)).toEqual(before);
+  });
+
+  it('a Disconnect while a read is in flight: nothing is written (final wave S2)', async () => {
+    const w = await world();
+    w.totals.mockImplementation(async (query, deadline) => {
+      await w.deps.crmConnections.disconnect(w.connection().id);
+      return w.answer(query, deadline);
+    });
+    expect(await read(w)).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
+    expect(await totalsRows(w)).toEqual([]);
+    expect(w.deps.events.events).toEqual([]);
   });
 
   it('a read that waited while the key was refused says so, asks nothing and writes nothing (Ruling V)', async () => {

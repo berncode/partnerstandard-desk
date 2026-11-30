@@ -5,8 +5,8 @@
 // HubSpot's choices (crm-choices.ts) write to the CRM (deals are written there by crm-push.ts). Events and logs carry
 // ids only, never a key or a name.
 import {
-  crmProblems, DEAL_STAGES, newId, pipelineMatchOf, pipelineOf, planCrmRead, proposePartner, proposeStageMatch,
-  stageMatchOf, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmDeskStage,
+  crmProblemCode, crmProblems, DEAL_STAGES, newId, pipelineMatchOf, pipelineOf, planCrmRead, proposePartner, proposeStageMatch,
+  stageMatchOf, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmDeal, type CrmDeskStage,
   type CrmFailure, type CrmFieldPick, type CrmKind, type CrmPipeline, type CrmProblem, type CrmRow, type CrmSetup, type CrmStage,
   type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
@@ -19,7 +19,7 @@ import { choiceCandidates, choiceMatch, deskChoicesOf, partnerStepOf, syncChoice
 import type { CrmConnection } from './crm-connections';
 import {
   connectedOf, CRM_COMMAND_BUDGET_MS, CRM_READ_BUDGET_MS, crmFailed, crmOf, crmStamp, currencyOf, deadlineIn, fromCrm, keyRefused, noCrm,
-  NOT_CONNECTED, pastOf, type Connected,
+  NOT_CONNECTED, ownerDayAt, pastOf, type Connected,
 } from './crm-shared';
 import { dropTotals, forgetTotals, readTotals } from './crm-totals';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
@@ -276,17 +276,29 @@ async function readCrm(
     }
   }
 
-  // On the full pass: of the deals it no longer lists, those the CRM says it no longer has (A1).
-  const gone = listed === undefined ? undefined : await goneOf(deps, company, entry, connected, new Set([...listed, ...deals.map((d) => d.id)]), at, deadline);
+  // On the full pass, from the Deals file as it is now: of the deals the CRM no longer lists, those it says it no longer
+  // has (A1); then those with a close date problem, read again by their id (final wave F3).
+  let gone: string[] = [];
+  let dated: CrmDeal[] = [];
+  if (listed !== undefined && entry !== null) {
+    const held = await bookOf(deps, company, entry.fileId);
+    if (held.ok) {
+      const pageIds = new Set(deals.map((d) => d.id));
+      gone = await goneOf(held.snapshot.value, connected, new Set([...listed, ...pageIds]), at, deadline);
+      dated = await datedOf(held.snapshot.value, connected, new Set(listed), pageIds, at, deadline);
+    }
+  }
 
   let written: Written | null = null;
   // Nothing read and no full pass: the files aren't read at all, which keeps a quiet tick off Google's limits.
   if (deals.length > 0 || listed !== undefined) {
     const context = await readContext(deps, actor, company);
     if (!context.ok) return context;
+    const today = await ownerDayAt(deps, actor, at);
+    // The deals read again by their id are planned as the page's, as a pick's is: after the page, so never in its place.
     const plan = (book: DealBook) => planCrmRead({
-      book, deals, partners: context.partners, currency: context.currency, today: at.slice(0, 10), newId,
-      ...(listed !== undefined ? { allPartnerDealIds: [...listed, ...settling(book, at, crm.kind)], goneDealIds: gone ?? [] } : {}),
+      book, deals: [...deals, ...dated], partners: context.partners, currency: context.currency, today, newId,
+      ...(listed !== undefined ? { allPartnerDealIds: [...listed, ...settling(book, at, crm.kind)], goneDealIds: gone } : {}),
     });
     const out = await writePlan(deps, actor, company, entry, plan, crmStamp(at, name));
     if (!out.ok) return out;
@@ -307,38 +319,58 @@ async function readCrm(
   });
 }
 
+/** The day's share of `ids` to ask the CRM about one by one: at most CRM_GONE_CHECKS, starting that many further on each day. */
+function turnOf(ids: readonly string[], at: IsoDateTime): string[] {
+  if (ids.length === 0) return [];
+  const day = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS);
+  const start = (day * CRM_GONE_CHECKS) % ids.length;
+  return [...ids.slice(start), ...ids.slice(0, start)].slice(0, CRM_GONE_CHECKS);
+}
+
 /**
  * On the full pass, the CRM deals of the Deals file it doesn't list (`listed`: those it does, and the page just read;
  * and those Desk wrote too recently for the CRM's list, `settling`), each with a Desk row, or a kept, made or problem
  * row, that the CRM says it no longer has (in the trash, or deleted for good): asked one by one with `deal`, at most
  * CRM_GONE_CHECKS, the next share each day (the day's turn starts CRM_GONE_CHECKS further on), within the read's
- * deadline. Best effort: a file that can't be read, a failure or the deadline ends the asking, and a deal not asked
- * about counts as there.
+ * deadline. Best effort: a failure or the deadline ends the asking, and a deal not asked about counts as there.
  */
-async function goneOf(
-  deps: Deps, company: string, entry: { fileId: string } | null, connected: Connected, listed: Set<string>, at: IsoDateTime, deadline: CrmDeadline,
-): Promise<string[]> {
-  if (entry === null) return [];
-  const read = await bookOf(deps, company, entry.fileId);
-  if (!read.ok) return [];
-  const book = read.snapshot.value;
+async function goneOf(book: DealBook, connected: Connected, listed: Set<string>, at: IsoDateTime, deadline: CrmDeadline): Promise<string[]> {
   const recent = new Set(settling(book, at, connected.crm.kind));
   const ids = [...new Set([
     ...book.deals.flatMap((deal) => (deal.crmId === null ? [] : [deal.crmId])),
     ...book.crm.filter((row) => row.kind === 'kept' || row.kind === 'made' || row.kind === 'problem').map((row) => row.crmId),
   ])].filter((id) => !listed.has(id) && !recent.has(id));
-  if (ids.length === 0) return [];
-  const day = Math.floor(Date.parse(at) / CRM_FULL_EVERY_MS);
-  const start = (day * CRM_GONE_CHECKS) % ids.length;
-  const turn = [...ids.slice(start), ...ids.slice(0, start)].slice(0, CRM_GONE_CHECKS);
   const gone: string[] = [];
-  for (const id of turn) {
+  for (const id of turnOf(ids, at)) {
     if (pastOf(deadline)) break;
     const found = await connected.crm.deal(id, deadline);
     if (!found.ok) break;
     if (found.value === null) gone.push(id);
   }
   return gone;
+}
+
+/**
+ * On the full pass, the CRM deals with a close date problem (won with no close date, or a later one) that the CRM still
+ * lists (`listed`) and the page didn't read (`read`), each read again by its id (final wave F3, Ruling Y): when its later
+ * date has come, nothing changed in the CRM, so no change read brings it, and only a read clears the problem and dates
+ * it as the CRM does. As `goneOf`: at most CRM_GONE_CHECKS, the next share each day, within the read's deadline; best
+ * effort, a failure or the deadline ends the asking.
+ */
+async function datedOf(
+  book: DealBook, connected: Connected, listed: Set<string>, read: Set<string>, at: IsoDateTime, deadline: CrmDeadline,
+): Promise<CrmDeal[]> {
+  const code = crmProblemCode('close_date');
+  const ids = [...new Set(book.crm.filter((row) => row.kind === 'problem' && row.desk === code).map((row) => row.crmId))]
+    .filter((id) => listed.has(id) && !read.has(id));
+  const found: CrmDeal[] = [];
+  for (const id of turnOf(ids, at)) {
+    if (pastOf(deadline)) break;
+    const deal = await connected.crm.deal(id, deadline);
+    if (!deal.ok) break;
+    if (deal.value !== null) found.push(deal.value);
+  }
+  return found;
 }
 
 /**
@@ -853,8 +885,9 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
   const context = await readContext(deps, actor, company);
   if (!context.ok) return context;
   const at = deps.clock();
+  const today = await ownerDayAt(deps, actor, at);
   const plan = (book: DealBook) => planCrmRead({
-    book, deals: [deal], partners: context.partners, currency: context.currency, today: at.slice(0, 10), newId,
+    book, deals: [deal], partners: context.partners, currency: context.currency, today, newId,
   });
   const read = await writePlan(deps, actor, company, entry, plan, crmStamp(at, connected.name));
   if (!read.ok) return read;
@@ -866,10 +899,12 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
  * Reads the CRM once (`readCrm`): the scheduled job every 15 minutes with its budget, "Read now", and a read after a
  * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock.
  * `choices`: a choice CRM's choices are updated with this read (Read now and the saves on Settings, Ruling 4); without
- * it, with the daily full pass only. Then the CRM's totals (crm-totals.ts), forced, when asked (`totals`: Read now,
- * within what is left of the read's budget) or after the full pass, whoever's read runs it (the job's daily one: within
- * what is left of the run's CRM budget, at most 25 seconds, Ruling 7b; a page's read on opening once a day, Ruling U);
- * never with the other 15-minute reads. A totals read that fails leaves this answer as it is,
+ * it, with the daily full pass only. Then the CRM's totals (crm-totals.ts): forced when asked (`totals`: Read now,
+ * within what is left of the read's budget); after the full pass, whoever's read runs it, unless they are fresh by the
+ * CRM's limit (final wave S5; the job's daily one: within what is left of the run's CRM budget, at most 25 seconds,
+ * Ruling 7b; a page's read on opening once a day, Ruling U); never with the other 15-minute reads. The full pass also
+ * reads again, by their ids, the deals whose close date was later than today (`datedOf`, final wave F3); every read
+ * dates its deals by the owner's today (final wave F2). A totals read that fails leaves this answer as it is,
  * logged by ids and its code (a refused key marks the connection). Refused before the stages are matched and while the
  * key is refused. Answers how many deals changed, and whether more is waiting. Records `crm.sync` with the ids of the
  * deals it changed, and nothing when it changed none; `crm.totals` with the totals.
@@ -895,7 +930,10 @@ export const crmSync = ownCompanyOnly(async function crmSync(
     // clock, at most 25 seconds (Ruling 7b); the run's budget keeps time for the files and the sends after it.
     const now = deadline.now ?? Date.now;
     const own = budget === undefined ? deadline : { until: Math.min(budget.until, now() + CRM_READ_BUDGET_MS), now };
-    const out = target.entry === null ? NOT_FOUND_FILE : await readTotals(deps, actor, company, target.entry, connected, { force: true, deadline: own });
+    // Forced for Read now only: the full pass skips totals still fresh by the CRM's limit (an Overview open read them a
+    // moment ago), so it spends none of the run's budget on them (final wave S5).
+    const out = target.entry === null ? NOT_FOUND_FILE
+      : await readTotals(deps, actor, company, target.entry, connected, { force: totals === true, deadline: own });
     // [builder's call] The change read stands whatever the totals do: logged, ids and the code only. Costs if wrong: Read
     // now says it read while the totals failed; the Overview shows their failure on its own read.
     if (!out.ok) logQuietly(deps, 'crm_totals_failed', { connectionId: connected.connection.id, error: out.error });

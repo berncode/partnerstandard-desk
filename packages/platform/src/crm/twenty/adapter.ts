@@ -260,14 +260,20 @@ const ENUM_NAME = /^[_A-Za-z][_0-9A-Za-z]*$/;
 const startOfDay = (day: string) => `"${day}T00:00:00.000Z"`;
 const endOfDay = (day: string) => `"${day}T23:59:59.999Z"`;
 const atStages = (stages: readonly string[]) => `{stage: {in: [${stages.join(', ')}]}}`;
-/** One total: the deals that meet every filter, by currency, with their sums (`sums`) or counted only. */
+/**
+ * One total: the deals that meet every filter, by currency, with their sums and the count of those with an amount
+ * (`sums`; `countNotEmptyAmount`, live check totals-count-not-empty-amount.json), or counted only.
+ */
 const totalQuery = (filters: readonly string[], sums: boolean) => `{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [${
-  filters.join(', ')}]}) { groupByDimensionValues totalCount${sums ? ' sumAmountAmountMicros' : ''} } }`;
+  filters.join(', ')}]}) { groupByDimensionValues totalCount${sums ? ' sumAmountAmountMicros countNotEmptyAmount' : ''} } }`;
 /** The stages Twenty's deals are at, the trash left out. */
 const STAGES_IN_USE = '{ opportunitiesGroupBy(groupBy: [{stage: true}]) { groupByDimensionValues totalCount } }';
 
-/** One row of a group-by: its values (a currency, or a stage), its count, and its sum of micros (null: none to add). */
-interface Group { value: unknown; count: number; micros: number | null }
+/**
+ * One row of a group-by: its values (a currency, or a stage), its count, its sum of micros (null: none to add), and how
+ * many of its deals have an amount (null: not asked, or an answer without it).
+ */
+interface Group { value: unknown; count: number; micros: number | null; priced: number | null }
 
 /** A number Twenty gives, or a numeric text for a big one; null when it is neither. */
 function numberOf(raw: unknown): number | null {
@@ -287,15 +293,19 @@ function groupsOf(rows: unknown): Group[] | null {
     const sum = row!.sumAmountAmountMicros;
     const micros = sum === null || sum === undefined ? null : numberOf(sum);
     if (sum !== null && sum !== undefined && micros === null) return null;
-    groups.push({ value: values[0] ?? null, count, micros });
+    const amounts = row!.countNotEmptyAmount;
+    const priced = amounts === null || amounts === undefined ? null : numberOf(amounts);
+    if (amounts !== null && amounts !== undefined && (priced === null || !Number.isSafeInteger(priced) || priced < 0 || priced > count)) return null;
+    groups.push({ value: values[0] ?? null, count, micros, priced });
   }
   return groups;
 }
 
 /**
- * A total of rows by currency: every deal in the number; the sums in `currency` (any case) in the value; the deals of a
- * currency with a sum in `otherCurrency`. No currency, or a currency with no sum (its amounts empty: one cleared by hand
- * keeps its currency in Twenty), is no amount: the number only, as `dealOf` reads such a deal.
+ * A total of rows by currency: every deal in the number; the sums in `currency` (any case) in the value; the deals of
+ * another currency that have an amount in `otherCurrency` (`priced`, final wave S4; an answer without it: every deal of
+ * a currency with a sum). No currency, or no amount (one cleared by hand keeps its currency in Twenty), is no amount:
+ * the number only, as `dealOf` reads such a deal.
  */
 function totalOf(groups: readonly Group[], currency: string): CrmTotal {
   let deals = 0;
@@ -306,7 +316,7 @@ function totalOf(groups: readonly Group[], currency: string): CrmTotal {
     const code = typeof group.value === 'string' ? group.value.trim().toUpperCase() : '';
     if (code === '' || group.micros === null) continue;
     if (code === currency) micros += group.micros;
-    else otherCurrency += group.count;
+    else otherCurrency += group.priced ?? group.count;
   }
   return { deals, value: micros / 1_000_000, otherCurrency };
 }
@@ -518,7 +528,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     kind: 'twenty',
     // A deal names its partner by a company (the field Partner); Twenty lists its trash in its changes, and refuses a
     // second company with one website (live check). It adds up its deals itself, in a few small calls (live check
-    // 2026-11-30): its totals are read live, fresh only as they are read (Ruling G), core's one limit (Ruling P).
+    // 2026-11-30): its totals are read live, fresh for a minute (Rulings G, X), core's one limit (Ruling P).
     traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: CRM_TOTALS_FRESH_MS.twenty },
 
     async check(deadline) {

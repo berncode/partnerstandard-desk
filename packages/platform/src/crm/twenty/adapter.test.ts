@@ -690,8 +690,8 @@ describe('the Twenty adapter', () => {
     expect(api.requests.map((r) => [r.path, r.hadKey])).toEqual([['/rest/opportunities', true], ['/graphql', true]]);
     expect(crm.dealUrl('74f50301-acfe-4e5f-a842-cc352bb7bbb7')).toBe(`${app.url}/object/opportunity/74f50301-acfe-4e5f-a842-cc352bb7bbb7`);
     expect(crm.kind).toBe('twenty');
-    // Twenty adds up itself: its totals are read live (Ruling G).
-    expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 });
+    // Twenty adds up itself: its totals are live within a minute (Rulings G, X).
+    expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 60_000 });
     // The one limit the Overview reads too, with no key (Ruling P).
     expect(crm.traits.totalsFreshMs).toBe(CRM_TOTALS_FRESH_MS.twenty);
   });
@@ -1014,7 +1014,7 @@ describe('the Twenty adapter adds up deals', () => {
   const down = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('Twenty') };
   /** The query of one won range's sums, as the live check asked it (totals-won-range.json), without its test filter. */
   const wonIn = (from: string, to: string) => '{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [CUSTOMER]}}, '
-    + `{closeDate: {gte: "${from}T00:00:00.000Z"}}, {closeDate: {lte: "${to}T23:59:59.999Z"}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }`;
+    + `{closeDate: {gte: "${from}T00:00:00.000Z"}}, {closeDate: {lte: "${to}T23:59:59.999Z"}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros countNotEmptyAmount } }`;
   const UNDATED = '{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [CUSTOMER]}}, '
     + '{or: [{closeDate: {is: NULL}}, {closeDate: {gt: "2026-11-30T23:59:59.999Z"}}]}]}) { groupByDimensionValues totalCount } }';
   const STAGES_IN_USE = '{ opportunitiesGroupBy(groupBy: [{stage: true}]) { groupByDimensionValues totalCount } }';
@@ -1057,8 +1057,18 @@ describe('the Twenty adapter adds up deals', () => {
       wonIn('2026-07-01', '2026-09-30'), wonIn('2026-10-01', '2026-11-30'), wonIn('2026-01-01', '2026-11-30'),
       UNDATED,
       // No deal is at SCREENING: no total asks for it.
-      '{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [NEW]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }',
+      '{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [NEW]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros countNotEmptyAmount } }',
     ]);
+  });
+
+  it('counts a deal with no amount inside another currency’s group in the number only (final wave S4)', async () => {
+    const fake = await twenty();
+    await fake.seed.putDeal(aDeal('won-eur', AT, { stage: 'CUSTOMER', closeDate: '2026-10-15', ...euros(1000) }));
+    await fake.seed.putDeal(aDeal('won-usd', AT, { stage: 'CUSTOMER', closeDate: '2026-10-16', amount: { value: 500, currency: 'USD' } }));
+    await fake.seed.putDeal(aDeal('won-usd-cleared', AT, { stage: 'CUSTOMER', closeDate: '2026-10-17', amount: { value: 700, currency: 'USD' } }));
+    // Its amount cleared by hand: Twenty keeps its currency, so it groups with the dollars, with nothing to add up.
+    fake.clearAmount('won-usd-cleared');
+    expect(must(await adapterOn(fake).totals(QUERY)).won['this-quarter']).toEqual({ deals: 3, value: 1000, otherCurrency: 1 });
   });
 
   it('never sends a stage Twenty doesn’t have, nor a value that is no stage name: left out, the totals whole (Ruling H)', async () => {
@@ -1152,11 +1162,37 @@ describe('the Twenty adapter adds up deals', () => {
     const { crm } = await graphReplay([inUse, nothing, nothing, nothing, nothing, open]);
     expect(must(await crm.totals(QUERY)).open).toEqual({ deals: 5, value: 1234.57, otherCurrency: 0 });
   });
+
+  it('counts in another currency only the deals with an amount, by Twenty’s countNotEmptyAmount; without it, every deal of a group with a sum', async () => {
+    const rows = (opportunitiesGroupBy: unknown[]) => ({ status: 200, body: { data: { opportunitiesGroupBy } } });
+    const inUse = rows([{ groupByDimensionValues: ['CUSTOMER'], totalCount: 1 }, { groupByDimensionValues: ['NEW'], totalCount: 5 }]);
+    const nothing = rows([]);
+    const open = rows([
+      { groupByDimensionValues: ['EUR'], totalCount: 2, sumAmountAmountMicros: 400_000_000, countNotEmptyAmount: 1 },
+      // Three in dollars, one with an amount: one left out of the value.
+      { groupByDimensionValues: ['USD'], totalCount: 3, sumAmountAmountMicros: 500_000_000, countNotEmptyAmount: 1 },
+      // An older answer without the count: every deal of the group, as before.
+      { groupByDimensionValues: ['GBP'], totalCount: 2, sumAmountAmountMicros: 300_000_000 },
+    ]);
+    const { crm } = await graphReplay([inUse, nothing, nothing, nothing, nothing, open]);
+    expect(must(await crm.totals(QUERY)).open).toEqual({ deals: 7, value: 400, otherCurrency: 3 });
+    // A count Desk can't read is no answer.
+    for (const count of [-1, 1.5, 'one', 4]) {
+      const bad = rows([{ groupByDimensionValues: ['USD'], totalCount: 3, sumAmountAmountMicros: 1, countNotEmptyAmount: count }]);
+      const replay = await graphReplay([inUse, nothing, nothing, nothing, nothing, bad]);
+      expect({ count, out: await replay.crm.totals(QUERY) }).toEqual({ count, out: down });
+    }
+  });
 });
 
 describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 2026-11-30)', () => {
-  /** The live check's request without its test filter: what Desk sends. */
-  const asDesk = (name: string) => recorded(name).request!.query.replace('{name: {like: "Desk check%"}}, ', '');
+  /** The live check's request without its test filter. */
+  const asLive = (name: string) => recorded(name).request!.query.replace('{name: {like: "Desk check%"}}, ', '');
+  /**
+   * What Desk sends: the live check's request, and with sums the count of deals with an amount (`countNotEmptyAmount`,
+   * final wave S4), which the live check confirmed on its own (totals-count-not-empty-amount.json).
+   */
+  const asDesk = (name: string) => asLive(name).replace(' sumAmountAmountMicros }', ' sumAmountAmountMicros countNotEmptyAmount }');
   const answer = (name: string) => ({ status: recorded(name).status, body: recorded(name).body });
   const AT = '2026-11-30T09:00:00.000Z';
   /** The live check's read: the won stage, the four open ones, Q4 to today, in euros. */
@@ -1182,6 +1218,14 @@ describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 
     expect(must(await after.crm.totals(LIVE)).won).toEqual({ live: { deals: 1, value: 0, otherCurrency: 1 } });
   });
 
+  it('reads the count of deals with an amount as Twenty answered it: none of four deals with no amount', async () => {
+    // totals-count-not-empty-amount.json: every opportunity by currency, all four with no amount.
+    const inUse = { status: 200, body: { data: { opportunitiesGroupBy: [{ groupByDimensionValues: ['NEW'], totalCount: 4 }] } } };
+    const { crm } = await graphReplay([inUse, answer('totals-count-not-empty-amount')]);
+    expect(must(await crm.totals({ ...LIVE, wonStages: [] })).open).toEqual({ deals: 4, value: 0, otherCurrency: 0 });
+    expect(recorded('totals-count-not-empty-amount').request!.query).toContain('countNotEmptyAmount');
+  });
+
   it('asks for the stages in use as the live check did, and sends only those it answered', async () => {
     // totals-stages.json: CUSTOMER and MEETING hold deals; NEW and SCREENING none.
     const nothing = { status: 200, body: { data: { opportunitiesGroupBy: [] } } };
@@ -1190,7 +1234,7 @@ describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 
       ok: true, value: { won: { live: NONE }, open: NONE, undated: 0 },
     });
     expect(sent[0]).toBe(recorded('totals-stages').request!.query);
-    expect(sent.at(-1)).toBe('{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [MEETING]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }');
+    expect(sent.at(-1)).toBe('{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [MEETING]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros countNotEmptyAmount } }');
     expect(sent).toHaveLength(4);
   });
 
@@ -1230,11 +1274,11 @@ describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 
       return Array.isArray(rows) ? { ...out, body: { ...(out.body as object), data: { opportunitiesGroupBy: rows.map((r) => JSON.stringify(r)).sort() } } } : out;
     };
     for (const name of ['totals-won-range', 'totals-undated', 'totals-open', 'totals-unknown-stage']) {
-      expect({ name, out: inAnyOrder(await post({ query: asDesk(name) })) }).toEqual({ name, out: inAnyOrder(answer(name)) });
+      expect({ name, out: inAnyOrder(await post({ query: asLive(name) })) }).toEqual({ name, out: inAnyOrder(answer(name)) });
     }
     expect(await post(recorded('totals-two-roots').request)).toEqual(answer('totals-two-roots'));
     await fake.seed.remove('A', 'trash');
-    expect(inAnyOrder(await post({ query: asDesk('totals-won-range-after-trash') }))).toEqual(inAnyOrder(answer('totals-won-range-after-trash')));
+    expect(inAnyOrder(await post({ query: asLive('totals-won-range-after-trash') }))).toEqual(inAnyOrder(answer('totals-won-range-after-trash')));
     // A wrong key: refused as Twenty's GraphQL refused a made-up one (totals-bad-key.json).
     const res = await fetch(`${fake.url}/graphql`, {
       method: 'POST', headers: { authorization: 'Bearer wrong', 'content-type': 'application/json' }, body: JSON.stringify(recorded('totals-bad-key').request),

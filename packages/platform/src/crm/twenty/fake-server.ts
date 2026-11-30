@@ -13,7 +13,8 @@
 // DELETE without `soft_delete=true` (Twenty's delete for good) is refused.
 //
 // GraphQL (`POST /graphql`): only the group-by of opportunities the adapter's totals send, as the live check of
-// 2026-11-30 asked and Twenty answered it (fixtures/totals-*.json): grouped by stage or by the amount's currency, filtered
+// 2026-11-30 asked and Twenty answered it (fixtures/totals-*.json): a count, a sum of micros and a count of deals with an
+// amount, grouped by stage or by the amount's currency, filtered
 // by `and`, `or`, the stage (`in`) and the close date (`gte`, `lte`, `gt`, `is: NULL`), the trash never counted. As Twenty
 // did, it refuses a second root ("Duplicate root resolver"), a stage it doesn't have (the enum's error) and a wrong key
 // (FORBIDDEN, totals-bad-key.json), each with 200.
@@ -91,6 +92,8 @@ export interface FakeTwenty {
   failNext(path: string, status: number, skip?: number): void;
   /** Orders a deal within its millisecond, as Twenty's finer clock does (its `updatedAt` shows milliseconds only). */
   setSubMillisecond(dealId: string, micros: number): void;
+  /** Empties a deal's amount and keeps its currency, as a person clearing the amount by hand in Twenty does. */
+  clearAmount(dealId: string): void;
   /** Runs before each request is answered. */
   onRequest: ((request: FakeTwentyRequest) => void) | null;
   close(): Promise<void>;
@@ -759,9 +762,12 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     return (o) => parts.every((p) => p(o));
   }
 
-  const GROUP_FIELDS = ['groupByDimensionValues', 'totalCount', 'sumAmountAmountMicros'];
+  const GROUP_FIELDS = ['groupByDimensionValues', 'totalCount', 'sumAmountAmountMicros', 'countNotEmptyAmount'];
 
-  /** `opportunitiesGroupBy(groupBy, filter)`: one row per group, its values, count and sum of micros (null: none). */
+  /**
+   * `opportunitiesGroupBy(groupBy, filter)`: one row per group, its values, count, sum of micros (null: none) and the
+   * count of deals with an amount (`countNotEmptyAmount`, live check totals-count-not-empty-amount.json).
+   */
   function groupOpportunities(root: GqlField): Json[] {
     if (root.name !== 'opportunitiesGroupBy' || root.selection === null) throw new BadRequest('The fake Twenty answers opportunitiesGroupBy only.');
     const args = new Map(root.args);
@@ -787,6 +793,7 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
       const amounts = deals.map((o) => o.amountMicros).filter((micros): micros is number => micros !== null);
       const row: Json = {
         groupByDimensionValues: values, totalCount: deals.length, sumAmountAmountMicros: amounts.length === 0 ? null : amounts.reduce((a, b) => a + b, 0),
+        countNotEmptyAmount: amounts.length,
       };
       return Object.fromEntries(fields.map((f) => [f, row[f]]));
     });
@@ -936,6 +943,9 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     },
     setSubMillisecond(dealId, micros) {
       opportunityOf(dealId).sub = micros;
+    },
+    clearAmount(dealId) {
+      opportunityOf(dealId).amountMicros = null;
     },
     onRequest: null,
     close: () => new Promise<void>((resolve) => {

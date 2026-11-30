@@ -118,7 +118,8 @@ describe('the totals rows', () => {
 
 describe('how long kept totals stay fresh', () => {
   it('has one limit per CRM, for the adapters and the Overview alike (Ruling P): Twenty adds up itself, HubSpot pages', () => {
-    expect(CRM_TOTALS_FRESH_MS).toEqual({ twenty: 0, hubspot: 15 * 60_000 });
+    // Twenty's: live within a minute (Ruling X), never 0, so Overview opens can't write the Deals file without end.
+    expect(CRM_TOTALS_FRESH_MS).toEqual({ twenty: 60_000, hubspot: 15 * 60_000 });
   });
 
   const all = (at = READ) => [
@@ -132,9 +133,12 @@ describe('how long kept totals stay fresh', () => {
   it('are fresh while today’s three periods, the open and the undated deals are kept and were read within the limit', () => {
     expect(fresh(all(), after(15 * 60_000))).toBe(true);
     expect(fresh(all(), after(15 * 60_000 + 1))).toBe(false);
-    // Twenty's limit of 0: only at the very time of the read.
-    expect(fresh(all(), READ, CRM_TOTALS_FRESH_MS.twenty)).toBe(true);
-    expect(fresh(all(), after(1), CRM_TOTALS_FRESH_MS.twenty)).toBe(false);
+    // Twenty's limit: a minute.
+    expect(fresh(all(), after(60_000), CRM_TOTALS_FRESH_MS.twenty)).toBe(true);
+    expect(fresh(all(), after(60_001), CRM_TOTALS_FRESH_MS.twenty)).toBe(false);
+    // A limit of 0: only at the very time of the read.
+    expect(fresh(all(), READ, 0)).toBe(true);
+    expect(fresh(all(), after(1), 0)).toBe(false);
   });
 
   it('are not fresh when one of them isn’t kept: another day’s ranges, no open or undated row, or none at all', () => {

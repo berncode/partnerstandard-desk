@@ -561,7 +561,7 @@ describe('readOverview', () => {
 
       const read = value(await readOverview(deps, owner, { companyId }));
       const crm = read.overview.crm!;
-      // Read at this very time: fresh, even with Twenty's limit of 0.
+      // Read at this very time: fresh.
       expect(crm).toMatchObject({
         name: 'Twenty', readAt: TEST_NOW, stale: false, refused: false, otherCurrency: 0, undated: 0,
         won: { total: { deals: 2, value: 2000, otherCurrency: 0 } }, open: { total: { deals: 1, value: 300, otherCurrency: 0 } },
@@ -579,8 +579,10 @@ describe('readOverview', () => {
       }
       // A read: no event, nothing written.
       expect(deps.events.events).toEqual([]);
-      // A moment later, Twenty's are stale: the owner's open reads them again (Ruling 3).
-      deps.clock = () => new Date(Date.parse(TEST_NOW) + 1).toISOString();
+      // Twenty's are fresh for a minute (Ruling X); past it, stale: the owner's open reads them again (Ruling 3).
+      deps.clock = () => new Date(Date.parse(TEST_NOW) + 60_000).toISOString();
+      expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: false, readAt: TEST_NOW });
+      deps.clock = () => new Date(Date.parse(TEST_NOW) + 60_001).toISOString();
       expect(value(await readOverview(deps, owner, { companyId })).overview.crm).toMatchObject({ stale: true, readAt: TEST_NOW });
     });
 

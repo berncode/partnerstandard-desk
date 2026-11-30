@@ -12,10 +12,11 @@ import { pipelineMatchOf, stageMatchOf } from './matches';
 
 /**
  * How long each CRM's totals stay fresh, in milliseconds (Ruling P): Twenty adds up its deals itself, so a read is
- * cheap and never kept for later (0, Ruling G); HubSpot pages through them, so 15 minutes. The one source: the
- * adapters' `traits.totalsFreshMs`, the totals read, and the Overview, which a team member reads with no key.
+ * cheap: live within a minute (Ruling X; not 0, as each read writes the Deals file, which would put no floor under the
+ * Google calls of Overview opens); HubSpot pages through them, so 15 minutes. The one source: the adapters'
+ * `traits.totalsFreshMs`, the totals read, and the Overview, which a team member reads with no key.
  */
-export const CRM_TOTALS_FRESH_MS: Record<CrmKind, number> = { twenty: 0, hubspot: 15 * 60_000 };
+export const CRM_TOTALS_FRESH_MS: Record<CrmKind, number> = { twenty: 60_000, hubspot: 15 * 60_000 };
 
 /** Which total a `totals` row holds, by its `crmId`: the open deals today, the undated won ones, or won in a range. */
 const OPEN = 'open';

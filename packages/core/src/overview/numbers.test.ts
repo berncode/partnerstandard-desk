@@ -406,11 +406,11 @@ describe('overviewNumbers: the CRM’s numbers', () => {
     expect(overviewNumbers(input({ book, deals: crmBook(deals, []), crm: CRM })).crm).toEqual({
       name: 'HubSpot', readAt: null, stale: true, refused: false, won: empty, open: empty, otherCurrency: 0, undated: null,
     });
-    // Fresh up to the CRM's limit, stale past it; Twenty's limit 0 is stale at once.
+    // Fresh up to the CRM's limit, stale past it; a limit of 0 is stale at once.
     const today = crmBook(deals, kept({ deals: 10, value: 1000, otherCurrency: 0 }, 0, { [QUARTER]: { deals: 5, value: 1000, otherCurrency: 0 } }));
     expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.000Z' } })).crm!.stale).toBe(false);
     expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, now: '2026-11-28T06:27:00.001Z' } })).crm!.stale).toBe(true);
-    expect(overviewNumbers(input({ book, deals: today, crm: { name: 'Twenty', freshMs: 0, now: '2026-11-28T06:12:00.001Z', refused: false } })).crm!.stale).toBe(true);
+    expect(overviewNumbers(input({ book, deals: today, crm: { ...CRM, freshMs: 0, now: '2026-11-28T06:12:00.001Z' } })).crm!.stale).toBe(true);
   });
 
   it('keeps the kept totals beside a refused key, and says the key was refused (Ruling R)', () => {
