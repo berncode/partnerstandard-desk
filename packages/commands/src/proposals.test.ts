@@ -1016,6 +1016,27 @@ describe('accepting a deals proposal', () => {
     expect(await dealsOf(deps)).toHaveLength(50);
   });
 
+  it('a Partners write that fails after the import leaves the proposal answered: a second accept is refused and adds no deal twice', async () => {
+    const deps = await setup();
+    const { partnerId } = await addPartner(deps, 'SECRET Acme');
+    const made = value(await propose(deps, claude, deals(partnerId, [
+      { customer: 'SECRET Contoso', deal: 'Rollout' }, { customer: 'SECRET Tailspin', deal: 'Upgrade', status: 'Won', closedOn: '2026-10-20' },
+    ])));
+    const applyMany = deps.partnerBooks.applyMany.bind(deps.partnerBooks);
+    deps.partnerBooks.applyMany = async () => ({ ok: false, error: 'unavailable', message: 'Google Sheets isn’t responding right now.' });
+    expect(await accept(deps, { proposalId: made.proposalId })).toEqual({ ok: false, error: 'unavailable', message: 'Google Sheets isn’t responding right now.' });
+    deps.partnerBooks.applyMany = applyMany;
+    // The deals are in; the index holds the answer, though the rows still wait.
+    expect((await dealsOf(deps)).map((d) => d.customer)).toEqual(['SECRET Contoso', 'SECRET Tailspin']);
+    expect(indexOf(deps, made.proposalId).status).toBe('accepted');
+    expect((await itemsOf(deps, made.proposalId)).map((i) => i.status)).toEqual(['waiting', 'waiting']);
+
+    // The preview read again would offer the won deal as new: the accept is refused before anything is written.
+    expect(await accept(deps, { proposalId: made.proposalId, ticked: [1] })).toEqual({ ok: false, error: 'conflict', message: COPY.PROPOSAL_YOU_ANSWERED });
+    expect(await dealsOf(deps)).toHaveLength(2);
+    expect(await viewOf(deps, made.proposalId)).toMatchObject({ state: 'answered', answeredLine: 'Accepted' });
+  });
+
   it('with nothing ticked given, adds every row the preview can add; the first accept makes the Deals file', async () => {
     const deps = await setup();
     const { partnerId } = await addPartner(deps, 'SECRET Acme');

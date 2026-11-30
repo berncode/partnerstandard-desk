@@ -678,9 +678,9 @@ async function acceptMarketKind(s: Scene, market: Snapshot<Market>): Promise<Com
 /**
  * Deals: the paste's preview (`previewDealImport`) on the Deals file as it is now, its rules unchanged (a won or lost row
  * needs a close date, a row on the list already can't be added), the ticked rows that can be added through `importDeals`
- * (the Deals file, made by the first one), then every deal's answer in the Partners file. Two files, so two writes: a rows
- * write that fails leaves the deals added and the proposal waiting, and its next preview marks the open ones on the list
- * [builder's call: costs if wrong, a won or lost deal of a retried accept can be ticked twice]. A CRM connected since
+ * (the Deals file, made by the first one), then the index's answer, then every deal's answer in the Partners file. Two
+ * files, so two writes: a rows write that fails leaves the deals added and the rows waiting, but the index answered, so a
+ * retry is refused and no deal is added twice (Task 8 review); the card shows the index's answer. A CRM connected since
  * refuses in `importDeals`' words, and nothing is written.
  */
 async function acceptDeals(s: Scene): Promise<CommandResult<ProposalAccepted>> {
@@ -700,6 +700,9 @@ async function acceptDeals(s: Scene): Promise<CommandResult<ProposalAccepted>> {
   if (!added.ok) return conflictOf(added);
   const yes = new Set(deals.filter((_, i) => chosen.has(i)).map((item) => item.id));
   const answers = answerRows(items, (i) => yes.has(i.id), s.now, input.note);
+  // The deals are in: the index takes the answer now, before the rows, so a rows write that fails (or a stop between the
+  // two) leaves a proposal a retry finds answered ("You already answered this proposal.") and adds nothing twice.
+  await answerIndex(deps, s.owner.userId, s.index.id, answers.status, s.now);
   const written = await writeAnswers(s, answers.changes);
   if (!written.ok) return written;
   return ok({ status: answers.status, book: written.value, added: added.value.added });

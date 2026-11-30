@@ -55,6 +55,12 @@ const DEAL_COLUMNS = [
   ['broughtBy', 'Brought by'], ['ourOwner', 'Our owner'], ['nextStep', 'Next step'],
 ] as const satisfies ReadonlyArray<readonly [Exclude<keyof ProposedDeal, 'customer'>, string]>;
 
+/**
+ * A deal's column on one line (Ruling W): a line break becomes a space, so a continuation line such as "Status: Won" in
+ * Next step can't read back as another column. Every column of a deal is a short one.
+ */
+const oneLine = (value: string): string => value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+
 /** The paste's table for a deals proposal: the paste's own columns, the customer first (rows.test.ts holds them equal). */
 const DEAL_HEADERS = [DEAL_TABLE.required, ...DEAL_COLUMNS.map(([, label]) => label)];
 
@@ -193,7 +199,7 @@ function itemRows(input: ProposalInput, about: string): ItemRow[] {
     case 'marketStatus':
       return [row('marketStatus', MARKET_STATUS_LABELS[input.to], input.reason, writeDetails([[STATUS_NOTE, input.note]]))];
     case 'deals':
-      return input.deals.map((d) => row('deal', d.customer, input.reason, writeDetails(DEAL_COLUMNS.map(([field, label]) => [label, d[field] ?? '']))));
+      return input.deals.map((d) => row('deal', oneLine(d.customer), input.reason, writeDetails(DEAL_COLUMNS.map(([field, label]) => [label, oneLine(d[field] ?? '')]))));
   }
 }
 

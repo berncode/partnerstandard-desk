@@ -591,14 +591,14 @@ describe('decodePartnerBook: the Proposals tab (version 5)', () => {
     const book = {
       ...bookWithProposals(),
       proposalItems: [
-        deal('r_4', 'Contoso', 'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday', 'accepted'),
+        deal('r_4', 'Contoso', 'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off on Monday', 'accepted'),
         deal('r_5', 'Fabrikam', 'Brought by: Us', 'rejected'),
       ],
     };
     const wb = encoded(book);
     expect(wb[PROPOSALS]![1]).toEqual([
       'r_4', 'prp_4', 'Deals', 'a_1', 'p_1', '', '', 'Acme', 'Deal', 'Contoso',
-      'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday', 'Read from Pipedrive',
+      'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off on Monday', 'Read from Pipedrive',
       'Desk Agent for Ruth', 'Accepted', '', '2026-11-30T09:00:00.000Z', '2026-11-30T10:00:00.000Z', '2026-12-30T09:00:00.000Z', '',
       '2026-11-30T09:00:00.000Z', 'Desk Agent for Ruth',
     ]);

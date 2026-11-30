@@ -225,12 +225,12 @@ describe('a deals proposal’s rows', () => {
 
   it('writes one row per deal, about the partner’s company, with the paste’s columns in Details', () => {
     expect(values(proposalRows(dealsInput([
-      deal({ customer: 'Contoso', customerWebsite: 'contoso.example', deal: 'Rollout', value: '12,000', status: 'Won', closedOn: '2026-10-31', nextStep: 'Kick-off\non Monday' }),
+      deal({ customer: 'Contoso', customerWebsite: 'contoso.example', deal: 'Rollout', value: '12,000', status: 'Won', closedOn: '2026-10-31', nextStep: 'Kick-off on Monday' }),
       deal({ customer: 'Fabrikam', broughtBy: 'Us', ourOwner: 'Ruth' }),
     ]), scene(), at()))).toEqual([
       {
         id: 'r_1', ...common, kind: 'deals', ...target, about: 'Acme GmbH', what: 'deal', proposed: 'Contoso',
-        details: 'Customer website: contoso.example\nDeal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday',
+        details: 'Customer website: contoso.example\nDeal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off on Monday',
         evidence: 'Read from Pipedrive', targetUpdated: null,
       },
       {
@@ -238,6 +238,12 @@ describe('a deals proposal’s rows', () => {
         details: 'Brought by: Us\nOur owner: Ruth', evidence: 'Read from Pipedrive', targetUpdated: null,
       },
     ]);
+  });
+
+  it('keeps each column on one line (Ruling W): a line break becomes a space, so no line can read back as another column', () => {
+    const [item] = itemsOf([deal({ customer: 'Contoso\nGmbH', deal: 'Rollout', nextStep: 'Call them\r\n  Status: Won', ourOwner: '\n' })]);
+    expect(item).toMatchObject({ proposed: 'Contoso GmbH', details: 'Deal: Rollout\nNext step: Call them Status: Won' });
+    expect(proposedValue(item!)).toMatchObject({ field: 'deal', deal: { customer: 'Contoso GmbH', nextStep: 'Call them Status: Won', status: '', ourOwner: '' } });
   });
 
   it('reads a deal back by its labels, and gives null for an empty customer', () => {
