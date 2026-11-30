@@ -1,0 +1,38 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "dealname",
+            "operator": "CONTAINS_TOKEN",
+            "value": "desk*"
+          },
+          {
+            "propertyName": "dealstage",
+            "operator": "IN",
+            "values": [
+              "closedwon"
+            ]
+          },
+          {
+            "propertyName": "closedate",
+            "operator": "NOT_HAS_PROPERTY"
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "dealname"
+    ],
+    "limit": 0
+  },
+  "status": 200,
+  "body": {
+    "total": 0,
+    "results": []
+  },
+  "note": "closedate NOT_HAS_PROPERTY on won deals; limit 0 answers the total only."
+}

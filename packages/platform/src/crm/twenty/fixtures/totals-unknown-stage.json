@@ -1,0 +1,23 @@
+{
+  "method": "POST",
+  "path": "/graphql",
+  "request": {
+    "query": "{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{name: {like: \"Desk check%\"}}, {stage: {in: [NOSUCHSTAGE]}}]}) { groupByDimensionValues totalCount } }"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "opportunitiesGroupBy": null
+    },
+    "errors": [
+      {
+        "message": "invalid input value for enum workspace_0000.opportunity_stage_enum: \"NOSUCHSTAGE\"",
+        "extensions": {
+          "userFriendlyMessage": "Invalid input provided.",
+          "code": "BAD_USER_INPUT"
+        }
+      }
+    ]
+  },
+  "note": "A stage value Twenty no longer has: BAD_USER_INPUT."
+}

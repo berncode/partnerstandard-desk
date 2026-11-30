@@ -1,0 +1,32 @@
+{
+  "method": "POST",
+  "path": "/crm/objects/2026-09/deals/search",
+  "request": {
+    "filterGroups": [
+      {
+        "filters": [
+          {
+            "propertyName": "dealname",
+            "operator": "CONTAINS_TOKEN",
+            "value": "desk*"
+          }
+        ]
+      }
+    ],
+    "properties": [
+      "dealname"
+    ],
+    "limit": 0
+  },
+  "status": 200,
+  "body": {
+    "total": 4,
+    "results": [],
+    "paging": {
+      "next": {
+        "after": "0"
+      }
+    }
+  },
+  "note": "limit 0: the total without records."
+}

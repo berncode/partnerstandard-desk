@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/crm/objects/2026-09/deals/549765498093?properties=dealstage,closedate,amount,deal_currency_code",
+  "status": 200,
+  "body": {
+    "id": "549765498093",
+    "properties": {
+      "amount": "300",
+      "closedate": "2026-11-30T14:08:03.988Z",
+      "createdate": "2026-11-30T14:08:03.387Z",
+      "deal_currency_code": "USD",
+      "dealstage": "closedwon",
+      "hs_lastmodifieddate": "2026-11-30T14:08:04.848Z",
+      "hs_object_id": "549765498093"
+    },
+    "createdAt": "2026-11-30T14:08:03.387Z",
+    "updatedAt": "2026-11-30T14:08:04.848Z",
+    "archived": false,
+    "url": "https://app.hubspot.com/contacts/1234567/record/0-3/549765498093"
+  },
+  "note": "A deal created without a close date and moved to closedwon: HubSpot set closedate to that moment, and deal_currency_code to the account currency."
+}
