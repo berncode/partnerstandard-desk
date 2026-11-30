@@ -51,6 +51,8 @@ export interface CrmPipeline {
   id: string;
   label: string;
   position: number;
+  /** The CRM's own pipeline, where it says (HubSpot's Sales Pipeline): the one ticked and for new deals before a match. */
+  isDefault?: boolean;
 }
 
 /** One stage of the CRM's deals. Desk keeps a match by `value`, which stays when a seller renames the stage. */
@@ -185,13 +187,19 @@ export interface CrmAdapter {
    * The choices of the field Desk uses: present exactly when `traits.partners` is `choices`. Before the field is set
    * up, `not_found`. `put` adds the choices the field lacks (at the end), changes the label and `hidden` of those it has
    * by value, and keeps every other choice as it is and in its place; it writes nothing when nothing differs. Labels stay
-   * unique (the exact text, hidden choices too): a new choice whose label the field has is left out, and a rename onto a
-   * label taken keeps the old one. It answers every choice as written.
+   * unique, trimmed and in any case (`sameChoiceLabel`, Ruling 32), hidden choices too: a new choice whose label the
+   * field has is left out, and a rename onto a label taken keeps the old one. It answers every choice as written, and
+   * whether it wrote (`wrote`: the field's choices changed).
    */
   choices?: {
     list(deadline?: CrmDeadline): Promise<CrmResult<CrmChoice[]>>;
-    put(choices: CrmChoice[], deadline?: CrmDeadline): Promise<CrmResult<CrmChoice[]>>;
+    put(choices: CrmChoice[], deadline?: CrmDeadline): Promise<CrmResult<{ choices: CrmChoice[]; wrote: boolean }>>;
   };
+  /**
+   * For a CRM that says which currencies a deal may be in (HubSpot: the account's, Ruling 11): whether `currency` is one,
+   * asked before anything is written (Ruling 33). Without it, a deal may be in any currency.
+   */
+  takes?(currency: string, deadline?: CrmDeadline): Promise<CrmResult<boolean>>;
   findCompanies(query: { website: string; name: string }, deadline?: CrmDeadline): Promise<CrmResult<CrmCompany[]>>;
   /**
    * The companies whose name holds every word of `name` (letters and digits; any case, any order), at most 20 of them,
@@ -203,11 +211,14 @@ export interface CrmAdapter {
    * `traits.trashInChanges` says so, ordered by (`updatedAt`, `id`), at most `limit`. `next` is where the next page
    * starts; null when nothing is left. At the `deadline` it gives the deals it is sure of so far (fewer, with `next`),
    * each stage date it hasn't read left unknown; with none, `unavailable`. `partnersOnly` (a connection's first walk,
-   * final review B-I2): only the deals that name a partner, none in the trash.
+   * final review B-I2): only the deals that name a partner, none in the trash. `caughtUp` (Ruling 31), only on a
+   * `partnersOnly` page with nothing left: where the CRM is sure it gave every deal that names a partner, a time with
+   * the lowest id the CRM's cursor takes, so a read from it after the walk misses no change made since the call began
+   * (one at that time comes after it), and never pages through the old deals the walk passed by.
    */
   changedSince(
     cursor: CrmCursor | null, limit: number, deadline?: CrmDeadline, options?: { partnersOnly?: boolean },
-  ): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null }>>;
+  ): Promise<CrmResult<{ deals: CrmDeal[]; next: CrmCursor | null; caughtUp?: CrmCursor }>>;
   /**
    * One deal by its id, as `changedSince` gives it. Null: the CRM has no such deal, or it is in the trash. At the
    * `deadline`, `unavailable`, or its stage date left unknown.

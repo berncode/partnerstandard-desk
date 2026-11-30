@@ -149,6 +149,8 @@ export function runCrmContract(
       const positions = pipelines.map((pipeline) => pipeline.position);
       expect(positions).toEqual(positions.slice().sort((a, b) => a - b));
       expect(new Set(positions).size).toBe(positions.length);
+      // The CRM's own pipeline, where it names one: at most one.
+      expect(pipelines.filter((pipeline) => pipeline.isDefault === true).length).toBeLessThanOrEqual(1);
 
       for (const stage of setup.stages) {
         expect(ids).toContain(stage.pipelineId);
@@ -180,8 +182,12 @@ export function runCrmContract(
 
       const theirs = await make();
       await theirField(theirs.seed, THEIR_FIELD);
+      // Another dropdown of the account's, one inspect doesn't name: never the field Desk uses (Ruling 34).
+      await theirField(theirs.seed, { name: 'deal_source', label: 'Source', type: 'select', choices: [ACME] });
       const found = must(await theirs.crm.inspect());
       expect(found).toMatchObject({ partnerLink: 'theirs', partnerField: { name: 'partner', label: 'Partner', ours: false } });
+      expect(await theirs.crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'deal_source' } })).toMatchObject({ ok: false, error: 'invalid' });
+      expect(await theirs.crm.inspect()).toMatchObject({ ok: true, value: { partnerLink: 'theirs', partnerField: found.partnerField } });
       // Its label is taken (trimmed, any case): a new field needs another.
       expect(await theirs.crm.setUp({ partnerLink: true, lostStage: false, field: { make: ' partner ', choices: [PARTNER_CHOICE] } }))
         .toMatchObject({ ok: false, error: 'conflict' });
@@ -207,27 +213,32 @@ export function runCrmContract(
       must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
       expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD] });
 
-      expect(await crm.choices!.put([northwind, ACME])).toEqual({ ok: true, value: [ACME, OLD, northwind] });
+      expect(await crm.choices!.put([northwind, ACME])).toEqual({ ok: true, value: { choices: [ACME, OLD, northwind], wrote: true } });
       const renamed = { ...northwind, label: 'Northwind Traders', hidden: true };
       const litware: CrmChoice = { value: 'a_p7q2w5', label: 'Litware', hidden: false };
-      expect(await crm.choices!.put([litware, renamed])).toEqual({ ok: true, value: [ACME, OLD, renamed, litware] });
+      expect(await crm.choices!.put([litware, renamed])).toEqual({ ok: true, value: { choices: [ACME, OLD, renamed, litware], wrote: true } });
       expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD, renamed, litware] });
-      expect(await crm.choices!.put([renamed, litware])).toEqual({ ok: true, value: [ACME, OLD, renamed, litware] });
+      // Nothing differs: nothing written, and it says so.
+      expect(await crm.choices!.put([renamed, litware])).toEqual({ ok: true, value: { choices: [ACME, OLD, renamed, litware], wrote: false } });
+      // Only a choice's hidden flag: written (Ruling 35).
+      expect(await crm.choices!.put([{ ...litware, hidden: true }])).toEqual({ ok: true, value: { choices: [ACME, OLD, renamed, { ...litware, hidden: true }], wrote: true } });
     });
 
-    it('keeps choice labels unique: a new choice with a label there is left out, a rename onto one keeps its old label', async (ctx) => {
+    it('keeps choice labels unique, trimmed and in any case: a new choice with a label there is left out, a rename onto one keeps its old label', async (ctx) => {
       const { crm, seed } = await make();
       onlyIf(ctx, crm.traits.partners === 'choices', 'for a CRM whose partners are choices');
       await theirField(seed, THEIR_FIELD);
       must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }));
-      // The exact text counts, a hidden choice's too.
-      const spaced: CrmChoice = { value: 'a_3', label: 'Acme ', hidden: false };
-      expect(await crm.choices!.put([{ value: 'a_1', label: 'Acme', hidden: false }, { value: 'a_2', label: 'Old', hidden: false }, spaced]))
-        .toEqual({ ok: true, value: [ACME, OLD, spaced] });
-      expect(await crm.choices!.put([{ ...spaced, label: 'Old', hidden: true }])).toEqual({ ok: true, value: [ACME, OLD, { ...spaced, hidden: true }] });
+      // The same text, another case, spaces around it: taken, a hidden choice's too (Ruling 32).
+      const litware: CrmChoice = { value: 'a_4', label: 'Litware', hidden: false };
+      expect(await crm.choices!.put([
+        { value: 'a_1', label: 'Acme', hidden: false }, { value: 'a_2', label: ' old', hidden: false }, { value: 'a_3', label: 'ACME ', hidden: false }, litware,
+      ])).toEqual({ ok: true, value: { choices: [ACME, OLD, litware], wrote: true } });
+      expect(await crm.choices!.put([{ ...litware, label: 'OLD', hidden: true }])).toEqual({ ok: true, value: { choices: [ACME, OLD, { ...litware, hidden: true }], wrote: true } });
+      expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD, { ...litware, hidden: true }] });
 
       const other = await make();
-      must(await other.crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Partner', choices: [PARTNER_CHOICE, { value: 'a_2', label: PARTNER.name, hidden: true }] } }));
+      must(await other.crm.setUp({ partnerLink: true, lostStage: false, field: { make: 'Partner', choices: [PARTNER_CHOICE, { value: 'a_2', label: ` ${PARTNER.name.toUpperCase()}`, hidden: true }] } }));
       expect(await other.crm.choices!.list()).toEqual({ ok: true, value: [PARTNER_CHOICE] });
     });
 
@@ -300,6 +311,33 @@ export function runCrmContract(
       // Without it, every change: the deals with no partner too, and the trash where the CRM gives it.
       expect((await readAll(crm, null, 10)).map((deal) => deal.id))
         .toEqual(['deal-a', 'deal-alone', 'deal-b', 'deal-d', ...(crm.traits.trashInChanges ? ['deal-c'] : [])]);
+    });
+
+    it('says where it is caught up when a walk through the partner deals ends, so a deal changed from then on comes next (Ruling 31)', async () => {
+      const { crm, seed, aDeal } = await ready(make);
+      // Set up, as a connection is before its first walk.
+      must(await crm.setUp({ partnerLink: true, lostStage: false, ...fieldFor(crm) }));
+      // Old deals that name no partner: a walk through the partner deals finds none of them.
+      await seed.putDeal(aDeal('deal-old-a', '2026-11-01T09:00:00.000Z', { partnerCompanyIds: [] }));
+      await seed.putDeal(aDeal('deal-old-b', '2026-11-01T10:00:00.000Z', { partnerCompanyIds: [] }));
+      const walk = must(await crm.changedSince(null, 10, undefined, { partnersOnly: true }));
+      expect(walk).toMatchObject({ deals: [], next: null, caughtUp: { updatedAt: expect.any(String), id: expect.any(String) } });
+      const caughtUp = walk.caughtUp!;
+      // Never before the deals it walked past.
+      expect(Date.parse(caughtUp.updatedAt)).toBeGreaterThanOrEqual(Date.parse('2026-11-01T10:00:00.000Z'));
+      // A deal changed at the caught-up time comes from it, and none changed before it.
+      await seed.putDeal(aDeal('deal-later', caughtUp.updatedAt));
+      const after = await readAll(crm, caughtUp, 10);
+      expect(after.map((deal) => deal.id)).toContain('deal-later');
+      expect(after.every((deal) => Date.parse(deal.updatedAt) >= Date.parse(caughtUp.updatedAt))).toBe(true);
+      expect(after.map((deal) => deal.id)).not.toContain('deal-old-a');
+
+      // Only a walk's last page says it: not a walk's page with more, nor a read of every change.
+      await seed.putDeal(aDeal('deal-p', '2026-11-01T11:00:00.000Z'));
+      const first = must(await crm.changedSince(null, 1, undefined, { partnersOnly: true }));
+      expect(first.next).not.toBeNull();
+      expect(first.caughtUp).toBeUndefined();
+      expect(must(await crm.changedSince(null, 10)).caughtUp).toBeUndefined();
     });
 
     it('reads one deal by its id, as seeded; none for an id it doesn’t have, and none in the trash', async () => {
@@ -408,6 +446,20 @@ function runWrites(make: Make): void {
     expect(after.map((deal) => deal.id)).toEqual([made.id]);
     const bare = must(await crm.createDeal({ name: 'Bare', companyId: null, partnerCompanyId: PARTNER.id, stage: first, amount: null }));
     expect(bare).toMatchObject({ company: null, amount: null });
+  });
+
+  it('creates a deal in a currency it takes, and refuses one it doesn’t, where it says which (Ruling 33)', async (ctx) => {
+    const { crm, seed, aDeal, first } = await ready(make);
+    onlyIf(ctx, crm.takes !== undefined, 'for a CRM that says which currencies a deal may be in');
+    await seed.company(NORTHWIND);
+    await seed.putDeal(aDeal('deal-old', '2026-11-01T09:00:00.000Z'));
+    for (const currency of ['EUR', 'XTS']) {
+      const input = { name: `Rollout ${currency}`, companyId: NORTHWIND.id, partnerCompanyId: PARTNER.id, stage: first, amount: { value: 5000, currency } };
+      if (must(await crm.takes!(currency))) expect(must(await crm.createDeal(input)).amount).toEqual({ value: 5000, currency });
+      else expect(await crm.createDeal(input)).toMatchObject({ ok: false, error: 'invalid', currency });
+    }
+    // The suite's deals are in euros.
+    expect(must(await crm.takes!('EUR'))).toBe(true);
   });
 
   it('clears and sets a deal’s partner; a deal that isn’t there is not found', async () => {

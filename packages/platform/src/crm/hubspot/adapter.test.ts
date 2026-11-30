@@ -30,10 +30,15 @@ async function hubspot(options: FakeHubSpotOptions = {}): Promise<FakeHubSpot> {
 const adapterOn = (fake: FakeHubSpot, over: Partial<HubSpotOptions> = {}): CrmAdapter =>
   createHubSpotAdapter({ key: fake.key, partnerField: null, home: HOME, apiUrl: fake.url, allowPrivate: true, ...over });
 
-// The suite reads its own writes at once: its clock a minute past the test server's (Ruling 19), so they have settled.
+/**
+ * The suite reads its own writes at once: its clock a minute past the test server's (Ruling 19), so they have settled.
+ * Each reading a millisecond on at least, so a deal the suite puts at the time one read was caught up at (Ruling 31)
+ * has settled at the next.
+ */
 runCrmContract('hubspot', async () => {
   const fake = await hubspot();
-  return { crm: adapterOn(fake, { now: () => Date.now() + 61_000 }), seed: fake.seed };
+  let last = 0;
+  return { crm: adapterOn(fake, { now: () => (last = Math.max(last + 1, Date.now() + 61_000)) }), seed: fake.seed };
 }, { writes: true });
 
 const NORTHWIND = { id: 'company-northwind', name: 'Northwind Traders', website: 'northwind.example' };
@@ -278,7 +283,7 @@ describe('the HubSpot adapter', () => {
     await fake.seed.accountField({ name: 'partner', label: 'Partner', type: 'select', choices: [ACME, OLD] });
     const crm = adapterOn(fake, { partnerField: 'partner' });
     const northwind: CrmChoice = { value: 'a_k3m9x2', label: 'Northwind', hidden: false };
-    expect(await crm.choices!.put([northwind])).toEqual({ ok: true, value: [ACME, OLD, northwind] });
+    expect(await crm.choices!.put([northwind])).toEqual({ ok: true, value: { choices: [ACME, OLD, northwind], wrote: true } });
     const patches = () => fake.seed.requests.filter((r) => r.method === 'PATCH').map((r) => [r.path, r.body]);
     // The whole list, each with its place: HubSpot replaces the list, and moves a hidden choice sent without one (Ruling 10).
     expect(patches()).toEqual([['/crm/properties/2026-09/deals/partner', {
@@ -288,9 +293,53 @@ describe('the HubSpot adapter', () => {
       ],
     }]]);
     // Nothing differs: read, and nothing written.
-    expect(await crm.choices!.put([northwind])).toEqual({ ok: true, value: [ACME, OLD, northwind] });
+    expect(await crm.choices!.put([northwind])).toEqual({ ok: true, value: { choices: [ACME, OLD, northwind], wrote: false } });
     expect(patches()).toHaveLength(1);
     expect(await crm.choices!.list()).toEqual({ ok: true, value: [ACME, OLD, northwind] });
+  });
+
+  it('is caught up at a walk’s last page: the settle line, with the lowest id, from which a deal of that millisecond comes (Ruling 31)', async () => {
+    const fake = await withPartner();
+    const at = Date.parse('2026-11-20T12:00:00.000Z');
+    const iso = (ms: number) => new Date(ms).toISOString();
+    await fake.seed.putDeal(aDeal('7', iso(at - 3_600_000), { partnerCompanyIds: [] }));
+    await fake.seed.putDeal(aDeal('8', iso(at - 3_000_000)));
+    let clock = at;
+    const crm = adapterOn(fake, { now: () => clock });
+    const settle = iso(at - 60_000);
+    // The walk's last page: every partner deal settled by then was given, so the next read starts there.
+    expect(must(await crm.changedSince(null, 10, undefined, { partnersOnly: true }))).toMatchObject({
+      deals: [expect.objectContaining({ id: '8' })], next: null, caughtUp: { updatedAt: settle, id: '0' },
+    });
+    // Not on a page with more, nor without partnersOnly.
+    await fake.seed.putDeal(aDeal('9', iso(at - 2_000_000)));
+    expect(must(await crm.changedSince(null, 1, undefined, { partnersOnly: true })).caughtUp).toBeUndefined();
+    expect(must(await crm.changedSince(null, 10)).caughtUp).toBeUndefined();
+    // From it, a deal changed at that very millisecond, a bigger id than any, comes (the cursor's id '0' is below every id).
+    await fake.seed.putDeal(aDeal('549684958419', settle, { partnerCompanyIds: [] }));
+    clock = at + 1;
+    expect(must(await crm.changedSince({ updatedAt: settle, id: '0' }, 10)).deals.map((deal) => deal.id)).toEqual(['549684958419']);
+  });
+
+  it('says which currencies a deal may be in: the account’s, read once (Ruling 33)', async () => {
+    const fake = await hubspot({ account: { additionalCurrencies: ['EUR'] } });
+    const crm = adapterOn(fake);
+    expect(await crm.takes!('EUR')).toEqual({ ok: true, value: true });
+    expect(await crm.takes!('USD')).toEqual({ ok: true, value: true });
+    expect(await crm.takes!('GBP')).toEqual({ ok: true, value: false });
+    expect(fake.seed.requests.filter((r) => r.path === '/account-info/2026-09/details')).toHaveLength(1);
+  });
+
+  it('an empty page that says more is unavailable, never “nothing left”', async () => {
+    // HubSpot's page has no deal Desk can read but says there is more: the read waits, and a walk isn't done.
+    const fake = await withPartner();
+    await fake.seed.putDeal(aDeal('1', '2026-11-20T12:00:00.000Z'));
+    const crm = adapterOn(fake, { now: LATER });
+    const empty = { total: 400, results: [], paging: { next: { after: '200', link: '?after=' } } };
+    fake.seed.failNext(200, empty, { path: SEARCH });
+    expect(await crm.changedSince({ updatedAt: '2026-11-20T12:00:00.000Z', id: '0' }, 10)).toEqual(unreachable);
+    fake.seed.failNext(200, empty, { path: SEARCH });
+    expect(await crm.changedSince(null, 10, undefined, { partnersOnly: true })).toEqual(unreachable);
   });
 
   it('stops a read at a 429 with what it is sure of', async () => {
@@ -336,6 +385,28 @@ describe('the HubSpot adapter', () => {
     // In the account's own US/Eastern, the same instant is still the 14th; a time zone HubSpot names as of old works.
     const eastern = await replay({ ...routes, [ACCOUNT]: real('account-details') });
     expect(await eastern.crm().deal('549684958419')).toEqual({ ok: true, value: { ...deal, closeDate: '2026-12-14' } });
+  });
+});
+
+describe('the HubSpot adapter keeps what it can’t read', () => {
+  it('puts no choice when the field holds one it can’t read: nothing written, unavailable', async () => {
+    const field = { ...(real('create-property').body as Json) };
+    const options = [{ label: 'Acme', value: 'x1', displayOrder: 0, hidden: false }, { label: 7, value: 'x2', displayOrder: 1, hidden: false }];
+    const { crm, seen } = await replay({ 'GET /crm/properties/2026-09/deals/partner': { status: 200, body: { ...field, name: 'partner', options } } });
+    expect(await crm({ partnerField: 'partner' }).choices!.put([{ value: 'a_1', label: 'Northwind', hidden: false }])).toEqual(unreachable);
+    expect(seen.filter((s) => s.call.startsWith('PATCH'))).toEqual([]);
+  });
+
+  it('uses only the dropdown inspect names, never one HubSpot defines (Ruling 34)', async () => {
+    const fake = await hubspot();
+    await fake.seed.accountField({ name: 'partner', label: 'Partner', type: 'select', choices: [ACME] });
+    await fake.seed.accountField({ name: 'deal_source', label: 'Source', type: 'select', choices: [OLD] });
+    const crm = adapterOn(fake);
+    for (const use of ['hs_partner_tech_win', 'deal_source']) {
+      expect({ use, out: await crm.setUp({ partnerLink: true, lostStage: false, field: { use } }) }).toEqual({ use, out: { ...unreachable, error: 'invalid' } });
+    }
+    expect(must(await crm.inspect()).partnerLink).toBe('theirs');
+    expect(must(await crm.setUp({ partnerLink: true, lostStage: false, field: { use: 'partner' } }))).toMatchObject({ partnerLink: 'present', partnerField: { name: 'partner' } });
   });
 });
 

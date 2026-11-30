@@ -814,6 +814,21 @@ describe('HubSpot: Create and Link', () => {
     expect(connection(w).status).toBe('active');
   });
 
+  it('a refused currency is found before anything is written there: no choice put, no company made (Ruling 33)', async () => {
+    const w = await hubWorld({ seed: { companies: [NORTHWIND], currencies: ['USD'] } });
+    // A partner with no choice yet, and a customer HubSpot doesn't have: both would be written before the deal.
+    const gull = await gullOf(w);
+    const id = await register(w, gull.reseller, gull.seller, { customer: 'Kestrel Bakery', customerWebsite: 'kestrel.example', value: 6000 });
+    const before = await bookOf(w);
+    const choices = value(await w.crm.choices!.list());
+    const writes = [vi.spyOn(w.crm.choices!, 'put'), vi.spyOn(w.crm, 'createCompany'), vi.spyOn(w.crm, 'createDeal'), vi.spyOn(w.crm, 'findCompanies')];
+    expect(await accept(w, id, { mode: 'create' })).toEqual({ ok: false, error: 'invalid', message: COPY.HUBSPOT_CURRENCY_MISSING('EUR') });
+    for (const spy of writes) expect(spy).not.toHaveBeenCalled();
+    expect(value(await w.crm.choices!.list())).toEqual(choices);
+    expect(await bookOf(w)).toEqual(before);
+    expect(connection(w).status).toBe('active');
+  });
+
   it('keeps a deal Desk wrote seconds before the full pass on the list, though HubSpot’s search doesn’t show it yet', async () => {
     const w = await hubWorld();
     const id = await lenasNorthwind(w);

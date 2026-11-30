@@ -268,6 +268,27 @@ describe('the Twenty adapter', () => {
     }
   });
 
+  it('is caught up at a walk’s last page: the read’s start less a minute, with the lowest id, and a change after it comes next (Ruling 31)', async () => {
+    const fake = await twenty();
+    await fake.seed.putDeal(aDeal('deal-old', '2026-11-01T09:00:00.000Z', { partnerCompanyIds: [] }));
+    await fake.seed.putDeal(aDeal('deal-p', '2026-11-01T10:00:00.000Z'));
+    const crm = adapterOn(fake);
+    const before = Date.now();
+    const walk = must(await crm.changedSince(null, 10, undefined, { partnersOnly: true }));
+    const after = Date.now();
+    expect(walk).toMatchObject({ deals: [expect.objectContaining({ id: 'deal-p' })], next: null, caughtUp: { id: '' } });
+    const at = Date.parse(walk.caughtUp!.updatedAt);
+    expect(at).toBeGreaterThanOrEqual(before - 60_000);
+    expect(at).toBeLessThanOrEqual(after - 60_000);
+    // Not on a page with more, nor without partnersOnly.
+    expect(must(await crm.changedSince(null, 10)).caughtUp).toBeUndefined();
+    await fake.seed.putDeal(aDeal('deal-q', '2026-11-01T11:00:00.000Z'));
+    expect(must(await crm.changedSince(null, 1, undefined, { partnersOnly: true })).caughtUp).toBeUndefined();
+    // A seller marks the old deal now: Twenty stamps the change with its own time, after the caught-up one.
+    await fake.seed.update('deal-old', { partnerCompanyIds: [FABRIKAM.id] });
+    expect((await readAll(crm, walk.caughtUp!, 10)).map((deal) => deal.id)).toEqual(['deal-old']);
+  });
+
   it('a deal changed while the two lists are read is never lost: the trash is read first', async () => {
     const fake = await twenty();
     await fake.seed.putDeal(aDeal('deal-x', '2026-11-01T09:00:00.000Z'));

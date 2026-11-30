@@ -1,4 +1,4 @@
-import { PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
+import { CRM_NAMES, PARTNER_ACCESS_LABELS, REGISTRATION_STATE_LABELS } from './option-labels';
 
 /** "Reseller" reads "reseller"; a word with capitals inside ("OEM", "IPaaS") keeps them. */
 function plainType(typeLabel: string): string {
@@ -133,7 +133,8 @@ export const COPY = {
   HUBSPOT_NEW_CHOICE: 'New choice',
   /** HubSpot refuses two choices with one label (the live check). */
   HUBSPOT_CHOICE_TAKEN: (name: string) => `HubSpot has the choice ${name} already. Pick it for this partner.`,
-  HUBSPOT_NO_PARTNERS: 'Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.',
+  /** `label`: the field to be made, as named (HUBSPOT_FIELD_LABEL unless the admin typed another). */
+  HUBSPOT_NO_PARTNERS: (label: string) => `Add a partner first: the field ${label} lists your partners, and HubSpot needs at least one.`,
   HUBSPOT_CURRENCY_MISSING: (code: string) => `HubSpot doesn’t have the currency ${code}. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.`,
   /**
    * HubSpot's words for CRM_OTHER_ADDRESS and CRM_UNREACHABLE: no address is typed for it (Ruling 25). `home`: where the
@@ -141,6 +142,8 @@ export const COPY = {
    */
   HUBSPOT_OTHER_ACCOUNT: (home: string) => `PartnerStandard Desk has deals from the HubSpot account at ${home}. Paste a Service Key of that account.`,
   HUBSPOT_UNREACHABLE: 'PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.',
+  /** HubSpot's words for CRM_OFF: a Service Key of the same account, no address (fix wave F6). */
+  HUBSPOT_OFF: 'HubSpot is disconnected. Paste a Service Key to connect it again: with a key of the same HubSpot account the matches stay, and PartnerStandard Desk reads every partner deal again.',
   /** The label of the field Desk makes in HubSpot, unless the admin types another (owner, point 4). */
   HUBSPOT_FIELD_LABEL: 'Partner',
   /**
@@ -157,7 +160,10 @@ export const COPY = {
   CRM_PREVIEW_FIELD: 'The field Partner on opportunities, described as: Set by PartnerStandard Desk. A deal with a partner here is shared with that partner in Desk.',
   CRM_PREVIEW_LOST: 'Also add the stage Lost, so a lost deal can be closed in Twenty',
   CRM_SET_UP: (crm: string) => `Add to ${crm}`,
-  CRM_FIELD_THERE: (crm: string) => `${crm} already has the field Partner.`,
+  /** The label of the field Desk adds in Twenty (design point 11). */
+  TWENTY_FIELD_LABEL: 'Partner',
+  /** `label`: the field Desk uses there by its name (Twenty: TWENTY_FIELD_LABEL; HubSpot: the one in use, else HUBSPOT_FIELD_LABEL). */
+  CRM_FIELD_THERE: (crm: string, label: string) => `${crm} already has the field ${label}.`,
   CRM_FIELD_WRONG: 'Twenty has a field named Partner that isn’t a link to a company. Rename it in Twenty, then press Check again.',
   CRM_BY_HAND: 'This key may not change Twenty’s data model. Add the field by hand: in Twenty, open Settings, Data model, Opportunities, and add a Relation field named Partner that points to Companies. Then press Check again.',
   CRM_CHECK_AGAIN: 'Check again',
@@ -188,7 +194,8 @@ export const COPY = {
   /** Disconnect (part 2, point 9): Desk stops reading, keeps the matches, and leaves everything in the CRM as it is. */
   CRM_DISCONNECT: 'Disconnect',
   CRM_DISCONNECT_TITLE: (crm: string) => `Disconnect ${crm}?`,
-  CRM_DISCONNECT_TEXT: (crm: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field Partner too.`,
+  /** `label`: the field Desk uses there, by its name, as CRM_FIELD_THERE has it. */
+  CRM_DISCONNECT_TEXT: (crm: string, label: string) => `PartnerStandard Desk stops reading ${crm}. The deals stay on the list with their last values, and you change them here again. Everything in ${crm} stays as it is, the field ${label} too.`,
   CRM_DISCONNECTED: (crm: string) => `Disconnected from ${crm}.`,
   CRM_OFF: (crm: string) => `${crm} is disconnected. Paste a key to connect it again: at the same address the matches stay, and PartnerStandard Desk reads every partner deal again.`,
   /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
@@ -3017,6 +3024,13 @@ export const COPY = {
   /** The waiting count beside This week in the sidebar (proposals and registrations together), as a screen reader says it. */
   NAV_ANSWERS_WAITING: (n: number) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`,
 } as const;
+
+/**
+ * The CRM didn't answer, in its own words, chosen by its kind for the commands and the screens alike (fix wave S8):
+ * Twenty at its address; HubSpot, which has no address to type (Ruling 25). A screen tells this apart from a CRM that
+ * answered too slowly.
+ */
+export const crmUnreachable = (kind: keyof typeof CRM_NAMES): string => (kind === 'hubspot' ? COPY.HUBSPOT_UNREACHABLE : COPY.CRM_UNREACHABLE(CRM_NAMES[kind]));
 
 /** Text as a store or a screen reads it: the type of a COPY text, a fixed string (or a function's) widened to any string. */
 type Text<T> = T extends string ? string : T extends (...args: infer A) => string ? (...args: A) => string : T;

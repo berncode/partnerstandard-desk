@@ -54,6 +54,10 @@ const RIGHTS = [
  * minute before it, and its cursor never passes that time (Ruling 2).
  */
 export const SETTLE_MS = 60_000;
+/** An id below every id of HubSpot's (they are digits, compared as numbers): a cursor's at a time no deal is read at yet (Ruling 31). */
+const LOWEST_ID = '0';
+/** HubSpot's own pipeline, the Sales Pipeline every account has: its id (live check, pipelines.json). */
+const DEFAULT_PIPELINE = 'default';
 /** Searches at most five a second (HubSpot's limit; live check: a 429 past it), one adapter's 200 ms apart. */
 const SEARCH_SPACING_MS = 200;
 /** A search's largest page (live check: 201 is refused). */
@@ -184,6 +188,8 @@ function optionsOf(property: Json): Json[] {
     .map((o, i) => ({ o, i, order: typeof o.displayOrder === 'number' ? o.displayOrder : Infinity }))
     .sort((a, b) => a.order - b.order || a.i - b.i).map(({ o }) => o);
 }
+/** Every option of a dropdown is one Desk can read (an object with a text value and label): else a put would drop one. */
+const allReadable = (property: Json): boolean => !Array.isArray(property.options) || property.options.length === optionsOf(property).length;
 const choiceOf = (option: Json): CrmChoice => ({ value: field(option.value) ?? '', label: field(option.label) ?? '', hidden: option.hidden === true });
 
 /** A stage's outcome by its probability, text in HubSpot's answer (live check): 1 won, 0 lost, else open. */
@@ -431,7 +437,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     const stages: CrmStage[] = [];
     for (const pipeline of ordered(model.pipelines)) {
       const id = idOf(pipeline.id)!;
-      pipelines.push({ id, label: field(pipeline.label) ?? '', position: pipelines.length });
+      pipelines.push({ id, label: field(pipeline.label) ?? '', position: pipelines.length, ...(id === DEFAULT_PIPELINE ? { isDefault: true } : {}) });
       for (const stage of ordered(jsons(pipeline.stages))) {
         stages.push({
           value: pipelineStageValue(id, idOf(stage.id)!), label: field(stage.label) ?? '', position: stages.length, pipelineId: id,
@@ -443,8 +449,11 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     return { partnerLink, stages, lostStage: true, mayChangeModel, pipelines, ...(partnerField === undefined ? {} : { partnerField }) };
   }
 
-  /** The field Desk uses, as a dropdown: its options in order. `not_found` before it is set up (or when it is no dropdown). */
-  async function readField(left: Left): Promise<CrmResult<{ name: string; options: Json[] }>> {
+  /**
+   * The field Desk uses, as a dropdown: its options in order, and whether Desk can read every one (`readable`). `not_found`
+   * before it is set up (or when it is no dropdown).
+   */
+  async function readField(left: Left): Promise<CrmResult<{ name: string; options: Json[]; readable: boolean }>> {
     const name = fieldName();
     const out = await call('GET', `${PROPERTIES}/${encodeURIComponent(name)}`, undefined, left);
     if (!out.ok) return out;
@@ -452,7 +461,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
     const property = asJson(out.value.json);
     if (property === null) return unreachable();
-    return isDropdown(property) ? ok({ name, options: optionsOf(property) }) : notFound();
+    return isDropdown(property) ? ok({ name, options: optionsOf(property), readable: allReadable(property) }) : notFound();
   }
 
   /** Each deal's company: the primary, else the first (associations.json, its ids numbers). */
@@ -589,7 +598,8 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const same = await find([{ propertyName: MODIFIED, operator: 'EQ', value: String(from.at) }, { propertyName: OBJECT_ID, operator: 'GT', value: from.id }], BY_ID, take);
       if (!same.ok) return same;
       hits.push(...hitsOf(same.value.records).filter((h) => h.at === from.at && fits(h)).sort(byTimeThenId).slice(0, take));
-      if (same.value.more) return ok({ hits, more: true });
+      // More of the cursor's millisecond, but none Desk can read: never past them (a later search would skip them).
+      if (same.value.more) return hits.length > 0 ? ok({ hits, more: true }) : unreachable();
     }
     const room = take - hits.length;
     if (left() <= 0) return hits.length > 0 ? ok({ hits, more: true }) : unreachable();
@@ -663,16 +673,18 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     /**
      * Read before every write: the account's choices as they are now. The whole list goes back (HubSpot replaces it,
      * Ruling 10), each choice with its place, so HubSpot moves none; a choice that doesn't change goes back exactly as
-     * read. Answers the choices as HubSpot then has them.
+     * read. A field with an option Desk can't read is never written (`unavailable`): the list sent back would drop it.
+     * Answers the choices as HubSpot then has them, and whether it wrote.
      */
     async put(wanted, deadline) {
       const left = leftOf(deadline);
       const read = await readField(left);
       if (!read.ok) return read;
+      if (!read.value.readable) return unreachable();
       const raw = new Map(read.value.options.map((o) => [choiceOf(o).value, o]));
       const kept = read.value.options.map(choiceOf);
       const next = putChoices(kept, wanted);
-      if (sameChoices(next, kept)) return ok(next);
+      if (sameChoices(next, kept)) return ok({ choices: next, wrote: false });
       const options = next.map((choice, displayOrder) => {
         const was = raw.get(choice.value);
         const same = was !== undefined && choiceOf(was).label === choice.label && choiceOf(was).hidden === choice.hidden;
@@ -684,7 +696,7 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const out = await json('PATCH', `${PROPERTIES}/${encodeURIComponent(read.value.name)}`, { options }, left);
       if (!out.ok) return out;
       const property = asJson(out.value);
-      return property === null || !Array.isArray(property.options) ? unreachable() : ok(optionsOf(property).map(choiceOf));
+      return property === null || !Array.isArray(property.options) ? unreachable() : ok({ choices: optionsOf(property).map(choiceOf), wrote: true });
     },
   };
 
@@ -694,6 +706,12 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     // one domain (live check).
     traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false },
     choices,
+
+    /** The account's currencies, read once with the account (Ruling 11): asked before anything is written (Ruling 33). */
+    async takes(currency, deadline) {
+      const acc = await accountOf(leftOf(deadline));
+      return acc.ok ? ok(acc.value.currencies.includes(currency)) : acc;
+    },
 
     /**
      * The account first: a key HubSpot doesn't know is a 401 there (account-details-bad-key.json); then the key's rights
@@ -741,8 +759,11 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const named = (name: string) => model.properties.find((p) => p.name === name);
       if (pick === undefined) return linkOf(model.properties).partnerLink === 'present' ? ok(setupOf(model)) : refusedInput();
       if ('use' in pick) {
+        // Only the field inspect names, the one in use or the account's own labeled Partner; never one HubSpot defines (Ruling 34).
+        const link = linkOf(model.properties);
         const property = named(pick.use);
-        if (property === undefined || !isDropdown(property)) return refusedInput();
+        const found = (link.partnerLink === 'present' || link.partnerLink === 'theirs') && link.partnerField?.name === pick.use;
+        if (property === undefined || !isDropdown(property) || property.hubspotDefined === true || !found) return refusedInput();
         using = pick.use;
         return ok(setupOf(model));
       }
@@ -829,7 +850,9 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const at = cursor === null ? NaN : instant(cursor.updatedAt);
       const from = cursor !== null && Number.isFinite(at) && cursor.id !== '' ? { at, id: cursor.id } : null;
       const name = fieldName();
-      const gathered = await gather(from, take, now() - SETTLE_MS, options?.partnersOnly === true, left);
+      const settled = now() - SETTLE_MS;
+      const walking = options?.partnersOnly === true;
+      const gathered = await gather(from, take, settled, walking, left);
       if (!gathered.ok) return gathered;
       const bases = gathered.value.hits.map((hit) => baseOf(hit.record, acc.value, name)).filter((b): b is Base => b !== null);
       const deals = await withDetails(bases, null, left);
@@ -837,7 +860,12 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       const dated = await datedStages(deals.value, bases, left);
       if (!dated.ok) return dated;
       const last = deals.value.at(-1);
-      return ok({ deals: deals.value, next: gathered.value.more && last ? { updatedAt: last.updatedAt, id: last.id } : null });
+      // More to come, but no deal to go on from: never "nothing left".
+      if (gathered.value.more && last === undefined) return unreachable();
+      const next = gathered.value.more && last ? { updatedAt: last.updatedAt, id: last.id } : null;
+      // A walk's last page: every partner deal settled by the settle line was given (Ruling 31).
+      const caughtUp = walking && next === null ? { caughtUp: { updatedAt: new Date(settled).toISOString(), id: LOWEST_ID } } : {};
+      return ok({ deals: deals.value, next, ...caughtUp });
     },
 
     deal: (id, deadline) => dealById(id, leftOf(deadline)),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CrmChoice } from './contract';
-import { putChoices, sameChoices, sameFieldLabel } from './choice-merge';
+import { putChoices, sameChoiceLabel, sameChoices, sameFieldLabel } from './choice-merge';
 import * as core from '../index';
 
 const ACME: CrmChoice = { value: 'x1', label: 'Acme', hidden: false };
@@ -12,6 +12,7 @@ describe('the choice merge', () => {
     expect(core.putChoices).toBe(putChoices);
     expect(core.sameChoices).toBe(sameChoices);
     expect(core.sameFieldLabel).toBe(sameFieldLabel);
+    expect(core.sameChoiceLabel).toBe(sameChoiceLabel);
   });
 
   it('adds a new choice at the end, and keeps every other as it is and in its place', () => {
@@ -29,15 +30,18 @@ describe('the choice merge', () => {
       .toEqual([ACME, { value: 'a_k3m9x2', label: 'Northwind Traders', hidden: true }]);
   });
 
-  it('keeps labels unique in their exact text, a hidden choice’s too', () => {
-    // A new choice whose label is taken is left out; another text ("Acme ") is not that label.
-    const spaced: CrmChoice = { value: 'a_3', label: 'Acme ', hidden: false };
-    expect(putChoices([ACME, OLD], [{ value: 'a_1', label: 'Acme', hidden: false }, { value: 'a_2', label: 'Old', hidden: false }, spaced]))
-      .toEqual([ACME, OLD, spaced]);
+  it('keeps labels unique trimmed and in any case, a hidden choice’s too (Ruling 32)', () => {
+    // A new choice whose label is taken is left out: the same text, another case, spaces around it.
+    const lower: CrmChoice = { value: 'a_3', label: 'acme ', hidden: false };
+    const litware: CrmChoice = { value: 'a_4', label: 'Litware', hidden: false };
+    expect(putChoices([ACME, OLD], [{ value: 'a_1', label: 'Acme', hidden: false }, { value: 'a_2', label: ' OLD', hidden: false }, lower, litware]))
+      .toEqual([ACME, OLD, litware]);
     // A rename onto a taken label keeps the old label; its hidden flag still changes.
-    expect(putChoices([ACME, OLD, spaced], [{ ...spaced, label: 'Old', hidden: true }])).toEqual([ACME, OLD, { ...spaced, hidden: true }]);
+    expect(putChoices([ACME, OLD, litware], [{ ...litware, label: 'old', hidden: true }])).toEqual([ACME, OLD, { ...litware, hidden: true }]);
+    // Its own label in another case is no other choice's: the rename goes through.
+    expect(putChoices([ACME, OLD, litware], [{ ...litware, label: 'LITWARE' }])).toEqual([ACME, OLD, { ...litware, label: 'LITWARE' }]);
     // Labels taken earlier in the same list count too.
-    expect(putChoices([], [NORTHWIND, { value: 'a_2', label: 'Northwind', hidden: true }])).toEqual([NORTHWIND]);
+    expect(putChoices([], [NORTHWIND, { value: 'a_2', label: 'northwind', hidden: true }])).toEqual([NORTHWIND]);
   });
 
   it('says when nothing differs, order included', () => {
@@ -45,6 +49,12 @@ describe('the choice merge', () => {
     expect(sameChoices([ACME, OLD], [OLD, ACME])).toBe(false);
     expect(sameChoices([ACME], [{ ...ACME, hidden: true }])).toBe(false);
     expect(sameChoices([ACME], [ACME, OLD])).toBe(false);
+  });
+
+  it('finds a choice label taken trimmed and in any case', () => {
+    expect(sameChoiceLabel(' acme ', 'Acme')).toBe(true);
+    expect(sameChoiceLabel('ACME', 'acme')).toBe(true);
+    expect(sameChoiceLabel('Acme Group', 'Acme')).toBe(false);
   });
 
   it('finds a field label taken trimmed and in any case', () => {

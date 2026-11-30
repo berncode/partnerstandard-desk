@@ -115,7 +115,7 @@ export interface CrmCandidates {
   /**
    * What is saved, as the panel prefills it when the match is changed: stage value to Desk stage, account id to CRM
    * company id (or choice value), the ticked pipelines and the one for new deals. Empty before a match, but the
-   * pipelines: until they are matched, every one ticked and the first for new deals (the proposal).
+   * pipelines: until they are matched, the CRM's own (`isDefault`), else the first, ticked and for new deals (Ruling 29).
    */
   current: { stages: Record<string, CrmDeskStage>; partners: Record<string, string>; pipelines: { ticked: string[]; forNew: string | null } };
   /** More accounts after the last of `partners`: ask again with `after` its account id. */
@@ -141,8 +141,8 @@ export interface CrmFirstRead {
  * The connect form's answer: at the field the person must change, the key or the address. HubSpot has no address to
  * type: every failure is at its key.
  */
-function atField(failure: CrmFailure, kind: CrmKind, crm: string): Failure {
-  const out = fromCrm(failure, crm);
+function atField(failure: CrmFailure, kind: CrmKind): Failure {
+  const out = fromCrm(failure, kind);
   const key = kind === 'hubspot' || failure.error === 'auth' || failure.error === 'forbidden';
   return { ...out, fieldErrors: { [key ? 'key' : 'baseUrl']: out.message } };
 }
@@ -212,7 +212,9 @@ const LIST_LAG_MS: Record<CrmKind, number> = { twenty: 0, hubspot: 60_000 };
  * The CRM deals of the Deals file a full pass counts as listed though the CRM's list may not show them yet: those whose
  * row Desk wrote within the CRM's list lag before the read (`LIST_LAG_MS`). [builder's call] Any write of the row counts,
  * a person's or a read's. Costs if wrong: a deal removed for good in the CRM within a minute after Desk wrote it stays
- * a day longer, to the next full pass.
+ * a day longer, to the next full pass. [builder's call] A row dated up to the lag ahead counts too (another server's
+ * clock a little ahead); one dated further ahead (a hand edit, a clock far off) never does, so it can't stay for good
+ * (fix wave S6). Costs if wrong: none known.
  */
 function settling(book: DealBook, at: IsoDateTime, kind: CrmKind): string[] {
   const lag = LIST_LAG_MS[kind];
@@ -220,7 +222,7 @@ function settling(book: DealBook, at: IsoDateTime, kind: CrmKind): string[] {
   const now = Date.parse(at);
   return book.deals.flatMap((deal) => {
     const written = deal.updatedAt === null ? Number.NaN : Date.parse(deal.updatedAt);
-    return deal.crmId !== null && now - written < lag ? [deal.crmId] : [];
+    return deal.crmId !== null && Math.abs(now - written) < lag ? [deal.crmId] : [];
   });
 }
 
@@ -229,7 +231,8 @@ function settling(book: DealBook, at: IsoDateTime, kind: CrmKind): string[] {
  * Read now: Ruling 4) or with the full pass, not when the caller put them already ('done': a match); then
  * one page of the deals changed since the connection's cursor, the full pass when it is due (`full`, or the last one
  * 24 hours ago or never), planned with the files as they are now and written in one go when it changes anything. The
- * cursor moves to where the CRM says the next page starts, else past the last deal read, else stays; the read is dated
+ * cursor moves to where the CRM says the next page starts, else past the last deal read, else stays; at the end of the
+ * first walk, to where the CRM says it was sure when that is later (`caughtUp`, Ruling 31); the read is dated
  * when it began (the job's start), so a 15-minute schedule doesn't slip. A refused key marks the connection and writes
  * nothing, a choice update's too (Ruling 5); a choice update that fails otherwise leaves the read to go on, and the
  * next update tries again; a CRM that doesn't answer the read changes nothing, and the next read tries again.
@@ -261,7 +264,7 @@ async function readCrm(
   const page = walking
     ? await crm.changedSince(connection.cursor, CRM_PAGE, deadline, { partnersOnly: true })
     : await crm.changedSince(connection.cursor, CRM_PAGE, deadline);
-  if (!page.ok) return crmFailed(deps, connection, page, name);
+  if (!page.ok) return crmFailed(deps, connection, page);
   const { deals, next } = page.value;
 
   let listed: string[] | undefined;
@@ -275,7 +278,7 @@ async function readCrm(
     } else {
       const ids = await crm.partnerDealIds(deadline);
       if (ids.ok) listed = ids.value;
-      else if (ids.error === 'auth' || ids.error === 'old_version' || ids.error === 'address') return crmFailed(deps, connection, ids, name);
+      else if (ids.error === 'auth' || ids.error === 'old_version' || ids.error === 'address') return crmFailed(deps, connection, ids);
     }
   }
 
@@ -298,8 +301,11 @@ async function readCrm(
   }
 
   const last = deals.at(-1);
-  const cursor = next ?? (last ? { updatedAt: last.updatedAt, id: last.id } : connection.cursor);
-  // The walk is done when its page says nothing is left.
+  const read = next ?? (last ? { updatedAt: last.updatedAt, id: last.id } : connection.cursor);
+  // The walk is done when its page says nothing is left; then the cursor moves on to where the CRM was sure (Ruling 31),
+  // when that is later than the last deal read, so later reads never page through the old deals the walk passed by.
+  const caughtUp = walking && next === null ? page.value.caughtUp : undefined;
+  const cursor = caughtUp !== undefined && (read === null || Date.parse(caughtUp.updatedAt) > Date.parse(read.updatedAt)) ? caughtUp : read;
   await deps.crmConnections.markRead(connection.id, { cursor, at, full: listed !== undefined, ...(walking && next === null ? { walked: true } : {}) });
   return ok({
     changed: written?.dealIds.length ?? 0, more: next !== null || deals.length >= CRM_PAGE || fullLeft, snapshot: written?.snapshot ?? null,
@@ -357,7 +363,7 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
   if (!book.ok) return book;
   // A link needs no key: the adapter is made with none and never called.
   const linker = crmOf(deps, connection, '');
-  if (linker === null) return noCrm(CRM_NAMES[connection.kind]);
+  if (linker === null) return noCrm(connection.kind);
   const openUrl = linker.dealUrl(DEAL_ID_SLOT).replace(encodeURIComponent(DEAL_ID_SLOT), DEAL_ID_SLOT);
   return ok({
     connection: {
@@ -378,11 +384,13 @@ export const crmStatus = ownCompanyOnly(async function crmStatus(deps: Deps, act
  * that admin's account leaves it. HubSpot is connected with a key alone: its `check` says where the account opens (its
  * `home`), which is the connection's address, so the same HubSpot account is the same address (a new key keeps the
  * match, cursor and field) and another account is another address; every failure is at the key. Answers what the CRM
- * has, for the preview, and whether the connection is matched. Records `crm.connect` with the connection's id.
+ * has, for the preview, and whether the connection is matched; for HubSpot also its `home` (the connection's address,
+ * which nobody typed), for Settings' summary with no second read (fix wave F8). Records `crm.connect` with the
+ * connection's id.
  */
 export const crmConnect = ownCompanyOnly(async function crmConnect(
   deps: Deps, actor: Actor, input: unknown,
-): Promise<CommandResult<{ setup: CrmSetup; matched: boolean }>> {
+): Promise<CommandResult<{ setup: CrmSetup; matched: boolean; home?: string }>> {
   const parsed = connectInput.safeParse(input);
   if (!parsed.success) return invalid();
   const { companyId: company, kind } = parsed.data;
@@ -399,12 +407,12 @@ export const crmConnect = ownCompanyOnly(async function crmConnect(
   if (!reached.ok) return reached;
   const { crm, baseUrl } = reached;
   const setup = await crm.inspect(deadline);
-  if (!setup.ok) return atField(setup, kind, name);
+  if (!setup.ok) return atField(setup, kind);
   const same = existing !== null && existing.userId === actor.userId && existing.kind === kind && existing.baseUrl === baseUrl;
   const kept = same ? await deps.crmConnections.replaceKey(existing.id, key) : null;
   const connection = kept ?? await deps.crmConnections.save({ userId: actor.userId, companyId: company, kind, baseUrl, key });
   await record(deps, actor, 'crm.connect', '', [connection.id]);
-  return ok({ setup: setup.value, matched: connection.matchedAt !== null });
+  return ok({ setup: setup.value, matched: connection.matchedAt !== null, ...(kind === 'hubspot' ? { home: connection.baseUrl } : {}) });
 });
 
 type Reached = { ok: true; crm: CrmAdapter; baseUrl: string };
@@ -438,9 +446,9 @@ async function reachTwenty(
     if (held) return held;
   }
   const crm = crmOf(deps, { kind: 'twenty', baseUrl }, key);
-  if (crm === null) return noCrm(CRM_NAMES.twenty);
+  if (crm === null) return noCrm('twenty');
   const checked = await crm.check(deadline);
-  return checked.ok ? { ok: true, crm, baseUrl } : atField(checked, 'twenty', CRM_NAMES.twenty);
+  return checked.ok ? { ok: true, crm, baseUrl } : atField(checked, 'twenty');
 }
 
 /**
@@ -451,17 +459,16 @@ async function reachTwenty(
 async function reachHubSpot(
   deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, existing: CrmConnection | null, key: string, deadline: CrmDeadline,
 ): Promise<Reached | Failure> {
-  const name = CRM_NAMES.hubspot;
   if (existing !== null && existing.kind !== 'hubspot') {
     const held = await heldBy(deps, company, entry, existing, 'key');
     if (held) return held;
   }
   const crm = crmOf(deps, { kind: 'hubspot', baseUrl: '', partnerField: null }, key);
-  if (crm === null) return noCrm(name);
+  if (crm === null) return noCrm('hubspot');
   const checked = await crm.check(deadline);
-  if (!checked.ok) return atField(checked, 'hubspot', name);
+  if (!checked.ok) return atField(checked, 'hubspot');
   const home = cleanAddress(checked.value.home ?? '');
-  if (home === null) return atField({ ok: false, error: 'unavailable', message: '' }, 'hubspot', name);
+  if (home === null) return atField({ ok: false, error: 'unavailable', message: '' }, 'hubspot');
   if (existing !== null && existing.kind === 'hubspot' && existing.baseUrl !== home) {
     const held = await heldBy(deps, company, entry, existing, 'key');
     if (held) return held;
@@ -498,9 +505,10 @@ export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: D
  * to do by hand; one that lacks a right the CRM names says which, at `field`. For a CRM whose partners are choices,
  * `field` picks the dropdown: the account's own (`use`), or a new one with this label (`make`), made with a choice for
  * each partner company (core's planChoices; none, and HubSpot can't make a dropdown, so it is refused before HubSpot is
- * asked; a label another field has, refused at `field`); without one, it needs the field Desk uses to be there. The
- * field it sets up is kept on the connection (Ruling 1). Twenty ignores `field`. Records `crm.setUp` with the
- * connection's id.
+ * asked; a label another field has, refused at `field`); `use` takes only the dropdown the CRM's inspect names (the one
+ * in use, or the account's own labeled Partner), never another, refused at `field` (Ruling 34); without one, it needs
+ * the field Desk uses to be there. The field it sets up is kept on the connection (Ruling 1). Twenty ignores `field`.
+ * Records `crm.setUp` with the connection's id.
  */
 export const crmSetUp = ownCompanyOnly(async function crmSetUp(
   deps: Deps, actor: Actor, input: unknown,
@@ -521,7 +529,7 @@ export const crmSetUp = ownCompanyOnly(async function crmSetUp(
     } else {
       const desks = await deskChoicesOf(deps, actor, company, target.entry);
       if (!desks.ok) return desks;
-      if (desks.choices.length === 0) return refused('field', COPY.HUBSPOT_NO_PARTNERS);
+      if (desks.choices.length === 0) return refused('field', COPY.HUBSPOT_NO_PARTNERS(field.make));
       pick = { make: field.make, choices: desks.choices };
     }
   }
@@ -533,9 +541,11 @@ export const crmSetUp = ownCompanyOnly(async function crmSetUp(
     }
     if (out.error === 'forbidden') return { ok: false, error: 'forbidden', message: COPY.CRM_KEY_REFUSED(name) };
     if (out.error === 'conflict' && pick !== undefined && 'make' in pick) return refused('field', COPY.HUBSPOT_FIELD_NAME_TAKEN(pick.make));
-    // No field picked and none in use, or no dropdown by the name given: the screen sends one.
+    // A dropdown the CRM didn't name (its own, or another of the account's): refused at the field (Ruling 34).
+    if (out.error === 'invalid' && pick !== undefined && 'use' in pick) return refused('field', COPY.FIX_FIELDS);
+    // No field picked and none in use: the screen sends one.
     if (out.error === 'invalid' && choices) return invalid();
-    return crmFailed(deps, connection, out, name);
+    return crmFailed(deps, connection, out);
   }
   const partnerField = out.value.partnerLink === 'present' ? out.value.partnerField?.name : undefined;
   if (partnerField !== undefined && partnerField !== connection.partnerField) await deps.crmConnections.setPartnerField(connection.id, partnerField);
@@ -570,7 +580,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const book = await bookOf(deps, company, target.entry?.fileId ?? null);
   if (!book.ok) return book;
   const inspected = await connected.crm.inspect(deadline);
-  if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
+  if (!inspected.ok) return crmFailed(deps, connected.connection, inspected);
 
   const { stages } = inspected.value;
   const pipelines = inspected.value.pipelines ?? [];
@@ -578,10 +588,16 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const proposals = proposeStageMatch(stages);
   const proposed = Object.fromEntries(stages.map((stage) => [stage.value, savedStages.get(stage.value) ?? proposals[stage.value] ?? null]));
 
-  // The saved partner match, by account: the CRM company a person picked, as the CRM tab names it.
+  // How partners are matched here (`partnerStepOf`).
+  const partnerStep = partnerStepOf(connected.crm, inspected.value);
+  // The saved partner match, by account: the CRM company a person picked, as the CRM tab names it. Matched by company
+  // (Twenty), a row of Desk's own choice (its CRM id the account's id, from an earlier HubSpot) names no company: left
+  // out, so it is never proposed as one (fix wave F4).
   const savedPartners = new Map<string, CrmCompany>();
   for (const row of book.snapshot.value.crm) {
-    if (row.kind === 'partner' && row.desk !== '' && !savedPartners.has(row.desk)) savedPartners.set(row.desk, { id: row.crmId, name: row.crmName, website: '' });
+    if (row.kind !== 'partner' || row.desk === '' || savedPartners.has(row.desk)) continue;
+    if (partnerStep === 'companies' && row.crmId === row.desk) continue;
+    savedPartners.set(row.desk, { id: row.crmId, name: row.crmName, website: '' });
   }
   const withTypes = new Set(partners.book.partners.map((p) => p.accountId));
   const accounts = partners.book.accounts.filter((a) => withTypes.has(a.id));
@@ -594,7 +610,6 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   const answer = { setup: inspected.value, pipelines, stages, proposed, current };
 
   // A choice CRM: every account at once, no search (its own dropdown), or no partner step at all (Desk's own field).
-  const partnerStep = partnerStepOf(connected.crm, inspected.value);
   if (partnerStep === 'none') return ok({ ...answer, partnerStep, choices: [], partners: [], more: false });
   if (partnerStep === 'choices') {
     const found = await choiceCandidates(deps, connected, book.snapshot.value, partners.book.accounts, ordered, savedPartners, deadline);
@@ -609,7 +624,7 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
   for (const account of page) {
     if (pastOf(deadline)) break;
     const found = await connected.crm.findCompanies({ website: account.website, name: account.company }, deadline);
-    if (!found.ok && found.error === 'auth') return crmFailed(deps, connected.connection, found, connected.name);
+    if (!found.ok && found.error === 'auth') return crmFailed(deps, connected.connection, found);
     if (!found.ok && pastOf(deadline)) break;
     const candidates = found.ok ? found.value : [];
     const saved = savedPartners.get(account.id);
@@ -621,12 +636,16 @@ export const crmCandidates = ownCompanyOnly(async function crmCandidates(
 
 /**
  * The ticked pipelines and the one for new deals, as saved, of those the CRM has now, in its order; before a pipeline
- * match (no `pipeline` row), every pipeline ticked and the first for new deals: Desk's proposal.
+ * match (no `pipeline` row), Desk's proposal (Ruling 29, the spec's): the CRM's own pipeline (`isDefault`, HubSpot's
+ * Sales Pipeline), else the first by position, ticked and for new deals.
  */
 function pipelinesNow(book: DealBook, pipelines: CrmPipeline[]): CrmCandidates['current']['pipelines'] {
   const ids = pipelines.map((pipeline) => pipeline.id);
   const saved = pipelineMatchOf(book);
-  if (saved.ticked.size === 0) return { ticked: ids, forNew: ids[0] ?? null };
+  if (saved.ticked.size === 0) {
+    const first = pipelines.find((pipeline) => pipeline.isDefault === true) ?? [...pipelines].sort((a, b) => a.position - b.position)[0];
+    return first === undefined ? { ticked: [], forNew: null } : { ticked: [first.id], forNew: first.id };
+  }
   return { ticked: ids.filter((id) => saved.ticked.has(id)), forNew: saved.forNew !== null && ids.includes(saved.forNew) ? saved.forNew : null };
 }
 
@@ -647,7 +666,7 @@ export const crmSearchCompanies = ownCompanyOnly(async function crmSearchCompani
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   const found = await connected.crm.searchCompanies(query, deadline);
-  if (!found.ok) return crmFailed(deps, connected.connection, found, connected.name);
+  if (!found.ok) return crmFailed(deps, connected.connection, found);
   return ok({ companies: found.value.slice(0, 20) });
 });
 
@@ -700,8 +719,8 @@ function pipelineRowsOf(
  * the earlier ones: only the stages of those need a match, and only those are kept. Partners by the step the CRM has
  * (`partnerStepOf`): Twenty's companies, the account's own choices (crm-choices.ts: `choiceMatch`), or none with
  * Desk's own field; then, for a CRM whose partners are choices, Desk's own choices go there before the first read
- * (`syncChoices`, within the match's deadline), and one that fails leaves the match saved and the read runs. Records
- * `crm.match` with the connection's id.
+ * (`syncChoices`, within the match's deadline): a refused key leaves the match saved and answers it, with no read
+ * (Ruling 28); another failure leaves the match saved and the read runs. Records `crm.match` with the connection's id.
  */
 export const crmMatch = ownCompanyOnly(async function crmMatch(
   deps: Deps, actor: Actor, input: unknown,
@@ -722,7 +741,7 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   // One deadline for the whole match, the read after it included.
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   const inspected = await connected.crm.inspect(deadline);
-  if (!inspected.ok) return crmFailed(deps, connected.connection, inspected, connected.name);
+  if (!inspected.ok) return crmFailed(deps, connected.connection, inspected);
   const pipelineRows = pipelineRowsOf(inspected.value, pipelines);
   if (!pipelineRows.ok) return pipelineRows;
   const ticked = new Set(pipelineRows.rows.map((row) => row.crmId));
@@ -744,7 +763,8 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
       // Only the accounts named change; the rows of the others stay (the screen may have loaded only some of them).
       const touched = new Set(partners.map((p) => p.accountId));
       const taken = new Set(named.map((p) => p.crmCompanyId));
-      const kept = book.crm.filter((row) => row.kind === 'partner' && !touched.has(row.desk) && !taken.has(row.crmId))
+      // A row of Desk's own choice (an earlier HubSpot's) names no company here: it goes (fix wave F4).
+      const kept = book.crm.filter((row) => row.kind === 'partner' && !touched.has(row.desk) && !taken.has(row.crmId) && row.crmId !== row.desk)
         .map((row) => ({ crmId: row.crmId, crmName: row.crmName, desk: row.desk }));
       return [...kept, ...named.map((p) => ({ crmId: p.crmCompanyId, crmName: p.crmName.trim(), desk: p.accountId }))];
     };
@@ -774,9 +794,12 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
   await deps.crmConnections.markMatched(connection.id, deps.clock());
   await record(deps, actor, 'crm.match', fileId ?? '', [connection.id]);
   const entry = fileId === null ? null : { fileId };
-  // Desk's own choices first, so the first read finds their rows. Nothing for Twenty. A failure (a refused key marks the
-  // connection) leaves the match saved: the read runs all the same, and the next update puts them.
-  await syncChoices(deps, actor, company, entry, connected, deadline);
+  // Desk's own choices first, so the first read finds their rows. Nothing for Twenty. A refused key (marked on the
+  // connection, Ruling 5) leaves the match saved and stops the read, as a read's does (Ruling 28): nothing else is
+  // read until a new key. Another failure leaves the match saved: the read runs all the same, and the next update
+  // puts them.
+  const synced = await syncChoices(deps, actor, company, entry, connected, deadline);
+  if (!synced.ok && synced.keyRefused) return keyRefused(connected.name);
   const read = await readCrm(deps, actor, company, entry, { ...connected, connection: { ...connection, cursor: null, walkedAt: null } }, {
     budget: deadline, choices: 'done',
   });
@@ -823,7 +846,7 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
   // That one deal again, read by its id and planned as a page of one; the cursor stays where it is. A deal the CRM no
   // longer has, or has in its trash, is the next read's (the trash list, or the full pass).
   const found = await connected.crm.deal(crmDealId, deadlineIn(deps, CRM_READ_BUDGET_MS));
-  if (!found.ok) return crmFailed(deps, connected.connection, found, connected.name);
+  if (!found.ok) return crmFailed(deps, connected.connection, found);
   const deal = found.value;
   if (deal === null) return ok({ snapshot: written.snapshot });
   const context = await readContext(deps, actor, company);

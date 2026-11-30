@@ -136,7 +136,10 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
   const members: Member[] = [];
   const activities: Activity[] = [];
   const started = '2026-08-20T09:06:04.063Z';
-  /** The latest time the fake holds or gave, in milliseconds. */
+  /**
+   * The latest time the fake holds or gave, in milliseconds. A change it makes is dated a second past it, and never
+   * before now, as Twenty dates a change with its own clock: a read caught up at a time before now (Ruling 31) finds it.
+   */
   let clock = 0;
 
   // The opportunity object as the live server listed it, its stage options with their ids and colors.
@@ -157,7 +160,7 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     if (Number.isFinite(at)) clock = Math.max(clock, at);
   };
   const tick = () => {
-    clock += 1000;
+    clock = Math.max(clock + 1000, Date.now());
     return new Date(clock).toISOString();
   };
 

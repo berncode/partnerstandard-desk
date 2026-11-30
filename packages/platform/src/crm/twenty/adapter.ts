@@ -45,6 +45,14 @@ const TEXT_MAX = 1_000;
  * (with a 60-deal read, 3,000 of them) stop the read.
  */
 const LIST_PAGES = 50;
+/**
+ * How far before a walk's read Twenty is taken to be caught up (Ruling 31): the read's start, on Desk's clock, less a
+ * minute, for a Twenty whose clock runs a little behind Desk's. Costs if wrong: a Twenty whose clock is more than a minute
+ * behind could have a deal marked right after a walk dated before it, and that deal comes in at its next change.
+ */
+const CAUGHT_UP_MARGIN_MS = 60_000;
+/** An id below every id (Twenty's are compared as text): a cursor's at a time no deal is read at yet. */
+const LOWEST_ID = '';
 /** A company search's words and answers at most (the contract). */
 const SEARCH_WORDS = 5;
 const SEARCH_MAX = 20;
@@ -526,6 +534,7 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     },
 
     async changedSince(cursor, limit, deadline, options) {
+      const started = Date.now();
       const left = leftOf(deadline);
       if (left() <= 0) return unreachable();
       const cfg = await ready(left);
@@ -577,7 +586,10 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
         }
         deal.stageChangedAt = out.value;
       }
-      return ok({ deals: page, next: more && last ? { updatedAt: last.updatedAt, id: last.id } : null });
+      const next = more && last ? { updatedAt: last.updatedAt, id: last.id } : null;
+      // A walk's last page: every partner deal changed before the read began was given (Ruling 31).
+      const caughtUp = partners && next === null ? { caughtUp: { updatedAt: new Date(started - CAUGHT_UP_MARGIN_MS).toISOString(), id: LOWEST_ID } } : {};
+      return ok({ deals: page, next, ...caughtUp });
     },
 
     async deal(id, deadline) {

@@ -86,7 +86,7 @@ async function writerOf(deps: Deps, actor: Actor, company: string): Promise<Writ
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   if (connected.connection.matchedAt === null) return { ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING };
-  const failed = (failure: CrmFailure) => crmFailed(deps, connected.connection, failure, connected.name);
+  const failed = (failure: CrmFailure) => crmFailed(deps, connected.connection, failure);
   const deadline = deadlineIn(deps, CRM_COMMAND_BUDGET_MS);
   return { ...connected, deadline, failed, putChoices: (choices) => putDeskChoices(deps, connected, choices, deadline) };
 }
@@ -253,9 +253,10 @@ type Pushed = {
 
 /**
  * The shared create or link (Accept, and an earlier deal). Every check that can refuse comes before the CRM's first
- * write. Create: the stage (`stageForNew`), then the partner's company (or choice), the customer's, and the deal: its
- * name, the customer, the partner, the stage and its value in the company's currency; nothing else (no owner, no close
- * date, no note). A currency the CRM lacks says so, with the steps to add it (HubSpot, Ruling 11). Link: the CRM deal
+ * write. Create: the stage (`stageForNew`), the value's currency where the CRM says which it takes (`takes`, Ruling 33:
+ * one it lacks says so, with the steps to add it, HubSpot's Ruling 11, before anything is written there), then the
+ * partner's company (or choice), the customer's, and the deal: its name, the customer, the partner, the stage and its
+ * value in the company's currency; nothing else (no owner, no close date, no note). Link: the CRM deal
  * must be there and open, and name no partner (this one is set) or this one (nothing is written); another partner's is
  * refused with that partner's name.
  */
@@ -263,6 +264,11 @@ async function pushDeal(w: Writer, book: DealBook, account: PartnerAccount, push
   if (push.mode === 'create') {
     const stage = stageForNew(book, push.stage);
     if (stage === undefined) return { ok: false, error: 'invalid', message: COPY.CRM_NO_STAGE_FOR(w.name, DEAL_STAGE_LABELS[push.stage]) };
+    if (push.value !== null && w.crm.takes !== undefined) {
+      const takes = await w.crm.takes(push.currency, w.deadline);
+      if (!takes.ok) return w.failed(takes);
+      if (!takes.value) return { ok: false, error: 'invalid', message: COPY.HUBSPOT_CURRENCY_MISSING(push.currency) };
+    }
     const partner = await partnerCompanyOf(w, book, account);
     if (!partner.ok) return partner;
     const customer = await companyFor(w, push.customer);

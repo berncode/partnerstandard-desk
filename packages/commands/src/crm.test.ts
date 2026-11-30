@@ -575,6 +575,33 @@ describe('the first walk', () => {
   });
 });
 
+describe('after the first walk (Ruling 31)', () => {
+  it('reads on from where HubSpot was sure: with Desk’s own field and 200 old deals, a deal a seller marks after the match comes with the next read', async () => {
+    const old = Array.from({ length: 200 }, (_, i) => hubDeal(`hub-old-${String(i).padStart(3, '0')}`, { company: KESTREL, updatedAt: at(i) }));
+    const w = await hubConnected({ deals: old });
+    // The walk found no partner deal: the cursor is where HubSpot was sure, not the start.
+    expect(connection(w)).toMatchObject({ walkedAt: TEST_NOW, cursor: { updatedAt: at(199), id: '' } });
+    await w.crm.update('hub-old-005', { partnerCompanyIds: [w.northwind] });
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect((await bookOf(w)).deals.map((d) => [d.crmId, d.partnerId])).toEqual([['hub-old-005', w.nwReseller]]);
+  });
+
+  it('Twenty too: a walk that finds no partner deal reads on from where Twenty was sure, not from its oldest deal', async () => {
+    const old = Array.from({ length: 3 * CRM_PAGE }, (_, i) => crmDeal(`opp-old-${String(i).padStart(3, '0')}`, { company: KESTREL, updatedAt: at(i) }));
+    const w = await connected({ deals: old });
+    expect(connection(w)).toMatchObject({ walkedAt: TEST_NOW, cursor: { updatedAt: at(3 * CRM_PAGE - 1), id: '' } });
+    await w.crm.update('opp-old-005', { partnerCompanyIds: ['crm-nw'] });
+    expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect((await bookOf(w)).deals.map((d) => [d.crmId, d.partnerId])).toEqual([['opp-old-005', w.nwReseller]]);
+  });
+
+  it('keeps the last deal read when it is later than where the CRM was sure', async () => {
+    const w = await connected();
+    // The walk's last deal is the latest the fake holds: the cursor stays on it.
+    expect(connection(w).cursor).toEqual({ updatedAt: at(4), id: 'opp-4' });
+  });
+});
+
 describe('crmPickType', () => {
   it('writes the pick and reads that deal again: it comes in under the partner type picked', async () => {
     const w = await connected({}, (x) => [
@@ -1054,9 +1081,11 @@ describe('HubSpot: connect', () => {
       ok: true,
       value: {
         setup: expect.objectContaining({
-          partnerLink: 'missing', pipelines: [{ id: 'default', label: 'Sales Pipeline', position: 0 }, { id: 'p2', label: 'Renewals', position: 1 }],
+          partnerLink: 'missing', pipelines: [{ id: 'default', label: 'Sales Pipeline', position: 0, isDefault: true }, { id: 'p2', label: 'Renewals', position: 1 }],
         }),
         matched: false,
+        // Where the account opens, for Settings' summary: no read after the connect needed (fix wave F8).
+        home: HUB_HOME,
       },
     });
     expect(w.crmFor).toHaveBeenCalledWith({ kind: 'hubspot', baseUrl: '', partnerField: null }, HUB_KEY);
@@ -1120,7 +1149,7 @@ describe('HubSpot: connect', () => {
     const crmFor = vi.fn(() => w.crm);
     w.deps.crmFor = crmFor;
     expect(await connectHub(w, { key: 'pat-eu1-renewed-wxyz' })).toEqual({
-      ok: true, value: { setup: expect.objectContaining({ partnerLink: 'present' }), matched: true },
+      ok: true, value: { setup: expect.objectContaining({ partnerLink: 'present' }), matched: true, home: HUB_HOME },
     });
     expect(w.deps.crmConnections.rows).toEqual([{ ...before, keyLast4: 'wxyz', key: 'pat-eu1-renewed-wxyz' }]);
     expect(crmFor).toHaveBeenLastCalledWith({ kind: 'hubspot', baseUrl: HUB_HOME, partnerField: 'partnerstandard_desk_partner' }, 'pat-eu1-renewed-wxyz');
@@ -1173,11 +1202,24 @@ describe('HubSpot: the field', () => {
       { value: w.northwind, label: 'Northwind', hidden: false }, { value: w.fabrikam, label: 'Fabrikam', hidden: false },
     ]);
 
-    // The account's own dropdown, by its internal name: nothing made.
-    const used = value(await setUpHub(w, { use: 'partner' }));
+    // With Desk's own field in use, the account's dropdown is no field HubSpot's inspect names now (Ruling 34).
+    const notNamed = { ok: false, error: 'invalid', message: COPY.FIX_FIELDS, fieldErrors: { field: COPY.FIX_FIELDS } };
+    expect(await setUpHub(w, { use: 'partner' })).toEqual(notNamed);
+    expect(connection(w).partnerField).toBe('partnerstandard_desk_partner');
+    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.setUp', [connection(w).id]]]);
+
+    // The account's own dropdown, by its internal name, as inspect names it: nothing made.
+    const u = await hubWorld({ accountField: THEIR_FIELD });
+    value(await connectHub(u));
+    u.deps.events.events.length = 0;
+    // Another dropdown of the account's, one HubSpot's inspect doesn't name: never the field Desk uses (Ruling 34).
+    await u.crm.accountField({ name: 'deal_source', label: 'Source', type: 'select', choices: [{ value: 's1', label: 'Fair', hidden: false }] });
+    expect(await setUpHub(u, { use: 'deal_source' })).toEqual(notNamed);
+    expect(connection(u).partnerField).toBeNull();
+    const used = value(await setUpHub(u, { use: 'partner' }));
     expect(used.setup).toMatchObject({ partnerLink: 'present', partnerField: { name: 'partner', label: 'Partner', ours: false } });
-    expect(connection(w).partnerField).toBe('partner');
-    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.setUp', [connection(w).id]], ['crm.setUp', [connection(w).id]]]);
+    expect(connection(u).partnerField).toBe('partner');
+    expect(u.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.setUp', [connection(u).id]]]);
 
     for (const field of [{ make: '' }, { make: '   ' }, { make: 'x'.repeat(101) }, { use: '' }, { use: 'x'.repeat(201) }, { make: 'A', use: 'b' }, 'Partner']) {
       expect(await setUpHub(w, field)).toMatchObject({ ok: false, error: 'invalid', message: COPY.FIX_FIELDS });
@@ -1193,8 +1235,11 @@ describe('HubSpot: the field', () => {
     value(await changePartner(deps, owner, { companyId, change: { kind: 'add', entity: 'account', values: { company: 'Gull Supplies', website: 'gull.example' } } }));
     value(await crmConnect(deps, owner, { companyId, kind: 'hubspot', key: HUB_KEY }));
     const requests = hub.requests;
-    expect(await crmSetUp(deps, owner, { companyId, lostStage: false, field: { make: 'Partner' } })).toEqual({
-      ok: false, error: 'invalid', message: COPY.HUBSPOT_NO_PARTNERS, fieldErrors: { field: COPY.HUBSPOT_NO_PARTNERS },
+    // It names the field to be made, as typed (fix wave F5).
+    const none = COPY.HUBSPOT_NO_PARTNERS('Deal source');
+    expect(none).toBe('Add a partner first: the field Deal source lists your partners, and HubSpot needs at least one.');
+    expect(await crmSetUp(deps, owner, { companyId, lostStage: false, field: { make: ' Deal source ' } })).toEqual({
+      ok: false, error: 'invalid', message: none, fieldErrors: { field: none },
     });
     expect(hub.requests).toBe(requests);
     expect(deps.crmConnections.rows[0]!.partnerField).toBeNull();
@@ -1232,13 +1277,13 @@ describe('HubSpot: the field', () => {
 });
 
 describe('HubSpot: candidates and the match', () => {
-  it('proposes every pipeline ticked and the first for new deals until a match, then what is saved', async () => {
+  it('proposes only the default pipeline, ticked and for new deals, until a match; then what is saved (Ruling 29)', async () => {
     const w = await hubWorld();
     value(await connectHub(w));
     value(await setUpHub(w, { make: 'Partner' }));
     const before = value(await crmCandidates(w.deps, owner, { companyId }));
-    expect(before.pipelines).toEqual([{ id: 'default', label: 'Sales Pipeline', position: 0 }, { id: 'p2', label: 'Renewals', position: 1 }]);
-    expect(before.current.pipelines).toEqual({ ticked: ['default', 'p2'], forNew: 'default' });
+    expect(before.pipelines).toEqual([{ id: 'default', label: 'Sales Pipeline', position: 0, isDefault: true }, { id: 'p2', label: 'Renewals', position: 1 }]);
+    expect(before.current.pipelines).toEqual({ ticked: ['default'], forNew: 'default' });
     expect(before.stages.map((s) => s.value)).toEqual([...HUB_STAGES, ...P2_STAGES].map((s) => s.crmValue));
     expect(before.proposed).toEqual(Object.fromEntries([...HUB_STAGES, ...P2_STAGES].map((s) => [s.crmValue, s.desk])));
 
@@ -1246,6 +1291,19 @@ describe('HubSpot: candidates and the match', () => {
     expect(value(await crmCandidates(w.deps, owner, { companyId })).current.pipelines).toEqual({ ticked: ['default', 'p2'], forNew: 'p2' });
     value(await matchHub(w));
     expect(value(await crmCandidates(w.deps, owner, { companyId })).current.pipelines).toEqual({ ticked: ['default'], forNew: 'default' });
+  });
+
+  it('without a default pipeline proposes the first by position, ticked and for new deals', async () => {
+    const w = await hubWorld();
+    // A CRM that names no default, its pipelines given out of order.
+    const plain = { ...w.crm, inspect: async () => {
+      const setup = value(await w.crm.inspect());
+      return { ok: true as const, value: { ...setup, pipelines: [{ id: 'default', label: 'Sales Pipeline', position: 1 }, { id: 'p2', label: 'Renewals', position: 0 }] } };
+    } };
+    w.deps.crmFor = () => plain;
+    value(await connectHub(w));
+    value(await setUpHub(w, { make: 'Partner' }));
+    expect(value(await crmCandidates(w.deps, owner, { companyId })).current.pipelines).toEqual({ ticked: ['p2'], forNew: 'p2' });
   });
 
   it('saves the ticked pipelines and the stages of those only', async () => {
@@ -1395,19 +1453,79 @@ describe('HubSpot: candidates and the match', () => {
     );
   });
 
-  it('a choice update that fails leaves the match saved, and the read runs', async () => {
+  it('a key HubSpot refuses at the choice update stops the match’s read: the match stays saved, nothing is read (Ruling 28)', async () => {
     const w = await hubWorld();
     await w.crm.putDeal(hubDeal('hub-1', { company: KESTREL, updatedAt: at(1) }));
     value(await connectHub(w));
     value(await setUpHub(w, { make: 'Partner' }));
     await w.crm.update('hub-1', { partnerCompanyIds: [w.northwind] });
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    const ids = vi.spyOn(w.crm, 'partnerDealIds');
     w.crm.failChoicesNext('forbidden');
+    // A choice update HubSpot refuses is a refused key (Ruling 5): Settings says so, and nothing else is read until a new key.
+    expect(await matchHub(w)).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') });
+    expect(connection(w)).toMatchObject({ status: 'needs_key', matchedAt: TEST_NOW, lastReadAt: null, lastFullAt: null, cursor: null, walkedAt: null });
+    expect(pages).not.toHaveBeenCalled();
+    expect(ids).not.toHaveBeenCalled();
+    // The match is saved, its stage and pipeline rows; nothing a read writes: no deal, no partner or problem row.
+    const book = await bookOf(w);
+    expect(rowsOf(book, 'pipeline')).toEqual([['default', 'Sales Pipeline', 'new']]);
+    expect(book.crm.filter((r) => r.kind === 'stage')).toHaveLength(HUB_STAGES.length);
+    expect(book.deals).toEqual([]);
+    expect(book.crm.filter((r) => r.kind !== 'stage' && r.kind !== 'pipeline')).toEqual([]);
+    expect(w.deps.events.events.map((e) => e.command).filter((c) => c === 'crm.sync')).toEqual([]);
+  });
+
+  it('a choice update that fails otherwise leaves the match saved, and the read runs', async () => {
+    const w = await hubWorld();
+    await w.crm.putDeal(hubDeal('hub-1', { company: KESTREL, updatedAt: at(1) }));
+    value(await connectHub(w));
+    value(await setUpHub(w, { make: 'Partner' }));
+    await w.crm.update('hub-1', { partnerCompanyIds: [w.northwind] });
+    w.crm.failChoicesNext('unavailable');
     const out = value(await matchHub(w));
     // Desk's own rows wait for the next update; the deal's choice names Northwind all the same (its value is the id).
     expect(rowsOf(await bookOf(w), 'partner')).toEqual([]);
     expect(out.firstRead).toEqual({ deals: 0, problems: 1 });
-    // A choice update HubSpot refuses is a refused key (Ruling 5).
-    expect(connection(w)).toMatchObject({ status: 'needs_key', matchedAt: TEST_NOW, lastReadAt: TEST_NOW });
+    expect(connection(w)).toMatchObject({ status: 'active', matchedAt: TEST_NOW, lastReadAt: TEST_NOW });
+  });
+
+  it('takes a choice label of the account’s in another case or with spaces as the partner’s name: New choice refused (Ruling 32)', async () => {
+    const w = await hubWorld({ accountField: { ...THEIR_FIELD, choices: [{ value: 'x1', label: ' NORTHWIND', hidden: true }] } });
+    value(await connectHub(w));
+    value(await setUpHub(w, { use: 'partner' }));
+    const taken = COPY.HUBSPOT_CHOICE_TAKEN('Northwind');
+    expect(await matchHub(w, { partners: [{ crmCompanyId: w.northwind, crmName: 'Northwind', accountId: w.northwind }] })).toEqual({
+      ok: false, error: 'invalid', message: taken, fieldErrors: { partners: taken },
+    });
+  });
+
+  it('HubSpot matched, no deal yet, then Twenty: Desk’s choice rows are no Twenty companies, and a Twenty match keeps none (fix wave F4)', async () => {
+    const w = await hubConnected();
+    expect(rowsOf(await bookOf(w), 'partner')).toEqual([[w.northwind, 'Northwind', w.northwind], [w.fabrikam, 'Fabrikam', w.fabrikam]]);
+    const twenty = createFakeCrm({ companies: [NORTHWIND, FABRIKAM] });
+    w.deps.crmFor = () => twenty;
+    value(await connect(w));
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+    const out = value(await crmCandidates(w.deps, owner, { companyId }));
+    // Twenty's companies are proposed, never a Desk account id as a company.
+    expect(out.current.partners).toEqual({});
+    expect(out.partners.map((p) => [p.accountId, p.proposal?.id ?? null])).toEqual([[w.northwind, 'crm-nw'], [w.fabrikam, 'crm-fab']]);
+    // A match that names Northwind only: Fabrikam's old choice row goes too, it names nothing in Twenty.
+    value(await crmMatch(w.deps, owner, { companyId, stages: STAGES, partners: [{ crmCompanyId: 'crm-nw', crmName: 'Northwind', accountId: w.northwind }] }));
+    expect(rowsOf(await bookOf(w), 'partner')).toEqual([['crm-nw', 'Northwind', w.northwind]]);
+  });
+
+  it('a Twenty match after HubSpot drops HubSpot’s pipeline rows', async () => {
+    const w = await hubConnected();
+    expect(rowsOf(await bookOf(w), 'pipeline')).toEqual([['default', 'Sales Pipeline', 'new']]);
+    w.deps.crmFor = () => createFakeCrm({ companies: [NORTHWIND, FABRIKAM] });
+    value(await connect(w));
+    value(await crmSetUp(w.deps, owner, { companyId, lostStage: false }));
+    value(await match(w));
+    const book = await bookOf(w);
+    expect(rowsOf(book, 'pipeline')).toEqual([]);
+    expect(book.crm.filter((r) => r.kind === 'stage').map((r) => r.crmId)).toEqual(STAGES.map((s) => s.crmValue));
   });
 });
 
@@ -1516,6 +1634,52 @@ describe('HubSpot: reads', () => {
     const { problems } = value(await crmStatus(w.deps, owner, { companyId }));
     expect(problems).toEqual([{ crmDealId: 'hub-p3', dealName: 'Gull renewal', kind: 'stage', detail: 'p3:x' }]);
     expect(COPY.CRM_PROBLEM_STAGE(problems[0]!.dealName, problems[0]!.detail)).toBe('Gull renewal is at the stage p3:x, which has no match. It keeps its last stage here.');
+  });
+
+  it('records the choice update that changed HubSpot though no row changed: an ended partner’s choice hidden (Ruling 35)', async () => {
+    const w = await hubConnected();
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'markSigned', partnerId: w.nwReseller, signedDate: '2026-10-01' } }));
+    value(await changePartner(w.deps, owner, { companyId, change: { kind: 'markExited', partnerId: w.nwReseller, exitedDate: '2026-10-20', reason: 'Moved on' } }));
+    w.deps.events.events.length = 0;
+    const before = await bookOf(w);
+    value(await crmSync(w.deps, owner, { companyId, choices: true }));
+    expect(await choicesOf(w)).toContainEqual({ value: w.northwind, label: 'Northwind', hidden: true });
+    expect((await bookOf(w)).crm).toEqual(before.crm);
+    // Ids only: the connection's.
+    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.sync', [connection(w).id]]]);
+    // Nothing differs the next time: no event.
+    w.deps.events.events.length = 0;
+    value(await crmSync(w.deps, owner, { companyId, choices: true }));
+    expect(w.deps.events.events).toEqual([]);
+  });
+
+  it('a deal row dated in the future is no deal Desk just wrote: the full pass takes it off the list when HubSpot no longer lists it', async () => {
+    const w = await hubConnected({}, async (x) => {
+      await x.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: [x.northwind], updatedAt: at(1) }));
+    });
+    const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+    const row = (await bookOf(w)).deals[0]!;
+    // Its row as written by a clock a month ahead.
+    const values = {
+      partnerId: row.partnerId, crmId: 'hub-1', customer: row.customer, customerWebsite: row.customerWebsite, name: row.name, value: row.value,
+      status: row.status, stage: row.stage, stageSince: row.stageSince, closedOn: row.closedOn, ourOwner: row.ourOwner,
+    };
+    expect((await w.deps.dealBooks.applyMany({ fileId }, [{ kind: 'crmSet', id: row.id, values }], { now: '2026-12-01T00:00:00.000Z', actor: 'From HubSpot' })).ok).toBe(true);
+    // Its partner cleared in a change the reads didn't see.
+    await w.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, updatedAt: at(1) }));
+    value(await crmSync({ ...w.deps, clock: () => NEXT_DAY }, owner, { companyId }));
+    const book = await bookOf(w);
+    expect(book.deals).toEqual([]);
+    expect(book.crm.filter((r) => r.kind === 'kept').map((r) => r.crmId)).toEqual(['hub-1']);
+  });
+
+  it('refuses a person’s change of a field HubSpot holds in HubSpot’s name (fix wave F7)', async () => {
+    const w = await hubConnected({}, async (x) => {
+      await x.crm.putDeal(hubDeal('hub-1', { name: 'Kestrel rollout', company: KESTREL, partnerCompanyIds: [x.northwind], updatedAt: at(1) }));
+    });
+    const deal = (await bookOf(w)).deals[0]!;
+    const held = COPY.CRM_HELD('HubSpot');
+    expect(await changeDeal(w.deps, owner, { companyId, id: deal.id, patch: { value: 5 } })).toEqual({ ok: false, error: 'invalid', message: held, fieldErrors: { value: held } });
   });
 
   it('takes a deal off the list when HubSpot no longer lists it, and removes it when deal(id) says it is gone', async () => {

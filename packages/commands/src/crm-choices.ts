@@ -4,8 +4,8 @@
 // on Settings. The account's own choices are never Desk's to change (core's planChoices). Events carry ids only, never
 // a name.
 import {
-  accountOwnChoices, planChoices, proposeChoice, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmRow,
-  type CrmSetup, type DealBook, type DealBookChange, type PartnerAccount,
+  accountOwnChoices, planChoices, proposeChoice, sameChoiceLabel, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline,
+  type CrmRow, type CrmSetup, type DealBook, type DealBookChange, type PartnerAccount,
 } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
@@ -63,22 +63,22 @@ export async function deskChoicesOf(
 export type ChoicesFailure = Failure & { keyRefused?: true };
 
 /**
- * Puts `choices` into the field Desk uses (the contract's `put`), and answers every choice as the CRM wrote it. A put
- * the CRM answers 401 or 403 (`auth`, `forbidden`) marks the connection `needs_key` and answers the refused key
- * (Ruling 5), by a person or the job; another failure, in Desk's words.
+ * Puts `choices` into the field Desk uses (the contract's `put`), and answers every choice as the CRM wrote it, and
+ * whether it wrote. A put the CRM answers 401 or 403 (`auth`, `forbidden`) marks the connection `needs_key` and answers
+ * the refused key (Ruling 5), by a person or the job; another failure, in Desk's words.
  */
 export async function putDeskChoices(
   deps: Deps, connected: Connected, choices: CrmChoice[], deadline: CrmDeadline,
-): Promise<{ ok: true; choices: CrmChoice[] } | ChoicesFailure> {
+): Promise<{ ok: true; choices: CrmChoice[]; wrote: boolean } | ChoicesFailure> {
   const { connection, crm, name } = connected;
-  if (crm.choices === undefined) return fromCrm({ ok: false, error: 'unavailable', message: '' }, name);
+  if (crm.choices === undefined) return fromCrm({ ok: false, error: 'unavailable', message: '' }, connection.kind);
   const put = await crm.choices.put(choices, deadline);
-  if (put.ok) return { ok: true, choices: put.value };
+  if (put.ok) return { ok: true, choices: put.value.choices, wrote: put.value.wrote };
   if (put.error === 'auth' || put.error === 'forbidden') {
     await deps.crmConnections.markNeedsKey(connection.id);
     return { ...keyRefused(name), keyRefused: true };
   }
-  return fromCrm(put, name);
+  return fromCrm(put, connection.kind);
 }
 
 /**
@@ -86,7 +86,8 @@ export async function putDeskChoices(
  * whose label the field has already is left out, and gets no row): the new rows, and Desk's own rows under the
  * company's new name, as the CRM wrote it. For a CRM whose partners are choices only; for any other, nothing
  * (`snapshot` null). A refused key (`putDeskChoices`) answers it with `keyRefused`; another failure answers it, and
- * nothing is written. Records `crm.sync` with the connection's id when it writes rows.
+ * nothing is written. Records `crm.sync` with the connection's id, once, when it changed the CRM's choices or wrote
+ * rows (Ruling 35: a choice hidden or renamed in the CRM is a change though no row changes).
  */
 export async function syncChoices(
   deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, connected: Connected, deadline: CrmDeadline,
@@ -115,7 +116,7 @@ export async function syncChoices(
   });
   const out = await writePlan(deps, actor, company, entry, rows, stampOf(deps, actor));
   if (!out.ok) return out;
-  if (out.wrote && out.fileId !== null) await record(deps, actor, 'crm.sync', out.fileId, [connection.id]);
+  if (out.wrote || put.wrote) await record(deps, actor, 'crm.sync', out.fileId ?? entry?.fileId ?? '', [connection.id]);
   return { ok: true, snapshot: out.snapshot };
 }
 
@@ -126,7 +127,7 @@ async function theirChoices(
   const listed = connected.crm.choices === undefined
     ? { ok: false as const, error: 'unavailable' as const, message: '' }
     : await connected.crm.choices.list(deadline);
-  if (!listed.ok) return crmFailed(deps, connected.connection, listed, connected.name);
+  if (!listed.ok) return crmFailed(deps, connected.connection, listed);
   return { ok: true, choices: accountOwnChoices(listed.value, book, accounts.map((a) => a.id)) };
 }
 
@@ -157,7 +158,7 @@ export async function choiceCandidates(
  * Checks a match of partners to the account's own choices and plans its rows. Each partner named takes a choice of the
  * account's (`crmCompanyId` its value) or a new one (its own account id: `syncChoices` puts it and writes its row after
  * the match); anything else is a choice the field doesn't have, refused as gone. A new choice for a partner whose
- * company name a choice of the account's has, in the same text, is refused: HubSpot keeps labels unique (Ruling 8).
+ * company name a choice of the account's has, trimmed and in any case, is refused: labels stay unique (Rulings 8, 32).
  * The rows: those of the accounts not named stay while they still name something (Desk's own choice, or a choice the
  * field has; a row of another field or CRM goes [builder's call]), each picked choice for its partner, and a partner's
  * own choice, kept for a new one.
@@ -175,7 +176,7 @@ export async function choiceMatch(
   for (const p of partners) {
     if (p.crmCompanyId === p.accountId) {
       const name = nameOf.get(p.accountId) ?? '';
-      if (theirs.choices.some((choice) => choice.label === name)) return refused('partners', COPY.HUBSPOT_CHOICE_TAKEN(name));
+      if (theirs.choices.some((choice) => sameChoiceLabel(choice.label, name))) return refused('partners', COPY.HUBSPOT_CHOICE_TAKEN(name));
     } else if (!byValue.has(p.crmCompanyId)) {
       return refused('partners', COPY.PARTNER_GONE);
     }

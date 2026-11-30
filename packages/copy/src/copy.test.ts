@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, CRM_BIN_WORDS, CRM_NAMES, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
+import { COPY, CRM_BIN_WORDS, CRM_NAMES, crmUnreachable, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -59,7 +59,10 @@ describe('the app’s words', () => {
     expect(COPY.CRM_FIRST_READ(t, 0, 2)).toBe('No deals came in from Twenty yet. 2 need you.');
     expect(COPY.CRM_PREVIEW_TITLE(t)).toBe('PartnerStandard Desk will add to Twenty');
     expect(COPY.CRM_SET_UP(t)).toBe('Add to Twenty');
-    expect(COPY.CRM_FIELD_THERE(t)).toBe('Twenty already has the field Partner.');
+    // Twenty's field is Partner, the name Desk gives it (fix wave F5).
+    expect(COPY.TWENTY_FIELD_LABEL).toBe('Partner');
+    expect(COPY.CRM_FIELD_THERE(t, COPY.TWENTY_FIELD_LABEL)).toBe('Twenty already has the field Partner.');
+    expect(COPY.CRM_DISCONNECT_TEXT(t, COPY.TWENTY_FIELD_LABEL)).toBe('PartnerStandard Desk stops reading Twenty. The deals stay on the list with their last values, and you change them here again. Everything in Twenty stays as it is, the field Partner too.');
     expect(COPY.CRM_STAGES_INTRO(t)).toBe('For each stage in Twenty, pick what it means for the work with the partner. For example: which of your stages means the first call with the partner has happened?');
     expect(COPY.CRM_PARTNERS_INTRO(t)).toBe('PartnerStandard Desk proposes the Twenty company with the same website or name. A partner without a match can get one later.');
     expect(COPY.CRM_LOADING(t)).toBe('Looking at Twenty…');
@@ -85,7 +88,9 @@ describe('the app’s words', () => {
     expect(COPY.CRM_FIRST_READ(h, 0, 0)).toBe('No deals came in from HubSpot yet.');
     expect(COPY.CRM_PREVIEW_TITLE(h)).toBe('PartnerStandard Desk will add to HubSpot');
     expect(COPY.CRM_SET_UP(h)).toBe('Add to HubSpot');
-    expect(COPY.CRM_FIELD_THERE(h)).toBe('HubSpot already has the field Partner.');
+    // The field by its real name: the one in use, or the one Desk makes (fix wave F5).
+    expect(COPY.CRM_FIELD_THERE(h, 'Deal source')).toBe('HubSpot already has the field Deal source.');
+    expect(COPY.CRM_DISCONNECT_TEXT(h, 'Deal source')).toBe('PartnerStandard Desk stops reading HubSpot. The deals stay on the list with their last values, and you change them here again. Everything in HubSpot stays as it is, the field Deal source too.');
     expect(COPY.CRM_STAGES_INTRO(h)).toContain('For each stage in HubSpot, pick');
     expect(COPY.CRM_PARTNERS_INTRO(h)).toContain('proposes the HubSpot company');
     expect(COPY.CRM_LOADING(h)).toBe('Looking at HubSpot…');
@@ -116,13 +121,19 @@ describe('the app’s words', () => {
     expect(COPY.HUBSPOT_PARTNERS_SHARED).toBe('Deals in HubSpot with a matched choice come in at the first read, shared with that partner.');
     expect(COPY.HUBSPOT_NEW_CHOICE).toBe('New choice');
     expect(COPY.HUBSPOT_CHOICE_TAKEN('Northwind')).toBe('HubSpot has the choice Northwind already. Pick it for this partner.');
-    expect(COPY.HUBSPOT_NO_PARTNERS).toBe('Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.');
+    expect(COPY.HUBSPOT_NO_PARTNERS('Partner')).toBe('Add a partner first: the field Partner lists your partners, and HubSpot needs at least one.');
+    expect(COPY.HUBSPOT_NO_PARTNERS('Deal source')).toBe('Add a partner first: the field Deal source lists your partners, and HubSpot needs at least one.');
+    // A disconnected HubSpot: a Service Key, and the same account, not an address (fix wave F6).
+    expect(COPY.HUBSPOT_OFF).toBe('HubSpot is disconnected. Paste a Service Key to connect it again: with a key of the same HubSpot account the matches stay, and PartnerStandard Desk reads every partner deal again.');
     expect(COPY.HUBSPOT_CURRENCY_MISSING('CHF')).toBe('HubSpot doesn’t have the currency CHF. Add it in HubSpot under Settings, Account Defaults, Currencies, then try again.');
     // No address is typed for HubSpot: its own words in place of Twenty's address texts (Ruling 25), with no "another"
     // (Ruling 26): right for a second HubSpot account and for Twenty while HubSpot's deals are on the list.
     expect(COPY.HUBSPOT_OTHER_ACCOUNT('https://app.hubspot.com/contacts/1234567'))
       .toBe('PartnerStandard Desk has deals from the HubSpot account at https://app.hubspot.com/contacts/1234567. Paste a Service Key of that account.');
     expect(COPY.HUBSPOT_UNREACHABLE).toBe('PartnerStandard Desk couldn’t reach HubSpot. Try again in a few minutes.');
+    // One choice by the CRM's kind, for the commands and the screens (fix wave S8).
+    expect(crmUnreachable('hubspot')).toBe(COPY.HUBSPOT_UNREACHABLE);
+    expect(crmUnreachable('twenty')).toBe(COPY.CRM_UNREACHABLE(CRM_NAMES.twenty));
     // The label of the field Desk makes, unless the admin types another (owner, point 4).
     expect(COPY.HUBSPOT_FIELD_LABEL).toBe('Partner');
     // A deal at a stage the Deals file has no name for: a pipeline that isn't ticked, or a stage added since the match.

@@ -482,6 +482,19 @@ describe('a deal from a CRM', () => {
     expect(applyDealChange(b, { kind: 'crmLink', id: 'd_aaaaaa', crmId: '' }, stamp())).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { crmId: expect.any(String) } });
   });
 
+  it('names the connected CRM in its refusals when the change says which; Twenty when it doesn’t (fix wave F7)', () => {
+    const fromCrm = book(deal({ crmId: 'opp-1' }));
+    const held = COPY.CRM_HELD(CRM_NAMES.hubspot);
+    expect(held).toBe('Change this in HubSpot.');
+    expect(applyDealChange(fromCrm, { kind: 'update', id: 'd_aaaaaa', patch: { value: 5 }, crmName: CRM_NAMES.hubspot }, stamp()))
+      .toEqual({ ok: false, error: 'invalid', message: held, fieldErrors: { value: held } });
+    const remove = COPY.CRM_REMOVE_THERE(CRM_NAMES.hubspot);
+    expect(remove).toBe('Remove it in HubSpot, or clear its partner there.');
+    expect(applyDealChange(fromCrm, { kind: 'delete', id: 'd_aaaaaa', crmName: CRM_NAMES.hubspot }, stamp())).toEqual({ ok: false, error: 'invalid', message: remove });
+    // Its name goes with a change a batch renames.
+    expect(remapDealChange({ kind: 'delete', id: 'local', crmName: CRM_NAMES.hubspot }, { local: 'd_real' })).toEqual({ kind: 'delete', id: 'd_real', crmName: CRM_NAMES.hubspot });
+  });
+
   it('changes and removes a CRM deal as a Desk deal with crmOff', () => {
     const fromCrm = book(deal({ crmId: 'opp-1' }));
     const updated = ok(fromCrm, { kind: 'update', id: 'd_aaaaaa', patch: { value: 5, stage: 'demo', crmId: null }, crmOff: true });

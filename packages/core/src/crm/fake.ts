@@ -50,6 +50,8 @@ const HUBSPOT_STAGES: readonly CrmStage[] = HUBSPOT_PIPELINES
   .map(({ pipeline, id, label, probability }, position) => ({
     value: pipelineStageValue(pipeline, id), label, position, pipelineId: pipeline, outcome: probability === 1 ? 'won' : probability === 0 ? 'lost' : 'open',
   }));
+/** HubSpot's own pipeline, the Sales Pipeline: its id is `default` (live check). */
+const DEFAULT_PIPELINE = 'default';
 /** Where the fake HubSpot account opens, as `check` gives it (the live check's account, sanitized). */
 const HUBSPOT_HOME = 'https://app.hubspot.com/contacts/1234567';
 /** The internal name of the field Desk makes (owner, point 4). */
@@ -196,7 +198,9 @@ export function createFakeCrm(
     const { partnerLink: link, partnerField } = fieldSetup();
     return {
       partnerLink: link, stages: copied, lostStage: true, mayChangeModel: shownMayChange,
-      pipelines: HUBSPOT_PIPELINES.map((pipeline, position) => ({ id: pipeline.id, label: pipeline.label, position })),
+      pipelines: HUBSPOT_PIPELINES.map((pipeline, position) => ({
+        id: pipeline.id, label: pipeline.label, position, ...(pipeline.id === DEFAULT_PIPELINE ? { isDefault: true } : {}),
+      })),
       ...(partnerField === undefined ? {} : { partnerField }),
     };
   };
@@ -208,8 +212,11 @@ export function createFakeCrm(
     const pick = wanted.field;
     if (pick === undefined) return fieldInUse() === undefined ? refused('invalid', 'The fake HubSpot needs a field to name partners by.') : ok(setup());
     if ('use' in pick) {
+      // Only the field inspect names, the one in use or the account's own labeled Partner (Ruling 34).
+      const found = fieldSetup();
+      const named = found.partnerLink === 'present' || found.partnerLink === 'theirs' ? found.partnerField?.name : undefined;
       const field = fields.get(pick.use);
-      if (field?.type !== 'select') return refused('invalid', 'The fake HubSpot has no dropdown by this name.');
+      if (field?.type !== 'select' || named !== pick.use) return refused('invalid', 'The fake HubSpot has no dropdown by this name that it names.');
       using = field.name;
       return ok(setup());
     }
@@ -232,20 +239,24 @@ export function createFakeCrm(
       const field = fieldInUse();
       if (field === undefined) return refused('not_found', 'The fake HubSpot has no field set up.');
       const next = putChoices(field.choices, wanted);
-      if (!sameChoices(next, field.choices)) {
+      const wrote = !sameChoices(next, field.choices);
+      if (wrote) {
         if (!mayChangeModel) return noModel();
         // The write, after the read.
         requests += 1;
         field.choices = next;
       }
-      return ok(next.map(copyChoice));
+      return ok({ choices: next.map(copyChoice), wrote });
     }, true),
   };
+
+  /** As HubSpot: the account's currencies when given, else any (Ruling 33). */
+  const takes: NonNullable<CrmAdapter['takes']> = (currency) => answer(() => ok(seed.currencies === undefined || seed.currencies.includes(currency)));
 
   return {
     kind,
     traits: { ...traits },
-    ...(hubspot ? { choices } : {}),
+    ...(hubspot ? { choices, takes } : {}),
     get requests() {
       return requests;
     },
@@ -287,7 +298,11 @@ export function createFakeCrm(
       const after = [...deals.values()].sort(compare).filter((deal) => wanted(deal) && (cursor === null || compare(deal, cursor) > 0));
       const page = after.slice(0, Math.max(1, Math.floor(limit)));
       const last = page.at(-1);
-      return ok({ deals: page.map(copyDeal), next: after.length > page.length && last ? { updatedAt: last.updatedAt, id: last.id } : null });
+      const next = after.length > page.length && last ? { updatedAt: last.updatedAt, id: last.id } : null;
+      // A walk's last page: caught up at the latest time it holds or gave, with the lowest id (Ruling 31). The fake
+      // knows every change at once; a change after it moves past that time.
+      const caughtUp = options?.partnersOnly === true && next === null ? { caughtUp: { updatedAt: new Date(clock).toISOString(), id: '' } } : {};
+      return ok({ deals: page.map(copyDeal), next, ...caughtUp });
     }),
     deal: (id) => answer(() => {
       const deal = deals.get(id);
