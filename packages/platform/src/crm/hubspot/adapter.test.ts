@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
-import type { CrmAdapter, CrmChoice, CrmCursor, CrmDeal, CrmResult } from '@partner-desk/core';
+import type { CrmAdapter, CrmChoice, CrmCursor, CrmDeal, CrmResult, CrmTotals, CrmTotalsQuery } from '@partner-desk/core';
 import { runCrmContract } from '@partner-desk/core/crm-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHubSpotAdapter, type HubSpotOptions } from './adapter';
@@ -39,7 +39,7 @@ runCrmContract('hubspot', async () => {
   const fake = await hubspot();
   let last = 0;
   return { crm: adapterOn(fake, { now: () => (last = Math.max(last + 1, Date.now() + 61_000)) }), seed: fake.seed };
-}, { writes: true });
+}, { writes: true, totals: true });
 
 const NORTHWIND = { id: 'company-northwind', name: 'Northwind Traders', website: 'northwind.example' };
 const FABRIKAM = { id: 'company-fabrikam', name: 'Fabrikam' };
@@ -53,6 +53,18 @@ const aDeal = (id: string, updatedAt: string, over: Partial<CrmDeal> = {}): CrmD
 const LATER = () => Date.parse('2026-11-30T00:00:00.000Z');
 const SEARCH = '/crm/objects/2026-09/deals/search';
 const unreachable = { ok: false, error: 'unavailable', message: COPY.CRM_UNREACHABLE('HubSpot') };
+/** A totals read of the default pipeline's won stage and two open ones, as the contract suite asks: two quarters and the year. */
+const WON = 'default:closedwon';
+const OPEN = ['default:appointmentscheduled', 'default:qualifiedtobuy'];
+const QUERY: CrmTotalsQuery = {
+  wonStages: [WON], openStages: OPEN, today: '2026-11-30', currency: 'EUR',
+  ranges: [
+    { key: 'last-quarter', from: '2026-07-01', to: '2026-09-30' },
+    { key: 'this-quarter', from: '2026-10-01', to: '2026-12-31' },
+    { key: 'this-year', from: '2026-01-01', to: '2026-12-31' },
+  ],
+};
+const NONE = { deals: 0, value: 0, otherCurrency: 0 };
 
 const must = <T>(out: CrmResult<T>): T => {
   if (!out.ok) throw new Error(`${out.error}: ${out.message}`);
@@ -213,7 +225,7 @@ describe('the HubSpot adapter', () => {
       await crm.dealsAt('475001948350'), await crm.findCompanies({ website: 'northwind.example', name: 'Northwind' }), await crm.searchCompanies('north'),
       await crm.createCompany({ name: 'Litware', website: 'litware.example' }),
       await crm.createDeal({ name: 'Rollout', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'default:appointmentscheduled', amount: null }),
-      await crm.setPartner('5', null), await crm.trashDeal('5'),
+      await crm.setPartner('5', null), await crm.trashDeal('5'), await crm.totals(QUERY),
     ];
     expect(answers).toEqual(answers.map(() => refused));
     expect(fake.seed.requests).toEqual([]);
@@ -636,7 +648,7 @@ describe('the HubSpot adapter, as it asks', () => {
       await crm.dealsAt(NORTHWIND.id), await crm.findCompanies({ website: 'northwind.example', name: 'Northwind' }), await crm.searchCompanies('north'),
       await crm.createCompany({ name: 'Litware', website: 'litware.example' }),
       await crm.createDeal({ name: 'Rollout', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'default:appointmentscheduled', amount: null }),
-      await crm.setPartner('5', null), await crm.trashDeal('5'),
+      await crm.setPartner('5', null), await crm.trashDeal('5'), await crm.totals(QUERY),
     ];
     expect(answers).toEqual(answers.map(() => refused));
     expect(JSON.stringify(answers)).not.toContain(wrong);
@@ -653,7 +665,7 @@ describe('the HubSpot adapter, as it asks', () => {
       await crm.partnerDealIds(past), await crm.dealsAt(NORTHWIND.id, past), await crm.findCompanies({ website: 'northwind.example', name: 'Northwind' }, past),
       await crm.searchCompanies('north', past), await crm.createCompany({ name: 'Litware', website: 'litware.example' }, past),
       await crm.createDeal({ name: 'Rollout', companyId: null, partnerCompanyId: FABRIKAM.id, stage: 'default:appointmentscheduled', amount: null }, past),
-      await crm.setPartner('5', null, past), await crm.trashDeal('5', past),
+      await crm.setPartner('5', null, past), await crm.trashDeal('5', past), await crm.totals(QUERY, past),
     ];
     expect(answers).toEqual(answers.map(() => unreachable));
     expect(fake.seed.requests).toEqual([]);
@@ -692,4 +704,165 @@ describe('the HubSpot adapter, as it asks', () => {
     const { crm } = await replay({ [ACCOUNT]: real('account-details'), [`POST ${SEARCH}`]: { status: 200, body: huge } });
     expect(await crm({ now: LATER }).changedSince(null, 10)).toEqual(unreachable);
   });
+});
+
+describe('the HubSpot adapter adds up deals', () => {
+  /** A deal made through HubSpot's API, with these properties as sent: its close date to the millisecond. */
+  async function postDeal(fake: FakeHubSpot, properties: Json): Promise<void> {
+    const res = await fetch(`${fake.url}/crm/objects/2026-09/deals`, {
+      method: 'POST', headers: { authorization: `Bearer ${fake.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ properties: { dealname: 'Deal', pipeline: 'default', dealstage: 'closedwon', ...properties } }),
+    });
+    expect(res.status).toBe(201);
+  }
+
+  it('asks as the live check did and reads its answers (live check 2026-11-30)', async () => {
+    const count = real('totals-undated');
+    const { crm, seen } = await replay({
+      [ACCOUNT]: real('account-details'),
+      // In turn: the won deals of the range, the won ones with no close date, those closing after today, the open ones.
+      [`POST ${SEARCH}`]: [real('totals-won-range'), count, count, real('totals-open')],
+    });
+    const open = ['appointmentscheduled', 'qualifiedtobuy', 'presentationscheduled', 'decisionmakerboughtin', 'contractsent'];
+    const query: CrmTotalsQuery = {
+      wonStages: [WON], openStages: open.map((stage) => `default:${stage}`), ranges: [{ key: 'live', from: '2026-10-01', to: '2026-11-30' }],
+      today: '2026-11-30', currency: 'USD',
+    };
+    // The deal won this afternoon, whose close date HubSpot filled then (won-fills-close-date.json), is in today's range.
+    expect(await crm().totals(query)).toEqual({
+      ok: true, value: { won: { live: { deals: 2, value: 1300, otherCurrency: 0 } }, open: { deals: 1, value: 400, otherCurrency: 0 }, undated: 0 },
+    });
+    const stages = (values: string[]) => [{ propertyName: 'pipeline', operator: 'IN', values: ['default'] }, { propertyName: 'dealstage', operator: 'IN', values }];
+    const byId = [{ propertyName: 'hs_object_id', direction: 'ASCENDING' }];
+    expect(seen.filter((s) => s.call === `POST ${SEARCH}`).map((s) => s.body)).toEqual([
+      // The range's days in the account's US/Eastern: 1 October starts at 04:00 UTC (summer time), 30 November ends at 05:00.
+      {
+        filterGroups: [{
+          filters: [
+            ...stages(['closedwon']), { propertyName: 'closedate', operator: 'GTE', value: '2026-10-01T04:00:00.000Z' },
+            { propertyName: 'closedate', operator: 'LTE', value: '2026-12-01T04:59:59.999Z' },
+          ],
+        }],
+        sorts: byId, properties: ['amount', 'deal_currency_code', 'closedate'], limit: 200,
+      },
+      // Counts only: the total, no deal.
+      { filterGroups: [{ filters: [...stages(['closedwon']), { propertyName: 'closedate', operator: 'NOT_HAS_PROPERTY' }] }], properties: ['hs_object_id'], limit: 0 },
+      { filterGroups: [{ filters: [...stages(['closedwon']), { propertyName: 'closedate', operator: 'GTE', value: '2026-12-01T05:00:00.000Z' }] }], properties: ['hs_object_id'], limit: 0 },
+      { filterGroups: [{ filters: stages(open) }], sorts: byId, properties: ['amount', 'deal_currency_code'], limit: 200 },
+    ]);
+  });
+
+  it('counts a won deal by its close day in the account’s time zone; one later than today is undated', async () => {
+    const fake = await hubspot({ account: { timeZone: 'Europe/Berlin' } });
+    const euros = (value: number) => ({ amount: String(value), deal_currency_code: 'EUR' });
+    // Half past eleven on 30 September in Berlin: last quarter. Half past midnight on 1 October: this quarter.
+    await postDeal(fake, { closedate: '2026-09-30T21:30:00.000Z', ...euros(100) });
+    await postDeal(fake, { closedate: '2026-09-30T22:30:00.000Z', ...euros(200) });
+    // The last millisecond of today in Berlin, and the first of tomorrow.
+    await postDeal(fake, { closedate: '2026-11-30T22:59:59.999Z', ...euros(400) });
+    await postDeal(fake, { closedate: '2026-11-30T23:00:00.000Z', ...euros(800) });
+    // Half past midnight on New Year's Day in Berlin, still 2025 in UTC: this year.
+    await postDeal(fake, { closedate: '2025-12-31T23:30:00.000Z', ...euros(1600) });
+    expect(await adapterOn(fake).totals(QUERY)).toEqual({
+      ok: true, value: {
+        won: {
+          'last-quarter': { deals: 1, value: 100, otherCurrency: 0 }, 'this-quarter': { deals: 2, value: 600, otherCurrency: 0 },
+          'this-year': { deals: 4, value: 2300, otherCurrency: 0 },
+        },
+        open: NONE, undated: 1,
+      },
+    });
+  });
+
+  it('counts an empty currency as the account’s', async () => {
+    const fake = await withPartner({ account: { companyCurrency: 'EUR', additionalCurrencies: ['USD'] } });
+    const at = '2026-11-01T09:00:00.000Z';
+    await fake.seed.putDeal(aDeal('1', at, { stage: WON, closeDate: '2026-10-15', amount: { value: 700, currency: '' } }));
+    await fake.seed.putDeal(aDeal('2', at, { stage: OPEN[0], amount: { value: 300, currency: '' } }));
+    await fake.seed.putDeal(aDeal('3', at, { stage: OPEN[1], amount: { value: 50, currency: 'USD' } }));
+    const totals = must(await adapterOn(fake).totals({ ...QUERY, currency: 'eur' }));
+    expect(totals.won['this-quarter']).toEqual({ deals: 1, value: 700, otherCurrency: 0 });
+    expect(totals.open).toEqual({ deals: 2, value: 300, otherCurrency: 1 });
+
+    // A deal HubSpot answers with no currency at all: in the account's too (here USD).
+    const open = real('totals-open');
+    const body = open.body as Json;
+    const [record] = body.results as Json[];
+    const bare = { ...open, body: { ...body, results: [{ ...record, properties: { ...(record!.properties as Json), deal_currency_code: null } }] } };
+    const none = { status: 200, body: { total: 0, results: [] } };
+    const { crm } = await replay({ [ACCOUNT]: real('account-details'), [`POST ${SEARCH}`]: [none, none, none, bare] });
+    expect(must(await crm().totals({ ...QUERY, currency: 'USD' })).open).toEqual({ deals: 1, value: 400, otherCurrency: 0 });
+  });
+
+  it('refuses a day it can’t read, and searches for nothing', async () => {
+    const fake = await withPartner();
+    const crm = adapterOn(fake);
+    for (const query of [{ ...QUERY, today: '30.11.2026' }, { ...QUERY, today: '2026-02-30' }, { ...QUERY, ranges: [{ key: 'q', from: '2026-10-01', to: '2026-12' }] }]) {
+      expect(await crm.totals(query)).toEqual({ ...unreachable, error: 'invalid' });
+    }
+    expect(searches(fake)).toEqual([]);
+  });
+
+  it('answers unavailable, never throws, when HubSpot gives a date no JavaScript date holds', async () => {
+    // The open deals reach the cap; the first and the last of them, by creation date, close the window to halve: the
+    // last a date out of reach.
+    const full = { status: 200, body: { total: 5, results: [] } };
+    const edge = (createdate: string) => ({ status: 200, body: { total: 5, results: [{ id: '1', properties: { createdate } }] } });
+    const { crm } = await replay({ [ACCOUNT]: real('account-details'), [`POST ${SEARCH}`]: [full, edge('2026-11-01T09:00:00.000Z'), edge('99999999999999999')] });
+    expect(await crm({ searchCap: 5 }).totals({ ...QUERY, wonStages: [] })).toEqual(unreachable);
+  });
+
+  it('a 429 mid-way answers unavailable, and the next read is whole', async () => {
+    const fake = await withPartner();
+    const at = '2026-11-01T09:00:00.000Z';
+    await fake.seed.putDeal(aDeal('1', at, { stage: WON, closeDate: '2026-10-15' }));
+    await fake.seed.putDeal(aDeal('2', at, { stage: OPEN[0] }));
+    const whole = must(await adapterOn(fake).totals(QUERY));
+    expect(whole).toEqual({
+      won: { 'last-quarter': NONE, 'this-quarter': { deals: 1, value: 1000, otherCurrency: 0 }, 'this-year': { deals: 1, value: 1000, otherCurrency: 0 } },
+      open: { deals: 1, value: 1000, otherCurrency: 0 }, undated: 0,
+    });
+    const reads = searches(fake).length;
+    expect(reads).toBe(4);
+    // Each search of the read refused in turn: never part of the totals.
+    for (let skip = 0; skip < reads; skip += 1) {
+      fake.seed.failNext(429, real('search-429').body, { path: SEARCH, skip });
+      expect({ skip, out: await adapterOn(fake).totals(QUERY) }).toEqual({ skip, out: unreachable });
+    }
+    expect(await adapterOn(fake).totals(QUERY)).toEqual({ ok: true, value: whole });
+  });
+
+  it('splits a search past the result cap', async () => {
+    const capped = await withPartner({ searchCap: 5 });
+    const plain = await withPartner();
+    const euros = (value: number) => ({ amount: { value, currency: 'EUR' } });
+    const day = (date: string) => `${date}T09:00:00.000Z`;
+    const deals: CrmDeal[] = [
+      // Twelve won this year, each on its own day: four last quarter, four this quarter; two in dollars.
+      ...['2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-07-10', '2026-08-10', '2026-09-10', '2026-09-30', '2026-10-01', '2026-10-20', '2026-11-10', '2026-11-30']
+        .map((closeDate, i) => aDeal(`won-${i}`, day('2026-11-01'), {
+          stage: WON, closeDate, ...(i % 5 === 4 ? { amount: { value: 1, currency: 'USD' } } : euros(100 * (i + 1))),
+        })),
+      // Six won with no close date, each made on its own day, and six closing after today: undated, more than a count finds.
+      ...[1, 2, 3, 4, 5, 6].map((d) => aDeal(`undated-${d}`, day(`2026-10-0${d}`), { stage: WON, closeDate: null })),
+      ...['2026-12-01', '2026-12-15', '2027-01-10', '2027-02-10', '2027-03-10', '2027-04-10']
+        .map((closeDate, i) => aDeal(`later-${i}`, day('2026-11-01'), { stage: WON, closeDate })),
+      // Six open, each made on its own day.
+      ...[1, 2, 3, 4, 5, 6].map((d) => aDeal(`open-${d}`, day(`2026-11-0${d}`), { stage: OPEN[d % 2]!, ...euros(10 * d) })),
+    ];
+    for (const fake of [capped, plain]) for (const deal of deals) await fake.seed.putDeal(deal);
+    const expected: CrmTotals = {
+      won: {
+        'last-quarter': { deals: 4, value: 2100, otherCurrency: 1 }, 'this-quarter': { deals: 4, value: 3200, otherCurrency: 1 },
+        'this-year': { deals: 12, value: 6300, otherCurrency: 2 },
+      },
+      open: { deals: 6, value: 210, otherCurrency: 0 },
+      undated: 12,
+    };
+    expect(await adapterOn(plain).totals(QUERY)).toEqual({ ok: true, value: expected });
+    // Each search that reaches the cap is halved by its date window until it finds fewer: the same totals.
+    expect(await adapterOn(capped, { searchCap: 5 }).totals(QUERY)).toEqual({ ok: true, value: expected });
+    // An adapter that didn't split would add up only the first five deals a search finds.
+    expect(must(await adapterOn(capped).totals(QUERY))).not.toEqual(expected);
+  }, 30_000);
 });

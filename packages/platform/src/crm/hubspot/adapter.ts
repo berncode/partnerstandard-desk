@@ -7,7 +7,7 @@ import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
   companyKey, domainOf, pipelineOf, pipelineStageValue, putChoices, sameChoices, sameFieldLabel, type CrmAdapter, type CrmChoice, type CrmCompany,
   type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError, type CrmFailure, type CrmPipeline, type CrmResult, type CrmSetup,
-  type CrmStage, type IsoDate,
+  type CrmStage, type CrmTotal, type IsoDate,
 } from '@partner-desk/core';
 import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
 import { CRM_CALL_TIMEOUT_MS } from '../twenty/adapter';
@@ -28,6 +28,8 @@ export interface HubSpotOptions {
   resolve?: (host: string) => Promise<string[]>;
   /** The clock a change's settling is measured on (Ruling 19); Date.now by default. */
   now?: () => number;
+  /** How many deals one search finds at most: HubSpot's 10,000 by default; the tests set fewer, as their test server does. */
+  searchCap?: number;
 }
 
 const NAME = CRM_NAMES.hubspot;
@@ -62,6 +64,11 @@ const DEFAULT_PIPELINE = 'default';
 const SEARCH_SPACING_MS = 200;
 /** A search's largest page (live check: 201 is refused). */
 const PAGE = 200;
+/**
+ * How many deals one search finds at most (HubSpot's documented limit; past it untested, live check 2026-11-30): a
+ * totals search that reaches it is halved by its date window until each part finds fewer.
+ */
+const SEARCH_CAP = 10_000;
 /** Ids in one batch read. */
 const BATCH = 100;
 /** Ids in one batch read that asks for a property's history: HubSpot reads those 50 at a time. */
@@ -234,6 +241,39 @@ function dayOf(value: unknown, timeZone: string): IsoDate | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
 }
 
+const DAY_MS = 86_400_000;
+/** A time a JavaScript date can hold, so it goes into a filter as ISO text: HubSpot's own may be any number. */
+const isInstant = (ms: number): boolean => !Number.isNaN(new Date(ms).getTime());
+/** A day Desk sends, as `YYYY-MM-DD`, one the calendar has. */
+const isDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00.000Z`).toISOString().startsWith(day);
+/**
+ * The first millisecond of `day` in the account's time zone, as `dayOf` reads days: the instant the day begins there,
+ * found by halving. Every time zone is within 14 hours of UTC, so two days before the day's noon in UTC it is an earlier
+ * day there, and a day after, the day or a later one.
+ */
+function startOf(day: IsoDate, timeZone: string): number {
+  const noon = Date.parse(`${day}T12:00:00.000Z`);
+  let before = noon - 2 * DAY_MS;
+  let start = noon + DAY_MS;
+  while (start - before > 1) {
+    const mid = before + Math.floor((start - before) / 2);
+    if ((dayOf(mid, timeZone) ?? '') < day) before = mid;
+    else start = mid;
+  }
+  return start;
+}
+/** The last millisecond of `day` in the account's time zone. */
+const endOf = (day: IsoDate, timeZone: string): number => startOf(new Date(Date.parse(`${day}T12:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10), timeZone) - 1;
+
+/** A deal's amount in its currency, the account's when it has none (Ruling 11); null without an amount or a currency. */
+function amountOf(props: Json, account: Account): { value: number; currency: string } | null {
+  const raw = props.amount;
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw.slice(0, TEXT_MAX)) : NaN;
+  const own = field(props.deal_currency_code)?.trim() ?? '';
+  const currency = own !== '' ? own : account.currency;
+  return Number.isFinite(value) && currency !== '' ? { value, currency } : null;
+}
+
 /** A company as HubSpot answers it (companies-batch.json), its website the bare domain. */
 function companyOf(record: Json): CrmCompany | null {
   const id = idOf(record.id);
@@ -262,15 +302,11 @@ function baseOf(record: Json, account: Account, partnerField: string): Base | nu
   const pipeline = field(props.pipeline) ?? '';
   const stageId = field(props.dealstage) ?? '';
   const partner = field(props[partnerField]);
-  const rawAmount = props.amount;
-  const value = typeof rawAmount === 'number' ? rawAmount : typeof rawAmount === 'string' && rawAmount.trim() !== '' ? Number(rawAmount.slice(0, TEXT_MAX)) : NaN;
-  const own = field(props.deal_currency_code)?.trim() ?? '';
-  const currency = own !== '' ? own : account.currency;
   return {
     deal: {
       id, name: field(props.dealname) ?? '', company: null, partnerCompanyIds: partner === null || partner === '' ? [] : [partner],
       stage: pipeline !== '' && stageId !== '' ? pipelineStageValue(pipeline, stageId) : '', stageChangedAt: null,
-      amount: Number.isFinite(value) && currency !== '' ? { value, currency } : null, closeDate: dayOf(props.closedate, account.timeZone), ownerName: '',
+      amount: amountOf(props, account), closeDate: dayOf(props.closedate, account.timeZone), ownerName: '',
       updatedAt: new Date(at).toISOString(), deletedAt: null,
     },
     ownerId: idOf(props.hubspot_owner_id), stageId,
@@ -319,15 +355,47 @@ function apiOf(options: HubSpotOptions): string | null {
   return options.allowPrivate ? given : null;
 }
 
-interface Filter { propertyName: string; operator: string; value?: string }
+/** One filter of a search: `value` for a comparison, `values` for `IN` (live check 2026-11-30). */
+interface Filter { propertyName: string; operator: string; value?: string; values?: string[] }
 interface Sort { propertyName: string; direction: 'ASCENDING' | 'DESCENDING' }
 const BY_ID: Sort = { propertyName: OBJECT_ID, direction: 'ASCENDING' };
 const BY_TIME: Sort = { propertyName: MODIFIED, direction: 'ASCENDING' };
+
+/**
+ * A totals search: its filters, and the date property (`by`) whose window it covers, in milliseconds with both ends
+ * included; null leaves that end open. A search that reaches the cap is halved by this window.
+ */
+interface Part { filters: Filter[]; by: string; from: number | null; to: number | null }
+/** The filters that keep a search to its window, the times as ISO text (live check). */
+const windowOf = (part: Part): Filter[] => [
+  ...(part.from === null ? [] : [{ propertyName: part.by, operator: 'GTE', value: new Date(part.from).toISOString() }]),
+  ...(part.to === null ? [] : [{ propertyName: part.by, operator: 'LTE', value: new Date(part.to).toISOString() }]),
+];
+/**
+ * The deals at `stages` (values `<pipeline id>:<stage id>`): `pipeline IN` and `dealstage IN` (live check), exact as a
+ * stage id belongs to one pipeline. Null when no stage names both.
+ */
+function atStages(stages: readonly string[]): Filter[] | null {
+  const pipelines = new Set<string>();
+  const ids = new Set<string>();
+  for (const value of stages) {
+    const pipeline = pipelineOf(value);
+    const stage = pipeline === null ? '' : value.slice(pipeline.length + 1);
+    if (pipeline === null || pipeline === '' || stage === '') continue;
+    pipelines.add(pipeline);
+    ids.add(stage);
+  }
+  if (ids.size === 0) return null;
+  return [{ propertyName: 'pipeline', operator: 'IN', values: [...pipelines] }, { propertyName: 'dealstage', operator: 'IN', values: [...ids] }];
+}
+const CLOSE = 'closedate';
+const CREATED = 'createdate';
 
 export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
   const api = apiOf(options);
   const timeoutMs = options.timeoutMs ?? CRM_CALL_TIMEOUT_MS;
   const now = options.now ?? Date.now;
+  const cap = options.searchCap ?? SEARCH_CAP;
   const home = options.home.trim().replace(/\/+$/, '');
   /** The field Desk uses: the one a setup picked, else the connection's, else Desk's own. */
   let using: string | null = null;
@@ -380,11 +448,11 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
   }
 
   /**
-   * One search, 200 ms after this adapter's last (five a second at most); its page, and whether HubSpot has more. A wait
-   * that would reach past the deadline asks nothing: `unavailable`.
+   * One search, 200 ms after this adapter's last (five a second at most); its page, whether HubSpot has more, and how
+   * many it found (`total`; NaN when it doesn't say). A wait that would reach past the deadline asks nothing: `unavailable`.
    */
   async function search(object: string, request: { filters: Filter[]; sort?: Sort; properties: string[]; limit: number }, left: Left):
-    Promise<CrmResult<{ records: Json[]; more: boolean }>> {
+    Promise<CrmResult<{ records: Json[]; more: boolean; total: number }>> {
     if (left() <= 0) return unreachable();
     // On the monotonic clock, so a wall clock set back never holds a search longer than the spacing.
     const at = performance.now();
@@ -401,7 +469,8 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     const body = asJson(out.value);
     if (!Array.isArray(body?.results)) return unreachable();
     const records = jsons(body.results);
-    return ok({ records, more: asJson(body.paging)?.next !== undefined || records.length >= request.limit });
+    const total = typeof body.total === 'number' && Number.isSafeInteger(body.total) && body.total >= 0 ? body.total : NaN;
+    return ok({ records, more: asJson(body.paging)?.next !== undefined || records.length >= request.limit, total });
   }
 
   /** The deal properties and the pipelines: what `inspect` and `setUp` answer from. */
@@ -662,6 +731,95 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     const acc = await accountOf(left);
     const base = acc.ok ? baseOf(record, acc.value, fieldName()) : null;
     return base === null ? unreachable() : ok({ ...base.deal, company: companyId === null ? null : { id: companyId, name: '', website: '' } });
+  }
+
+  /** How many deals a search finds: its total alone (`limit: 0`, live check), the halves' when it reaches the cap. */
+  async function countOf(part: Part, left: Left): Promise<CrmResult<number>> {
+    const out = await search(DEALS, { filters: [...part.filters, ...windowOf(part)], properties: [OBJECT_ID], limit: 0 }, left);
+    if (!out.ok) return out;
+    const { total } = out.value;
+    if (Number.isNaN(total)) return unreachable();
+    if (total < cap) return ok(total);
+    const halves = await halvesOf(part, left);
+    if (!halves.ok) return halves;
+    let sum = 0;
+    for (const half of halves.value) {
+      const counted = await countOf(half, left);
+      if (!counted.ok) return counted;
+      sum += counted.value;
+    }
+    return ok(sum);
+  }
+
+  /**
+   * A search's window in two halves, an open end first closed at the first or last deal HubSpot has there (a search of
+   * one deal, sorted by the window's property). A window of one millisecond can't be halved: `unavailable`, never part
+   * of the totals.
+   */
+  async function halvesOf(part: Part, left: Left): Promise<CrmResult<[Part, Part]>> {
+    const edge = async (direction: Sort['direction']): Promise<CrmResult<number>> => {
+      const out = await search(DEALS, { filters: [...part.filters, ...windowOf(part)], sort: { propertyName: part.by, direction }, properties: [part.by], limit: 1 }, left);
+      if (!out.ok) return out;
+      const at = instant(asJson(out.value.records[0]?.properties)?.[part.by]);
+      return isInstant(at) ? ok(at) : unreachable();
+    };
+    let { from, to } = part;
+    if (from === null) {
+      const first = await edge('ASCENDING');
+      if (!first.ok) return first;
+      from = first.value;
+    }
+    if (to === null) {
+      const last = await edge('DESCENDING');
+      if (!last.ok) return last;
+      to = last.value;
+    }
+    if (!(from < to)) return unreachable();
+    const mid = from + Math.floor((to - from) / 2);
+    return ok([{ ...part, from, to: mid }, { ...part, from: mid + 1, to }]);
+  }
+
+  /**
+   * Every deal a search finds, each once to `take` with the `properties` asked: page by page by id, each page a search
+   * of its own (`hs_object_id GT` the last), as `partnerDealIds`. A search whose total reaches the cap is halved first,
+   * so no page is ever cut short.
+   */
+  async function eachDeal(part: Part, properties: string[], seen: Set<string>, take: (props: Json) => void, left: Left): Promise<CrmResult<null>> {
+    let after: string | null = null;
+    // Under the cap, a search has its pages: one more never ends.
+    for (let page = 0; page <= Math.ceil(cap / PAGE); page += 1) {
+      const out = await search(DEALS, {
+        filters: [...part.filters, ...windowOf(part), ...(after === null ? [] : [{ propertyName: OBJECT_ID, operator: 'GT', value: after }])],
+        sort: BY_ID, properties, limit: PAGE,
+      }, left);
+      if (!out.ok) return out;
+      if (page === 0) {
+        if (Number.isNaN(out.value.total)) return unreachable();
+        if (out.value.total >= cap) {
+          const halves = await halvesOf(part, left);
+          if (!halves.ok) return halves;
+          for (const half of halves.value) {
+            const read = await eachDeal(half, properties, seen, take, left);
+            if (!read.ok) return read;
+          }
+          return ok(null);
+        }
+      }
+      let last: string | null = null;
+      for (const record of out.value.records) {
+        const id = idOf(record.id);
+        if (id === null) continue;
+        if (last === null || compareIds(id, last) > 0) last = id;
+        // A deal that moved from one half to the other while they were read counts once.
+        if (seen.has(id)) continue;
+        seen.add(id);
+        take(asJson(record.properties) ?? {});
+      }
+      if (!out.value.more) return ok(null);
+      if (last === null || (after !== null && compareIds(last, after) <= 0)) return unreachable();
+      after = last;
+    }
+    return unreachable();
   }
 
   const choices: NonNullable<CrmAdapter['choices']> = {
@@ -997,9 +1155,64 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
       return succeeded(out.value) ? ok(null) : failureOf(out.value);
     },
 
-    // Not read from HubSpot yet.
-    async totals() {
-      return unreachable();
+    /**
+     * HubSpot's search, as the live check of 2026-11-30 asked it, each answer a count or a page of `amount` and
+     * `deal_currency_code`; nothing of a deal kept but the numbers. Won: the won deals of the widest range read once and
+     * counted by their close day in the account's time zone, into every range it falls in (none after today). Undated:
+     * the totals alone of the won deals with no close date and of those closing after today. Open: the open deals read
+     * once. A deal with no currency is in the account's (live check: HubSpot fills it). A search that reaches the cap is
+     * halved by close date (won) or creation date until each part finds fewer. Any search that fails fails the totals.
+     */
+    async totals(query, deadline) {
+      if (![query.today, ...query.ranges.flatMap((range) => [range.from, range.to])].every(isDay)) return refusedInput();
+      const left = leftOf(deadline);
+      const acc = await accountOf(left);
+      if (!acc.ok) return acc;
+      const { timeZone } = acc.value;
+      const currency = query.currency.trim().toUpperCase();
+      const add = (total: CrmTotal, props: Json) => {
+        total.deals += 1;
+        const amount = amountOf(props, acc.value);
+        if (amount === null) return;
+        if (amount.currency.toUpperCase() === currency) total.value += amount.value;
+        else total.otherCurrency += 1;
+      };
+      const none = (): CrmTotal => ({ deals: 0, value: 0, otherCurrency: 0 });
+      // Each range up to today at most; one that starts later has none.
+      const ranges = query.ranges.map((range) => ({ key: range.key, from: range.from, to: range.to < query.today ? range.to : query.today, total: none() }));
+      const dated = ranges.filter((range) => range.from <= range.to);
+      // The widest range, from its first day's start to its last day's end in the account's time zone.
+      const span = dated.length === 0 ? null : {
+        from: startOf(dated.reduce((first, range) => (range.from < first ? range.from : first), dated[0]!.from), timeZone),
+        to: endOf(dated.reduce((last, range) => (range.to > last ? range.to : last), dated[0]!.to), timeZone),
+      };
+      const endOfToday = endOf(query.today, timeZone);
+      const won = atStages(query.wonStages);
+      const open = atStages(query.openStages);
+      let undated = 0;
+
+      if (won !== null) {
+        if (span !== null) {
+          const read = await eachDeal({ filters: won, by: CLOSE, ...span }, ['amount', 'deal_currency_code', CLOSE], new Set(), (props) => {
+            const day = dayOf(props[CLOSE], timeZone);
+            if (day === null) return;
+            for (const range of dated) if (day >= range.from && day <= range.to) add(range.total, props);
+          }, left);
+          if (!read.ok) return read;
+        }
+        const noDate = await countOf({ filters: [...won, { propertyName: CLOSE, operator: 'NOT_HAS_PROPERTY' }], by: CREATED, from: null, to: null }, left);
+        if (!noDate.ok) return noDate;
+        const later = await countOf({ filters: won, by: CLOSE, from: endOfToday + 1, to: null }, left);
+        if (!later.ok) return later;
+        undated = noDate.value + later.value;
+      }
+
+      const openTotal = none();
+      if (open !== null) {
+        const read = await eachDeal({ filters: open, by: CREATED, from: null, to: null }, ['amount', 'deal_currency_code'], new Set(), (props) => add(openTotal, props), left);
+        if (!read.ok) return read;
+      }
+      return ok({ won: Object.fromEntries(ranges.map((range) => [range.key, range.total])), open: openTotal, undated });
     },
 
     dealUrl: (id) => `${home}/record/0-3/${encodeURIComponent(id)}`,
