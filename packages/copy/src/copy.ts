@@ -220,6 +220,8 @@ export const COPY = {
   /** The CRM cleared or changed the partner of a deal that partner's registration still protects. `until`: its last day. */
   CRM_PROBLEM_PROTECTED: (crm: string, partner: string, deal: string, until: string) =>
     `${crm} no longer names ${partner} on ${deal}; their registration protects it until ${until}.`,
+  /** A deal won in the CRM with no close date there, or a later one than today: it counts in none of the CRM's numbers. */
+  CRM_PROBLEM_CLOSE_DATE: (crm: string, deal: string) => `Set the close date of ${deal} in ${crm}.`,
   CRM_MATCH_STAGES: 'Match the stages',
   CRM_MATCH_PARTNERS: 'Match the partners',
   /** The CRM refused a new company: a company in its trash has that website. */

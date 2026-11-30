@@ -33,7 +33,7 @@ export function build({ rows = [], links = [], ...over }: { rows?: Row[]; links?
     accounts: rows.map((r) => r.account), partners: rows.map((r) => r.partner), people: [], calls: [], qualifications: [], marketLinks: links,
   });
   const input: OverviewInput = {
-    book, deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', ...over,
+    book, deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', crm: null, ...over,
   };
   return {
     overview: overviewOf(input),

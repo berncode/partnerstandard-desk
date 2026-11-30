@@ -19,7 +19,7 @@ function input(partners: Array<ReturnType<typeof p>>, over: Partial<OverviewInpu
       accounts: partners.map((x) => x.account), partners: partners.map((x) => x.partner), people: [], calls: [], qualifications: [],
       marketLinks: links.map(([n, marketId, hypothesisId], i) => marketLink({ id: `ml_${i}`, partnerId: `p_${n}`, marketId, hypothesisId: hypothesisId ?? null })),
     }),
-    deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', ...over,
+    deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today: TODAY, period: 'quarter', crm: null, ...over,
   };
 }
 const market = (id: string, hyp: OverviewMarket['hypotheses'] = null): OverviewMarket => ({ marketId: id, displayName: id.toUpperCase(), hypotheses: hyp });

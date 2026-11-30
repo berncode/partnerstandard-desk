@@ -62,13 +62,13 @@ describe('CrmProblems: a deal nobody has said who brought', () => {
 });
 
 describe('problemsOfDeals', () => {
-  it('keeps the problems of the given deals: stage and currency by CRM id, same by the Desk deal', () => {
+  it('keeps the problems of the given deals: stage, currency and close date by CRM id, same by the Desk deal', () => {
     const own = [{ id: 'd_1', crmId: 'c-1' }, { id: 'd_2', crmId: null }];
     const all = [
       problem('stage', 'X', 'A', 'c-1'), problem('currency', 'USD', 'B', 'c-2'), problem('same', 'd_2', 'C', 'c-3'), problem('same', 'd_9', 'D', 'c-4'),
-      problem('partner', 'y', 'E', 'c-1'), problem('type', 'a', 'F', 'c-1'),
+      problem('partner', 'y', 'E', 'c-1'), problem('type', 'a', 'F', 'c-1'), problem('close_date', '', 'G', 'c-1'), problem('close_date', '', 'H', 'c-2'),
     ];
-    expect(problemsOfDeals(all, own).map((p) => p.dealName)).toEqual(['A', 'C']);
+    expect(problemsOfDeals(all, own).map((p) => p.dealName)).toEqual(['A', 'C', 'G']);
   });
 });
 
@@ -83,6 +83,7 @@ describe('CrmProblems', () => {
     show([
       problem('stage', 'NEGOTIATION', 'Rollout A', 'c1'), problem('currency', 'USD', 'Rollout B', 'c2'), problem('partner', 'company-9', 'Rollout C', 'c3'),
       problem('type', 'a_lit001', 'Rollout D', 'c4'), problem('two_partners', '', 'Rollout E', 'c5'), problem('same', 'd_old001', 'Rollout F', 'c6'),
+      problem('close_date', '', 'Rollout G', 'c7'),
     ], { stageLabels: { NEGOTIATION: 'Haggling' } });
     expect(screen.getByRole('region', { name: COPY.CRM_PROBLEMS_TITLE('Twenty') })).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_STAGE('Rollout A', 'Haggling'))).toBeInTheDocument();
@@ -91,6 +92,7 @@ describe('CrmProblems', () => {
     expect(screen.getByText(COPY.CRM_PROBLEM_TYPE('Rollout D', 'Litware Group'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_TWO(CRM_NAMES.twenty, 'Rollout E'))).toBeInTheDocument();
     expect(screen.getByText(COPY.CRM_PROBLEM_SAME('Rollout F', 'Support plan'))).toBeInTheDocument();
+    expect(screen.getByText(COPY.CRM_PROBLEM_CLOSE_DATE(CRM_NAMES.twenty, 'Rollout G'))).toBeInTheDocument();
   });
 
   it('names a stage by its value when the CRM tab has no label for it', () => {

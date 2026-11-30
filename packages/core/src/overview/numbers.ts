@@ -1,7 +1,11 @@
 // The Overview's numbers (plan decisions 7 to 13). Pure: every date comes from `input.today`, nothing is read here.
 import { RECRUITMENT_STEPS } from '@partner-desk/method';
+import type { CrmTotal } from '../crm/contract';
+import { crmProblems } from '../crm/problems';
+import { keptTotalsOf, rangeKey, type KeptTotals } from '../crm/totals';
 import { waitingForAnswer } from '../deals/registration-views';
 import { openByStage } from '../deals/stages';
+import type { Deal, DealBroughtBy } from '../deals/types';
 import { addDays } from '../maps/dates';
 import { levelOf } from '../partners/derived';
 import type { Partner } from '../partners/types';
@@ -12,7 +16,9 @@ import { CHECK_LIMITS } from './checks';
 import { dealsWonOf, programOfReview } from './review-lookups';
 import { marketCounts } from './market-counts';
 import { inRange, periodRange, type PeriodRange } from './period';
-import type { OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef } from './types';
+import type {
+  OverviewCrm, OverviewCrmLine, OverviewCrmTotal, OverviewInput, OverviewNumbers, OverviewReview, ResultKey, ResultLine, ReviewRef,
+} from './types';
 
 // [builder's call] Exit counts as a fourth signed stage, though the approved sketch showed three: a partner moved to Exit
 // and not yet marked exited is active, so it would be counted nowhere else (controller's ruling, final review). Costs if
@@ -67,6 +73,7 @@ export function overviewNumbers(input: OverviewInput): OverviewNumbers {
   return {
     range, stages, markets, programs, results,
     deals: deals === null ? null : dealNumbers(input, range, byPartnerId),
+    crm: crmNumbers(input, range, byPartnerId),
     unread: {
       maps: input.unreadMaps,
       markets: input.markets.filter((m) => m.hypotheses === null).length,
@@ -174,4 +181,51 @@ function dealNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: 
     open: open.map((d) => d.id), openValue: sum(open), won: won.map((d) => d.id), wonValue: sum(won),
     lost: lost.map((d) => d.id), lostValue: sum(lost), waiting: waitingForAnswer(book, input.book).length, byStage,
   };
+}
+
+/**
+ * The CRM's totals kept in the Deals file, and beside each the Desk deals the CRM holds that count in it, by who brought
+ * them (the Global Constraints): won with a close day in the period, or open today. A deal whose CRM stage has no match
+ * or that has no CRM close date (a `stage` or `close_date` problem) counts nowhere, as it counts in none of the CRM's
+ * totals. Until the period's won deals are kept, no total and no line. [builder's call] With a CRM and no readable
+ * Deals file, the block is there with nothing kept (the screen says it reads the CRM), not left out as without a CRM.
+ * Costs if wrong: none known; the CRM's totals live in that file.
+ */
+function crmNumbers(input: OverviewInput, range: PeriodRange, byPartnerId: (a: string, b: string) => number): OverviewCrm | null {
+  const { crm, deals: book } = input;
+  if (crm === null) return null;
+  const kept: KeptTotals = book === null ? { readAt: null, won: {}, open: null, undated: null } : keptTotalsOf(book);
+  const wonTotal = kept.won[rangeKey(range)] ?? null;
+  // A time that can't be read is as old as none.
+  const age = kept.readAt === null ? Number.NaN : Date.parse(crm.now) - Date.parse(kept.readAt);
+  const stale = wonTotal === null || !(age <= crm.freshMs);
+  if (wonTotal === null || book === null) {
+    return { name: crm.name, readAt: kept.readAt, stale, won: noLines(), open: noLines(), otherCurrency: 0, undated: null };
+  }
+
+  const left = new Set(crmProblems(book).filter((p) => p.kind === 'stage' || p.kind === 'close_date').map((p) => p.crmDealId));
+  const held = book.deals
+    .filter((d) => d.crmId !== null && !left.has(d.crmId))
+    .sort((a, b) => byPartnerId(a.partnerId, b.partnerId) || a.id.localeCompare(b.id));
+  return {
+    name: crm.name, readAt: kept.readAt, stale,
+    won: linesOf(held.filter((d) => d.status === 'won' && inRange(d.closedOn, range)), wonTotal),
+    open: linesOf(held.filter((d) => d.status === 'open'), kept.open),
+    otherCurrency: wonTotal.otherCurrency + (kept.open?.otherCurrency ?? 0),
+    undated: kept.undated,
+  };
+}
+
+const noLine = (): OverviewCrmLine => ({ deals: [], value: 0, share: null });
+const noLines = (): OverviewCrmTotal => ({ total: null, partner: noLine(), us: noLine(), notSet: noLine() });
+
+/** A total and its three partner lines; Not set yet has no share (a to-do, not a result). */
+function linesOf(deals: Deal[], total: CrmTotal | null): OverviewCrmTotal {
+  const line = (broughtBy: DealBroughtBy): OverviewCrmLine => {
+    const mine = deals.filter((d) => d.broughtBy === broughtBy);
+    const value = mine.reduce((sum, d) => sum + (d.value ?? 0), 0);
+    const share = broughtBy === 'unset' || total === null || total.value === 0 ? null : value / total.value;
+    return { deals: mine.map((d) => d.id), value, share };
+  };
+  return { total, partner: line('partner'), us: line('us'), notSet: line('unset') };
 }

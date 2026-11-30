@@ -6,3 +6,4 @@ export * from './choices';
 export * from './matches';
 export * from './problems';
 export * from './read-plan';
+export * from './totals';

@@ -21,12 +21,12 @@ const SETTINGS = '/settings#crm';
 const linkClass = 'font-medium text-ink-2 underline underline-offset-2';
 
 /**
- * The problems that belong to `deals`: a stage or currency problem by the deal's CRM id, a "same deal" by the Desk deal it
- * may repeat. The others (a partner or partner type not placed, two partners) have no deal here yet.
+ * The problems that belong to `deals`: a stage, currency or close-date problem by the deal's CRM id, a "same deal" by the
+ * Desk deal it may repeat. The others (a partner or partner type not placed, two partners) have no deal here yet.
  */
 export function problemsOfDeals(problems: readonly CrmProblem[], deals: ReadonlyArray<Pick<Deal, 'id' | 'crmId'>>): CrmProblem[] {
   return problems.filter((p) => {
-    if (p.kind === 'stage' || p.kind === 'currency') return deals.some((d) => d.crmId === p.crmDealId);
+    if (p.kind === 'stage' || p.kind === 'currency' || p.kind === 'close_date') return deals.some((d) => d.crmId === p.crmDealId);
     return p.kind === 'same' && deals.some((d) => d.id === p.detail);
   });
 }
@@ -79,6 +79,8 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
       }
       case 'currency':
         return { text: COPY.CRM_PROBLEM_CURRENCY(crm.name, p.dealName, p.detail) };
+      case 'close_date':
+        return { text: COPY.CRM_PROBLEM_CLOSE_DATE(crm.name, p.dealName) };
       case 'partner':
         return { text: COPY.CRM_PROBLEM_PARTNER(crm.name, p.dealName), action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
       case 'type': {

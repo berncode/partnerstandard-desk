@@ -29,7 +29,7 @@ describe('the CRM tab', () => {
   it('refuses an unknown kind', () => {
     const out = applyDealChange(book(), { kind: 'crmPut', row: { ...row, kind: 'colour' as never } }, stamp());
     expect(out).toMatchObject({ ok: false, error: 'invalid', fieldErrors: { kind: expect.any(String) } });
-    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline']);
+    expect(CRM_ROW_KINDS).toEqual(['stage', 'partner', 'pick', 'problem', 'kept', 'made', 'pipeline', 'totals']);
     expect(crmRowSchema.safeParse({ ...row, updatedAt: null, updatedBy: 'x' }).success).toBe(true);
   });
 
@@ -45,6 +45,22 @@ describe('the CRM tab', () => {
     const put = applyDealChange(book(), { kind: 'crmPut', row: pipeline }, stamp());
     expect(put.ok && put.value.crm).toEqual([{ ...pipeline, updatedAt: NOW, updatedBy: 'Ruth' }]);
     expect(applyDealChange(book(), { kind: 'crmPut', row: { ...pipeline, desk: 'partners' } }, stamp()).ok).toBe(true);
+  });
+
+  it('keeps the CRM’s totals: open, undated and won in a range, each with its numbers as JSON', () => {
+    const rows = [
+      { id: 'cr_tot001', kind: 'totals', crmId: 'open', crmName: '', desk: '{"deals":140,"value":3200000,"otherCurrency":2}' },
+      { id: 'cr_tot002', kind: 'totals', crmId: 'undated', crmName: '', desk: '{"deals":3}' },
+      { id: 'cr_tot003', kind: 'totals', crmId: 'won:2026-10-01:2026-11-30', crmName: '', desk: '{"deals":65,"value":1100000,"otherCurrency":0}' },
+    ] as const;
+    let b = book();
+    for (const totals of rows) {
+      const put = applyDealChange(b, { kind: 'crmPut', row: totals }, stamp());
+      if (!put.ok) throw new Error(put.message);
+      b = put.value;
+    }
+    expect(b.crm).toEqual(rows.map((totals) => ({ ...totals, updatedAt: NOW, updatedBy: 'Ruth' })));
+    for (const totals of b.crm) expect(crmRowSchema.parse(totals)).toEqual(totals);
   });
 
   it('refuses a row with no CRM id', () => {

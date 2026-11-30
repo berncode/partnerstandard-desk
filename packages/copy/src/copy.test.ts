@@ -156,6 +156,8 @@ describe('the app’s words', () => {
     expect(COPY.CRM_PROBLEM_SAME('Rollout', 'Support plan')).toBe('Rollout may be the same deal as Support plan.');
     expect(COPY.CRM_PROBLEM_PROTECTED(crm, 'Northwind', 'Rollout', '12 Mar 2027'))
       .toBe('Twenty no longer names Northwind on Rollout; their registration protects it until 12 Mar 2027.');
+    expect(COPY.CRM_PROBLEM_CLOSE_DATE(crm, 'Rollout')).toBe('Set the close date of Rollout in Twenty.');
+    expect(COPY.CRM_PROBLEM_CLOSE_DATE(CRM_NAMES.hubspot, 'Rollout')).toBe('Set the close date of Rollout in HubSpot.');
     expect(COPY.CRM_MATCH_STAGES).toBe('Match the stages');
     expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
   });

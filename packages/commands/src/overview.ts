@@ -76,7 +76,8 @@ export const readOverview = ownCompanyOnly(async function readOverview(
   // events are one read of the log (a database read, no Google read).
   const quiet = quietPartners({ book, maps: quietMaps, deals, dealsUnread, signedInDesk: await signedInDesk(deps, bookEntry.fileId), today })
     .map((line) => line.partnerId);
-  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, quiet, today, period });
+  // The CRM's numbers come with the totals read (Task 6): none until then.
+  const overview = overviewOf({ book, deals, dealsUnread, markets, programs, reviews, closedOn, unreadMaps, quiet, today, period, crm: null });
   const mayRead = (facts: { ownerUserId: string }) => isOwner(actor, facts) && can(actor, 'companyFacts.read', facts);
   const dealsCurrency = deals !== null && deals.deals.length > 0 ? await factsCurrency(deps, company, mayRead) : null;
   return ok({ overview, ...namesOf(overview, book, deals), dealsCurrency });
@@ -84,7 +85,7 @@ export const readOverview = ownCompanyOnly(async function readOverview(
 
 function emptyOverview(company: string, today: string, period: OverviewPeriod): OverviewRead {
   const overview = overviewOf({
-    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today, period,
+    book: emptyBook(company), deals: null, dealsUnread: false, markets: [], programs: [], reviews: [], closedOn: {}, unreadMaps: 0, quiet: [], today, period, crm: null,
   });
   return { overview, partners: {}, deals: {}, dealsCurrency: null };
 }

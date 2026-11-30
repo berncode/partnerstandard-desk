@@ -246,6 +246,10 @@ function valuesOf(deal: CrmDeal, partnerId: string, current: Deal | null, contex
   } else {
     status = desk === 'won' || desk === 'lost' ? desk : 'open';
     stage = desk === 'won' || desk === 'lost' ? null : desk;
+    // Won with no close date in the CRM, or a later one: it counts in none of the CRM's numbers until a person sets it
+    // there (owner, 2026-11-30). Its day here stays as `closedOnOf` gives it.
+    const closeDate = dayOf(deal.closeDate);
+    if (desk === 'won' && (closeDate === null || closeDate > today)) wanted.push(crmProblemCode('close_date'));
     const moved = current === null || current.status !== status || current.stage !== stage;
     // [builder's call] Never later than today: a CRM's clock or time zone may be ahead. Costs if wrong: none known.
     const changedOn = dayOf(deal.stageChangedAt);
@@ -284,7 +288,8 @@ function valuesOf(deal: CrmDeal, partnerId: string, current: Deal | null, contex
 
 /**
  * A won or lost deal's day: the CRM's close date, unless it has none or a later one than today; then the day Desk saw
- * it close. [builder's call] That day is kept on later reads, so it doesn't move every day. Costs if wrong: none known.
+ * it close (a won one has the `close_date` problem then). [builder's call] That day is kept on later reads, so it
+ * doesn't move every day. Costs if wrong: none known.
  */
 function closedOnOf(deal: CrmDeal, current: Deal | null, today: IsoDate): IsoDate {
   const closeDate = dayOf(deal.closeDate);
