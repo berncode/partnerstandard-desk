@@ -19,8 +19,8 @@ const input = z.object({ companyId: z.string().regex(/^co_[0-9a-z]{10}$/) }).str
 
 /**
  * One waiting proposal on This week (agent proposals spec 10.2): its card, the partner type it is about (for Show), and
- * whether it can be accepted from This week in one click. Accept some, close, signed, new partners, a step with the
- * stepper's advice and a target changed since go to the page instead, where the record sits next to it.
+ * whether it can be accepted from This week in one click. Accept some, close, signed, new partners, deals, a step with
+ * the stepper's advice and a target changed since go to the page instead, where the record sits next to it.
  */
 export interface WeekProposal extends ProposalView {
   partnerType: PartnerType | null;
@@ -68,7 +68,7 @@ function oneClick(view: ProposalView, book: PartnerBook, today: IsoDate): boolea
       if (!partner || !value) return false;
       return value.field !== 'step' || stepNudge(partner, value.to, { hypothesisHolds: false }) === null;
     }
-    case 'close': case 'signed': case 'partners':
+    case 'close': case 'signed': case 'partners': case 'deals':
       return false;
   }
 }

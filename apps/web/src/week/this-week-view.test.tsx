@@ -282,6 +282,24 @@ describe('ThisWeekView', () => {
       expect(router.refresh).not.toHaveBeenCalled();
     });
 
+    it('This week links a deals proposal to the partner’s Deals tab', () => {
+      const deals: WeekProposal = {
+        head: head('prp_deals', 'deals', '2026-10-31T08:00:00.000Z'), target: { accountId: 'a_acme', partnerId: 'p_acme', marketId: null, hypothesisId: null },
+        about: 'Acme GmbH', reason: 'Read from Pipedrive',
+        rows: [row({ itemId: 'r_1', what: 'Deal', proposed: 'Contoso' }), row({ itemId: 'r_2', what: 'Deal', proposed: 'Fabrikam' })],
+        state: 'waiting', cannot: null, answeredLine: null, targetUpdatedAt: null, partnerType: 'reseller', oneClick: false,
+      };
+      show([deals]);
+      const dealsLine = line(/Acme GmbH/);
+      // Who proposes how many deals, for which partner, and when: the agent is named once.
+      expect(within(dealsLine).getByText('Desk Agent proposes 2 deals', { exact: false })).toHaveTextContent('Desk Agent proposes 2 deals · Acme GmbH');
+      expect(dealsLine).toHaveTextContent(/^Desk Agent proposes 2 deals · Acme GmbHtoday/);
+      // Its deals are reviewed in the paste's preview on the partner's Deals tab: no Accept here.
+      expect(within(dealsLine).getByRole('link', { name: 'Show' })).toHaveAttribute('href', '/partners/a_acme?type=reseller&tab=deals');
+      expect(within(dealsLine).queryByRole('button', { name: 'Accept' })).toBeNull();
+      expect(within(dealsLine).getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+    });
+
     it('a company server’s viewer sees the proposals and Show, with no Accept or Reject, and no Mark done (owner, 2026-11-14)', () => {
       const week = { ...dueWith(), proposals: [close, hypothesis] };
       const view = render(

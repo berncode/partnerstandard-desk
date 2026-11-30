@@ -74,8 +74,11 @@ describe('the agent tool registry', () => {
     expect(toolsFor('read').map((t) => t.name)).toContain('list_registrations');
   });
 
-  it('deals have four tools: list_deals, get_deal_flow, update_deal and set_deal_flow, none to add, import, remove or start a new file for one', () => {
-    expect(AGENT_TOOLS.filter((t) => /deal/.test(t.name)).map((t) => `${t.name} ${t.level}`).sort()).toEqual(['get_deal_flow read', 'list_deals read', 'set_deal_flow change', 'update_deal change']);
+  it('deals have five tools: list_deals, get_deal_flow, update_deal, set_deal_flow and propose_deals, none to add, import, remove or start a new file for one', () => {
+    // propose_deals only proposes: a person adds the deals through the paste's preview (Task 8).
+    expect(AGENT_TOOLS.filter((t) => /deal/.test(t.name)).map((t) => `${t.name} ${t.level}`).sort()).toEqual([
+      'get_deal_flow read', 'list_deals read', 'propose_deals propose', 'set_deal_flow change', 'update_deal change',
+    ]);
     const dir = fileURLToPath(new URL('.', import.meta.url));
     const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
     for (const file of sources) expect({ file, adds: /\b(addDeal|importDeals|removeDeal|recreateDealBook)\b/.test(readFileSync(join(dir, file), 'utf8')) }).toEqual({ file, adds: false });

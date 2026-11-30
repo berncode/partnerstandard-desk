@@ -581,6 +581,36 @@ describe('decodePartnerBook: the Proposals tab (version 5)', () => {
     expect(decoded.locations.get('r_3')).toEqual({ entity: 'proposalItem', tab: PROPOSALS, row: 4 });
   });
 
+  it('writes a deals proposal’s rows, one per deal with its paste columns in Details, and reads them back', () => {
+    const deal = (id: string, proposed: string, details: string, status: 'waiting' | 'accepted' | 'rejected' = 'waiting') => ({
+      id, proposalId: 'prp_4', kind: 'deals' as const, accountId: 'a_1', partnerId: 'p_1', marketId: null, hypothesisId: null, about: 'Acme',
+      what: 'deal' as const, proposed, details, evidence: 'Read from Pipedrive', proposedBy: 'Desk Agent for Ruth', status, answerNote: '',
+      proposedOn: '2026-11-30T09:00:00.000Z', answeredOn: status === 'waiting' ? null : '2026-11-30T10:00:00.000Z',
+      expiresOn: '2026-12-30T09:00:00.000Z', targetUpdated: null, updatedAt: '2026-11-30T09:00:00.000Z', updatedBy: 'Desk Agent for Ruth',
+    });
+    const book = {
+      ...bookWithProposals(),
+      proposalItems: [
+        deal('r_4', 'Contoso', 'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday', 'accepted'),
+        deal('r_5', 'Fabrikam', 'Brought by: Us', 'rejected'),
+      ],
+    };
+    const wb = encoded(book);
+    expect(wb[PROPOSALS]![1]).toEqual([
+      'r_4', 'prp_4', 'Deals', 'a_1', 'p_1', '', '', 'Acme', 'Deal', 'Contoso',
+      'Deal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday', 'Read from Pipedrive',
+      'Desk Agent for Ruth', 'Accepted', '', '2026-11-30T09:00:00.000Z', '2026-11-30T10:00:00.000Z', '2026-12-30T09:00:00.000Z', '',
+      '2026-11-30T09:00:00.000Z', 'Desk Agent for Ruth',
+    ]);
+    const decoded = decodeOk(wb);
+    expect(decoded.value).toEqual(book);
+    expect(decoded.issues).toEqual([]);
+    // Typed by hand, the lists read in any case.
+    setCell(wb, PROPOSALS, 2, 'Kind', 'deals');
+    setCell(wb, PROPOSALS, 2, 'What', 'DEAL');
+    expect(decodeOk(wb).value.proposalItems[1]).toMatchObject({ kind: 'deals', what: 'deal' });
+  });
+
   it('reads the lists typed by hand, and leaves out a row whose Status or Kind can’t be read', () => {
     const wb = encoded(bookWithProposals());
     setCell(wb, PROPOSALS, 1, 'What', 'credibility (desk check)');

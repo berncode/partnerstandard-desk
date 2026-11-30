@@ -161,6 +161,7 @@ describe('buildOpenApi', () => {
         "prepare_review POST /reviews/{mapId}/prep",
         "propose_4c_scores POST /proposals/4c-scores",
         "propose_close POST /proposals/close",
+        "propose_deals POST /proposals/deals",
         "propose_hypothesis_status POST /proposals/hypothesis-status",
         "propose_market_status POST /proposals/market-status",
         "propose_partners POST /proposals/partners",

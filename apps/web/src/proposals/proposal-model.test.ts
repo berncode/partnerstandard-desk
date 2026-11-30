@@ -3,7 +3,8 @@ import { aPartner, EARLIER, NOW, proposalItem, qualification, sampleBook } from 
 import { COPY } from '@partner-desk/copy';
 import { describe, expect, it } from 'vitest';
 import {
-  acceptChanges, acceptInput, cardsFor, cardTitle, closeValues, expiresOn, letterOf, madeWhen, proposalHref, rejectChanges, signedValues, stepAdvice,
+  acceptChanges, acceptInput, cardsFor, cardTitle, closeValues, dealsAnswers, expiresOn, letterOf, madeWhen, proposalHref, proposalWhat, rejectChanges,
+  signedValues, stepAdvice,
 } from './proposal-model';
 
 const head = (over: Partial<ProposalHead> = {}): ProposalHead => ({
@@ -45,6 +46,17 @@ describe('where a card shows', () => {
     expect(cardsFor(views, 'p_abc123', 'desk').map((v) => v.head.id)).toEqual(['prp_4c']);
     expect(cardsFor(views, 'p_abc123', 'stepper').map((v) => v.head.id).sort()).toEqual(['prp_close', 'prp_step']);
   });
+
+  it('a deals proposal on its partner type’s Deals tab, saying who proposes how many deals', () => {
+    const deal = (id: string, proposalId: string, partnerId = 'p_abc123') => proposalItem({ id, proposalId, partnerId, kind: 'deals', what: 'deal', proposed: `Customer ${id}`, targetUpdated: null });
+    const items = [deal('r_1', 'prp_deals'), deal('r_2', 'prp_deals'), deal('r_3', 'prp_one'), deal('r_4', 'prp_other', 'p_other'), proposalItem({ id: 'r_5', proposalId: 'prp_4c' })];
+    const heads = [head({ id: 'prp_deals', kind: 'deals' }), head({ id: 'prp_one', kind: 'deals', makerOn: false }), head({ id: 'prp_other', kind: 'deals' }), head({ id: 'prp_4c' })];
+    const views = proposalViews(heads, { book: sampleBook({ proposalItems: items }), markets: {} }, NOW);
+    const here = cardsFor(views, 'p_abc123', 'deals');
+    expect(here.map((v) => v.head.id).sort()).toEqual(['prp_deals', 'prp_one']);
+    expect(here.map((v) => proposalWhat(v)).sort()).toEqual(['Desk Agent (turned off) proposes 1 deal', 'Desk Agent proposes 2 deals']);
+    expect(cardsFor(views, 'p_abc123', 'desk').map((v) => v.head.id)).toEqual(['prp_4c']);
+  });
 });
 
 describe('where a proposal opens', () => {
@@ -54,6 +66,10 @@ describe('where a proposal opens', () => {
     expect(proposalHref(at('stage'), 'reseller')).toBe('/partners/a_1?type=reseller');
     expect(proposalHref(at('close'), 'reseller')).toBe('/partners/a_1?type=reseller');
     expect(proposalHref(at('signed'), 'reseller')).toBe('/partners/a_1?type=reseller');
+  });
+
+  it('a deals proposal opens the partner type’s Deals tab, where the paste is', () => {
+    expect(proposalHref(at('deals'), 'reseller')).toBe('/partners/a_1?type=reseller&tab=deals');
   });
 });
 
@@ -113,6 +129,19 @@ describe('accepting on the page', () => {
     expect(closeValues(viewOf(book, head({ id: 'prp_close', kind: 'close' })), book)).toEqual({ as: 'no', reason: 'They sell a rival' });
     expect(signedValues(viewOf(book, head({ id: 'prp_sign', kind: 'signed' })), book)).toEqual({ signedDate: '2026-10-11' });
     expect(signedValues(viewOf(book), book)).toBeNull();
+  });
+});
+
+describe('accepting deals from the paste’s preview', () => {
+  it('answers the rows ticked (by their place in the preview) Accepted and every other waiting row Rejected', () => {
+    const deal = (id: string, status: ProposalItem['status'] = 'waiting') =>
+      proposalItem({ id, proposalId: 'prp_deals', kind: 'deals', what: 'deal', proposed: `Customer ${id}`, status, targetUpdated: null });
+    const book = sampleBook({ proposalItems: [deal('r_1'), deal('r_2'), deal('r_3')] });
+    const view = viewOf(book, head({ id: 'prp_deals', kind: 'deals' }));
+    const changes = dealsAnswers(view, book, [0, 2], NOW);
+    expect(changes.map((c) => (c.kind === 'update' ? [c.id, c.patch.status] : null))).toEqual([['r_1', 'accepted'], ['r_3', 'accepted'], ['r_2', 'rejected']]);
+    const out = applyPartnerChanges(book, changes, stamp);
+    expect(out.ok && out.value.proposalItems.map((i) => i.status)).toEqual(['accepted', 'rejected', 'accepted']);
   });
 });
 

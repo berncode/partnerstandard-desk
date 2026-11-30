@@ -10,7 +10,7 @@ import { Button } from '@/ui/button';
 import { cn } from '@/ui/cn';
 import { DisabledReason, FIELD_ROWS, FieldRow } from '@/ui/pieces';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
-import { cardTitle, expiresOn, madeWhen } from './proposal-model';
+import { cardTitle, expiresOn, madeWhen, namesAgent, proposalWhat } from './proposal-model';
 
 const NOTE_MAX = 2000;
 const TEXTAREA = 'w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30';
@@ -30,6 +30,16 @@ function NoteField({ value, onChange, fieldRef }: { value: string; onChange: (no
       <textarea ref={fieldRef} id={id} rows={2} maxLength={NOTE_MAX} value={value} onChange={(e) => onChange(e.target.value)} className={TEXTAREA} />
     </div>
   );
+}
+
+/**
+ * A deals proposal's card on top of the usual one: its line ("Desk Agent proposes 3 deals") as the title, and the customers,
+ * two lines at most, in place of a row per deal [builder's call: the paste's preview shows each deal. Costs if wrong: a
+ * style]. Nothing for another kind.
+ */
+export function ownWords(view: ProposalView): { title?: string; body?: ReactNode } {
+  if (!namesAgent(view)) return {};
+  return { title: proposalWhat(view), body: <p className="line-clamp-2 break-words text-ink-2">{view.rows.map((row) => row.proposed).join(', ')}</p> };
 }
 
 /** A row's value now beside the proposed one, labels beside their values. */
@@ -57,7 +67,7 @@ function Values({ now, proposed }: { now: string; proposed: string }) {
  */
 export function ProposalCard({
   view, onAccept, onAcceptSome, onReject, timeZone = DEFAULT_TIME_ZONE, now, readOnly = false, body, acceptLabel = COPY.PROPOSAL_ACCEPT,
-  asking = false,
+  asking = false, title: ownTitle,
 }: {
   view: ProposalView;
   onAccept: () => Answered;
@@ -71,13 +81,15 @@ export function ProposalCard({
   /** The accept button's words ("Review the companies" opens the import preview). */
   acceptLabel?: string;
   asking?: boolean;
+  /** The top line in place of "Desk Agent proposes", for a proposal whose line says who proposes what ("Desk Agent proposes 3 deals"). */
+  title?: string;
 }) {
   const headingId = useId();
   const tickHintId = useId();
   const [mode, setMode] = useState<'idle' | 'reject' | 'some'>('idle');
   const [note, setNote] = useState('');
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(view.rows.map((r) => r.itemId)));
-  const title = cardTitle(view.head);
+  const title = ownTitle ?? cardTitle(view.head);
   /**
    * Keyboard focus stays where the person is (as Log a call and Add person do): opening Reject or Accept some puts it
    * in the field or on the first letter, Cancel puts it back on the button that opened the form, and an answer from

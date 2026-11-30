@@ -15,7 +15,7 @@ import {
 import type { Market } from '../markets/types';
 import type { IsoDateTime, Partner, PartnerBook } from '../partners/types';
 import { dayLabel } from '../shared/day';
-import { PROPOSAL_SHOWN_AFTER_DAYS, type ProposalInput, type ProposalTarget, type ProposedCompany } from './input';
+import { PROPOSAL_SHOWN_AFTER_DAYS, type ProposalInput, type ProposalTarget, type ProposedCompany, type ProposedDeal } from './input';
 import { proposedValue, type ProposedValue } from './rows';
 import { alreadySo, possibleNow, targetUpdatedAt, type ProposalScene } from './rules';
 import type { ProposalItem, ProposalItemStatus, ProposalKind, ProposalStatus } from './types';
@@ -104,6 +104,11 @@ function inputOf(kind: ProposalKind, items: readonly ProposalItem[], values: rea
       return first.marketId !== null && only?.field === 'marketStatus'
         ? { kind, marketId: first.marketId, expectedUpdatedAt: first.targetUpdated, to: only.to, note: only.note, reason }
         : null;
+    case 'deals': {
+      if (first.partnerId === null || !values.every((v) => v.field === 'deal')) return null;
+      const deals = values.flatMap((v): ProposedDeal[] => (v.field === 'deal' ? [v.deal] : []));
+      return { kind, partnerId: first.partnerId, deals, reason };
+    }
   }
 }
 
@@ -122,7 +127,7 @@ function nowOf(item: ProposalItem, partner: Partner | undefined, market: Market 
       return partner?.closed ? CLOSED_LABELS[partner.closed] : '';
     case 'signedDate':
       return partner?.signedDate ? dayLabel(partner.signedDate) : '';
-    case 'company':
+    case 'company': case 'deal':
       return '';
     case 'hypothesisStatus': {
       const status = market?.hypotheses.find((h) => h.id === item.hypothesisId)?.status;

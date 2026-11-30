@@ -16,6 +16,11 @@ export const PROPOSAL_INDEX_KEEP_DAYS = 90;
 export const PROPOSAL_TEXT_MAX = 2000;
 /** The most companies in one new partners proposal. */
 export const PROPOSAL_MAX_COMPANIES = 50;
+/**
+ * The most deals in one deals proposal (the build plan's Ruling 1): its rows are rows of the Partners file, and a
+ * replacement writes the old and the new ones.
+ */
+export const PROPOSAL_MAX_DEALS = 50;
 
 /** The stages a partner type may be proposed into after signing. Exit passes the schema so the rule refuses it in words. */
 export const PROPOSAL_STAGES = ['onboarding', 'growth', 'expansion', 'exit'] as const;
@@ -34,6 +39,22 @@ export interface ProposedCompany {
   sourceDetail: string;
 }
 
+/**
+ * One deal of a deals proposal: the paste's columns (`DEAL_TABLE`), as plain text, for the paste's preview to read. Only
+ * the customer is needed; the schema gives every other column, empty when not sent.
+ */
+export interface ProposedDeal {
+  customer: string;
+  customerWebsite?: string;
+  deal?: string;
+  value?: string;
+  status?: string;
+  closedOn?: string;
+  broughtBy?: string;
+  ourOwner?: string;
+  nextStep?: string;
+}
+
 type PartnerTarget = { partnerId: string; expectedUpdatedAt: IsoDateTime | null };
 
 export type ProposalInput =
@@ -43,7 +64,8 @@ export type ProposalInput =
   | (PartnerTarget & { kind: 'signed'; signedDate: IsoDate; reason: string })
   | { kind: 'partners'; marketId: string; hypothesisId: string | null; companies: ProposedCompany[]; reason: string }
   | { kind: 'hypothesisStatus'; marketId: string; hypothesisId: string; expectedUpdatedAt: IsoDateTime | null; to: HypothesisStatus; reason: string }
-  | { kind: 'marketStatus'; marketId: string; expectedUpdatedAt: IsoDateTime | null; to: MarketStatus; note: string; reason: string };
+  | { kind: 'marketStatus'; marketId: string; expectedUpdatedAt: IsoDateTime | null; to: MarketStatus; note: string; reason: string }
+  | { kind: 'deals'; partnerId: string; deals: ProposedDeal[]; reason: string };
 
 const id = z.string().min(1).max(64);
 const expectedUpdatedAt = z.string().max(40).nullable();
@@ -56,6 +78,12 @@ export const proposedCompanySchema: z.ZodType<ProposedCompany> = z.object({
   company: said,
   website: column, country: column, vertical: column, subVertical: column, partnerType: column, targetCustomerType: column,
   whyItFits: column, sourceDetail: column,
+}).strict();
+
+export const proposedDealSchema: z.ZodType<ProposedDeal> = z.object({
+  customer: said,
+  customerWebsite: column, deal: column, value: column, status: column, closedOn: column, broughtBy: column, ourOwner: column,
+  nextStep: column,
 }).strict();
 
 /** Always the desk check: there is no field for the confirmed check, and the objects refuse any field they don't name. */
@@ -80,6 +108,8 @@ export const proposalInputSchema: z.ZodType<ProposalInput> = z.discriminatedUnio
   z.object({
     kind: z.literal('marketStatus'), marketId: id, expectedUpdatedAt, to: z.enum(MARKET_STATUSES), note: text, reason: said,
   }).strict(),
+  // Deals add rows to the Deals file: nothing of the partner type's to have read, so no `expectedUpdatedAt`.
+  z.object({ kind: z.literal('deals'), partnerId: id, deals: z.array(proposedDealSchema).min(1).max(PROPOSAL_MAX_DEALS), reason: said }).strict(),
 ]);
 
 /** What a proposal is about, by ids (as the Market links tab names them): the ones its kind has, the others null. */
@@ -87,7 +117,7 @@ export interface ProposalTarget { accountId: string | null; partnerId: string | 
 
 export function targetOf(input: ProposalInput, book: PartnerBook): ProposalTarget {
   switch (input.kind) {
-    case 'fourC': case 'stage': case 'close': case 'signed': {
+    case 'fourC': case 'stage': case 'close': case 'signed': case 'deals': {
       const accountId = book.partners.find((p) => p.id === input.partnerId)?.accountId ?? null;
       return { accountId, partnerId: input.partnerId, marketId: null, hypothesisId: null };
     }

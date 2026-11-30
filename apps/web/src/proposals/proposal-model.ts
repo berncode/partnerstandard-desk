@@ -1,13 +1,13 @@
 // What the partner page does with an agent's proposals (agent proposals spec 10): where a card shows, its words, and
 // what an answer changes on screen at once. The server works the same answer out again from the file as it is now.
 import {
-  acceptChange, daysBetween, proposedValue, statusRows, stepNudge,
+  acceptChange, daysBetween, dealItems, proposedValue, statusRows, stepNudge,
   type AcceptPick, type ClosedAs, type IsoDate, type IsoDateTime, type MarketChange, type Partner, type PartnerBook, type PartnerChange,
   type ProposalHead, type ProposalItem, type ProposalView,
 } from '@partner-desk/core';
 import { FOUR_C, type FourC, type RecruitmentStep } from '@partner-desk/method';
 import { COPY, SHEET_COPY } from '@partner-desk/copy';
-import { hypothesisHolds, partnerHref, type MarketState } from '@/partner/partner-model';
+import { hypothesisHolds, partnerHref, type MarketState, type PartnerTab } from '@/partner/partner-model';
 import type { AcceptBatch } from '@/editor/remotes';
 import { dayIn } from '@/ui/dates';
 
@@ -35,11 +35,11 @@ export function madeWhen(createdAt: IsoDateTime, now: IsoDateTime, timeZone: str
 /** "Expires on 28 Nov 2026": the expiry, an instant, on the owner's calendar. */
 export const expiresOn = (expiresAt: IsoDateTime, timeZone: string): string => COPY.PROPOSAL_EXPIRES_ON(dayIn(expiresAt, timeZone));
 
-const PLACES = { desk: ['fourC'], stepper: ['stage', 'close', 'signed'] } as const satisfies Record<string, readonly ProposalHead['kind'][]>;
+const PLACES = { desk: ['fourC'], stepper: ['stage', 'close', 'signed'], deals: ['deals'] } as const satisfies Record<string, readonly ProposalHead['kind'][]>;
 
 /**
  * The open partner type's cards, next to what they change (spec 10.2): a 4C proposal beside the desk check, a step,
- * stage, close or signed proposal under the stage stepper.
+ * stage, close or signed proposal under the stage stepper, a deals proposal on the Deals tab, where the paste is.
  */
 export function cardsFor(views: readonly ProposalView[], partnerId: string, place: keyof typeof PLACES): ProposalView[] {
   const kinds: readonly string[] = PLACES[place];
@@ -94,6 +94,19 @@ export function acceptChanges(
   return { ok: true, changes: [built.change, ...built.with, ...answers] };
 }
 
+/**
+ * What accepting a deals proposal from the paste's preview does on screen at once: the deals ticked (by their place in
+ * the preview, which is their place in `dealItems`) Accepted, every other waiting one Rejected. The server works it out
+ * again from the files as they are now.
+ */
+export function dealsAnswers(view: ProposalView, book: PartnerBook, ticked: readonly number[], now: IsoDateTime): PartnerChange[] {
+  const own = book.proposalItems.filter((i) => i.proposalId === view.head.id);
+  const deals = dealItems(own);
+  const yes = new Set(ticked.map((i) => deals[i]?.id));
+  const waiting = own.filter((i) => i.status === 'waiting');
+  return [...statusRows(waiting.filter((i) => yes.has(i.id)), 'accepted', now), ...statusRows(waiting.filter((i) => !yes.has(i.id)), 'rejected', now)];
+}
+
 /** What rejecting does on screen at once: every waiting row Rejected, with the note. */
 export const rejectChanges = (view: ProposalView, book: PartnerBook, note: string, now: IsoDateTime): PartnerChange[] =>
   statusRows(itemsOf(view, book), 'rejected', now, noteOf(note));
@@ -145,27 +158,40 @@ const MARKET_KINDS: ReadonlySet<ProposalHead['kind']> = new Set(['partners', 'hy
 /** A proposal about a market (new partners, a hypothesis's or the market's status), not about one partner type. */
 export const isMarketKind = (view: Pick<ProposalView, 'head'>): boolean => MARKET_KINDS.has(view.head.kind);
 
+/** The agent as a deals proposal's line names it: always Desk Agent (owner, 2026-11-14), "(turned off)" when it is since. */
+const agentWords = (head: Pick<ProposalHead, 'makerOn'>): string =>
+  (head.makerOn ? COPY.DESK_AGENT : COPY.PROPOSAL_AGENT_OFF(COPY.DESK_AGENT));
+
 /**
  * What a proposal does, in one line: "4C scores", "Step: Qualification", "Close as: No", "Hypothesis status: Holds",
- * or for new partners "12 companies for Austria" (`about`: the market or hypothesis they are for).
+ * for new partners "12 companies for Austria" (`about`: the market or hypothesis they are for), for deals "Desk Agent
+ * proposes 3 deals". That line names who proposes (`namesAgent`), so a deals card and line say it only once.
  */
 export function proposalWhat(view: Pick<ProposalView, 'head' | 'rows' | 'about'>, about: string = view.about): string {
   const kinds = SHEET_COPY.PROPOSALS.LABELS.kind;
   if (view.head.kind === 'fourC') return kinds.fourC;
   if (view.head.kind === 'partners') return COPY.PROPOSAL_COMPANIES(view.rows.length, about);
+  if (view.head.kind === 'deals') return COPY.PROPOSAL_DEALS(agentWords(view.head), view.rows.length);
   const row = view.rows[0];
   return row ? `${row.what}: ${row.proposed}` : kinds[view.head.kind];
 }
 
+/** Whether a proposal's own line names who proposes (deals: "Desk Agent proposes 3 deals"): its card's title is that line. */
+export const namesAgent = (view: Pick<ProposalView, 'head'>): boolean => view.head.kind === 'deals';
+
+/** The tab a partner kind's proposal sits in; none for those in the header above the tabs. */
+const TAB_OF: Partial<Record<ProposalHead['kind'], PartnerTab>> = { fourC: 'recruitment', deals: 'deals' };
+
 /**
- * The page where a proposal sits (spec 10.2): the partner's page on its partner type, the market's Pipeline for new
- * partners, Partner hypotheses for a hypothesis's status, the market's header for its status.
+ * The page where a proposal sits (spec 10.2): the partner's page on its partner type (on the Deals tab for deals), the
+ * market's Pipeline for new partners, Partner hypotheses for a hypothesis's status, the market's header for its status.
  */
 export function proposalHref(view: Pick<ProposalView, 'head' | 'target'>, partnerType: string | null): string {
   const { accountId, marketId } = view.target;
-  // [builder's call] Only a 4C proposal sits in a tab (Recruitment, beside the desk check); step, stage, close and signed
-  // proposals sit in the header above the tabs, so their link names no tab. Cost if wrong: one extra click to a tab.
-  if (!isMarketKind(view)) return accountId ? partnerHref(accountId, partnerType ?? undefined, view.head.kind === 'fourC' ? 'recruitment' : undefined) : '/partners';
+  // [builder's call] Only a 4C proposal (Recruitment, beside the desk check) and a deals proposal (Deals, where the paste
+  // is) sit in a tab; step, stage, close and signed proposals sit in the header above the tabs, so their link names no
+  // tab. Cost if wrong: one extra click to a tab.
+  if (!isMarketKind(view)) return accountId ? partnerHref(accountId, partnerType ?? undefined, TAB_OF[view.head.kind]) : '/partners';
   if (!marketId) return '/markets';
   const market = `/markets/${encodeURIComponent(marketId)}`;
   return view.head.kind === 'hypothesisStatus' ? `${market}?tab=hypotheses` : market;

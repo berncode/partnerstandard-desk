@@ -3041,6 +3041,17 @@ export const COPY = {
   /** A new partners proposal (spec 10.1): what it is, and the button that opens the import preview filled with it. */
   PROPOSAL_COMPANIES: (n: number, market: string) => `${n === 1 ? '1 company' : `${n} companies`} for ${market}`,
   PROPOSAL_REVIEW_COMPANIES: 'Review the companies',
+  /**
+   * A deals proposal (design "What partnerships bring, from your CRM", 2026-11-30): its card on the partner's Deals tab and
+   * its line on This week, and the button that opens the paste's preview filled with its deals. `agent`: COPY.DESK_AGENT,
+   * or PROPOSAL_AGENT_OFF of it.
+   */
+  PROPOSAL_DEALS: (agent: string, n: number) => `${agent} proposes ${n === 1 ? '1 deal' : `${n} deals`}`,
+  PROPOSAL_REVIEW_DEALS: 'Review the deals',
+  /** A deals proposal's agent turned off since, as PROPOSAL_BY_OFF names it. */
+  PROPOSAL_AGENT_OFF: (agent: string) => `${agent} (turned off)`,
+  /** To an agent proposing deals while Twenty or HubSpot is connected, and on its card. `crm`: the CRM's name (`CRM_NAMES`). */
+  PROPOSAL_DEALS_IN_CRM: (crm: string) => `${crm} fills the deals, so an agent can’t propose them.`,
   /** A card whose target holds what it proposes already (on every page; a market's rows may have failed after it, spec 7.3). */
   PROPOSAL_ALREADY: 'Already as proposed.',
   /** An accept refused because the market or hypothesis changed after the page was opened: the page reads again. */
@@ -3314,12 +3325,13 @@ export const SHEET_COPY = {
     LABELS: {
       kind: {
         fourC: '4C scores', stage: 'Stage', close: 'Close', signed: 'Signed', partners: 'New partner', hypothesisStatus: 'Hypothesis status',
-        marketStatus: 'Market status',
+        marketStatus: 'Market status', deals: 'Deals',
       },
       what: {
         'desk.customerBase': 'Customer base (desk check)', 'desk.credibility': 'Credibility (desk check)',
         'desk.capability': 'Capability (desk check)', 'desk.commitment': 'Commitment (desk check)', step: 'Step', stage: 'Stage',
         closed: 'Close as', signedDate: 'Signed date', company: 'New partner', hypothesisStatus: 'Hypothesis status', marketStatus: 'Market status',
+        deal: 'Deal',
       },
       status: {
         waiting: 'Waiting', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', replaced: 'Replaced', expired: 'Expired',

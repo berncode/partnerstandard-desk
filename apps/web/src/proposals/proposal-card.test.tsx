@@ -5,7 +5,7 @@ import { COPY } from '@partner-desk/copy';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ProposalCard } from './proposal-card';
+import { ownWords, ProposalCard } from './proposal-card';
 
 const head = (over: Partial<ProposalHead> = {}): ProposalHead => ({
   id: 'prp_abc123', kind: 'fourC', status: 'waiting', createdAt: '2026-10-26T09:00:00.000Z', answeredAt: null,
@@ -103,6 +103,26 @@ describe('ProposalCard', () => {
     await user.type(within(card).getByLabelText('Why not? (optional)'), 'Too early');
     await user.click(within(card).getByRole('button', { name: 'Accept' }));
     expect(onAcceptSome).toHaveBeenCalledWith({ itemIds: ['r_1', 'r_3'], note: 'Too early' });
+  });
+
+  it('a deals proposal’s card says who proposes how many deals, lists the customers, and keeps its line once answered', () => {
+    const deal = (id: string, customer: string, status: ProposalItem['status'] = 'waiting') => proposalItem({
+      id, kind: 'deals', what: 'deal', proposed: customer, evidence: 'Read from Pipedrive', status, targetUpdated: null, expiresOn: '2026-11-25T09:00:00.000Z',
+      ...(status === 'waiting' ? {} : { answeredOn: NOW }),
+    });
+    const waiting = viewOf(sampleBook({ proposalItems: [deal('r_1', 'Contoso'), deal('r_2', 'Fabrikam')] }), head({ kind: 'deals' }))!;
+    const { unmount } = render(<ProposalCard view={waiting} {...ownWords(waiting)} onAccept={vi.fn()} onReject={vi.fn()} timeZone="Europe/Berlin" now={NOW} />);
+    const card = screen.getByRole('region', { name: 'Desk Agent proposes 2 deals' });
+    expect(within(card).getByText('Contoso, Fabrikam')).toBeInTheDocument();
+    expect(within(card).getByText('Read from Pipedrive')).toBeInTheDocument();
+    // No row per deal: the paste's preview shows each one.
+    expect(within(card).queryByText(COPY.PROPOSAL_NOW)).toBeNull();
+    unmount();
+    const answered = viewOf(sampleBook({ proposalItems: [deal('r_1', 'Contoso', 'accepted'), deal('r_2', 'Fabrikam', 'rejected')] }), head({ kind: 'deals' }))!;
+    render(<ProposalCard view={answered} {...ownWords(answered)} onAccept={vi.fn()} onReject={vi.fn()} timeZone="Europe/Berlin" now={NOW} />);
+    expect(screen.getByRole('region', { name: 'Desk Agent proposes 2 deals' })).toHaveTextContent('Desk Agent proposes 2 deals' + 'Accepted 1 of 2');
+    // Another kind keeps the card's own words.
+    expect(ownWords(viewOf(sampleBook({ partners: [aPartner({ desk: none })], proposalItems: FOUR }))!)).toEqual({});
   });
 
   it('an answered card is one line for 30 days', () => {

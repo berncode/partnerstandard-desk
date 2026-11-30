@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { DEAL_TABLE, previewDealImport } from '../deals/import';
 import { previewImport } from '../import/preview';
 import { applyPartnerChanges } from '../partners/batch';
 import type { PartnerChange } from '../partners/changes';
 import type { PartnerBook } from '../partners/types';
 import { aPartner, EARLIER, NOW, proposalItem, sampleBook, sampleMarket, stamp } from '../test-builders';
-import type { ProposalInput, ProposedCompany } from './input';
-import { companyItems, proposalRows, proposalTable, proposedValue, statusRows, tidyRows } from './rows';
+import type { ProposalInput, ProposedCompany, ProposedDeal } from './input';
+import { companyItems, dealItems, dealProposalTable, proposalRows, proposalTable, proposedValue, statusRows, tidyRows } from './rows';
 import type { ProposalScene } from './rules';
 import type { ProposalItem } from './types';
 
@@ -214,5 +215,65 @@ describe('tidyRows', () => {
     expect(tidyRows(items, { waiting: new Set(), known: new Set() }, NOW)).toEqual([
       { kind: 'update', entity: 'proposalItem', id: 'r_old', patch: { status: 'expired', answeredOn: '2026-07-01T00:00:00.000Z' }, expectedUpdatedAt: EARLIER },
     ]);
+  });
+});
+
+describe('a deals proposal’s rows', () => {
+  const deal = (over: Partial<ProposedDeal>): ProposedDeal => ({ customer: '', ...over });
+  const dealsInput = (list: ProposedDeal[]): ProposalInput => ({ kind: 'deals', partnerId: 'p_abc123', deals: list, reason: 'Read from Pipedrive' });
+  const itemsOf = (list: ProposedDeal[]) => values(proposalRows(dealsInput(list), scene(), at())).map((v) => proposalItem(v as Partial<ProposalItem>));
+
+  it('writes one row per deal, about the partner’s company, with the paste’s columns in Details', () => {
+    expect(values(proposalRows(dealsInput([
+      deal({ customer: 'Contoso', customerWebsite: 'contoso.example', deal: 'Rollout', value: '12,000', status: 'Won', closedOn: '2026-10-31', nextStep: 'Kick-off\non Monday' }),
+      deal({ customer: 'Fabrikam', broughtBy: 'Us', ourOwner: 'Ruth' }),
+    ]), scene(), at()))).toEqual([
+      {
+        id: 'r_1', ...common, kind: 'deals', ...target, about: 'Acme GmbH', what: 'deal', proposed: 'Contoso',
+        details: 'Customer website: contoso.example\nDeal: Rollout\nValue: 12,000\nStatus: Won\nClosed on: 2026-10-31\nNext step: Kick-off\non Monday',
+        evidence: 'Read from Pipedrive', targetUpdated: null,
+      },
+      {
+        id: 'r_2', ...common, kind: 'deals', ...target, about: 'Acme GmbH', what: 'deal', proposed: 'Fabrikam',
+        details: 'Brought by: Us\nOur owner: Ruth', evidence: 'Read from Pipedrive', targetUpdated: null,
+      },
+    ]);
+  });
+
+  it('reads a deal back by its labels, and gives null for an empty customer', () => {
+    expect(proposedValue(proposalItem({
+      kind: 'deals', what: 'deal', proposed: 'Contoso', details: 'deal: Rollout\nValue: 12,000\nNext step: Call them\non Monday',
+    }))).toEqual({
+      field: 'deal', deal: {
+        customer: 'Contoso', customerWebsite: '', deal: 'Rollout', value: '12,000', status: '', closedOn: '', broughtBy: '', ourOwner: '',
+        nextStep: 'Call them\non Monday',
+      },
+    });
+    expect(proposedValue(proposalItem({ kind: 'deals', what: 'deal', proposed: ' ' }))).toBeNull();
+  });
+
+  it('gives the proposal as the paste’s table, so the paste’s preview reads it as it reads a pasted one', () => {
+    const items = [
+      ...itemsOf([
+        deal({ customer: 'Contoso', deal: 'Rollout', value: '12,000', status: 'Open' }),
+        deal({ customer: 'Fabrikam', deal: 'Pilot', status: 'Won' }),
+        deal({ customer: 'Northwind', deal: 'Renewal' }),
+      ]),
+      proposalItem({ kind: 'deals', what: 'deal', proposed: '' }),
+    ];
+    const table = dealProposalTable(items);
+    expect(table.headers).toEqual([...DEAL_TABLE.columns]);
+    expect(table.rows).toEqual([
+      ['Contoso', '', 'Rollout', '12,000', 'Open', '', '', '', ''],
+      ['Fabrikam', '', 'Pilot', '', 'Won', '', '', '', ''],
+      ['Northwind', '', 'Renewal', '', '', '', '', '', ''],
+    ]);
+    expect(dealItems(items).map((i) => i.proposed)).toEqual(['Contoso', 'Fabrikam', 'Northwind']);
+    const open = { id: 'd_1', partnerId: 'p_abc123', customer: 'Northwind', customerWebsite: '', name: 'Renewal', value: null, status: 'open' as const,
+      stage: 'registered' as const, stageSince: null, closedOn: null, broughtBy: 'partner' as const, ourOwner: '', partnerOwnerId: null, nextStep: '',
+      lead: null, crmId: null, updatedAt: null, updatedBy: 'Ruth' };
+    const { rows } = previewDealImport(table, { companyId: 'co_abcdefghij', deals: [open], registrations: [], dealFlows: [], crm: [] }, 'p_abc123');
+    expect(rows.map((r) => [r.index, r.state, r.values.value ?? null])).toEqual([[0, 'new', 12000], [1, 'invalid', null], [2, 'same', null]]);
+    expect(rows[1]!.problem).toBe('A won or lost deal needs a date in Closed on, like 2026-10-31.');
   });
 });

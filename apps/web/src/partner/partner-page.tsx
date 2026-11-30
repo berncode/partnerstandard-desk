@@ -33,7 +33,7 @@ import type { MarketOption } from '@/partners/partners-model';
 import type { ProgramLevels } from '@/programs/links';
 import type { ProgramOption } from '@/programs/title';
 import { GoneProposals } from '@/proposals/gone-proposals';
-import { acceptChanges, acceptInput, cardsFor, cardsWithoutTab, rejectChanges, type ProposalPick } from '@/proposals/proposal-model';
+import { acceptChanges, acceptInput, cardsFor, cardsWithoutTab, dealsAnswers, rejectChanges, type ProposalPick } from '@/proposals/proposal-model';
 import { noteAnswered } from '@/proposals/waiting-store';
 import { Button, buttonVariants } from '@/ui/button';
 import { cn } from '@/ui/cn';
@@ -304,6 +304,23 @@ export function PartnerPage({
       return answer(view.head.id, rejectChanges(view, book, note, new Date().toISOString()), (onRefused) => ({
         reject: { proposalId: view.head.id, ...(trimmed ? { note: trimmed } : {}), onRefused },
       }));
+    },
+    /**
+     * Awaited, as the import preview awaits its import: the preview stays open with why it was refused. The server adds the
+     * deals to the Deals file and answers the rows; a refusal reads the page again (Google gone shows Reconnect Google).
+     */
+    acceptDeals: async (view: ProposalView, ticked: number[]) => {
+      if (editor.readOnly) return { ok: false, message: words.SAVE_READ_ONLY };
+      const heard: { failure: RemoteFailure | null } = { failure: null };
+      const saved = await editor.applyMany(dealsAnswers(view, book, ticked, new Date().toISOString()), {
+        accept: { proposalId: view.head.id, ticked, onRefused: (failure) => { heard.failure = failure; } },
+      }, { quiet: true });
+      if (saved.ok) {
+        noteAnswered(view.head.id);
+        return { ok: true };
+      }
+      if (heard.failure?.error !== 'auth') router.refresh();
+      return { ok: false, message: heard.failure?.message ?? saved.message ?? COPY.SAVE_OFFLINE };
     },
   };
 

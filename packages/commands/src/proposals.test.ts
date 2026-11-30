@@ -3,6 +3,7 @@ import { COPY } from '@partner-desk/copy';
 import { MemoryFileLock, serializeApplies } from '@partner-desk/storage';
 import { describe, expect, it } from 'vitest';
 import type { Actor, AgentLevel } from './actor';
+import { addDeal, readDeals } from './deals';
 import { changeMap, readMap, startMap } from './maps';
 import { changeMarket, createMarket, readMarket } from './markets';
 import { changePartner, readPartners } from './partners';
@@ -949,6 +950,100 @@ describe('acceptProposal', () => {
     const stored = JSON.stringify({ index: deps.proposals.rows, events: deps.events.events, logs });
     expect(stored).not.toContain('SECRET');
     expect(stored).not.toMatch(/score|evidence|reason|letters|companies|note|Ruth|Claude for|proposed by/i);
+  });
+});
+
+describe('accepting a deals proposal', () => {
+  const dealsOf = async (deps: TestDeps) => value(await readDeals(deps, ruth, { companyId: CO })).value.deals;
+  const deals = (partnerId: string, list: Array<Record<string, string>>) => ({ kind: 'deals', partnerId, deals: list, reason: 'SECRET from Pipedrive' });
+
+  it('accepting adds the ticked deals through the paste’s rules', async () => {
+    const deps = await setup();
+    const { accountId, partnerId } = await addPartner(deps, 'SECRET Acme');
+    value(await addDeal(deps, ruth, { companyId: CO, values: { partnerId, customer: 'SECRET Northwind', name: 'Renewal' } }));
+    const made = value(await propose(deps, claude, deals(partnerId, [
+      { customer: 'SECRET Contoso', deal: 'Rollout', value: '12,000', broughtBy: 'Us' },
+      // A won row without a date: the paste refuses it, so it stays out even when ticked.
+      { customer: 'SECRET Fabrikam', deal: 'Pilot', status: 'Won' },
+      { customer: 'SECRET Tailspin', deal: 'Upgrade', status: 'Won', closedOn: '2026-10-20', value: '5000' },
+      // On the list already: it can't be added.
+      { customer: 'SECRET Northwind', deal: 'Renewal' },
+      { customer: 'SECRET Litware', deal: 'Pilot' },
+    ])));
+    const fileId = (await deps.directory.partnerBook(CO))!.fileId;
+    deps.events.events.length = 0;
+
+    // He ticks all but Litware.
+    const out = value(await accept(deps, { proposalId: made.proposalId, ticked: [0, 1, 2, 3] }));
+
+    expect(out).toMatchObject({ status: 'partly_accepted', added: 2 });
+    const added = (await dealsOf(deps)).filter((d) => d.updatedBy === PROPOSED_BY);
+    expect(added.map((d) => [d.customer, d.name, d.value, d.status, d.closedOn, d.broughtBy, d.stage, d.partnerId])).toEqual([
+      ['SECRET Contoso', 'Rollout', 12000, 'open', null, 'us', 'registered', partnerId],
+      ['SECRET Tailspin', 'Upgrade', 5000, 'won', '2026-10-20', 'partner', 'registered', partnerId],
+    ]);
+    expect(await dealsOf(deps)).toHaveLength(3);
+    expect((await itemsOf(deps, made.proposalId)).map((i) => [i.proposed, i.status])).toEqual([
+      ['SECRET Contoso', 'accepted'], ['SECRET Fabrikam', 'rejected'], ['SECRET Tailspin', 'accepted'], ['SECRET Northwind', 'rejected'],
+      ['SECRET Litware', 'rejected'],
+    ]);
+    expect(out.book.value.proposalItems.filter((i) => i.proposalId === made.proposalId).map((i) => i.status))
+      .toEqual(['accepted', 'rejected', 'accepted', 'rejected', 'rejected']);
+    expect(indexOf(deps, made.proposalId).status).toBe('partly_accepted');
+    expect(await viewOf(deps, made.proposalId)).toMatchObject({ state: 'answered', answeredLine: 'Accepted 2 of 5' });
+    const dealsFile = (await deps.directory.dealBook(CO))!.fileId;
+    expect(deps.events.events.map(({ command, actorKind, entityIds, proposalId, fileId: file }) => ({ command, actorKind, entityIds, proposalId, fileId: file }))).toEqual([
+      { command: 'deals.import', actorKind: 'owner', entityIds: added.map((d) => d.id), proposalId: made.proposalId, fileId: dealsFile },
+      { command: 'proposals.accept', actorKind: 'owner', entityIds: [made.proposalId, accountId, partnerId], proposalId: made.proposalId, fileId },
+    ]);
+    expect(JSON.stringify({ index: deps.proposals.rows, events: deps.events.events })).not.toContain('SECRET');
+  });
+
+  it('50 deals replacing 50 waiting ones write in one batch of the Partners file (Ruling 1), and accepting 50 adds them', async () => {
+    const deps = await setup();
+    const { partnerId } = await addPartner(deps, 'SECRET Acme');
+    const many = Array.from({ length: 50 }, (_, i) => ({ customer: `SECRET Customer ${i}`, deal: 'Rollout' }));
+    const first = value(await propose(deps, claude, deals(partnerId, many)));
+    let writes = 0;
+    const applyMany = deps.partnerBooks.applyMany.bind(deps.partnerBooks);
+    deps.partnerBooks.applyMany = async (...args) => { writes += 1; expect(args[1]).toHaveLength(100); return applyMany(...args); };
+    const second = value(await propose(deps, claude, deals(partnerId, many)));
+    deps.partnerBooks.applyMany = applyMany;
+    expect(writes).toBe(1);
+    expect(second.replaced).toBe(first.proposalId);
+    expect((await itemsOf(deps, first.proposalId)).every((i) => i.status === 'replaced')).toBe(true);
+    expect(value(await accept(deps, { proposalId: second.proposalId }))).toMatchObject({ status: 'accepted', added: 50 });
+    expect(await dealsOf(deps)).toHaveLength(50);
+  });
+
+  it('with nothing ticked given, adds every row the preview can add; the first accept makes the Deals file', async () => {
+    const deps = await setup();
+    const { partnerId } = await addPartner(deps, 'SECRET Acme');
+    const made = value(await propose(deps, claude, deals(partnerId, [{ customer: 'SECRET Contoso' }, { customer: 'SECRET Fabrikam', status: 'Lost' }])));
+    expect(await deps.directory.dealBook(CO)).toBeNull();
+    const out = value(await accept(deps, { proposalId: made.proposalId }));
+    expect(out.status).toBe('partly_accepted');
+    expect((await dealsOf(deps)).map((d) => d.customer)).toEqual(['SECRET Contoso']);
+  });
+
+  it('ticking no row that can be added is refused, and nothing changes; a CRM connected since refuses in its words', async () => {
+    const deps = await setup();
+    const { partnerId } = await addPartner(deps, 'SECRET Acme');
+    const made = value(await propose(deps, claude, deals(partnerId, [{ customer: 'SECRET Contoso' }, { customer: 'SECRET Fabrikam', status: 'Won' }])));
+    expect(await accept(deps, { proposalId: made.proposalId, ticked: [1] })).toEqual({
+      ok: false, error: 'invalid', message: COPY.IMPORT_NOTHING_TICKED, fieldErrors: { ticked: COPY.IMPORT_NOTHING_TICKED },
+    });
+    expect(await accept(deps, { proposalId: made.proposalId, ticked: [2] })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await accept(deps, { proposalId: made.proposalId, letters: ['credibility'] })).toMatchObject({ ok: false, error: 'invalid' });
+    const connection = await deps.crmConnections.save({ userId: 'u_bern', companyId: CO, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'k-1234' });
+    await deps.crmConnections.markMatched(connection.id, TEST_NOW);
+    expect(await accept(deps, { proposalId: made.proposalId, ticked: [0] })).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_ADD_THERE('Twenty') });
+    expect(indexOf(deps, made.proposalId).status).toBe('waiting');
+    expect((await itemsOf(deps, made.proposalId)).map((i) => i.status)).toEqual(['waiting', 'waiting']);
+    expect(await deps.directory.dealBook(CO)).toBeNull();
+    // Rejecting still works.
+    value(await reject(deps, { proposalId: made.proposalId }));
+    expect(indexOf(deps, made.proposalId).status).toBe('rejected');
   });
 });
 

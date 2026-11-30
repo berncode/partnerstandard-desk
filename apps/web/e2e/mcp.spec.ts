@@ -105,7 +105,7 @@ test('a revoked key gets 401 on the next request, with the header that says wher
 /** The propose tools and withdraw_proposal (agent proposals spec 6.1, 6.2): only at "Read, change and propose". */
 const PROPOSE_TOOLS = [
   'propose_4c_scores', 'propose_stage', 'propose_close', 'propose_signed', 'propose_partners', 'propose_hypothesis_status',
-  'propose_market_status', 'withdraw_proposal',
+  'propose_market_status', 'propose_deals', 'withdraw_proposal',
 ];
 const CALLBACK = 'http://127.0.0.1:5173/callback';
 const ALL_SCOPES = 'pd.read pd.change pd.propose offline_access';

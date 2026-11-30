@@ -14,12 +14,13 @@ import {
   MARKET_STATUS_LABELS,
   SHEET_COPY,
 } from '@partner-desk/copy';
+import { DEAL_TABLE } from '../deals/import';
 import type { ImportColumn, ParsedTable } from '../import/parse-table';
 import type { HypothesisStatus, MarketStatus } from '../markets/types';
 import type { PartnerChange } from '../partners/changes';
 import type { ClosedAs, IsoDate, IsoDateTime, Score } from '../partners/types';
 import { isoDateSchema } from '../shared/schemas';
-import { PROPOSAL_STAGES, targetOf, type ProposalInput, type ProposedCompany } from './input';
+import { PROPOSAL_STAGES, targetOf, type ProposalInput, type ProposedCompany, type ProposedDeal } from './input';
 import { expiresAt, targetUpdatedAt, type ProposalScene } from './rules';
 import type { ProposalField, ProposalItem, ProposalItemStatus, ProposalStatus } from './types';
 
@@ -32,7 +33,8 @@ export type ProposedValue =
   | { field: 'signedDate'; date: IsoDate }
   | { field: 'company'; company: ProposedCompany }
   | { field: 'hypothesisStatus'; to: HypothesisStatus }
-  | { field: 'marketStatus'; to: MarketStatus; note: string };
+  | { field: 'marketStatus'; to: MarketStatus; note: string }
+  | { field: 'deal'; deal: Required<ProposedDeal> };
 
 /** A new partner's columns in its Details cell, one "Label: value" line each, in the import table's order and words. */
 const COMPANY_COLUMNS = [
@@ -43,6 +45,18 @@ const COMPANY_COLUMNS = [
 
 /** The import preview's table for a new partners proposal: the company, then its Details columns. */
 const TABLE_HEADERS: ImportColumn[] = ['Company', ...COMPANY_COLUMNS.map(([, label]) => label)];
+
+/**
+ * A new deal's columns in its Details cell, in the paste's words and order (`DEAL_TABLE`): the customer is the Proposed
+ * cell, so the paste's table is the customer, then these.
+ */
+const DEAL_COLUMNS = [
+  ['customerWebsite', 'Customer website'], ['deal', 'Deal'], ['value', 'Value'], ['status', 'Status'], ['closedOn', 'Closed on'],
+  ['broughtBy', 'Brought by'], ['ourOwner', 'Our owner'], ['nextStep', 'Next step'],
+] as const satisfies ReadonlyArray<readonly [Exclude<keyof ProposedDeal, 'customer'>, string]>;
+
+/** The paste's table for a deals proposal: the paste's own columns, the customer first (rows.test.ts holds them equal). */
+const DEAL_HEADERS = [DEAL_TABLE.required, ...DEAL_COLUMNS.map(([, label]) => label)];
 
 const STATUS_NOTE = SHEET_COPY.INFO_FIELDS.statusNote;
 
@@ -85,6 +99,8 @@ function readDetails<K extends string>(details: string, labelOf: (label: string)
  */
 const companyField = (label: string) => COMPANY_COLUMNS.find(([, l]) => key(l) === key(label))?.[0] ?? null;
 const noteField = (label: string) => (key(label) === key(STATUS_NOTE) ? 'note' as const : null);
+/** One of the eight labels a deal's Details are written with, as above. */
+const dealField = (label: string) => DEAL_COLUMNS.find(([, l]) => key(l) === key(label))?.[0] ?? null;
 
 const DESK_LETTERS: Readonly<Partial<Record<ProposalField, FourC>>> = Object.fromEntries(FOUR_C.map((c) => [`desk.${c}`, c]));
 
@@ -124,15 +140,21 @@ export function proposedValue(item: ProposalItem): ProposedValue | null {
       const to = byLabel(MARKET_STATUS_LABELS, words);
       return to && { field: 'marketStatus', to, note: readDetails(item.details, noteField).note ?? '' };
     }
+    case 'deal': {
+      if (words === '') return null;
+      const columns = readDetails(item.details, dealField);
+      const deal = { customer: words, ...Object.fromEntries(DEAL_COLUMNS.map(([field]) => [field, columns[field] ?? ''])) } as Required<ProposedDeal>;
+      return { field: 'deal', deal };
+    }
   }
 }
 
 type ItemRow = Pick<ProposalItem, 'about' | 'what' | 'proposed' | 'details' | 'evidence'>;
 
-/** About: the company for a partner type, the market's name for a market or new partners, the hypothesis's name. */
+/** About: the company for a partner type (and its deals), the market's name for a market or new partners, the hypothesis's name. */
 function aboutOf(input: ProposalInput, scene: ProposalScene): string {
   switch (input.kind) {
-    case 'fourC': case 'stage': case 'close': case 'signed': {
+    case 'fourC': case 'stage': case 'close': case 'signed': case 'deals': {
       const accountId = scene.book.partners.find((p) => p.id === input.partnerId)?.accountId;
       return scene.book.accounts.find((a) => a.id === accountId)?.company ?? '';
     }
@@ -145,7 +167,7 @@ function aboutOf(input: ProposalInput, scene: ProposalScene): string {
   }
 }
 
-/** The rows' own words: one per letter for 4C, one per company for new partners, else one. */
+/** The rows' own words: one per letter for 4C, one per company for new partners, one per deal for deals, else one. */
 function itemRows(input: ProposalInput, about: string): ItemRow[] {
   const row = (what: ProposalField, proposed: string, evidence: string, details = ''): ItemRow => ({ about, what, proposed, details, evidence });
   switch (input.kind) {
@@ -170,6 +192,8 @@ function itemRows(input: ProposalInput, about: string): ItemRow[] {
       return [row('hypothesisStatus', HYPOTHESIS_STATUS_LABELS[input.to], input.reason)];
     case 'marketStatus':
       return [row('marketStatus', MARKET_STATUS_LABELS[input.to], input.reason, writeDetails([[STATUS_NOTE, input.note]]))];
+    case 'deals':
+      return input.deals.map((d) => row('deal', d.customer, input.reason, writeDetails(DEAL_COLUMNS.map(([field, label]) => [label, d[field] ?? '']))));
   }
 }
 
@@ -202,6 +226,24 @@ export function proposalTable(items: readonly ProposalItem[]): ParsedTable {
     return company ? [company.company, ...COMPANY_COLUMNS.map(([field]) => company[field])] : [];
   });
   return { headers: [...TABLE_HEADERS], rows };
+}
+
+/** The items of a deals proposal the paste's table holds, in order: row i of `dealProposalTable` is item i here. */
+export function dealItems(items: readonly ProposalItem[]): ProposalItem[] {
+  return items.filter((item) => item.what === 'deal' && proposedValue(item) !== null);
+}
+
+/**
+ * A deals proposal as the paste's table (`DEAL_TABLE`'s columns), so reviewing it runs the paste's preview
+ * (`previewDealImport`) and its rules unchanged, as a pasted table does.
+ */
+export function dealProposalTable(items: readonly ProposalItem[]): ParsedTable {
+  const rows = dealItems(items).map((item) => {
+    const value = proposedValue(item);
+    const deal = value?.field === 'deal' ? value.deal : null;
+    return deal ? [deal.customer, ...DEAL_COLUMNS.map(([field]) => deal[field])] : [];
+  });
+  return { headers: [...DEAL_HEADERS], rows };
 }
 
 /** Each item's new status (and the person's note, when given), against the row as it was read. */

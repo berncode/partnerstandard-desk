@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { aPartner, sampleBook } from '../test-builders';
 import {
-  PROPOSAL_EXPIRES_DAYS, PROPOSAL_INDEX_KEEP_DAYS, PROPOSAL_MAX_COMPANIES, PROPOSAL_SHOWN_AFTER_DAYS, PROPOSAL_TEXT_MAX,
-  proposalInputSchema, proposedCompanySchema, targetOf, type ProposalInput,
+  PROPOSAL_EXPIRES_DAYS, PROPOSAL_INDEX_KEEP_DAYS, PROPOSAL_MAX_COMPANIES, PROPOSAL_MAX_DEALS, PROPOSAL_SHOWN_AFTER_DAYS, PROPOSAL_TEXT_MAX,
+  proposalInputSchema, proposedCompanySchema, proposedDealSchema, targetOf, type ProposalInput,
 } from './input';
 
 const fourC = (over: Record<string, unknown> = {}) => ({
@@ -13,12 +13,49 @@ const partners = (n: number) => ({
   kind: 'partners', marketId: 'm_abcdefghij', hypothesisId: null, reason: 'A web search',
   companies: Array.from({ length: n }, (_, i) => ({ company: `Company ${i}` })),
 });
+const deals = (n: number) => ({
+  kind: 'deals', partnerId: 'p_abc123', reason: 'Read from Pipedrive',
+  deals: Array.from({ length: n }, (_, i) => ({ customer: `Customer ${i}` })),
+});
 const ok = (input: unknown) => proposalInputSchema.safeParse(input).success;
 
 describe('the proposal constants', () => {
   it('are the spec values', () => {
     expect([PROPOSAL_EXPIRES_DAYS, PROPOSAL_SHOWN_AFTER_DAYS, PROPOSAL_INDEX_KEEP_DAYS]).toEqual([30, 30, 90]);
     expect([PROPOSAL_TEXT_MAX, PROPOSAL_MAX_COMPANIES]).toEqual([2000, 50]);
+    // Ruling 1: a replacement writes the old and the new rows of the Partners file.
+    expect(PROPOSAL_MAX_DEALS).toBe(50);
+  });
+});
+
+describe('a deals proposal', () => {
+  it('takes 1 to 50 deals of one partner type, each with its customer, and a reason; nothing else', () => {
+    expect(ok(deals(1))).toBe(true);
+    expect(ok(deals(50))).toBe(true);
+    expect(ok(deals(51))).toBe(false);
+    expect(ok(deals(0))).toBe(false);
+    expect(ok({ ...deals(1), reason: ' ' })).toBe(false);
+    expect(ok({ ...deals(1), expectedUpdatedAt: null })).toBe(false);
+    expect(ok({ ...deals(1), partnerId: undefined })).toBe(false);
+    expect(ok({ ...deals(1), deals: [{ customer: 'Contoso', stage: 'demo' }] })).toBe(false);
+  });
+
+  it('needs the customer; the paste’s other columns are text, empty when not given, each at most 2,000 characters', () => {
+    expect(proposedDealSchema.parse({ customer: 'Contoso' })).toEqual({
+      customer: 'Contoso', customerWebsite: '', deal: '', value: '', status: '', closedOn: '', broughtBy: '', ourOwner: '', nextStep: '',
+    });
+    expect(proposedDealSchema.parse({
+      customer: 'Contoso', customerWebsite: 'contoso.example', deal: 'Rollout', value: '12,000', status: 'Won', closedOn: '2026-10-31',
+      broughtBy: 'Us', ourOwner: 'Ruth', nextStep: 'Kick-off',
+    })).toMatchObject({ value: '12,000', status: 'Won', broughtBy: 'Us' });
+    expect(proposedDealSchema.safeParse({ customer: ' ' }).success).toBe(false);
+    expect(proposedDealSchema.safeParse({ customer: 'Contoso', value: 12000 }).success).toBe(false);
+    expect(proposedDealSchema.safeParse({ customer: 'Contoso', nextStep: 'a'.repeat(2001) }).success).toBe(false);
+  });
+
+  it('is about the partner type and its account, so one agent’s proposal per partner is replaced', () => {
+    const book = sampleBook({ partners: [aPartner()] });
+    expect(targetOf(proposalInputSchema.parse(deals(1)), book)).toEqual({ accountId: 'a_abc123', partnerId: 'p_abc123', marketId: null, hypothesisId: null });
   });
 });
 

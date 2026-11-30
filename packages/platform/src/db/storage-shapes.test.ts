@@ -42,7 +42,8 @@ describe('the proposal index', () => {
     });
     expect(shape(events)).toMatchObject({ proposal_id: 'text' });
     // The codes are the core lists: a TypeScript enum on a text column.
-    expect(proposals.kind.enumValues).toEqual(['fourC', 'stage', 'close', 'signed', 'partners', 'hypothesisStatus', 'marketStatus']);
+    // Deals (Task 8) need no migration: the column has no CHECK.
+    expect(proposals.kind.enumValues).toEqual(['fourC', 'stage', 'close', 'signed', 'partners', 'hypothesisStatus', 'marketStatus', 'deals']);
     expect(proposals.status.enumValues).toEqual(['waiting', 'accepted', 'partly_accepted', 'rejected', 'withdrawn', 'replaced', 'expired']);
     expect(proposals.makerKind.enumValues).toEqual(['app', 'key']);
   });
