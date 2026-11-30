@@ -162,6 +162,29 @@ describe('the app’s words', () => {
     expect(COPY.CRM_MATCH_PARTNERS).toBe('Match the partners');
   });
 
+  it('words the Overview’s block of the CRM’s numbers', () => {
+    const crm = CRM_NAMES.hubspot;
+    expect(COPY.OVERVIEW_CRM_TITLE(crm)).toBe('In HubSpot');
+    expect(COPY.OVERVIEW_CRM_TITLE(CRM_NAMES.twenty)).toBe('In Twenty');
+    expect(COPY.OVERVIEW_CRM_WON(crm)).toBe('Won in HubSpot');
+    expect(COPY.OVERVIEW_CRM_OPEN(crm)).toBe('Open in HubSpot today');
+    expect(COPY.OVERVIEW_CRM_BY_PARTNER).toBe('Brought by partners');
+    expect(COPY.OVERVIEW_CRM_BY_US).toBe('Brought by us, with a partner');
+    expect(COPY.OVERVIEW_CRM_NOT_SET).toBe('Not set yet');
+    expect([COPY.OVERVIEW_CRM_DEALS, COPY.OVERVIEW_CRM_VALUE, COPY.OVERVIEW_CRM_SHARE]).toEqual(['Deals', 'Value', 'Share']);
+    expect(COPY.OVERVIEW_CRM_READ_AT('06:12')).toBe('totals of 06:12');
+    expect(COPY.OVERVIEW_CRM_READ_AT('29 Nov, 06:12')).toBe('totals of 29 Nov, 06:12');
+    expect(COPY.OVERVIEW_CRM_READING(crm)).toBe('Reading HubSpot…');
+    expect(COPY.OVERVIEW_CRM_FAILED(crm, '06:12')).toBe('HubSpot couldn’t be read; these are the totals of 06:12.');
+    expect(COPY.OVERVIEW_CRM_FIRST(crm)).toBe('PartnerStandard Desk reads HubSpot’s totals now.');
+    expect(COPY.OVERVIEW_CRM_OTHER_CURRENCY(1)).toBe('1 deal in another currency is left out of the values.');
+    expect(COPY.OVERVIEW_CRM_OTHER_CURRENCY(3)).toBe('3 deals in other currencies are left out of the values.');
+    expect(COPY.OVERVIEW_CRM_UNDATED(crm, 1)).toBe('1 won deal in HubSpot has no close date yet and is left out.');
+    expect(COPY.OVERVIEW_CRM_UNDATED(crm, 4)).toBe('4 won deals in HubSpot have no close date yet and are left out.');
+    expect(COPY.OVERVIEW_CRM_UNDER_ONE).toBe('under 1%');
+    expect(COPY.OVERVIEW_CRM_CONNECT).toBe('Connect your CRM to see the share partners bring.');
+  });
+
   it('says why Desk can’t write a deal to the CRM', () => {
     expect(COPY.CRM_IN_TRASH(CRM_NAMES.twenty, 'northwind.example'))
       .toBe('Twenty has a company with the website northwind.example in its trash. Restore it there or delete it for good, then try again.');

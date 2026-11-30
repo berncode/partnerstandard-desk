@@ -17,7 +17,7 @@ vi.mock('@/server/runtime', () => ({
 
 const {
   crmCreateDealAction, crmCustomerMatchesAction, crmEarlierDealsAction, crmLinkDealAction, crmPickTypeAction, crmReadNow, dealAdd, dealChange, dealFlowSet,
-  dealRemove, dealsImport, dealsRead, dealsRecreate,
+  dealRemove, dealsImport, dealsRead, dealsRecreate, overviewTotalsNow,
 } = await import('./deals');
 
 const anna: Actor = { kind: 'owner', userId: 'u_anna', displayName: 'Anna' };
@@ -250,6 +250,29 @@ describe('the CRM on the Deals page', () => {
     expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals').map((r) => r.crmId)).toEqual([
       'open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28',
     ]);
+  });
+
+  it('overviewTotalsNow reads the CRM’s totals for the Overview, never forced: fresh totals are not read again', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    const saved = await connect(false);
+    expect(await overviewTotalsNow()).toMatchObject({ ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING });
+    await state.deps.crmConnections.markMatched(saved.id, '2026-11-27T09:00:00.000Z');
+    const totals = vi.spyOn(state.deps.fakeCrms.twenty, 'totals');
+    const sync = vi.spyOn(state.deps.fakeCrms.twenty, 'changedSince');
+    expect(await overviewTotalsNow()).toEqual({ ok: true, read: true });
+    expect(totals).toHaveBeenCalledTimes(1);
+    // Only the totals: no read of the deals.
+    expect(sync).not.toHaveBeenCalled();
+    const read = await state.deps.dealBooks.read({ fileId: (await state.deps.directory.dealBook(COMPANY))!.fileId });
+    expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals').map((r) => r.crmId)).toEqual([
+      'open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28',
+    ]);
+    // Read again at the same moment: fresh even by Twenty's limit of 0, and not forced, so the CRM isn't asked.
+    expect(await overviewTotalsNow()).toEqual({ ok: true, read: false });
+    expect(totals).toHaveBeenCalledTimes(1);
+    state.session = null;
+    expect(await overviewTotalsNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 
   it('the read on opening a page reads the totals too when it runs the day’s full pass, at most once a day (Ruling U)', async () => {

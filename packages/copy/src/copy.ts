@@ -964,6 +964,37 @@ export const COPY = {
   /** A sum in Plan against result, named by its row and column and by the reviews it opens. */
   OVERVIEW_SUM: (row: string, column: string, value: string, reviews: number) =>
     `${row}, ${column}: ${value}, from ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
+  /**
+   * The block of the connected CRM's numbers beside Deals (design "The Overview, with a CRM connected"): its title, its
+   * two totals and their partner lines by who brought them, and the table's columns. `crm`: the CRM's name (`CRM_NAMES`).
+   */
+  OVERVIEW_CRM_TITLE: (crm: string) => `In ${crm}`,
+  OVERVIEW_CRM_WON: (crm: string) => `Won in ${crm}`,
+  OVERVIEW_CRM_OPEN: (crm: string) => `Open in ${crm} today`,
+  OVERVIEW_CRM_BY_PARTNER: 'Brought by partners',
+  OVERVIEW_CRM_BY_US: 'Brought by us, with a partner',
+  OVERVIEW_CRM_NOT_SET: 'Not set yet',
+  OVERVIEW_CRM_DEALS: 'Deals',
+  OVERVIEW_CRM_VALUE: 'Value',
+  OVERVIEW_CRM_SHARE: 'Share',
+  /** Beside the block's title: when the totals were read, a time today ("06:12"), else with its day ("29 Nov, 06:12"). */
+  OVERVIEW_CRM_READ_AT: (when: string) => `totals of ${when}`,
+  /** While the Overview reads the CRM's totals in the background; the kept totals show meanwhile. */
+  OVERVIEW_CRM_READING: (crm: string) => `Reading ${crm}…`,
+  OVERVIEW_CRM_FAILED: (crm: string, when: string) => `${crm} couldn’t be read; these are the totals of ${when}.`,
+  /** No totals kept yet. */
+  OVERVIEW_CRM_FIRST: (crm: string) => `PartnerStandard Desk reads ${crm}’s totals now.`,
+  OVERVIEW_CRM_OTHER_CURRENCY: (n: number) => (n === 1
+    ? '1 deal in another currency is left out of the values.'
+    : `${n} deals in other currencies are left out of the values.`),
+  /** Under Won (Ruling 5): the CRM's won deals with no close date, or a later one, counted in no total. */
+  OVERVIEW_CRM_UNDATED: (crm: string, n: number) => (n === 1
+    ? `1 won deal in ${crm} has no close date yet and is left out.`
+    : `${n} won deals in ${crm} have no close date yet and are left out.`),
+  /** A share above 0 and below 1% (rounded, it would read 0%). */
+  OVERVIEW_CRM_UNDER_ONE: 'under 1%',
+  /** Without a connected CRM: the one line, a link to Settings, CRM. */
+  OVERVIEW_CRM_CONNECT: 'Connect your CRM to see the share partners bring.',
 
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
   NAME_YOUR_COMPANY: 'Name your company',

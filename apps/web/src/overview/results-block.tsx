@@ -38,7 +38,7 @@ function ResultRow({ line, read }: { line: ResultLine; read: OverviewRead }) {
  * [builder's call] The line "Reached the target for deals won" is itself the number that opens the reviews that reached
  * it, as "reviews held" is, rather than a second number with no words of its own. Costs if wrong: one button.
  */
-export function ResultsBlock({ read, titles }: { read: OverviewRead; titles: ReadonlyMap<string, string> }) {
+export function ResultsBlock({ read, titles, className }: { read: OverviewRead; titles: ReadonlyMap<string, string>; className?: string }) {
   const { results, unread } = read.overview;
   const held = COPY.OVERVIEW_REVIEWS_HELD(read.overview.range.period, results.reviews.length);
   const reachedLine = COPY.OVERVIEW_REACHED(results.reached.reached.length, results.reached.of.length);
@@ -48,7 +48,7 @@ export function ResultsBlock({ read, titles }: { read: OverviewRead; titles: Rea
   const withLines = results.byProgram.filter((g) => g.lines.length > 0);
   const groups = withLines.length >= 2 ? withLines : [];
   return (
-    <Block title={COPY.OVERVIEW_RESULTS}
+    <Block title={COPY.OVERVIEW_RESULTS} className={className}
       aside={results.reviews.length > 0 && <CountButton {...heldList.opener('held')} label={held} className="text-sm">{held}</CountButton>}>
       {heldList.shown && <ShortList id={heldList.listId} list={heldList.shown} read={read} className="mb-2" />}
       {results.reviews.length === 0 ? <p className={EMPTY}>{COPY.OVERVIEW_NO_REVIEWS}</p> : results.lines.length > 0 && (

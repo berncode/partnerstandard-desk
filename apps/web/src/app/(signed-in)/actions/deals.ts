@@ -1,8 +1,8 @@
 'use server';
 
 import {
-  addDeal, changeDeal, crmCreateDeal, crmCustomerMatches, crmEarlierDeals, crmLinkDeal, crmPickType, crmSync, importDeals, invalid, readDeals,
-  recreateDealBook, removeDeal, setDealFlow, type CustomerMatches,
+  addDeal, changeDeal, crmCreateDeal, crmCustomerMatches, crmEarlierDeals, crmLinkDeal, crmPickType, crmSync, crmTotals, importDeals, invalid,
+  readDeals, recreateDealBook, removeDeal, setDealFlow, type CustomerMatches,
 } from '@partner-desk/commands';
 import type { Currency, Deal, DealBook, DealFlow, Registration, RegistrationRules } from '@partner-desk/core';
 import type { RowIssue, Snapshot } from '@partner-desk/storage';
@@ -146,6 +146,15 @@ export async function crmReadNow(input?: unknown): Promise<RemoteOutcome<{ chang
     const totals = parsed.data.totals === true ? { totals: true } : {};
     return done(await crmSync(deps, actor, { companyId: await companyId(), choices: true, ...totals }));
   });
+}
+
+/**
+ * Reads the connected CRM's totals into the Deals file for the Overview's block (no input): its read when the Overview
+ * opens and finds them stale. Never forced: the command reads nothing (`read: false`) when they are fresh, or when another
+ * read wrote them while this one waited (Ruling S). Only the totals: the deals are read by Deals and the job.
+ */
+export async function overviewTotalsNow(): Promise<RemoteOutcome<{ read: boolean }>> {
+  return asOwner(async ({ deps, actor, companyId }) => done(await crmTotals(deps, actor, { companyId: await companyId() })));
 }
 
 /**

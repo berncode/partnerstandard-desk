@@ -2,12 +2,19 @@
 // command answers it (the numbers and checks from core, and the names of every partner and deal).
 import type { OverviewRead } from '@partner-desk/commands';
 import {
-  overviewOf, type Deal, type DealBook, type MarketLink, type OverviewInput, type OverviewMarket, type OverviewPeriod, type OverviewProgram,
-  type OverviewReview, type Partner, type PartnerAccount,
+  overviewOf, type CrmRow, type CrmTotal, type Deal, type DealBook, type MarketLink, type OverviewInput, type OverviewMarket, type OverviewPeriod,
+  type OverviewProgram, type OverviewReview, type Partner, type PartnerAccount,
 } from '@partner-desk/core';
 import { anAccount, aPartner, makeReviewNumber, marketLink, sampleBook } from '@partner-desk/core/test-builders';
+import type { OverviewClock, ReadTotals } from './crm-block';
 
 export const TODAY = '2026-11-28';
+/** The owner's time zone and the time of the page's read, as the loader gives them: 06:20 in Berlin on TODAY. */
+export const CLOCK: OverviewClock = { timeZone: 'Europe/Berlin', now: '2026-11-28T05:20:00.000Z' };
+/** A read of the CRM's totals that finds them fresh: what the Overview's tests pass when nothing is to read. */
+export const noRead: ReadTotals = async () => ({ ok: true, read: false });
+/** What the page gives the Overview besides its read. */
+export const PAGE = { clock: CLOCK, readTotals: noRead };
 
 export interface Row { account: PartnerAccount; partner: Partner }
 export const company = (id: string, name: string, over: Partial<Partner> = {}): Row => ({
@@ -42,6 +49,51 @@ export function build({ rows = [], links = [], ...over }: { rows?: Row[]; links?
     dealsCurrency: 'EUR',
     canRefresh: false,
   };
+}
+
+/** HubSpot connected and matched, as the command gives it: its limit 15 minutes, the Overview read at `CLOCK.now`. */
+export const HUBSPOT: NonNullable<OverviewInput['crm']> = { name: 'HubSpot', freshMs: 15 * 60_000, now: CLOCK.now, refused: false };
+/** When the sample's totals were read: 06:12 in Berlin on TODAY, 8 minutes before the page. */
+export const READ_AT = '2026-11-28T05:12:00.000Z';
+/** This quarter on TODAY, as the totals rows name its won deals. */
+export const QUARTER = 'won:2026-10-01:2026-11-28';
+
+/** What one read of the CRM's totals keeps on the Deals file's CRM tab (Ruling 2): open today, undated, won per range. */
+export function totalsRows(open: CrmTotal, undated: number, won: Record<string, CrmTotal>, readAt = READ_AT): CrmRow[] {
+  const row = (n: number, crmId: string, desk: object): CrmRow => ({
+    id: `cr_tot${String(n).padStart(3, '0')}`, kind: 'totals', crmId, crmName: '', desk: JSON.stringify(desk), updatedAt: readAt, updatedBy: 'From HubSpot',
+  });
+  return [row(1, 'open', open), row(2, 'undated', { deals: undated }), ...Object.entries(won).map(([key, total], i) => row(3 + i, key, total))];
+}
+
+/** `values.length` deals of Contoso and Fabrikam in turn, each in the CRM, with those values. */
+const inCrm = (key: string, values: number[], over: Partial<Deal>): Deal[] =>
+  values.map((value, i) => deal(`d_${key}${String(i + 1).padStart(2, '0')}`, i % 2 === 0 ? 'p_c' : 'p_f', { value, crmId: `c_${key}${i + 1}`, customer: `Customer ${key}${i + 1}`, ...over }));
+const times = (n: number, value: number): number[] => Array.from({ length: n }, () => value);
+
+/**
+ * The design's sample (design "The Overview, with a CRM connected"): HubSpot's 65 won deals this quarter worth 1,100,000
+ * and 140 open worth 3,200,000, read at 06:12; Desk's deals in HubSpot beside them, 12 won and 30 open brought by
+ * partners, 5 and 11 by us, 3 and 4 not set yet. 3 of HubSpot's deals are in another currency, 3 won ones have no close
+ * date. `crm` changes the connection (a later page, a refused key), `totals` the kept rows, `extra` adds deals.
+ */
+export function crmSample({ crm = {}, totals, extra = [], ...over }: {
+  crm?: Partial<NonNullable<OverviewInput['crm']>>; totals?: CrmRow[]; extra?: Deal[];
+} & Omit<Partial<OverviewInput>, 'crm' | 'deals'> = {}): OverviewRead {
+  const won = { status: 'won' as const, closedOn: '2026-11-02' };
+  const deals = [
+    ...inCrm('wp', times(12, 20000), { ...won, broughtBy: 'partner' }),
+    ...inCrm('wu', times(5, 18000), { ...won, broughtBy: 'us' }),
+    ...inCrm('wn', [20000, 10000, 10000], { ...won, broughtBy: 'unset' }),
+    ...inCrm('op', [...times(29, 20000), 30000], { broughtBy: 'partner' }),
+    ...inCrm('ou', [...times(10, 13000), 20000], { broughtBy: 'us' }),
+    ...inCrm('on', times(4, 15000), { broughtBy: 'unset' }),
+    ...extra,
+  ];
+  const kept = totals ?? totalsRows({ deals: 140, value: 3200000, otherCurrency: 1 }, 3, { [QUARTER]: { deals: 65, value: 1100000, otherCurrency: 2 } });
+  return build({
+    rows: [signed('c', 'Contoso'), signed('f', 'Fabrikam')], deals: { ...dealBook(deals), crm: kept }, crm: { ...HUBSPOT, ...crm }, ...over,
+  });
 }
 
 export const DACH: OverviewMarket = {
