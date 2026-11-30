@@ -5,10 +5,17 @@ import { z } from 'zod';
 import type { CrmRow } from '../deals/crm-rows';
 import { DEAL_STAGES, type DealBook } from '../deals/types';
 import { isValidIsoDate } from '../maps/dates';
-import type { PeriodRange } from '../overview/period';
+import { OVERVIEW_PERIODS, periodRange, type PeriodRange } from '../overview/period';
 import type { IsoDate, IsoDateTime } from '../partners/types';
-import { pipelineOf, type CrmTotal, type CrmTotals, type CrmTotalsQuery } from './contract';
+import { pipelineOf, type CrmKind, type CrmTotal, type CrmTotals, type CrmTotalsQuery } from './contract';
 import { pipelineMatchOf, stageMatchOf } from './matches';
+
+/**
+ * How long each CRM's totals stay fresh, in milliseconds (Ruling P): Twenty adds up its deals itself, so a read is
+ * cheap and never kept for later (0, Ruling G); HubSpot pages through them, so 15 minutes. The one source: the
+ * adapters' `traits.totalsFreshMs`, the totals read, and the Overview, which a team member reads with no key.
+ */
+export const CRM_TOTALS_FRESH_MS: Record<CrmKind, number> = { twenty: 0, hubspot: 15 * 60_000 };
 
 /** Which total a `totals` row holds, by its `crmId`: the open deals today, the undated won ones, or won in a range. */
 const OPEN = 'open';
@@ -115,6 +122,17 @@ export function keptTotalsOf(book: DealBook): KeptTotals {
     }
   }
   return kept;
+}
+
+/**
+ * Whether kept totals need no read: they hold the won deals of each of today's periods (`OVERVIEW_PERIODS`), the open
+ * deals and the undated ones, read no longer than `freshMs` before `now`. A time that can't be read is as old as none.
+ */
+export function totalsFresh(kept: KeptTotals, input: { today: IsoDate; now: IsoDateTime; freshMs: number }): boolean {
+  const covered = kept.open !== null && kept.undated !== null
+    && OVERVIEW_PERIODS.every((period) => kept.won[rangeKey(periodRange(period, input.today))] !== undefined);
+  const age = kept.readAt === null ? Number.NaN : Date.parse(input.now) - Date.parse(kept.readAt);
+  return covered && age <= input.freshMs;
 }
 
 /** Puts a row's total into `kept`, unless it has that total already or can't read the row; whether it did. */

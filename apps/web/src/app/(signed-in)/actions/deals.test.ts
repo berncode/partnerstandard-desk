@@ -231,6 +231,21 @@ describe('the CRM on the Deals page', () => {
     expect(await crmReadNow()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 
+  it('crmReadNow reads the CRM’s totals too, for the Overview (Ruling E)', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    const saved = await connect();
+    // The full pass ran just now: only Read now asks for the totals.
+    await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: TEST_NOW, full: true });
+    const totals = vi.spyOn(state.deps.fakeCrms.twenty, 'totals');
+    expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    expect(totals).toHaveBeenCalledTimes(1);
+    const read = await state.deps.dealBooks.read({ fileId: (await state.deps.directory.dealBook(COMPANY))!.fileId });
+    expect(read.ok && read.snapshot.value.crm.filter((r) => r.kind === 'totals').map((r) => r.crmId)).toEqual([
+      'open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28',
+    ]);
+  });
+
   it('crmReadNow puts a partner added in Desk into HubSpot at once, not only with the daily pass (Ruling 4)', async () => {
     await partnerType('reseller');
     expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'hubspot', key: 'pat-eu1-key-1234' })).ok).toBe(true);

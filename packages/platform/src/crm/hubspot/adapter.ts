@@ -5,8 +5,8 @@
 // goes into no answer and no message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
-  companyKey, domainOf, pipelineOf, pipelineStageValue, putChoices, sameChoices, sameFieldLabel, type CrmAdapter, type CrmChoice, type CrmCompany,
-  type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError, type CrmFailure, type CrmPipeline, type CrmResult, type CrmSetup,
+  companyKey, CRM_TOTALS_FRESH_MS, domainOf, pipelineOf, pipelineStageValue, putChoices, sameChoices, sameFieldLabel, type CrmAdapter,
+  type CrmChoice, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError, type CrmFailure, type CrmPipeline, type CrmResult, type CrmSetup,
   type CrmStage, type CrmTotal, type IsoDate,
 } from '@partner-desk/core';
 import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
@@ -880,8 +880,8 @@ export function createHubSpotAdapter(options: HubSpotOptions): CrmAdapter {
     kind: 'hubspot',
     // A deal names its partner by a choice; HubSpot's search never shows a deleted deal, and takes a second company with
     // one domain (live check). It counts in one search but sums only by paging through deals: its totals stay fresh 15
-    // minutes (live check).
-    traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 15 * 60_000 },
+    // minutes (live check), core's one limit (Ruling P).
+    traits: { partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: CRM_TOTALS_FRESH_MS.hubspot },
     choices,
 
     /** The account's currencies, read once with the account (Ruling 11): asked before anything is written (Ruling 33). */

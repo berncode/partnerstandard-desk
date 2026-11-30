@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
-import type { CrmAdapter, CrmChoice, CrmCursor, CrmDeal, CrmResult, CrmTotals, CrmTotalsQuery } from '@partner-desk/core';
+import { CRM_TOTALS_FRESH_MS, type CrmAdapter, type CrmChoice, type CrmCursor, type CrmDeal, type CrmResult, type CrmTotals, type CrmTotalsQuery } from '@partner-desk/core';
 import { runCrmContract } from '@partner-desk/core/crm-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHubSpotAdapter, type HubSpotOptions } from './adapter';
@@ -146,6 +146,8 @@ describe('the HubSpot adapter', () => {
     expect(adapter.dealUrl('19')).toBe(`${HOME}/record/0-3/19`);
     expect(adapter.kind).toBe('hubspot');
     expect(adapter.traits).toEqual({ partners: 'choices', trashInChanges: false, uniqueWebsites: false, totalsFreshMs: 15 * 60_000 });
+    // The one limit the Overview reads too, with no key (Ruling P).
+    expect(adapter.traits.totalsFreshMs).toBe(CRM_TOTALS_FRESH_MS.hubspot);
     // The key's rights from its own body, the only place it goes besides the header.
     expect(seen.find((s) => s.call === TOKEN_INFO)?.body).toEqual({ tokenKey: 'replay-key' });
 

@@ -40,6 +40,7 @@ export function build({ rows = [], links = [], ...over }: { rows?: Row[]; links?
     partners: Object.fromEntries(rows.map((r) => [r.partner.id, { accountId: r.account.id, company: r.account.company, partnerType: r.partner.partnerType }])),
     deals: Object.fromEntries((input.deals?.deals ?? []).map((d) => [d.id, { customer: d.customer, name: d.name, partnerId: d.partnerId, value: d.value }])),
     dealsCurrency: 'EUR',
+    canRefresh: false,
   };
 }
 

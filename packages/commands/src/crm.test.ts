@@ -4,6 +4,7 @@ import { COPY } from '@partner-desk/copy';
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from './actor';
 import { crmCandidates, crmConnect, crmDisconnect, crmMatch, crmPickType, crmSearchCompanies, crmSetUp, crmStatus, crmSync, CRM_PAGE } from './crm';
+import { crmTotals } from './crm-totals';
 import { addDeal, changeDeal, removeDeal } from './deals';
 import { changePartner, readPartners } from './partners';
 import { FORBIDDEN } from './result';
@@ -527,6 +528,64 @@ describe('crmSync', () => {
     expect(ids.mock.lastCall![0]).toBe(given);
   });
 
+  it('Read now reads the totals too', async () => {
+    const w = await connected();
+    const pages = vi.spyOn(w.crm, 'changedSince');
+    const totals = vi.spyOn(w.crm, 'totals');
+    // The job's read with nothing new, before the full pass is due: no totals.
+    value(await crmSync(w.deps, owner, { companyId }));
+    expect(totals).not.toHaveBeenCalled();
+
+    // Read now (Ruling E): the change read, then the totals, forced, within what is left of the same 25 seconds.
+    value(await crmTotals(w.deps, owner, { companyId }));
+    totals.mockClear();
+    expect(await crmSync(w.deps, owner, { companyId, totals: true })).toEqual({ ok: true, value: { changed: 0, more: false } });
+    expect(totals).toHaveBeenCalledTimes(1);
+    expect(totals.mock.lastCall![1]).toBe(pages.mock.lastCall![2]);
+    expect(totals.mock.lastCall![1]!.until).toBe(Date.parse(TEST_NOW) + 25_000);
+    const rows = (await bookOf(w)).crm.filter((r) => r.kind === 'totals');
+    expect(rows.map((r) => r.crmId)).toEqual(['open', 'undated', 'won:2026-10-01:2026-10-28', 'won:2026-07-01:2026-09-30', 'won:2025-10-29:2026-10-28']);
+    expect(w.deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([['crm.totals', [connection(w).id]], ['crm.totals', [connection(w).id]]]);
+
+    // A totals read that fails leaves the change read's answer as it is: the failure is logged, by ids and its code.
+    const logged: Array<[string, Record<string, string>]> = [];
+    w.deps.log = (event, ids) => { logged.push([event, ids]); };
+    await w.crm.update('opp-2', { stage: 'SCREENING' });
+    totals.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'SECRET slow' });
+    expect(await crmSync(w.deps, owner, { companyId, totals: true })).toEqual({ ok: true, value: { changed: 1, more: false } });
+    expect(logged).toEqual([['crm_totals_failed', { connectionId: connection(w).id, error: 'unavailable' }]]);
+    expect(await crmSync(w.deps, owner, { companyId, totals: 'yes' })).toMatchObject({ ok: false, error: 'invalid' });
+  });
+
+  it('the daily full pass reads the totals', async () => {
+    const w = await connected();
+    const totals = vi.spyOn(w.crm, 'totals');
+    const nextDay = { ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' };
+    // The job: its budget's clock, and a totals read of 25 seconds of its own after the change read, within the run's.
+    let now = 1_000;
+    const budget = { until: 1_000_000, now: () => now };
+    expect(await crmSync(nextDay, owner, { companyId }, budget)).toEqual({ ok: true, value: { changed: 0, more: false } });
+    expect(connection(w).lastFullAt).toBe('2026-10-29T10:00:00.000Z');
+    expect(totals).toHaveBeenCalledTimes(1);
+    const given = totals.mock.lastCall![1]!;
+    expect(given.until).toBe(26_000);
+    now = 2_000;
+    expect(given.now!()).toBe(2_000);
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'totals').map((r) => [r.crmId, r.updatedAt])).toEqual([
+      ['open', '2026-10-29T10:00:00.000Z'], ['undated', '2026-10-29T10:00:00.000Z'], ['won:2026-10-01:2026-10-29', '2026-10-29T10:00:00.000Z'],
+      ['won:2026-07-01:2026-09-30', '2026-10-29T10:00:00.000Z'], ['won:2025-10-30:2026-10-29', '2026-10-29T10:00:00.000Z'],
+    ]);
+    expect(w.deps.events.events.map((e) => e.command)).toEqual(['crm.totals']);
+
+    // Never past the run's own budget: what is left of it, when that is less than 25 seconds.
+    value(await crmSync(w.deps, owner, { companyId, full: true }, { until: 9_000, now: () => 1_000 }));
+    expect(totals.mock.lastCall![1]!.until).toBe(9_000);
+    // A read that isn't the full pass reads no totals.
+    totals.mockClear();
+    value(await crmSync(w.deps, owner, { companyId }, budget));
+    expect(totals).not.toHaveBeenCalled();
+  });
+
   it('is refused before the stages are matched, and for an agent; never makes a Deals file for nothing', async () => {
     const w = await world();
     expect(await crmSync(w.deps, owner, { companyId })).toEqual({ ok: false, error: 'not_found', message: COPY.GONE });
@@ -936,6 +995,31 @@ describe('crmDisconnect and connecting again', () => {
     // Again: nothing more to do, and no second event.
     expect(await disconnect(w)).toEqual({ ok: true, value: null });
     expect(w.deps.events.events).toHaveLength(1);
+  });
+
+  it('Disconnect drops the totals', async () => {
+    const w = await connected();
+    value(await crmTotals(w.deps, owner, { companyId }));
+    const before = await bookOf(w);
+    expect(before.crm.filter((r) => r.kind === 'totals')).toHaveLength(5);
+    w.deps.events.events.length = 0;
+    expect(await disconnect(w)).toEqual({ ok: true, value: null });
+    // Every totals row goes; the match, the deals and the rest of the CRM tab stay for a reconnect.
+    const after = await bookOf(w);
+    expect(after.crm).toEqual(before.crm.filter((r) => r.kind !== 'totals'));
+    expect(after.deals).toEqual(before.deals);
+    // The one event it had.
+    expect(w.deps.events.events.map((e) => [e.command, e.fileId, e.entityIds])).toEqual([['crm.disconnect', '', [connection(w).id]]]);
+
+    // A Deals file that can't be written keeps them, logged: the CRM is disconnected all the same.
+    const c = await connected();
+    value(await crmTotals(c.deps, owner, { companyId }));
+    const logged: Array<[string, Record<string, string>]> = [];
+    c.deps.log = (event, ids) => { logged.push([event, ids]); };
+    c.deps.dealBooks.applyMany = async () => ({ ok: false, error: 'unavailable', message: 'SECRET down' });
+    expect(await disconnect(c)).toEqual({ ok: true, value: null });
+    expect(connection(c).status).toBe('off');
+    expect(logged).toEqual([['crm_totals_drop_failed', { connectionId: connection(c).id, error: 'unavailable' }]]);
   });
 
   it('is not found without a connection, and no agent runs it, at any level', async () => {

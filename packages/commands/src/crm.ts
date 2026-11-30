@@ -5,26 +5,27 @@
 // HubSpot's choices (crm-choices.ts) write to the CRM (deals are written there by crm-push.ts). Events and logs carry
 // ids only, never a key or a name.
 import {
-  crmProblems, DEAL_STAGES, newCompanyFacts, newId, pipelineMatchOf, pipelineOf, planCrmRead, proposePartner, proposeStageMatch,
-  stageMatchOf, type ChangeStamp, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmDeskStage,
+  crmProblems, DEAL_STAGES, newId, pipelineMatchOf, pipelineOf, planCrmRead, proposePartner, proposeStageMatch,
+  stageMatchOf, type CrmAdapter, type CrmChoice, type CrmCompany, type CrmDeadline, type CrmDeskStage,
   type CrmFailure, type CrmFieldPick, type CrmKind, type CrmPipeline, type CrmProblem, type CrmRow, type CrmSetup, type CrmStage,
   type DealBook, type DealBookChange, type IsoDateTime,
 } from '@partner-desk/core';
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
 import { z } from 'zod';
-import { can } from './access';
 import type { Actor } from './actor';
 import { bookOf, writePlan, type Written } from './crm-book';
 import { choiceCandidates, choiceMatch, deskChoicesOf, partnerStepOf, syncChoices, type PartnerStep } from './crm-choices';
 import type { CrmConnection } from './crm-connections';
 import {
-  connectedOf, CRM_COMMAND_BUDGET_MS, crmFailed, crmOf, deadlineIn, fromCrm, keyRefused, noCrm, NOT_CONNECTED, pastOf, type Connected,
+  connectedOf, CRM_COMMAND_BUDGET_MS, CRM_READ_BUDGET_MS, crmFailed, crmOf, crmStamp, currencyOf, deadlineIn, fromCrm, keyRefused, noCrm,
+  NOT_CONNECTED, pastOf, type Connected,
 } from './crm-shared';
+import { forgetTotals, readTotals } from './crm-totals';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
-import { fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
+import { invalid, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
 import { logQuietly, refused } from './shared';
 
 /**
@@ -63,8 +64,11 @@ const matchInput = z.object({
   pipelines: z.array(z.object({ crmId: crmIdInput, crmName: crmNameInput, forNew: z.boolean() }).strict()).max(100).optional(),
 }).strict();
 const pickInput = z.object({ companyId, crmDealId: crmIdInput, partnerId: z.string().min(1).max(64) }).strict();
-/** `choices`: update a choice CRM's choices with this read, whether the full pass is due or not (Ruling 4). */
-const syncInput = z.object({ companyId, full: z.boolean().optional(), choices: z.boolean().optional() }).strict();
+/**
+ * `choices`: update a choice CRM's choices with this read, whether the full pass is due or not (Ruling 4). `totals`: read
+ * the CRM's totals after it too, forced (Read now, Ruling E); the full pass reads them without being asked (Ruling 7).
+ */
+const syncInput = z.object({ companyId, full: z.boolean().optional(), choices: z.boolean().optional(), totals: z.boolean().optional() }).strict();
 const searchInput = z.object({ companyId, query: z.string().trim().min(2).max(100) }).strict();
 
 /** The CRM's link for a deal, with this in place of its id: the screens put the id there (Ruling H). */
@@ -75,10 +79,8 @@ const DEAL_ID_SLOT = '{id}';
  * waits past it (the adapter's deadline). The job gives its own, which keeps time for the files and the sends after it.
  */
 export type CrmBudget = CrmDeadline;
-/** A read's budget when the caller gives none: "Read now" and a pick. */
-export const CRM_READ_BUDGET_MS = 25_000;
-/** The one deadline of a command that asks the CRM (crm-shared.ts). */
-export { CRM_COMMAND_BUDGET_MS } from './crm-shared';
+/** A read's budget when the caller gives none, and the one deadline of a command that asks the CRM (crm-shared.ts). */
+export { CRM_COMMAND_BUDGET_MS, CRM_READ_BUDGET_MS } from './crm-shared';
 
 /** What Settings and the Deals page show of the connection. The key never: its last four characters only. */
 export interface CrmStatus {
@@ -172,14 +174,8 @@ function cleanAddress(text: string): string | null {
 /** The Deals file as it is now, and one write of a plan (crm-book.ts, Ruling 24). */
 export { bookOf, writePlan, type Written } from './crm-book';
 
-/** The company's currency, from Company facts: the starting one before the file is made; a file that can't be read fails. */
-export async function currencyOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; currency: string } | Failure> {
-  const entry = await deps.directory.companyFacts(company);
-  if (!entry) return { ok: true, currency: newCompanyFacts('').currency };
-  if (!isOwner(actor, entry) || !can(actor, 'companyFacts.read', entry)) return NOT_FOUND_FILE;
-  const read = await deps.companyFacts.read({ fileId: entry.fileId });
-  return read.ok ? { ok: true, currency: read.snapshot.value.currency } : fromStore(read);
-}
+/** The company's currency (crm-shared.ts), and the stamp of what a read writes. */
+export { crmStamp, currencyOf } from './crm-shared';
 
 /**
  * What a read plans with, beside the Deals file: the Partners file's rows, a row active when it is not at Exit and not
@@ -196,10 +192,8 @@ export async function readContext(deps: Deps, actor: Actor, company: string): Pr
   return { ok: true, partners, currency: currency.currency };
 }
 
-/** The stamp of what a read writes: its time, and "From Twenty" as the one who wrote it. Each new row gets a new id. */
-export const crmStamp = (at: IsoDateTime, crm: string): ChangeStamp => ({ now: at, actor: COPY.CRM_STAMP(crm), newId });
-
-type ReadOutcome = { changed: number; more: boolean; snapshot: Snapshot<DealBook> | null };
+/** full: the read made the full pass (the CRM listed every partner deal). */
+type ReadOutcome = { changed: number; more: boolean; snapshot: Snapshot<DealBook> | null; full: boolean };
 
 /**
  * How long a CRM's list of partner deals (`partnerDealIds`) may leave out a deal changed just now: HubSpot's search
@@ -245,7 +239,7 @@ async function readCrm(
   const at = deps.clock();
   const deadline = options.budget ?? deadlineIn(deps, CRM_READ_BUDGET_MS);
   const late = () => pastOf(deadline);
-  if (late()) return ok({ changed: 0, more: true, snapshot: null });
+  if (late()) return ok({ changed: 0, more: true, snapshot: null, full: false });
   const fullDue = options.full === true || connection.lastFullAt === null || Date.parse(at) - Date.parse(connection.lastFullAt) >= CRM_FULL_EVERY_MS;
 
   if (crm.choices !== undefined && options.choices !== 'done' && (options.choices === 'now' || fullDue)) {
@@ -255,7 +249,7 @@ async function readCrm(
     if (!synced.ok) logQuietly(deps, 'crm_choices_failed', { connectionId: connection.id, error: synced.error });
     // [builder's call] An update that took the whole budget leaves the page for the next read, as a read past its budget
     // does; the full pass stays due, so the job's next read updates them again. Costs if wrong: none known.
-    if (late()) return ok({ changed: 0, more: true, snapshot: null });
+    if (late()) return ok({ changed: 0, more: true, snapshot: null, full: false });
   }
 
   // Until the first walk is done, only the deals that name a partner (final review, B-I2): a CRM's old deals without one
@@ -309,6 +303,7 @@ async function readCrm(
   await deps.crmConnections.markRead(connection.id, { cursor, at, full: listed !== undefined, ...(walking && next === null ? { walked: true } : {}) });
   return ok({
     changed: written?.dealIds.length ?? 0, more: next !== null || deals.length >= CRM_PAGE || fullLeft, snapshot: written?.snapshot ?? null,
+    full: listed !== undefined,
   });
 }
 
@@ -481,9 +476,10 @@ async function reachHubSpot(
 /**
  * Disconnects the company's CRM (part 2, point 9): Desk stops reading it and empties the key, and keeps the connection's
  * id, match and cursor, so connecting again at the same address restores every link. Everything in the CRM stays as it
- * is, the field Partner too, and the deals stay on the list with their last values, changed in Desk again. A person's
- * only, never an agent's. Not found without the actor's own connection; already off, nothing more to do and no event.
- * Records `crm.disconnect` with the connection's id.
+ * is, the field Partner too, and the deals stay on the list with their last values, changed in Desk again. The CRM's
+ * totals leave the Deals file (`forgetTotals`, best effort). A person's only, never an agent's. Not found without the
+ * actor's own connection; already off, nothing more to do and no event. Records `crm.disconnect` with the connection's
+ * id, as before the totals.
  */
 export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: Deps, actor: Actor, input: unknown): Promise<CommandResult<null>> {
   const parsed = companyInput.safeParse(input);
@@ -495,6 +491,8 @@ export const crmDisconnect = ownCompanyOnly(async function crmDisconnect(deps: D
   if (!connection || connection.userId !== actor.userId) return NOT_CONNECTED;
   if (connection.status === 'off') return ok(null);
   await deps.crmConnections.disconnect(connection.id);
+  // The CRM's totals go with it (the design's "Disconnect removes them"), after the key, in the totals' lock (crm-totals.ts).
+  await forgetTotals(deps, actor, company, target.entry, connection.id);
   await record(deps, actor, 'crm.disconnect', '', [connection.id]);
   return ok(null);
 });
@@ -865,23 +863,38 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
  * Reads the CRM once (`readCrm`): the scheduled job every 15 minutes with its budget, "Read now", and a read after a
  * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock.
  * `choices`: a choice CRM's choices are updated with this read (Read now and the saves on Settings, Ruling 4); without
- * it, with the daily full pass only. Refused before the stages are matched and while the key is refused. Answers how
- * many deals changed, and whether more is waiting. Records `crm.sync` with the ids of the deals it changed, and
- * nothing when it changed none.
+ * it, with the daily full pass only. Then the CRM's totals (crm-totals.ts), forced, when asked (`totals`: Read now,
+ * within what is left of the read's budget) or after the full pass (the job's daily one: 25 seconds of its own, within
+ * the caller's budget, Ruling 7); never with the 15-minute reads. A totals read that fails leaves this answer as it is,
+ * logged by ids and its code (a refused key marks the connection). Refused before the stages are matched and while the
+ * key is refused. Answers how many deals changed, and whether more is waiting. Records `crm.sync` with the ids of the
+ * deals it changed, and nothing when it changed none; `crm.totals` with the totals.
  */
 export const crmSync = ownCompanyOnly(async function crmSync(
   deps: Deps, actor: Actor, input: unknown, budget?: CrmBudget,
 ): Promise<CommandResult<{ changed: number; more: boolean }>> {
   const parsed = syncInput.safeParse(input);
   if (!parsed.success) return invalid();
-  const { companyId: company, full, choices } = parsed.data;
+  const { companyId: company, full, choices, totals } = parsed.data;
   const target = await dealsEntry(deps, actor, company, 'crm.sync');
   if (!target.ok) return target;
   const connected = await connectedOf(deps, actor, company);
   if (!connected.ok) return connected;
   if (connected.connection.matchedAt === null) return { ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING };
+  const deadline = budget ?? deadlineIn(deps, CRM_READ_BUDGET_MS);
   const read = await readCrm(deps, actor, company, target.entry, connected, {
-    ...(full !== undefined ? { full } : {}), ...(choices === true ? { choices: 'now' as const } : {}), budget,
+    ...(full !== undefined ? { full } : {}), ...(choices === true ? { choices: 'now' as const } : {}), budget: deadline,
   });
-  return read.ok ? ok({ changed: read.value.changed, more: read.value.more }) : read;
+  if (!read.ok) return read;
+  if (totals === true || read.value.full) {
+    // Read now: what is left of its deadline. The job's full pass: 25 seconds of its own on the job's clock, never past
+    // the job's budget, which keeps time for the files and the sends after it.
+    const now = deadline.now ?? Date.now;
+    const own = budget === undefined ? deadline : { until: Math.min(budget.until, now() + CRM_READ_BUDGET_MS), now };
+    const out = target.entry === null ? NOT_FOUND_FILE : await readTotals(deps, actor, company, target.entry, connected, { force: true, deadline: own });
+    // [builder's call] The change read stands whatever the totals do: logged, ids and the code only. Costs if wrong: Read
+    // now says it read while the totals failed; the Overview shows their failure on its own read.
+    if (!out.ok) logQuietly(deps, 'crm_totals_failed', { connectionId: connected.connection.id, error: out.error });
+  }
+  return ok({ changed: read.value.changed, more: read.value.more });
 });

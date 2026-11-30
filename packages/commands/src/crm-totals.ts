@@ -1,0 +1,147 @@
+// The CRM's totals the Overview shows beside the partner deals (design "The Overview, with a CRM connected"): read from
+// the CRM with the owner's key and kept as `totals` rows on the Deals file's CRM tab (Ruling 2), only counts and sums,
+// never a CRM deal, never in our database. Read when the owner opens the Overview and they are stale (Ruling 3), with the
+// daily full pass and with Read now (Ruling 7, crm.ts), one read per company at a time (Ruling 4); Disconnect drops them.
+// Events carry ids only. Not exported from the package but `crmTotals`.
+import {
+  CRM_TOTALS_FRESH_MS, keptTotalsOf, localTime, newId, OVERVIEW_PERIODS, periodRange, totalsFresh, totalsQueryOf, totalsRowsOf,
+  type CrmDeadline, type DealBook, type DealBookChange, type TotalsRow,
+} from '@partner-desk/core';
+import { COPY } from '@partner-desk/copy';
+import { z } from 'zod';
+import type { Actor } from './actor';
+import { bookOf, writePlan } from './crm-book';
+import {
+  connectedOf, CRM_READ_BUDGET_MS, crmFailed, crmStamp, currencyOf, deadlineIn, fromCrm, NOT_CONNECTED, pastOf, type Connected,
+} from './crm-shared';
+import { dealsEntry, stampOf } from './deals';
+import type { Deps } from './deps';
+import { ownerTimeZone } from './map-shared';
+import { ownCompanyOnly } from './own-company';
+import { fromStore, invalid, NOT_FOUND_FILE, ok, record, type CommandResult } from './result';
+import { logQuietly } from './shared';
+
+const totalsInput = z.object({ companyId: z.string().regex(/^co_[0-9a-z]{10}$/), force: z.boolean().optional() }).strict();
+
+/** The lock scope (`DealBookStore.exclusive`) of every read and drop of the totals rows: one at a time per company. */
+const SCOPE = 'crm-totals';
+
+/**
+ * `work` while no other read or drop of this Deals file's totals runs (`DealBookStore.exclusive`, Ruling 4); a store
+ * without the lock runs it at once. The lock not had within its wait: the store's answer (busy), and `work` doesn't run.
+ */
+async function oneAtATime<T>(deps: Deps, fileId: string, work: () => Promise<CommandResult<T>>): Promise<CommandResult<T>> {
+  if (!deps.dealBooks.exclusive) return work();
+  const out = await deps.dealBooks.exclusive({ fileId }, SCOPE, work);
+  return out.ok ? out : fromStore(out);
+}
+
+/**
+ * Every totals row of `rows`, each in place of the kept row of its total (or a new one), and every other totals row
+ * dropped: another day's ranges, a second row of one total (Ruling N). Each row is put even when its numbers didn't
+ * change, so its time says when the totals were read.
+ */
+function keepTotals(book: DealBook, rows: TotalsRow[]): DealBookChange[] {
+  const old = book.crm.filter((row) => row.kind === 'totals');
+  const reused = new Set<string>();
+  const puts = rows.map((row): DealBookChange => {
+    const kept = old.find((o) => o.crmId === row.crmId && !reused.has(o.id));
+    if (kept) reused.add(kept.id);
+    return { kind: 'crmPut', row: { ...row, id: kept?.id ?? newId('crmRow'), kind: 'totals' } };
+  });
+  return [...old.filter((row) => !reused.has(row.id)).map((row): DealBookChange => ({ kind: 'crmDrop', id: row.id })), ...puts];
+}
+
+/** Every totals row dropped (Disconnect). */
+const dropTotals = (book: DealBook): DealBookChange[] =>
+  book.crm.filter((row) => row.kind === 'totals').map((row): DealBookChange => ({ kind: 'crmDrop', id: row.id }));
+
+/**
+ * One read of the CRM's totals into the Deals file, inside the `crm-totals` lock: the file read again there, then
+ * skipped (`read: false`) when another read wrote today's totals while this one waited (they changed since a look before
+ * the lock, or were read after this read began; forced or not: Review Focus 2), or, unless `force`, when they are fresh
+ * for each of today's periods (`totalsFresh`, by the CRM's one limit `CRM_TOTALS_FRESH_MS`, Ruling P). Else the connection is checked again (a Disconnect waited for
+ * meanwhile: nothing is asked, nothing written), and the CRM asked for today's three periods in the company's time zone
+ * and its currency (`currencyOf`, as the CRM's reads take it), within `deadline`; a deadline already past asks nothing.
+ * On success every totals row is put (`keepTotals`), dated when the CRM answered and written as the CRM, and
+ * `crm.totals` recorded with the connection's id. On a failure nothing is written and the failure is the answer: a
+ * refused key marks the connection (`crmFailed`), as every read does (Review Focus 5). For `crmTotals`, and for
+ * `crmSync`'s Read now and full pass, which reach the CRM already.
+ */
+export async function readTotals(
+  deps: Deps, actor: Actor, company: string, entry: { fileId: string }, connected: Connected,
+  options: { force: boolean; deadline: CrmDeadline },
+): Promise<CommandResult<{ read: boolean }>> {
+  const { connection, crm, name } = connected;
+  const started = deps.clock();
+  // The look before the lock (mostly the read cache's copy): the job dates its writes when its run began, so only a
+  // change seen while waiting tells its read from an older one. One that fails tells nothing.
+  const seen = await bookOf(deps, company, entry.fileId);
+  const seenAt = seen.ok ? keptTotalsOf(seen.snapshot.value).readAt : undefined;
+  return oneAtATime(deps, entry.fileId, async (): Promise<CommandResult<{ read: boolean }>> => {
+    const before = await bookOf(deps, company, entry.fileId);
+    if (!before.ok) return before;
+    const kept = keptTotalsOf(before.snapshot.value);
+    const now = deps.clock();
+    const today = localTime(new Date(now), await ownerTimeZone(deps, actor.userId)).date;
+    const fresh = totalsFresh(kept, { today, now, freshMs: CRM_TOTALS_FRESH_MS[connection.kind] });
+    // [builder's call] Totals of today's periods another read wrote while this one waited are as new as this one's would
+    // be, even when forced: two reads at once (two tabs, the job's full pass and Read now or an Overview open) reach the
+    // CRM once, Twenty's limit of 0 too. Costs if wrong: none known.
+    const covered = totalsFresh(kept, { today, now, freshMs: Number.POSITIVE_INFINITY });
+    const since = covered && kept.readAt !== null
+      && ((seenAt !== undefined && kept.readAt !== seenAt) || Date.parse(kept.readAt) > Date.parse(started));
+    if (since || (!options.force && fresh)) return ok({ read: false });
+
+    const current = await deps.crmConnections.forCompany(company);
+    if (current?.id !== connection.id || current.status !== 'active') return NOT_CONNECTED;
+    const currency = await currencyOf(deps, actor, company);
+    if (!currency.ok) return currency;
+    if (pastOf(options.deadline)) return fromCrm({ ok: false, error: 'unavailable', message: '' }, connection.kind);
+    const query = totalsQueryOf(before.snapshot.value, {
+      today, currency: currency.currency, ranges: OVERVIEW_PERIODS.map((period) => periodRange(period, today)),
+    });
+    const totals = await crm.totals(query, options.deadline);
+    if (!totals.ok) return crmFailed(deps, connection, totals);
+    const rows = totalsRowsOf(totals.value, query);
+    const written = await writePlan(deps, actor, company, entry, (book) => keepTotals(book, rows), crmStamp(deps.clock(), name));
+    if (!written.ok) return written;
+    if (written.wrote) await record(deps, actor, 'crm.totals', entry.fileId, [connection.id]);
+    return ok({ read: true });
+  });
+}
+
+/**
+ * Reads the CRM's totals into the Deals file (`readTotals`): the Overview's background read when the owner opens it and
+ * they are stale (`force` not set), and a read when asked (`force`). Within `budget`, else 25 seconds on the commands'
+ * clock. A person's, never an agent's (the key is the owner's, Ruling 3); refused before the stages are matched, while
+ * the key is refused, and without the Deals file the match made. Answers whether it read the CRM.
+ */
+export const crmTotals = ownCompanyOnly(async function crmTotals(
+  deps: Deps, actor: Actor, input: unknown, budget?: CrmDeadline,
+): Promise<CommandResult<{ read: boolean }>> {
+  const parsed = totalsInput.safeParse(input);
+  if (!parsed.success) return invalid();
+  const { companyId: company, force = false } = parsed.data;
+  const target = await dealsEntry(deps, actor, company, 'crm.totals');
+  if (!target.ok) return target;
+  const connected = await connectedOf(deps, actor, company);
+  if (!connected.ok) return connected;
+  if (connected.connection.matchedAt === null) return { ok: false, error: 'invalid', message: COPY.CRM_STAGES_MISSING };
+  if (target.entry === null) return NOT_FOUND_FILE;
+  return readTotals(deps, actor, company, target.entry, connected, { force, deadline: budget ?? deadlineIn(deps, CRM_READ_BUDGET_MS) });
+});
+
+/**
+ * Disconnect's part (crm.ts): every totals row dropped from the Deals file, in the same lock as a read, so a read under
+ * way finishes first and one waiting finds the connection off. Best effort: the CRM is disconnected already, and a file
+ * that can't be written keeps them, logged by ids and the store's code. They show nowhere while it is off.
+ */
+export async function forgetTotals(deps: Deps, actor: Actor, company: string, entry: { fileId: string } | null, connectionId: string): Promise<void> {
+  if (entry === null) return;
+  const out = await oneAtATime(deps, entry.fileId, async (): Promise<CommandResult<null>> => {
+    const written = await writePlan(deps, actor, company, entry, dropTotals, stampOf(deps, actor));
+    return written.ok ? ok(null) : written;
+  });
+  if (!out.ok) logQuietly(deps, 'crm_totals_drop_failed', { connectionId, error: out.error });
+}

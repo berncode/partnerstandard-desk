@@ -52,9 +52,12 @@ export async function crmSearchCompaniesAction(input: unknown): Promise<RemoteOu
   return asOwner(async ({ deps, actor, companyId }) => done(await crmSearchCompanies(deps, actor, { ...fields(input), companyId: await companyId() })));
 }
 
-/** Reads the CRM once, now (Read now). A choice CRM's choices are updated with it, as with every save here (Ruling 4). */
+/**
+ * Reads the CRM once, now (Read now). A choice CRM's choices are updated with it, as with every save here (Ruling 4),
+ * and the CRM's totals for the Overview read after it (Ruling E).
+ */
 export async function crmSyncAction(): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
-  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId(), choices: true })));
+  return asOwner(async ({ deps, actor, companyId }) => done(await crmSync(deps, actor, { companyId: await companyId(), choices: true, totals: true })));
 }
 
 /** Disconnects the CRM: Desk stops reading it and empties the key; the matches stay, and so does everything in the CRM. */

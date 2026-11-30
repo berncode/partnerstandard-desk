@@ -1,12 +1,16 @@
-// What the CRM commands share: reaching the company's CRM with its key, a CRM's failure in Desk's words, and a
-// command's deadline. Not exported from the package. It imports nothing of the Deals file's commands, so `deals.ts`
-// (Remove asks the CRM) uses it as `crm.ts` and `crm-push.ts` do, without an import going round in a circle.
-import type { CrmAdapter, CrmDeadline, CrmFailure, CrmKind } from '@partner-desk/core';
+// What the CRM commands share: reaching the company's CRM with its key, a CRM's failure in Desk's words, a command's
+// deadline, the stamp of what a read writes, and the company's currency. Not exported from the package. It imports
+// nothing of the Deals file's commands, so `deals.ts` (Remove asks the CRM) uses it as `crm.ts`, `crm-push.ts` and
+// `crm-totals.ts` do, without an import going round in a circle.
+import {
+  newCompanyFacts, newId, type ChangeStamp, type CrmAdapter, type CrmDeadline, type CrmFailure, type CrmKind, type IsoDateTime,
+} from '@partner-desk/core';
 import { COPY, CRM_NAMES, crmUnreachable } from '@partner-desk/copy';
+import { can } from './access';
 import type { Actor } from './actor';
 import type { CrmConnection } from './crm-connections';
 import type { Deps } from './deps';
-import type { Failure } from './result';
+import { fromStore, isOwner, NOT_FOUND_FILE, type Failure } from './result';
 
 /** Before a connection, or another person's: nothing to work on. */
 export const NOT_CONNECTED: Failure = { ok: false, error: 'not_found', message: COPY.GONE };
@@ -17,6 +21,8 @@ export const NOT_CONNECTED: Failure = { ok: false, error: 'not_found', message: 
  * and a slow CRM must never hold it past that.
  */
 export const CRM_COMMAND_BUDGET_MS = 40_000;
+/** A read's budget when the caller gives none: "Read now", a pick, and the CRM's totals. */
+export const CRM_READ_BUDGET_MS = 25_000;
 
 /** A deadline `ms` from now, on the commands' own clock (a test's clock too). */
 export function deadlineIn(deps: Deps, ms: number): CrmDeadline {
@@ -83,4 +89,16 @@ export async function connectedOf(deps: Deps, actor: Actor, company: string): Pr
 export async function crmFailed(deps: Deps, connection: CrmConnection, failure: CrmFailure): Promise<Failure> {
   if (failure.error === 'auth') await deps.crmConnections.markNeedsKey(connection.id);
   return fromCrm(failure, connection.kind);
+}
+
+/** The stamp of what a read writes: its time, and "From Twenty" as the one who wrote it. Each new row gets a new id. */
+export const crmStamp = (at: IsoDateTime, crm: string): ChangeStamp => ({ now: at, actor: COPY.CRM_STAMP(crm), newId });
+
+/** The company's currency, from Company facts: the starting one before the file is made; a file that can't be read fails. */
+export async function currencyOf(deps: Deps, actor: Actor, company: string): Promise<{ ok: true; currency: string } | Failure> {
+  const entry = await deps.directory.companyFacts(company);
+  if (!entry) return { ok: true, currency: newCompanyFacts('').currency };
+  if (!isOwner(actor, entry) || !can(actor, 'companyFacts.read', entry)) return NOT_FOUND_FILE;
+  const read = await deps.companyFacts.read({ fileId: entry.fileId });
+  return read.ok ? { ok: true, currency: read.snapshot.value.currency } : fromStore(read);
 }

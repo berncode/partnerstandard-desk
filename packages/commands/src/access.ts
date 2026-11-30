@@ -36,6 +36,8 @@ export const COMMAND_NAMES = [
   'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
   // Disconnecting: stops reading, keeps the ids so a reconnect restores every link (part 2, point 9).
   'crm.disconnect',
+  // The CRM's won and open totals, read with the key and kept in the Deals file for the Overview (the CRM's numbers).
+  'crm.totals',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -82,6 +84,9 @@ export const OWNER_ONLY_COMMANDS: readonly CommandName[] = [
   'crm.customerMatches', 'crm.earlier', 'crm.linkDeal', 'crm.createDeal',
   // Disconnecting changes the connection: a person's, never an agent's.
   'crm.disconnect',
+  // Reading the CRM's totals asks the CRM with the key and writes as the CRM, as Read now does (Ruling 3); an agent reads
+  // the kept totals in get_overview.
+  'crm.totals',
 ];
 
 /**

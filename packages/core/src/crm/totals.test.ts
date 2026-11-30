@@ -3,7 +3,7 @@ import type { CrmRow } from '../deals/crm-rows';
 import type { DealBook } from '../deals/types';
 import { periodRange } from '../overview/period';
 import type { CrmTotals } from './contract';
-import { keptTotalsOf, rangeKey, totalsQueryOf, totalsRowsOf } from './totals';
+import { CRM_TOTALS_FRESH_MS, keptTotalsOf, rangeKey, totalsFresh, totalsQueryOf, totalsRowsOf } from './totals';
 
 const TODAY = '2026-11-30';
 const READ = '2026-11-30T06:12:00.000Z';
@@ -113,5 +113,39 @@ describe('the totals rows', () => {
       row('cr_tot002', 'totals', 'undated', '{"deals":0}', '2026-11-29T06:12:00.000Z'),
     );
     expect(keptTotalsOf(kept).readAt).toBe('2026-11-29T06:12:00.000Z');
+  });
+});
+
+describe('how long kept totals stay fresh', () => {
+  it('has one limit per CRM, for the adapters and the Overview alike (Ruling P): Twenty adds up itself, HubSpot pages', () => {
+    expect(CRM_TOTALS_FRESH_MS).toEqual({ twenty: 0, hubspot: 15 * 60_000 });
+  });
+
+  const all = (at = READ) => [
+    row('cr_tot001', 'totals', 'open', '{"deals":1,"value":1,"otherCurrency":0}', at),
+    row('cr_tot002', 'totals', 'undated', '{"deals":0}', at),
+    ...RANGES.map((range, i) => row(`cr_tot01${i}`, 'totals', rangeKey(range), '{"deals":2,"value":5,"otherCurrency":0}', at)),
+  ];
+  const after = (ms: number) => new Date(Date.parse(READ) + ms).toISOString();
+  const fresh = (rows: CrmRow[], now: string, freshMs = CRM_TOTALS_FRESH_MS.hubspot) => totalsFresh(keptTotalsOf(book(...rows)), { today: TODAY, now, freshMs });
+
+  it('are fresh while today’s three periods, the open and the undated deals are kept and were read within the limit', () => {
+    expect(fresh(all(), after(15 * 60_000))).toBe(true);
+    expect(fresh(all(), after(15 * 60_000 + 1))).toBe(false);
+    // Twenty's limit of 0: only at the very time of the read.
+    expect(fresh(all(), READ, CRM_TOTALS_FRESH_MS.twenty)).toBe(true);
+    expect(fresh(all(), after(1), CRM_TOTALS_FRESH_MS.twenty)).toBe(false);
+  });
+
+  it('are not fresh when one of them isn’t kept: another day’s ranges, no open or undated row, or none at all', () => {
+    const [open, undated, quarter, lastQuarter, year] = all();
+    expect(fresh([open!, undated!, quarter!, lastQuarter!], READ)).toBe(false);
+    expect(fresh([undated!, quarter!, lastQuarter!, year!], READ)).toBe(false);
+    expect(fresh([open!, quarter!, lastQuarter!, year!], READ)).toBe(false);
+    // Read yesterday for yesterday's periods: today's quarter is another range.
+    const yesterday = [periodRange('quarter', '2026-11-29'), periodRange('last-quarter', '2026-11-29'), periodRange('last-12-months', '2026-11-29')]
+      .map((range, i) => row(`cr_tot02${i}`, 'totals', rangeKey(range), '{"deals":2,"value":5,"otherCurrency":0}'));
+    expect(fresh([open!, undated!, ...yesterday], READ)).toBe(false);
+    expect(fresh([], READ)).toBe(false);
   });
 });

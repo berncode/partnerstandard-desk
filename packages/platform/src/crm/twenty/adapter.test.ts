@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { COPY } from '@partner-desk/copy';
-import type { CrmAdapter, CrmCursor, CrmDeal, CrmResult, CrmTotalsQuery } from '@partner-desk/core';
+import { CRM_TOTALS_FRESH_MS, type CrmAdapter, type CrmCursor, type CrmDeal, type CrmResult, type CrmTotalsQuery } from '@partner-desk/core';
 import { runCrmContract } from '@partner-desk/core/crm-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTwentyAdapter, CRM_CALL_TIMEOUT_MS, type TwentyOptions } from './adapter';
@@ -692,6 +692,8 @@ describe('the Twenty adapter', () => {
     expect(crm.kind).toBe('twenty');
     // Twenty adds up itself: its totals are read live (Ruling G).
     expect(crm.traits).toEqual({ partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 });
+    // The one limit the Overview reads too, with no key (Ruling P).
+    expect(crm.traits.totalsFreshMs).toBe(CRM_TOTALS_FRESH_MS.twenty);
   });
 });
 

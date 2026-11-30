@@ -4,7 +4,7 @@
 // /graphql calls, never into an answer or a message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
-  companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError,
+  companyKey, CRM_TOTALS_FRESH_MS, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError,
   type CrmFailure, type CrmResult, type CrmSetup, type CrmStage, type CrmTotal,
 } from '@partner-desk/core';
 import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
@@ -518,8 +518,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     kind: 'twenty',
     // A deal names its partner by a company (the field Partner); Twenty lists its trash in its changes, and refuses a
     // second company with one website (live check). It adds up its deals itself, in a few small calls (live check
-    // 2026-11-30): its totals are read live, fresh only as they are read (Ruling G).
-    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 },
+    // 2026-11-30): its totals are read live, fresh only as they are read (Ruling G), core's one limit (Ruling P).
+    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: CRM_TOTALS_FRESH_MS.twenty },
 
     async check(deadline) {
       const left = leftOf(deadline);
