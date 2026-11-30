@@ -11,6 +11,12 @@
 // Stricter than Twenty where that catches a mistake: an unknown filter, order or field is a 400, a stage change that
 // leaves out an existing option is refused, a deal or company sent with a field Desk never sends is refused, and a
 // DELETE without `soft_delete=true` (Twenty's delete for good) is refused.
+//
+// GraphQL (`POST /graphql`): only the group-by of opportunities the adapter's totals send, as the live check of
+// 2026-11-30 asked and Twenty answered it (fixtures/totals-*.json): grouped by stage or by the amount's currency, filtered
+// by `and`, `or`, the stage (`in`) and the close date (`gte`, `lte`, `gt`, `is: NULL`), the trash never counted. As Twenty
+// did, it refuses a second root ("Duplicate root resolver") and a stage it doesn't have (the enum's error), with 200.
+// Stricter: any other root, argument, filter, field, alias of a field or variable is refused (a 400).
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -123,6 +129,121 @@ const links = (url: string) => ({ primaryLinkLabel: '', primaryLinkUrl: url, sec
 const stored = (website: string) => website.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
 
 class BadRequest extends Error {}
+/** A stage the filter names that Twenty doesn't have: its enum refuses it (totals-unknown-stage.json). */
+class UnknownStage extends Error {
+  constructor(readonly value: string) {
+    super(value);
+  }
+}
+
+/** A GraphQL value, as far as Desk's queries and the live check's go. */
+type GqlValue =
+  | { kind: 'string'; value: string } | { kind: 'name'; value: string } | { kind: 'variable'; value: string }
+  | { kind: 'list'; items: GqlValue[] } | { kind: 'object'; fields: Array<[string, GqlValue]> };
+interface GqlField { alias: string | null; name: string; args: Array<[string, GqlValue]>; selection: GqlField[] | null }
+
+/**
+ * The root fields of a GraphQL document of one operation, `{ … }` or `query Name($v: Type) { … }` (its variables'
+ * definitions skipped). Commas count as spaces, as in GraphQL. Throws BadRequest for anything else.
+ */
+function parseGraphql(source: string): GqlField[] {
+  let at = 0;
+  const fail = (): never => {
+    throw new BadRequest(`Syntax Error at ${at}`);
+  };
+  const peek = (): string | undefined => {
+    while (at < source.length && /[\s,]/.test(source[at]!)) at += 1;
+    return source[at];
+  };
+  const take = (c: string) => {
+    if (peek() !== c) fail();
+    at += 1;
+  };
+  const name = (): string => {
+    peek();
+    const match = /^[_A-Za-z][_0-9A-Za-z]*/.exec(source.slice(at));
+    if (!match) return fail();
+    at += match[0].length;
+    return match[0];
+  };
+  const until = (end: string, read: () => void) => {
+    while (peek() !== end) {
+      if (at >= source.length) fail();
+      read();
+    }
+    at += 1;
+  };
+  const value = (): GqlValue => {
+    const c = peek();
+    if (c === '$') {
+      at += 1;
+      return { kind: 'variable', value: name() };
+    }
+    if (c === '"') {
+      const match = /^"(?:[^"\\]|\\.)*"/.exec(source.slice(at));
+      if (!match) return fail();
+      at += match[0].length;
+      try {
+        return { kind: 'string', value: JSON.parse(match[0]) as string };
+      } catch {
+        return fail();
+      }
+    }
+    if (c === '[') {
+      at += 1;
+      const items: GqlValue[] = [];
+      until(']', () => items.push(value()));
+      return { kind: 'list', items };
+    }
+    if (c === '{') {
+      at += 1;
+      const fields: Array<[string, GqlValue]> = [];
+      until('}', () => {
+        const key = name();
+        take(':');
+        fields.push([key, value()]);
+      });
+      return { kind: 'object', fields };
+    }
+    return { kind: 'name', value: name() };
+  };
+  const selection = (): GqlField[] => {
+    take('{');
+    const fields: GqlField[] = [];
+    until('}', () => {
+      let alias: string | null = null;
+      let field = name();
+      if (peek() === ':') {
+        at += 1;
+        alias = field;
+        field = name();
+      }
+      const args: Array<[string, GqlValue]> = [];
+      if (peek() === '(') {
+        at += 1;
+        until(')', () => {
+          const key = name();
+          take(':');
+          args.push([key, value()]);
+        });
+      }
+      fields.push({ alias, name: field, args, selection: peek() === '{' ? selection() : null });
+    });
+    return fields;
+  };
+  if (peek() !== '{') {
+    if (name() !== 'query') fail();
+    if (peek() !== '(' && peek() !== '{') name();
+    if (peek() === '(') {
+      const end = source.indexOf(')', at);
+      if (end === -1) fail();
+      at = end + 1;
+    }
+  }
+  const roots = selection();
+  if (peek() !== undefined) fail();
+  return roots;
+}
 
 export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<FakeTwenty> {
   let key = options.key ?? FAKE_TWENTY_KEY;
@@ -390,6 +511,11 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     }
 
     if (method === 'GET' && url.pathname === '/client-config') return send(res, 200, fake.config);
+    if (method === 'POST' && url.pathname === '/graphql') {
+      // Not live-checked: Twenty's GraphQL refuses a key with 200 and UNAUTHENTICATED, its REST with a 401 (unauthorized.json).
+      if (revoked || req.headers.authorization !== `Bearer ${key}`) return send(res, 200, { errors: [{ message: 'Token invalid.', extensions: { code: 'UNAUTHENTICATED' } }] });
+      return graphql(res, body);
+    }
     if (!url.pathname.startsWith('/rest/')) return send(res, 404, { statusCode: 404, error: 'Not Found', messages: [`Cannot ${method} ${url.pathname}`] });
     if (revoked || req.headers.authorization !== `Bearer ${key}`) return send(res, 401, fixture('unauthorized').body);
 
@@ -534,6 +660,135 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
     o.deletedAt = at;
     // Live check 2026-11-29 (soft-delete.json): a soft delete answers 200 with the deal's id.
     return send(res, 200, { data: { deleteOpportunity: { id } } });
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------
+  // GraphQL: the totals' group-by (live check 2026-11-30).
+
+  /** A refusal of the fake's own, stricter than Twenty: a 400. */
+  const graphqlRefused = (res: ServerResponse, message: string, code = 'GRAPHQL_VALIDATION_FAILED') =>
+    send(res, 400, { errors: [{ message, extensions: { code } }] });
+
+  function graphql(res: ServerResponse, body: unknown) {
+    const source = asJson(body)?.query;
+    if (typeof source !== 'string') return graphqlRefused(res, 'Must provide a query string.');
+    let roots: GqlField[];
+    try {
+      roots = parseGraphql(source);
+    } catch (error) {
+      if (error instanceof BadRequest) return graphqlRefused(res, error.message, 'GRAPHQL_PARSE_FAILED');
+      throw error;
+    }
+    // As Twenty answered two roots (totals-two-roots.json): 200 and no data. Two of other names too (stricter).
+    if (roots.length !== 1) {
+      const names = roots.map((root) => root.name);
+      const twice = names.find((name, i) => names.indexOf(name) !== i);
+      const message = twice === undefined ? 'The fake Twenty answers one root a request.' : `Duplicate root resolver: "${twice}"`;
+      return send(res, 200, { data: {}, errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }] });
+    }
+    const root = roots[0]!;
+    const named = root.alias ?? root.name;
+    try {
+      return send(res, 200, { data: { [named]: groupOpportunities(root) } });
+    } catch (error) {
+      // As Twenty answered a stage it doesn't have (totals-unknown-stage.json).
+      if (error instanceof UnknownStage) {
+        return send(res, 200, {
+          data: { [named]: null },
+          errors: [{
+            message: `invalid input value for enum workspace_0000.opportunity_stage_enum: "${error.value}"`,
+            extensions: { userFriendlyMessage: 'Invalid input provided.', code: 'BAD_USER_INPUT' },
+          }],
+        });
+      }
+      if (error instanceof BadRequest) return graphqlRefused(res, error.message);
+      throw error;
+    }
+  }
+
+  const objectOf = (value: GqlValue | undefined, what: string): Map<string, GqlValue> => {
+    if (value?.kind !== 'object') throw new BadRequest(`${what}: an object, no variable`);
+    return new Map(value.fields);
+  };
+  const isTrue = (value: GqlValue | undefined) => value?.kind === 'name' && value.value === 'true';
+
+  /** A group-by's dimensions, as the live check grouped: `{stage: true}`, `{amount: {currencyCode: true}}`. */
+  function dimensionsOf(value: GqlValue | undefined): Array<(o: Opportunity) => unknown> {
+    if (value?.kind !== 'list' || value.items.length === 0) throw new BadRequest('groupBy: a list of fields');
+    return value.items.map((item) => {
+      const fields = objectOf(item, 'groupBy');
+      if (fields.size === 1 && isTrue(fields.get('stage'))) return (o: Opportunity) => o.stage;
+      const amount = fields.get('amount');
+      const parts = amount === undefined ? null : objectOf(amount, 'amount');
+      if (fields.size === 1 && parts?.size === 1 && isTrue(parts.get('currencyCode'))) return (o: Opportunity) => o.currencyCode;
+      throw new BadRequest('The fake Twenty groups by the stage or the amount’s currency only.');
+    });
+  }
+
+  /** A filter of opportunities: every key of an object holds, `and` and `or` of a list of them. */
+  function filterOf(value: GqlValue): (o: Opportunity) => boolean {
+    const parts = [...objectOf(value, 'filter')].map(([key, operand]): ((o: Opportunity) => boolean) => {
+      if (key === 'and' || key === 'or') {
+        if (operand.kind !== 'list' || operand.items.length === 0) throw new BadRequest(`${key}: a list of filters`);
+        const items = operand.items.map(filterOf);
+        return key === 'and' ? (o) => items.every((p) => p(o)) : (o) => items.some((p) => p(o));
+      }
+      const comparisons = [...objectOf(operand, key)];
+      const [op, arg] = comparisons[0] ?? ['', undefined];
+      if (comparisons.length !== 1 || arg === undefined) throw new BadRequest(`${key}: one comparison`);
+      if (key === 'stage' && op === 'in' && arg.kind === 'list' && arg.items.length > 0 && arg.items.every((item) => item.kind === 'name')) {
+        const stages = arg.items.map((item) => (item as { value: string }).value);
+        const unknown = stages.find((stage) => !stageOptions().some((option) => option.value === stage));
+        if (unknown !== undefined) throw new UnknownStage(unknown);
+        return (o) => stages.includes(o.stage);
+      }
+      if (key === 'closeDate' && op === 'is' && arg.kind === 'name' && (arg.value === 'NULL' || arg.value === 'NOT_NULL')) {
+        return arg.value === 'NULL' ? (o) => o.closeDate === null : (o) => o.closeDate !== null;
+      }
+      const bound = arg.kind === 'string' ? Date.parse(arg.value) : NaN;
+      if (key === 'closeDate' && Number.isFinite(bound) && (op === 'gte' || op === 'lte' || op === 'gt')) {
+        // A deal with no close date meets no comparison, as in SQL.
+        const closes = (o: Opportunity) => (o.closeDate === null ? NaN : Date.parse(o.closeDate));
+        if (op === 'gte') return (o) => closes(o) >= bound;
+        if (op === 'lte') return (o) => closes(o) <= bound;
+        return (o) => closes(o) > bound;
+      }
+      throw new BadRequest(`The fake Twenty doesn't filter by ${key} ${op}.`);
+    });
+    return (o) => parts.every((p) => p(o));
+  }
+
+  const GROUP_FIELDS = ['groupByDimensionValues', 'totalCount', 'sumAmountAmountMicros'];
+
+  /** `opportunitiesGroupBy(groupBy, filter)`: one row per group, its values, count and sum of micros (null: none). */
+  function groupOpportunities(root: GqlField): Json[] {
+    if (root.name !== 'opportunitiesGroupBy' || root.selection === null) throw new BadRequest('The fake Twenty answers opportunitiesGroupBy only.');
+    const args = new Map(root.args);
+    if (args.size !== root.args.length || root.args.some(([name]) => name !== 'groupBy' && name !== 'filter')) throw new BadRequest('groupBy and filter only');
+    const dimensions = dimensionsOf(args.get('groupBy'));
+    const filter = args.get('filter');
+    const keep = filter === undefined ? () => true : filterOf(filter);
+    const fields = root.selection.map((f) => {
+      if (f.alias !== null || f.args.length > 0 || f.selection !== null || !GROUP_FIELDS.includes(f.name)) throw new BadRequest(`Cannot query field "${f.name}".`);
+      return f.name;
+    });
+    const groups = new Map<string, { values: unknown[]; deals: Opportunity[] }>();
+    for (const o of opportunities.values()) {
+      // The trash never counts (live check: totals-won-range-after-trash.json).
+      if (o.deletedAt !== null || !keep(o)) continue;
+      const values = dimensions.map((dimension) => dimension(o));
+      const id = JSON.stringify(values);
+      const group = groups.get(id) ?? { values, deals: [] };
+      group.deals.push(o);
+      groups.set(id, group);
+    }
+    return [...groups.values()].map(({ values, deals }) => {
+      const amounts = deals.map((o) => o.amountMicros).filter((micros): micros is number => micros !== null);
+      const row: Json = {
+        groupByDimensionValues: values, totalCount: deals.length, sumAmountAmountMicros: amounts.length === 0 ? null : amounts.reduce((a, b) => a + b, 0),
+      };
+      return Object.fromEntries(fields.map((f) => [f, row[f]]));
+    });
   }
 
   // ------------------------------------------------------------------------------------------------------------------

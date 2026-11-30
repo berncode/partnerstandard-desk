@@ -1,10 +1,11 @@
 // The Twenty adapter: the CRM contract (core/crm/contract.ts) over Twenty's REST API, from version 2.50.0, as the live
-// check of Twenty v2.50.1 found it (fixtures/). Every call goes through crmRequest, so hosted reaches only public https
-// addresses. The key goes only with the /rest calls, never into an answer or a message: failures carry the copy texts.
+// check of Twenty v2.50.1 found it (fixtures/), and its totals over Twenty's GraphQL group-by (live check 2026-11-30).
+// Every call goes through crmRequest, so hosted reaches only public https addresses. The key goes only with the /rest and
+// /graphql calls, never into an answer or a message: failures carry the copy texts.
 import { COPY, CRM_NAMES } from '@partner-desk/copy';
 import {
   companyKey, domainOf, type CrmAdapter, type CrmCompany, type CrmCursor, type CrmDeadline, type CrmDeal, type CrmDealAt, type CrmError,
-  type CrmFailure, type CrmResult, type CrmSetup, type CrmStage,
+  type CrmFailure, type CrmResult, type CrmSetup, type CrmStage, type CrmTotal,
 } from '@partner-desk/core';
 import { crmRequest, type CrmMethod, type CrmResponse } from '../request';
 
@@ -238,6 +239,92 @@ function sameSite(a: string, b: string): boolean {
 /** The longest word of a company name, to search by: the name is then compared as Desk compares names. */
 const searchWord = (name: string): string => (name.match(/[\p{L}\p{N}]+/gu) ?? []).reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 
+// ----------------------------------------------------------------------------------------------------------------------
+// Totals: Twenty adds up itself (live check 2026-11-30, fixtures/totals-*.json). `POST /graphql`, with the key the /rest
+// calls carry, `opportunitiesGroupBy` grouped by the amount's currency: one row per currency, its count and its sum of
+// micros; `[null]` the deals with no amount. One root a request (two are refused), so one request a total. The trash never
+// counts. A stage value Twenty doesn't have fails the whole call (Ruling H): only stages Twenty's deals are at are sent.
+
+/** A day Desk sends, as `YYYY-MM-DD`, one the calendar has (2026-02-30 and 2026-13-01 are none). */
+const isDay = (day: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const at = Date.parse(`${day}T00:00:00.000Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(day);
+};
+/**
+ * A value Desk writes into a query as it is, unquoted, as GraphQL writes an enum value: a name in GraphQL's sense. Every
+ * stage value of Twenty's is one (its stages are an enum); nothing else can reach the query's text.
+ */
+const ENUM_NAME = /^[_A-Za-z][_0-9A-Za-z]*$/;
+/** The first and the last millisecond of a day, as Twenty's close dates are compared: as `dealOf` reads them, in UTC. */
+const startOfDay = (day: string) => `"${day}T00:00:00.000Z"`;
+const endOfDay = (day: string) => `"${day}T23:59:59.999Z"`;
+const atStages = (stages: readonly string[]) => `{stage: {in: [${stages.join(', ')}]}}`;
+/** One total: the deals that meet every filter, by currency, with their sums (`sums`) or counted only. */
+const totalQuery = (filters: readonly string[], sums: boolean) => `{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [${
+  filters.join(', ')}]}) { groupByDimensionValues totalCount${sums ? ' sumAmountAmountMicros' : ''} } }`;
+/** The stages Twenty's deals are at, the trash left out. */
+const STAGES_IN_USE = '{ opportunitiesGroupBy(groupBy: [{stage: true}]) { groupByDimensionValues totalCount } }';
+
+/** One row of a group-by: its values (a currency, or a stage), its count, and its sum of micros (null: none to add). */
+interface Group { value: unknown; count: number; micros: number | null }
+
+/** A number Twenty gives, or a numeric text for a big one; null when it is neither. */
+function numberOf(raw: unknown): number | null {
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw.slice(0, TEXT_MAX)) : NaN;
+  return Number.isFinite(value) ? value : null;
+}
+
+/** The rows of `opportunitiesGroupBy` (totals-won-range.json), each with its first value; null when the answer isn't one. */
+function groupsOf(rows: unknown): Group[] | null {
+  if (!Array.isArray(rows)) return null;
+  const groups: Group[] = [];
+  for (const raw of rows) {
+    const row = asJson(raw);
+    const values = row?.groupByDimensionValues;
+    const count = numberOf(row?.totalCount);
+    if (!Array.isArray(values) || count === null || !Number.isSafeInteger(count) || count < 0) return null;
+    const sum = row!.sumAmountAmountMicros;
+    const micros = sum === null || sum === undefined ? null : numberOf(sum);
+    if (sum !== null && sum !== undefined && micros === null) return null;
+    groups.push({ value: values[0] ?? null, count, micros });
+  }
+  return groups;
+}
+
+/**
+ * A total of rows by currency: every deal in the number; the sums in `currency` (any case) in the value; the deals of a
+ * currency with a sum in `otherCurrency`. No currency, or a currency with no sum (its amounts empty: one cleared by hand
+ * keeps its currency in Twenty), is no amount: the number only, as `dealOf` reads such a deal.
+ */
+function totalOf(groups: readonly Group[], currency: string): CrmTotal {
+  let deals = 0;
+  let micros = 0;
+  let otherCurrency = 0;
+  for (const group of groups) {
+    deals += group.count;
+    const code = typeof group.value === 'string' ? group.value.trim().toUpperCase() : '';
+    if (code === '' || group.micros === null) continue;
+    if (code === currency) micros += group.micros;
+    else otherCurrency += group.count;
+  }
+  return { deals, value: micros / 1_000_000, otherCurrency };
+}
+
+/**
+ * Twenty's GraphQL errors (it answers them with 200: totals-unknown-stage.json) in Desk's words, never its own: the key
+ * refused (UNAUTHENTICATED), a right the key lacks (FORBIDDEN), a request refused (an unknown stage, two roots).
+ */
+function graphFailureOf(errors: readonly unknown[]): CrmFailure {
+  const codes = errors.map((error) => text(asJson(asJson(error)?.extensions)?.code));
+  if (codes.includes('UNAUTHENTICATED')) return fail('auth', COPY.CRM_KEY_REFUSED(NAME));
+  if (codes.includes('FORBIDDEN')) return fail('forbidden', COPY.CRM_KEY_REFUSED(NAME));
+  if (codes.some((code) => code === 'BAD_USER_INPUT' || code === 'GRAPHQL_VALIDATION_FAILED' || code === 'GRAPHQL_PARSE_FAILED')) {
+    return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
+  }
+  return unreachable();
+}
+
 export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   const typed = withoutSlash(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? CRM_CALL_TIMEOUT_MS;
@@ -293,8 +380,8 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   }
 
   /**
-   * One /rest call with the key, after client-config. Gives the raw answer, for a caller that reads a refusal. Past its
-   * read's deadline (`left`), before either call, `unavailable` without asking.
+   * One call to the API (/rest, /graphql) with the key, after client-config. Gives the raw answer, for a caller that reads a
+   * refusal. Past its read's deadline (`left`), before either call, `unavailable` without asking.
    */
   async function restRaw(
     method: CrmMethod, path: string, body?: unknown, maxBytes?: number, left: Left = NO_DEADLINE,
@@ -310,6 +397,20 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
     const out = await restRaw(method, path, body, maxBytes, left);
     if (!out.ok) return out;
     return succeeded(out.value) && 'json' in out.value ? ok(out.value.json) : failureOf(out.value);
+  }
+
+  /**
+   * One group-by of opportunities (`gql`, a query of one root) through `POST /graphql`, to the API's address as the /rest
+   * calls: its rows. An answer with errors is never part of a total, rows beside them or not.
+   */
+  async function groupBy(gql: string, left: Left): Promise<CrmResult<Group[]>> {
+    const out = await restRaw('POST', '/graphql', { query: gql }, undefined, left);
+    if (!out.ok) return out;
+    if (!succeeded(out.value) || !('json' in out.value)) return failureOf(out.value);
+    const body = asJson(out.value.json);
+    if (Array.isArray(body?.errors) && body.errors.length > 0) return graphFailureOf(body.errors);
+    const groups = groupsOf(asJson(body?.data)?.opportunitiesGroupBy);
+    return groups === null ? unreachable() : ok(groups);
   }
 
   /** The opportunity and company objects, the stage field and the field partner. */
@@ -416,9 +517,9 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
   return {
     kind: 'twenty',
     // A deal names its partner by a company (the field Partner); Twenty lists its trash in its changes, and refuses a
-    // second company with one website (live check). Its totals stay fresh 15 minutes until Desk asks Twenty for its own
-    // sums.
-    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 15 * 60_000 },
+    // second company with one website (live check). It adds up its deals itself, in a few small calls (live check
+    // 2026-11-30): its totals are read live, fresh only as they are read (Ruling G).
+    traits: { partners: 'companies', trashInChanges: true, uniqueWebsites: true, totalsFreshMs: 0 },
 
     async check(deadline) {
       const left = leftOf(deadline);
@@ -749,9 +850,56 @@ export function createTwentyAdapter(options: TwentyOptions): CrmAdapter {
       return succeeded(out.value) ? ok(null) : failureOf(out.value);
     },
 
-    // Not read from Twenty yet.
-    async totals() {
-      return unreachable();
+    /**
+     * Twenty's own counts and sums (Ruling G), each total one group-by by currency, as the live check of 2026-11-30 asked
+     * it, the trash never counted: first the stages Twenty's deals are at, then each range's won deals with a close date
+     * from its first day to its last (today at the latest), the won deals with no close date or one after today, and the
+     * open deals. Only a stage some deal is at is sent (Ruling H): Twenty refuses a stage it doesn't have, which fails the
+     * whole call, and a stage no deal is at adds nothing [builder's call: one small call more instead of reading the data
+     * model, up to 32 MB, at every read; costs if wrong, a Twenty whose group-by gave fewer stages than its deals are at
+     * would leave the others' deals out]. A range after today, or no stage to count, asks nothing. Any call that fails
+     * fails the totals; nothing of a deal is kept but the numbers.
+     */
+    async totals(query, deadline) {
+      if (![query.today, ...query.ranges.flatMap((range) => [range.from, range.to])].every(isDay)) return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
+      const left = leftOf(deadline);
+      const currency = query.currency.trim().toUpperCase();
+      const none = (): CrmTotal => ({ deals: 0, value: 0, otherCurrency: 0 });
+      const named = (stages: readonly string[]) => [...new Set(stages)].filter((stage) => ENUM_NAME.test(stage));
+      let won = named(query.wonStages);
+      let open = named(query.openStages);
+      if (won.length + open.length > 0) {
+        const inUse = await groupBy(STAGES_IN_USE, left);
+        if (!inUse.ok) return inUse;
+        const stages = new Set(inUse.value.map((group) => group.value));
+        won = won.filter((stage) => stages.has(stage));
+        open = open.filter((stage) => stages.has(stage));
+      }
+
+      const ranges: Array<[string, CrmTotal]> = [];
+      for (const range of query.ranges) {
+        const to = range.to < query.today ? range.to : query.today;
+        if (won.length === 0 || range.from > to) {
+          ranges.push([range.key, none()]);
+          continue;
+        }
+        const out = await groupBy(totalQuery([atStages(won), `{closeDate: {gte: ${startOfDay(range.from)}}}`, `{closeDate: {lte: ${endOfDay(to)}}}`], true), left);
+        if (!out.ok) return out;
+        ranges.push([range.key, totalOf(out.value, currency)]);
+      }
+      let undated = 0;
+      if (won.length > 0) {
+        const out = await groupBy(totalQuery([atStages(won), `{or: [{closeDate: {is: NULL}}, {closeDate: {gt: ${endOfDay(query.today)}}}]}`], false), left);
+        if (!out.ok) return out;
+        undated = out.value.reduce((sum, group) => sum + group.count, 0);
+      }
+      let openTotal = none();
+      if (open.length > 0) {
+        const out = await groupBy(totalQuery([atStages(open)], true), left);
+        if (!out.ok) return out;
+        openTotal = totalOf(out.value, currency);
+      }
+      return ok({ won: Object.fromEntries(ranges), open: openTotal, undated });
     },
 
     dealUrl: (id) => `${typed}/object/opportunity/${encodeURIComponent(id)}`,
