@@ -7,10 +7,10 @@ export type Layout = 'list' | 'board';
 
 export function LayoutSwitch({ layout, onChange }: { layout: Layout; onChange: (layout: Layout) => void }) {
   return (
-    <div role="group" aria-label={COPY.LAYOUT_LABEL} className="ml-auto inline-flex gap-0.5 rounded-lg bg-surface-2 p-0.5">
+    <div role="group" aria-label={COPY.LAYOUT_LABEL} className="ml-auto inline-flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5">
       {([['list', COPY.LAYOUT_LIST], ['board', COPY.LAYOUT_BOARD]] as const).map(([value, label]) => (
         <button key={value} type="button" aria-pressed={layout === value} onClick={() => onChange(value)}
-          className="rounded-md px-3 py-1 text-sm font-medium text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm">
+          className="h-5.5 rounded-[4px] px-2 text-xs font-medium text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-xs">
           {label}
         </button>
       ))}
@@ -27,12 +27,12 @@ export function BoardColumns({ children }: { children: ReactNode }) {
 export function BoardColumn({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn('min-w-0 rounded-xl bg-surface-2/60 p-2', count === 0 && 'hidden md:block')}>
+    <section aria-labelledby={id} className={cn('min-w-0 rounded-lg border border-line bg-sidebar p-2', count === 0 && 'hidden md:block')}>
       <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
         <h2 id={id} className="text-xs font-semibold text-ink-2">{title}</h2>
-        <span className="text-xs text-ink-3">{count}</span>
+        <span className="text-xs tabular-nums text-ink-3">{count}</span>
       </div>
-      {count > 0 ? <ul className="grid gap-2">{children}</ul> : <p className="px-1 pb-1 text-xs text-ink-3">{COPY.BOARD_EMPTY_COLUMN}</p>}
+      {count > 0 ? <ul className="grid gap-1.5">{children}</ul> : <p className="px-1 pb-1 text-xs text-ink-3">{COPY.BOARD_EMPTY_COLUMN}</p>}
     </section>
   );
 }

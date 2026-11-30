@@ -1,3 +1,3 @@
-/** A text field or a select, as Recruitment draws them. */
+/** A text field or a select, compact and crisp across screens. */
 export const controlClass =
-  'h-8 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30';
+  'h-7 w-full min-w-0 rounded-md border border-line-strong bg-surface px-2.5 text-[13px] text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/25';

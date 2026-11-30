@@ -4,11 +4,11 @@ import { cn } from '@/ui/cn';
 import { sideName, type SideNames } from './format';
 
 const HEALTH_STYLE: Record<MapHealth, string> = {
-  on_track: 'bg-brand-soft text-brand-strong',
-  at_risk: 'bg-warn-soft text-warn',
-  off_track: 'bg-danger-soft text-danger',
+  on_track: 'border-brand-border bg-brand-soft text-brand-strong',
+  at_risk: 'border-warn-border bg-warn-soft text-warn',
+  off_track: 'border-danger-border bg-danger-soft text-danger',
   // Neutral, as "Not signed": an empty MAP has no health (owner, 2026-10-31).
-  empty: 'bg-surface-2 text-ink-2',
+  empty: 'border-line bg-surface-2 text-ink-2',
 };
 
 /** A MAP's health in words: "Nothing planned yet" for an empty MAP, which has no health (owner, 2026-10-31). */
@@ -16,7 +16,7 @@ export const mapHealthLabel = (health: MapHealth): string => (health === 'empty'
 
 export function HealthBadge({ health, className }: { health: MapHealth; className?: string }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap', HEALTH_STYLE[health], className)}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded border px-1.5 py-0.5 text-[11.5px] leading-tight font-medium whitespace-nowrap', HEALTH_STYLE[health], className)}>
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
       {mapHealthLabel(health)}
     </span>
@@ -26,7 +26,7 @@ export function HealthBadge({ health, className }: { health: MapHealth; classNam
 /** In place of the health badge once a recruitment ended without signing: there is nothing left to track. */
 export function NotSignedBadge({ className }: { className?: string }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-ink-2', className)}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11.5px] leading-tight font-medium whitespace-nowrap text-ink-2', className)}>
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
       {COPY.MAP_NOT_SIGNED}
     </span>
@@ -34,15 +34,15 @@ export function NotSignedBadge({ className }: { className?: string }) {
 }
 
 const SIDE_STYLE: Record<ActivitySide, string> = {
-  us: 'bg-brand-soft text-brand-strong',
-  partner: 'bg-partner-soft text-partner',
-  joint: 'bg-joint-soft text-joint',
+  us: 'border-brand-border bg-brand-soft text-brand-strong',
+  partner: 'border-partner/25 bg-partner-soft text-partner',
+  joint: 'border-joint/25 bg-joint-soft text-joint',
 };
 
 export function SideBadge({ side, names, className }: { side: ActivitySide; names: SideNames; className?: string }) {
   const label = sideName(side, names);
   return (
-    <span title={label} className={cn('inline-block max-w-40 truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', SIDE_STYLE[side], className)}>
+    <span title={label} className={cn('inline-block max-w-40 truncate rounded border px-1.5 py-0.5 text-[11px] leading-tight font-medium', SIDE_STYLE[side], className)}>
       {label}
     </span>
   );
@@ -60,15 +60,15 @@ export function MilestoneStatusTag({ status }: { status: MilestoneStatus }) {
 
 export const STATUS_STYLE: Record<ActivityStatus, string> = {
   not_started: 'border-line bg-surface text-ink-2',
-  in_progress: 'border-info/30 bg-info-soft text-info',
-  blocked: 'border-danger/30 bg-danger-soft text-danger',
-  done: 'border-brand/30 bg-brand-soft text-brand-strong',
+  in_progress: 'border-info-border bg-info-soft text-info',
+  blocked: 'border-danger-border bg-danger-soft text-danger',
+  done: 'border-brand-border bg-brand-soft text-brand-strong',
   na: 'border-dashed border-line bg-surface text-ink-3',
 };
 
 export function StatusTag({ status }: { status: ActivityStatus }) {
   return (
-    <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap', STATUS_STYLE[status])}>
+    <span className={cn('inline-flex rounded border px-1.5 py-0.5 text-[11.5px] leading-tight font-medium whitespace-nowrap', STATUS_STYLE[status])}>
       {MAP_ACTIVITY_STATUS_LABELS[status]}
     </span>
   );

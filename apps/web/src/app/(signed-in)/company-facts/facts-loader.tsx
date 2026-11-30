@@ -31,8 +31,8 @@ export async function FactsLoader() {
 
 export function FactsSkeleton() {
   return (
-    <Loading label={COPY.FACTS_LOADING} className="mx-auto grid w-full max-w-3xl gap-4">
-      <Skeleton className="h-14 rounded-xl" />
+    <Loading label={COPY.FACTS_LOADING} className="grid w-full max-w-3xl gap-4">
+      <Skeleton className="h-12 rounded-lg" />
       {[0, 1, 2, 3, 4].map((i) => <CardSkeleton key={i} />)}
     </Loading>
   );

@@ -1,6 +1,7 @@
 import { addressHash, listInvites, listMembers, listTrash, timeZoneSetting } from '@partner-desk/commands';
 import { NOTIFICATION_TYPES } from '@partner-desk/core';
 import { COPY, copyFor } from '@partner-desk/copy';
+import { Settings as SettingsIcon } from 'lucide-react';
 import { Suspense } from 'react';
 import { actorFor, companyFor, emailPrefs, mailConfigured, requireOwner, updateStatus } from '@/server/runtime';
 import { agentsPanelData } from './agents-data';
@@ -18,6 +19,7 @@ import { TimeZoneForm } from './time-zone-form';
 import { SettingsConnectionsLine } from './google-connections';
 import { Storage } from './storage-panel';
 import { StackLoading } from '@/ui/loading';
+import { PageHeader } from '@/ui/page-header';
 import { canReconnectGoogle } from '@/storage-kind';
 import { WithStorage } from '@/with-storage';
 
@@ -28,11 +30,13 @@ export const maxDuration = 60;
 /** The settings page: Google only, inside the app frame. */
 export default function SettingsPage() {
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <h1 className="text-xl font-semibold tracking-tight">{COPY.SETTINGS_TITLE}</h1>
-      <Suspense fallback={<div className="mt-6"><StackLoading /></div>}>
-        <WithStorage><Sections /></WithStorage>
-      </Suspense>
+    <div>
+      <PageHeader icon={<SettingsIcon className="h-3.5 w-3.5" />} title={COPY.SETTINGS_TITLE} />
+      <div className="w-full max-w-3xl">
+        <Suspense fallback={<StackLoading />}>
+          <WithStorage><Sections /></WithStorage>
+        </Suspense>
+      </div>
     </div>
   );
 }
@@ -89,8 +93,8 @@ async function Sections() {
   const emailTypes = role === 'viewer' ? NOTIFICATION_TYPES.filter((type) => type === 'nudges') : NOTIFICATION_TYPES;
   return (
     <>
-      <p className="mt-1 text-sm text-ink-3">{copyFor(session.storage).SETTINGS_INTRO}</p>
-      <div className="mt-5 space-y-4">
+      <p className="text-xs text-ink-3">{copyFor(session.storage).SETTINGS_INTRO}</p>
+      <div className="mt-4 space-y-4">
         <Panel id="company" title={COPY.SETTINGS_COMPANY}>
           {admin ? <CompanyForm initial={name} /> : <AdminOnly value={name || COPY.COMPANY_UNNAMED} />}
         </Panel>

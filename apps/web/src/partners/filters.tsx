@@ -39,27 +39,32 @@ export function PartnerTypeOptions() {
 }
 
 /** Potential, Active and Closed, each with how many partners it holds. The panel is the list under them. */
-export function ViewTabs({ view, counts, onChange, children }: {
-  view: View; counts: Record<View, number>; onChange: (view: View) => void; children: React.ReactNode;
+export function ViewTabs({ view, counts, onChange, toolbar, children }: {
+  view: View; counts: Record<View, number>; onChange: (view: View) => void; toolbar?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
     <Tabs.Root value={view} onValueChange={(value) => onChange(value as View)}>
-      <Tabs.List aria-label={COPY.PARTNER_VIEWS} className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
-        {VIEWS.map((v) => (
-          <Tabs.Trigger
-            key={v}
-            value={v}
-            className="inline-flex shrink-0 items-baseline gap-1.5 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-sm"
-          >
-            {VIEW_LABELS[v]}{' '}
-            <span className="text-xs font-normal text-ink-3">{counts[v]}</span>
-          </Tabs.Trigger>
-        ))}
-      </Tabs.List>
-      <Tabs.Content value={view} className="pt-4 outline-none">{children}</Tabs.Content>
+      <div className="-mx-4 flex flex-col border-b border-line bg-canvas sm:-mx-7 xl:min-h-10 xl:flex-row xl:items-center xl:justify-between xl:gap-x-4 xl:px-7 print:mx-0 print:px-0">
+        <Tabs.List aria-label={COPY.PARTNER_VIEWS} className="flex max-w-full items-center gap-4 overflow-x-auto border-b border-line px-4 sm:px-7 xl:border-b-0 xl:px-0 print:px-0">
+          {VIEWS.map((v) => (
+            <Tabs.Trigger
+              key={v}
+              value={v}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent text-[13px] font-medium whitespace-nowrap text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink"
+            >
+              {VIEW_LABELS[v]}{' '}
+              <span className="inline-flex h-[17px] min-w-[18px] items-center justify-center rounded bg-surface-2 px-1.5 text-[11px] font-semibold tabular-nums text-ink-3">{counts[v]}</span>
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        {toolbar && <div className="flex max-w-full flex-wrap items-center gap-1.5 px-4 py-1.5 sm:px-7 xl:px-0 print:px-0">{toolbar}</div>}
+      </div>
+      <Tabs.Content value={view} className="outline-none">{children}</Tabs.Content>
     </Tabs.Root>
   );
 }
+
+const FILTER_SELECT = cn(controlClass, 'h-6.5 w-auto max-w-full px-2 text-xs text-ink-2');
 
 /**
  * Partner type, market, program (once the company has one), stage (the stage choices are the view's own) and MAP
@@ -77,20 +82,20 @@ export function FilterBar({ query, markets, programs = [], programsListed = true
   const known = markets.some((m) => m.marketId === query.market);
   const knownProgram = query.program === NO_PROGRAM || programs.some((p) => p.programId === query.program);
   return (
-    <div role="group" aria-label={COPY.PARTNER_FILTERS} className="mb-4 flex flex-wrap items-center gap-2">
-      <select aria-label={COPY.FILTER_PARTNER_TYPE} value={query.type ?? ''} className={cn(controlClass, 'w-auto max-w-full')}
+    <div role="group" aria-label={COPY.PARTNER_FILTERS} className="flex flex-wrap items-center gap-1.5">
+      <select aria-label={COPY.FILTER_PARTNER_TYPE} value={query.type ?? ''} className={FILTER_SELECT}
         onChange={(e) => onChange({ type: (e.target.value || null) as PartnerType | null })}>
         <option value="">{COPY.ALL_PARTNER_TYPES}</option>
         <PartnerTypeOptions />
       </select>
-      <select aria-label={COPY.FILTER_MARKET} value={query.market ?? ''} className={cn(controlClass, 'w-auto max-w-full')}
+      <select aria-label={COPY.FILTER_MARKET} value={query.market ?? ''} className={FILTER_SELECT}
         onChange={(e) => onChange({ market: e.target.value || null })}>
         <option value="">{COPY.ALL_MARKETS}</option>
         {markets.map((m) => <option key={m.marketId} value={m.marketId}>{m.displayName}</option>)}
         {query.market && !known && <option value={query.market}>{query.market}</option>}
       </select>
       {(programs.length > 0 || query.program !== null) && (
-        <select aria-label={COPY.FILTER_PROGRAM} value={query.program ?? ''} className={cn(controlClass, 'w-auto max-w-full')}
+        <select aria-label={COPY.FILTER_PROGRAM} value={query.program ?? ''} className={FILTER_SELECT}
           onChange={(e) => onChange({ program: e.target.value || null })}>
           <option value="">{COPY.ALL_PROGRAMS}</option>
           {programs.map((p) => <option key={p.programId} value={p.programId}>{p.title}</option>)}
@@ -98,21 +103,21 @@ export function FilterBar({ query, markets, programs = [], programsListed = true
           {query.program && !knownProgram && <option value={query.program}>{programsListed ? COPY.PROGRAM_GONE : query.program}</option>}
         </select>
       )}
-      <select aria-label={COPY.FILTER_STAGE} value={query.stage ?? ''} className={cn(controlClass, 'w-auto max-w-full')}
+      <select aria-label={COPY.FILTER_STAGE} value={query.stage ?? ''} className={FILTER_SELECT}
         onChange={(e) => onChange({ stage: e.target.value || null })}>
         <option value="">{COPY.ALL_STAGES}</option>
         {STAGE_CHOICES[query.view].map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
       {mapHealth && (
         <>
-          <select aria-label={COPY.FILTER_MAP_HEALTH} value={query.health ?? ''} className={cn(controlClass, 'w-auto max-w-full')}
+          <select aria-label={COPY.FILTER_MAP_HEALTH} value={query.health ?? ''} className={FILTER_SELECT}
             onChange={(e) => onChange({ health: (e.target.value || null) as HealthChoice | null })}>
             <option value="">{COPY.ALL_MAP_HEALTH}</option>
             {HEALTH_CHOICES.map((h) => <option key={h} value={h}>{h === 'none' ? COPY.NO_MAP : mapHealthLabel(h)}</option>)}
           </select>
           {query.layout === 'list' && (
             <button type="button" aria-pressed={query.sort === 'health'} onClick={() => onChange({ sort: query.sort === 'health' ? 'recent' : 'health' })}
-              className="h-8 rounded-lg border border-line px-3 text-sm font-medium text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-strong">
+              className="h-6.5 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-ink-2 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-brand-border aria-pressed:bg-brand-soft aria-pressed:text-brand-strong">
               {COPY.SORT_BY_MAP_HEALTH}
             </button>
           )}
@@ -122,7 +127,7 @@ export function FilterBar({ query, markets, programs = [], programsListed = true
         // [builder's call] One choice, so a button that is pressed while it is on (as the order by MAP health is), not a select
         // with an "all" option that would need words of its own. Costs if wrong: a select and one more line of copy.
         <button type="button" aria-pressed={query.activity === 'none'} onClick={() => onChange({ activity: query.activity === 'none' ? null : 'none' })}
-          className="h-8 rounded-lg border border-line px-3 text-sm font-medium text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-strong">
+          className="h-6.5 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-ink-2 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-brand-border aria-pressed:bg-brand-soft aria-pressed:text-brand-strong">
           {COPY.FILTER_NO_ACTIVITY}
         </button>
       )}

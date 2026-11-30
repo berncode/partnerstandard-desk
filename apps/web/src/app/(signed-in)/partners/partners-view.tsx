@@ -3,7 +3,7 @@
 import type { PartnerBook, PartnerChange } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import type { Snapshot } from '@partner-desk/storage';
-import { Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { partnerQuiet } from '@/app/(signed-in)/actions/partners';
@@ -15,6 +15,7 @@ import { useEditor } from '@/editor/use-editor';
 import { LoadProblem } from '@/markets/load-problem';
 import { Button } from '@/ui/button';
 import { RowsLoading } from '@/ui/loading';
+import { FullBleed, PageHeader } from '@/ui/page-header';
 import { AddPartnerDialog } from '@/partners/add-partner-dialog';
 import { EmptyFilter, EmptyView, FindPartnersLink, NoPartnersYet } from '@/partners/empty-states';
 import { FilterBar, ViewTabs } from '@/partners/filters';
@@ -92,44 +93,59 @@ export function PartnersView({ initial, markets, programs, programsListed, mapPa
   const showHealth = showsMapHealth(book, query, maps);
   const open = () => setAdding(true);
 
+  const hasPartners = book.partners.length > 0;
   return (
-    <div className="grid gap-4">
-      {editor.readOnly && <ReconnectBanner next="/partners" storage={storage} />}
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <h1 className="text-xl font-semibold tracking-tight">{COPY.PARTNERS_TITLE}</h1>
-          <p className="mt-0.5 text-sm text-ink-3">{COPY.PARTNERS_SUBTITLE}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <FindPartnersLink />
-          {canAdd && (
-            <Button variant="primary" onClick={open}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {COPY.ADD_PARTNER}
-            </Button>
-          )}
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        icon={<Users className="h-3.5 w-3.5" />}
+        title={COPY.PARTNERS_TITLE}
+        subtitle={COPY.PARTNERS_SUBTITLE}
+        flush={hasPartners && !editor.readOnly}
+        actions={(
+          <>
+            <FindPartnersLink size="sm" />
+            {canAdd && (
+              <Button variant="primary" size="sm" onClick={open}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                {COPY.ADD_PARTNER}
+              </Button>
+            )}
+          </>
+        )}
+      />
+      {editor.readOnly && <div className="mb-4"><ReconnectBanner next="/partners" storage={storage} /></div>}
 
-      {book.partners.length === 0 ? (
+      {!hasPartners ? (
         <NoPartnersYet onAdd={open} canAdd={canAdd} />
       ) : (
-        <ViewTabs view={query.view} counts={viewCounts(book, query, maps)} onChange={(view) => go((q) => switchView(q, view), 'push')}>
-          <FilterBar query={query} markets={markets} programs={programs} programsListed={programsListed} mapHealth={showHealth}
-            onChange={(patch) => go((q) => ({ ...q, ...patch }))} />
+        <ViewTabs
+          view={query.view}
+          counts={viewCounts(book, query, maps)}
+          onChange={(view) => go((q) => switchView(q, view), 'push')}
+          toolbar={(
+            <FilterBar query={query} markets={markets} programs={programs} programsListed={programsListed} mapHealth={showHealth}
+              onChange={(patch) => go((q) => ({ ...q, ...patch }))} />
+          )}
+        >
           {filtered && quietRead === null ? (
-            <RowsLoading />
+            <FullBleed><RowsLoading /></FullBleed>
           ) : quietRead?.ok === false ? (
-            <LoadProblem failure={quietRead} next={`/partners${queryString(query)}`} storage={storage} />
+            <div className="pt-4"><LoadProblem failure={quietRead} next={`/partners${queryString(query)}`} storage={storage} /></div>
           ) : list.length === 0 ? (
-            hasFilters(query)
-              ? <EmptyFilter onClear={() => go(withoutFilters)} />
-              : <EmptyView view={query.view} onAdd={open} canAdd={canAdd} />
+            <div className="pt-4">
+              {hasFilters(query)
+                ? <EmptyFilter onClear={() => go(withoutFilters)} />
+                : <EmptyView view={query.view} onAdd={open} canAdd={canAdd} />}
+            </div>
           ) : query.layout === 'board' && hasBoard(query.view) ? (
-            <PartnersBoard view={query.view as 'potential' | 'active'} partners={list} book={book} markets={markets} savedIdFor={editor.savedIdFor} />
+            <div className="pt-4">
+              <PartnersBoard view={query.view as 'potential' | 'active'} partners={list} book={book} markets={markets} savedIdFor={editor.savedIdFor} />
+            </div>
           ) : (
-            <PartnersTable partners={list} book={book} markets={markets} programs={programs} programsListed={programsListed} mapHealth={showHealth}
-              maps={maps} savedIdFor={editor.savedIdFor} />
+            <FullBleed>
+              <PartnersTable partners={list} book={book} markets={markets} programs={programs} programsListed={programsListed} mapHealth={showHealth}
+                maps={maps} savedIdFor={editor.savedIdFor} />
+            </FullBleed>
           )}
         </ViewTabs>
       )}

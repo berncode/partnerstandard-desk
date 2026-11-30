@@ -8,17 +8,17 @@ import { Button } from './button';
 import { Chip } from './chip';
 import { cn } from './cn';
 
-/** A card with its heading, a line of explanation and optional actions. */
+/** A structured section with its heading, a line of explanation and optional actions. */
 export function Section({ title, description, actions, children, className }: {
   title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn('min-w-0 rounded-xl border border-line bg-surface p-4', className)}>
-      <div className="mb-3 flex flex-wrap items-start gap-3">
+    <section aria-labelledby={id} className={cn('min-w-0 rounded-lg border border-line bg-surface p-3.5', className)}>
+      <div className="mb-2.5 flex flex-wrap items-start gap-2.5">
         <div className="min-w-0 flex-1 basis-64">
-          <h2 id={id} className="text-[15px] font-semibold tracking-tight">{title}</h2>
-          {description && <p className="mt-0.5 text-[13px] text-ink-3">{description}</p>}
+          <h2 id={id} className="text-[13px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
+          {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
         </div>
         {actions}
       </div>
@@ -35,25 +35,25 @@ export const FIELD_ROWS = 'divide-y divide-line';
  * the field it sits beside.
  */
 export function FieldRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
-  const labelClass = 'text-[13px] text-ink-3 sm:pt-1.5';
+  const labelClass = 'text-xs text-ink-3 sm:pt-1';
   return (
-    <div className="grid min-w-0 gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+    <div className="grid min-w-0 gap-1 py-1.5 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
       {htmlFor ? <label htmlFor={htmlFor} className={labelClass}>{label}</label> : <p className={labelClass}>{label}</p>}
-      <div className="min-w-0 text-sm">{children}</div>
+      <div className="min-w-0 text-[13px] text-ink">{children}</div>
     </div>
   );
 }
 
 /** A select sized to its options, not to the row it sits in. */
-export const NARROW_SELECT = 'w-auto max-w-full sm:min-w-56';
+export const NARROW_SELECT = 'w-auto max-w-full sm:min-w-52';
 
 /** A link out to a PartnerStandard guide or tool, in a new tab. */
 export function LearnMore({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded text-sm font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
+      className="inline-flex items-center gap-1 rounded text-[13px] font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">
       {children}
-      <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+      <ExternalLink className="h-3 w-3" aria-hidden />
     </a>
   );
 }
@@ -63,12 +63,12 @@ export function AdviceBox({ text, onGoAhead, onCancel, className }: {
   text: string; onGoAhead: () => void; onCancel: () => void; className?: string;
 }) {
   return (
-    <div role="alert" className={cn('flex flex-wrap items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn', className)}>
-      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+    <div role="alert" className={cn('flex flex-wrap items-start gap-2 rounded-md border border-warn-border bg-warn-soft px-3 py-2 text-[12.5px] text-warn', className)}>
+      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1 basis-56">{text}</p>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={onGoAhead}>{COPY.GO_AHEAD_ANYWAY}</Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>{COPY.CANCEL}</Button>
+      <div className="flex gap-1.5">
+        <Button size="xs" onClick={onGoAhead}>{COPY.GO_AHEAD_ANYWAY}</Button>
+        <Button size="xs" variant="ghost" onClick={onCancel}>{COPY.CANCEL}</Button>
       </div>
     </div>
   );
@@ -82,8 +82,8 @@ export function DisabledReason({ id, children }: { id: string; children: ReactNo
 /** A method tip: a short hint in a soft green box (Recruitment's `Tip`). */
 export function Tip({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex gap-3 rounded-xl border border-brand/20 bg-brand-soft/60 p-3 text-sm text-ink-2', className)}>
-      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-brand-strong" aria-hidden />
+    <div className={cn('flex gap-2.5 rounded-md border border-brand-border bg-brand-soft/70 px-3 py-2 text-[12.5px] text-ink-2', className)}>
+      <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-strong" aria-hidden />
       <p>{children}</p>
     </div>
   );

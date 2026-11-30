@@ -26,14 +26,14 @@ export function WorkTabs({ tabs, value, onValueChange, waiting, children }: {
   if (!opened.includes(value)) setOpened([...opened, value]);
   return (
     <Tabs.Root value={value} onValueChange={(next) => onValueChange(next as PartnerTab)} className="grid gap-4">
-      <Tabs.List aria-label={COPY.PARTNER_PARTS} className="flex gap-1 overflow-x-auto border-b border-line">
+      <Tabs.List aria-label={COPY.PARTNER_PARTS} className="flex gap-5 overflow-x-auto border-b border-line">
         {tabs.map((key) => (
           <Tabs.Trigger key={key} value={key}
-            className="-mb-px shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink">
+            className="-mb-px inline-flex shrink-0 items-center border-b-2 border-transparent py-2 text-[13px] font-medium whitespace-nowrap text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand data-[state=active]:border-brand data-[state=active]:text-ink">
             {PARTNER_TAB_LABELS[key]}
             {/* The look of the sidebar's count (ProposalsWaiting): the number for the eye, the words for screen readers. */}
             {key === 'recruitment' && waiting > 0 && (
-              <span className="ml-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-white tabular-nums">
+              <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-brand-strong px-1 text-[10.5px] leading-none font-semibold text-on-brand tabular-nums">
                 <span aria-hidden>{waiting}</span>
                 <span className="sr-only">{COPY.PARTNER_TAB_WAITING(waiting)}</span>
               </span>

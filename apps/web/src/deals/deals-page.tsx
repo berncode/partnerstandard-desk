@@ -71,7 +71,11 @@ const choiceLabel = (deal: Deal): string => {
   return choice === 'won' || choice === 'lost' ? DEAL_STATUS_LABELS[choice] : DEAL_STAGE_LABELS[choice];
 };
 
-const STATUS_TONE: Record<DealStatus, string> = { open: 'bg-surface-2 text-ink-2', won: 'bg-brand-soft text-brand-strong', lost: 'bg-surface-2 text-ink-3' };
+const STATUS_TONE: Record<DealStatus, string> = {
+  open: 'border-line bg-surface-2 text-ink-2',
+  won: 'border-brand-border bg-brand-soft text-brand-strong',
+  lost: 'border-line bg-surface-2 text-ink-3',
+};
 
 export function DealsPage({
   deals: initial, currency, partners, remove, dealIssues, partnerIssues, registrations: initialRegistrations, flows: initialFlows, rules: initialRules, people,
@@ -278,12 +282,12 @@ export function DealsPage({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!board && (
-          <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
+          <div role="radiogroup" aria-label={COPY.DEALS_FILTER} className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-md border border-line bg-surface-2 p-0.5">
             {FILTERS.map((f) => (
               <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => choose(f)}
                 className={cn(
-                  'shrink-0 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-brand',
-                  filter === f ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
+                  'h-6 shrink-0 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-brand',
+                  filter === f ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
                 )}>
                 {filterLabel(f)}
               </button>
@@ -299,42 +303,42 @@ export function DealsPage({
       {board ? (
         deals.some((d) => d.status === 'open')
           ? <DealsBoard deals={deals} partners={partners} currency={currency} today={today} flows={flows} />
-          : <p className="text-sm text-ink-3">{COPY.DEALS_FILTER_EMPTY(DEAL_STATUS_LABELS.open)}</p>
+          : <p className="text-xs text-ink-3">{COPY.DEALS_FILTER_EMPTY(DEAL_STATUS_LABELS.open)}</p>
       ) : filter === 'declined' ? (
         <DeclinedRegistrations rows={registrations.filter((r) => r.state === 'declined')} partners={partners} people={people} currency={currency} />
       ) : shown.length === 0 ? (
-        <p className="text-sm text-ink-3">{filter === 'all' ? COPY.DEALS_EMPTY : COPY.DEALS_FILTER_EMPTY(filterLabel(filter))}</p>
+        <p className="text-xs text-ink-3">{filter === 'all' ? COPY.DEALS_EMPTY : COPY.DEALS_FILTER_EMPTY(filterLabel(filter))}</p>
       ) : (
-        <ul aria-label={COPY.DEALS_LIST} className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <ul aria-label={COPY.DEALS_LIST} className="-mx-4 divide-y divide-line border-y border-line bg-canvas sm:-mx-7 print:mx-0">
           {shown.map((deal) => {
             const partner = partnerOf(deal);
             const registration = registrationOfRow(deal, registrations, people, today, rules.extend, viewer ? undefined : (row) => void extend(row), extending);
             // [builder's call] The row is this page's own compact layout, not DealRow read-only (a tall multi-field card).
             // Costs if wrong: a row changes look, and the two layouts must be kept in step.
             return (
-              <li key={deal.id} className="grid items-start gap-x-4 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_minmax(0,1.4fr)]">
+              <li key={deal.id} className="grid items-center gap-x-4 gap-y-1 px-4 py-2 text-[13px] transition-colors hover:bg-surface-2/70 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_minmax(0,1.4fr)] sm:px-7 print:px-0">
                 <div className="min-w-0">
                   {partner ? (
-                    <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="font-medium break-words hover:underline">{partner.company}</Link>
+                    <Link href={partnerHref(partner.accountId, partner.partnerType, 'deals')} className="font-medium text-ink break-words hover:underline">{partner.company}</Link>
                   ) : (
                     <span className="font-medium text-ink-3">{COPY.DEALS_REMOVED_PARTNER}</span>
                   )}
-                  {partner && <p className="text-xs text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>}
+                  {partner && <p className="text-[11.5px] text-ink-3">{PARTNER_TYPE_LABELS[partner.partnerType]}</p>}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-start gap-2">
                     <p className="min-w-0 break-words">{deal.customer}</p>
                     {crm && <CrmMark deal={deal} crm={{ name: crm.name, openUrl: crm.openUrl }} />}
                   </div>
-                  {deal.name && <p className="text-xs text-ink-3 break-words">{deal.name}</p>}
+                  {deal.name && <p className="text-[11.5px] text-ink-3 break-words">{deal.name}</p>}
                 </div>
                 <div className="flex items-center gap-2 sm:justify-end">
-                  {deal.value !== null && <span className="tabular-nums">{dealValue(deal.value, currency)}</span>}
-                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[deal.status])}>{choiceLabel(deal)}</span>
+                  {deal.value !== null && <span className="tabular-nums text-ink">{dealValue(deal.value, currency)}</span>}
+                  <span className={cn('rounded border px-1.5 py-0.5 text-[11.5px] leading-tight font-medium', STATUS_TONE[deal.status])}>{choiceLabel(deal)}</span>
                 </div>
-                <div className="flex min-w-0 items-start gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <p className="min-w-0 flex-1 text-ink-2 break-words">{deal.nextStep}</p>
-                  {!partner && partnersComplete && !viewer && (deal.crmId === null || !crm) && <Button variant="ghost" size="sm" className="h-7 text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
+                  {!partner && partnersComplete && !viewer && (deal.crmId === null || !crm) && <Button variant="ghost" size="xs" className="text-ink-3" onClick={() => setRemoving(deal)}>{COPY.REMOVE}</Button>}
                 </div>
                 {registration && <div className="sm:col-span-full"><RegistrationLine registration={registration} /></div>}
               </li>

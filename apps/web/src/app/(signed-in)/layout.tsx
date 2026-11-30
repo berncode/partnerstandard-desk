@@ -15,8 +15,8 @@ import { Skeleton } from '@/ui/loading';
 export default function SignedInLayout({ children }: LayoutProps<'/'>) {
   return (
     <AppFrame
-      company={<Suspense fallback={<Skeleton className="h-5 w-28" />}><CompanyName /></Suspense>}
-      user={<Suspense fallback={<Skeleton className="h-10 w-full" />}><Account /></Suspense>}
+      company={<Suspense fallback={<Skeleton className="h-4 w-28" />}><CompanyName /></Suspense>}
+      user={<Suspense fallback={<Skeleton className="h-8 w-full" />}><Account /></Suspense>}
       proposalsWaiting={<Suspense fallback={null}><WaitingCount /></Suspense>}
     >
       {children}

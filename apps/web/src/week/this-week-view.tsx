@@ -7,6 +7,7 @@ import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { Activity, IsoDate, ThisWeek } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
+import { Check, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { mapChange } from '@/app/(signed-in)/actions/maps';
@@ -43,7 +44,7 @@ const SERVER_ANSWERS: ProposalAnswers = { accept: proposalAccept, reject: propos
 
 const PATH = '/this-week';
 
-const LINE = 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded py-2.5 outline-none hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-brand';
+const LINE = 'group -mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-[5px] px-2 py-2 text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand';
 
 function ReviewLines({ lines, today, limit }: { lines: ThisWeek['reviews']; today: IsoDate; limit: number }) {
   return (
@@ -57,11 +58,14 @@ function ReviewLines({ lines, today, limit }: { lines: ThisWeek['reviews']; toda
         return (
           <li key={line.mapId}>
             <AppLink href={summaryOnly && line.heldReviewId ? reviewPath(line.mapId, line.heldReviewId) : reviewPath(line.mapId)} className={LINE}>
-              <span className="min-w-0 font-medium break-words">{line.displayName}</span>
-              <span className="text-sm text-ink-3">{parts.filter(Boolean).join(' · ')}</span>
+              <span className="min-w-0 font-medium text-ink break-words">{line.displayName}</span>
+              <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-ink-3">
+                <span>{parts.filter(Boolean).join(' · ')}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-3/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-2" aria-hidden />
+              </span>
             </AppLink>
             {!summaryOnly && line.summaryUnsent && line.heldReviewId && (
-              <AppLink href={reviewPath(line.mapId, line.heldReviewId)} className="mb-2 inline-block rounded text-sm text-warn underline outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <AppLink href={reviewPath(line.mapId, line.heldReviewId)} className="mb-1.5 inline-block rounded text-xs text-warn underline outline-none focus-visible:ring-2 focus-visible:ring-brand">
                 {COPY.WEEK_SUMMARY_UNSENT}
               </AppLink>
             )}
@@ -77,13 +81,17 @@ function NeedLines({ lines, titles, limit }: { lines: ThisWeek['needYou']; title
     <ul className="divide-y divide-line">
       {lines.slice(0, limit).map((line) => (
         <li key={line.mapId}>
-          <AppLink href={mapPath(line.mapId)} className="block rounded py-2.5 outline-none hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-brand">
-            <span className="block font-medium break-words">{line.displayName}</span>
+          <AppLink href={mapPath(line.mapId)} className="-mx-2 block rounded-[5px] px-2 py-2.5 text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand">
+            <span className="block font-medium text-ink break-words">{line.displayName}</span>
             {line.reasons.length === 0 ? (
-              <span className="block text-sm text-warn">{COPY.REVIEWS_CANT_OPEN}</span>
-            ) : line.reasons.map((reason, i) => (
-              <span key={i} className="block text-sm break-words text-ink-3">{describeNeed(reason, titles)}</span>
-            ))}
+              <span className="mt-0.5 block text-xs text-warn">{COPY.REVIEWS_CANT_OPEN}</span>
+            ) : (
+              <span className="mt-1 grid gap-0.5">
+                {line.reasons.map((reason, i) => (
+                  <span key={i} className="block text-xs break-words text-ink-2">{describeNeed(reason, titles)}</span>
+                ))}
+              </span>
+            )}
           </AppLink>
         </li>
       ))}
@@ -97,23 +105,28 @@ function DueLines({ groups, today, limit, onDone }: {
   // The limit counts activities, not groups: a group is cut where the ten run out.
   const before = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.activities.length, 0));
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3 pt-2.5">
       {groups.map((group, i) => {
         const shown = group.activities.slice(0, Math.max(0, limit - before[i]!));
         if (shown.length === 0) return null;
         return (
           <div key={group.mapId}>
-            <h3 className="text-sm font-semibold break-words"><AppLink href={mapPath(group.mapId)} className="rounded outline-none hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-brand">{group.displayName}</AppLink></h3>
+            <h3 className="mb-1 text-[11.5px] font-semibold text-ink-3 break-words"><AppLink href={mapPath(group.mapId)} className="rounded outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">{group.displayName}</AppLink></h3>
             <ul className="divide-y divide-line">
               {shown.map(({ activity, overdueDays }) => (
-                <li key={activity.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                <li key={activity.id} className="-mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[5px] px-2 py-2 transition-colors hover:bg-surface-2">
                   <div className="min-w-0 flex-1">
-                    <AppLink href={`${mapPath(group.mapId)}#activity-${activity.id}`} className="rounded font-medium break-words outline-none hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-brand">{activity.title}</AppLink>
-                    <p className={overdueDays > 0 ? 'text-sm text-warn' : 'text-sm text-ink-3'}>
+                    <AppLink href={`${mapPath(group.mapId)}#activity-${activity.id}`} className="rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{activity.title}</AppLink>
+                    <p className={overdueDays > 0 ? 'mt-0.5 text-xs tabular-nums text-warn' : 'mt-0.5 text-xs tabular-nums text-ink-3'}>
                       {overdueDays > 0 ? COPY.WEEK_OVERDUE_DAYS(overdueDays) : COPY.WEEK_DUE_ON(formatMapDate(activity.dueDate!, today))}
                     </p>
                   </div>
-                  {onDone && <Button size="sm" aria-label={COPY.WEEK_MARK_DONE_FOR(activity.title)} onClick={() => onDone(group.mapId, activity)}>{COPY.WEEK_MARK_DONE}</Button>}
+                  {onDone && (
+                    <Button size="xs" aria-label={COPY.WEEK_MARK_DONE_FOR(activity.title)} onClick={() => onDone(group.mapId, activity)}>
+                      <Check className="h-3 w-3" aria-hidden />
+                      {COPY.WEEK_MARK_DONE}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -130,9 +143,10 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
       {lines.slice(0, limit).map((line) => (
         <li key={line.partnerId}>
           <AppLink href={partnerHref(line.accountId, line.partnerType, line.reason === 'mapNotAgreed' ? 'plan' : 'recruitment')} className={LINE}>
-            <span className="min-w-0 font-medium break-words">{line.name}</span>
-            <span className="text-sm text-ink-3">
-              {PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}
+            <span className="min-w-0 font-medium text-ink break-words">{line.name}</span>
+            <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-ink-3">
+              <span>{PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-3/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-2" aria-hidden />
             </span>
           </AppLink>
         </li>
@@ -285,41 +299,51 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid max-w-[1360px] gap-7">
       {reconnect && <ReconnectBanner next={PATH} storage={storage} />}
-      {registrations.length > 0 && (
-        <Section title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
-          {(limit) => <RegistrationLines lines={registrations} limit={limit} timeZone={timeZone} />}
-        </Section>
-      )}
-      {proposals.length > 0 && (
-        <Section title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
-          {(limit) => (
-            <ProposalLines proposals={proposals} limit={limit} answered={answered} busy={busy} showOnly={showOnly} readOnly={reconnect || viewer}
-              timeZone={timeZone} now={readAt} onAccept={accept} onReject={reject} />
+      {(registrations.length > 0 || proposals.length > 0) && (
+        <div className="grid gap-6">
+          {registrations.length > 0 && (
+            <Section title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
+              {(limit) => <RegistrationLines lines={registrations} limit={limit} timeZone={timeZone} />}
+            </Section>
           )}
-        </Section>
-      )}
-      <Section title={COPY.WEEK_REVIEWS} empty={COPY.WEEK_REVIEWS_EMPTY} total={week.reviews.length}>
-        {(limit) => <ReviewLines lines={week.reviews} today={today} limit={limit} />}
-      </Section>
-      <Section title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
-        {(limit) => <NeedLines lines={week.needYou} titles={titles} limit={limit} />}
-      </Section>
-      {quiet.length > 0 && (
-        <Section title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
-          {(limit) => (
-            <QuietLines lines={quiet} today={today} limit={limit} readOnly={reconnect || viewer} change={change} partner={partner}
-              onGone={setQuietGoneOf} onReconnect={() => setReconnect(true)} refresh={refresh} />
+          {proposals.length > 0 && (
+            <Section title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
+              {(limit) => (
+                <ProposalLines proposals={proposals} limit={limit} answered={answered} busy={busy} showOnly={showOnly} readOnly={reconnect || viewer}
+                  timeZone={timeZone} now={readAt} onAccept={accept} onReject={reject} />
+              )}
+            </Section>
           )}
-        </Section>
+        </div>
       )}
-      <Section title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
-        {(limit) => <DueLines groups={due} today={today} limit={limit} onDone={viewer ? null : markDone} />}
-      </Section>
-      <Section title={COPY.WEEK_WAITING} empty={COPY.WEEK_WAITING_EMPTY} total={week.waiting.length}>
-        {(limit) => <WaitingLines lines={week.waiting} limit={limit} />}
-      </Section>
+      <div className="grid items-start gap-x-11 gap-y-7 lg:grid-cols-2">
+        <div className="grid gap-7">
+          <Section title={COPY.WEEK_REVIEWS} empty={COPY.WEEK_REVIEWS_EMPTY} total={week.reviews.length}>
+            {(limit) => <ReviewLines lines={week.reviews} today={today} limit={limit} />}
+          </Section>
+          <Section title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
+            {(limit) => <NeedLines lines={week.needYou} titles={titles} limit={limit} />}
+          </Section>
+          {quiet.length > 0 && (
+            <Section title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
+              {(limit) => (
+                <QuietLines lines={quiet} today={today} limit={limit} readOnly={reconnect || viewer} change={change} partner={partner}
+                  onGone={setQuietGoneOf} onReconnect={() => setReconnect(true)} refresh={refresh} />
+              )}
+            </Section>
+          )}
+        </div>
+        <div className="grid gap-7">
+          <Section title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
+            {(limit) => <DueLines groups={due} today={today} limit={limit} onDone={viewer ? null : markDone} />}
+          </Section>
+          <Section title={COPY.WEEK_WAITING} empty={COPY.WEEK_WAITING_EMPTY} total={week.waiting.length}>
+            {(limit) => <WaitingLines lines={week.waiting} limit={limit} />}
+          </Section>
+        </div>
+      </div>
     </div>
   );
 }

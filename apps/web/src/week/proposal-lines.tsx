@@ -12,7 +12,7 @@ import { AppLink } from '@/ui/preview';
 import { cardTitle, madeWhen, proposalHref, proposalWhat } from '@/proposals/proposal-model';
 
 const NOTE_MAX = 2000;
-const TEXTAREA = 'w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30';
+const TEXTAREA = 'w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25';
 
 /** How the line ends after an answer: the one line the card shows too. */
 export type WeekAnswer = 'accepted' | 'rejected';
@@ -71,24 +71,24 @@ export function ProposalLines({ proposals, limit, answered, busy, showOnly, read
         const canAccept = canAnswer && view.oneClick && !stale;
         const working = busy.has(view.head.id);
         return (
-          <li key={view.head.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2">
+          <li key={view.head.id} className="-mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[5px] px-2 py-2 transition-colors hover:bg-surface-2">
             <div className="min-w-0 flex-1 basis-56">
-              <p className="font-medium break-words">
+              <p className="text-[13px] font-medium text-ink break-words">
                 {proposalWhat(view)}
                 {view.head.kind !== 'partners' && view.about && <span className="font-normal text-ink-2"> · {view.about}</span>}
               </p>
-              <p className="text-sm text-ink-3">{cardTitle(view.head)} · {madeWhen(view.head.createdAt, now, timeZone)}</p>
-              {done && <p className="text-sm font-medium text-ink-2">{done === 'accepted' ? COPY.PROPOSAL_ACCEPTED : COPY.PROPOSAL_REJECTED}</p>}
-              {note && <p className={note.danger ? 'text-sm text-danger' : 'text-sm text-warn'}>{note.text}</p>}
+              <p className="mt-0.5 text-xs text-ink-3">{cardTitle(view.head)} · {madeWhen(view.head.createdAt, now, timeZone)}</p>
+              {done && <p className="mt-0.5 text-xs font-medium text-ink-2">{done === 'accepted' ? COPY.PROPOSAL_ACCEPTED : COPY.PROPOSAL_REJECTED}</p>}
+              {note && <p className={note.danger ? 'mt-0.5 text-xs text-danger' : 'mt-0.5 text-xs text-warn'}>{note.text}</p>}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {canAnswer && rejecting !== view.head.id && (
                 <>
-                  {canAccept && <Button size="sm" variant="primary" disabled={working} onClick={() => onAccept(view)}>{COPY.PROPOSAL_ACCEPT}</Button>}
-                  <Button size="sm" variant="ghost" disabled={working} onClick={() => setRejecting(view.head.id)}>{COPY.PROPOSAL_REJECT}</Button>
+                  {canAccept && <Button size="xs" variant="primary" disabled={working} onClick={() => onAccept(view)}>{COPY.PROPOSAL_ACCEPT}</Button>}
+                  <Button size="xs" variant="ghost" disabled={working} onClick={() => setRejecting(view.head.id)}>{COPY.PROPOSAL_REJECT}</Button>
                 </>
               )}
-              <AppLink href={proposalHref(view, view.partnerType)} className={buttonVariants({ size: 'sm' })}>{COPY.PROPOSAL_SHOW}</AppLink>
+              <AppLink href={proposalHref(view, view.partnerType)} className={buttonVariants({ size: 'xs' })}>{COPY.PROPOSAL_SHOW}</AppLink>
             </div>
             {canAnswer && rejecting === view.head.id && (
               <RejectForm onCancel={() => setRejecting(null)} onReject={(text) => { setRejecting(null); onReject(view, text); }} />

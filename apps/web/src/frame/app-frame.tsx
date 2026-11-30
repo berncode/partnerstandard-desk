@@ -9,8 +9,8 @@ import { Sidebar } from './sidebar';
 function SidebarPlaceholder() {
   return (
     <>
-      <div aria-hidden className="sticky top-0 hidden h-dvh w-56 shrink-0 border-r border-line bg-surface md:block print:hidden" />
-      <div aria-hidden className="sticky top-0 z-30 h-14 border-b border-line bg-surface/85 md:hidden print:hidden" />
+      <div aria-hidden className="sticky top-0 hidden h-dvh w-56 shrink-0 border-r border-line bg-sidebar md:block print:hidden" />
+      <div aria-hidden className="sticky top-0 z-30 h-11 border-b border-line bg-sidebar/90 md:hidden print:hidden" />
     </>
   );
 }
@@ -24,13 +24,13 @@ export function AppFrame({ company, user, proposalsWaiting, children }: {
   company: ReactNode; user: ReactNode; proposalsWaiting?: ReactNode; children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-1 flex-col md:flex-row">
+    <div className="flex min-h-dvh flex-1 flex-col text-[13px] leading-[1.45] md:flex-row">
       <Suspense fallback={<SidebarPlaceholder />}>
         <Sidebar company={company} account={user} proposalsWaiting={proposalsWaiting} />
       </Suspense>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 print:max-w-none print:p-0">{children}</main>
-        <SiteFooter />
+      <div className="flex min-w-0 flex-1 flex-col bg-canvas">
+        <main className="w-full flex-1 px-4 py-5 sm:px-7 print:max-w-none print:p-0">{children}</main>
+        <SiteFooter compact />
       </div>
     </div>
   );
