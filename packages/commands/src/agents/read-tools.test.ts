@@ -302,7 +302,7 @@ describe('the read tools', () => {
 
   it('get_overview names the CRM block: the CRM’s won and open totals, and the partner lines with their deal ids', () => {
     const description = AGENT_TOOLS.find((t) => t.name === 'get_overview')!.description;
-    expect(description).toContain('crm');
+    expect(description).toContain('crm (null without a connected, matched CRM)');
     expect(description).toMatch(/won deals in the period and its open deals today/);
     expect(description).toMatch(/partner lines \(partner, us, notSet\), each with its deal ids/);
     expect(description).toContain('refused says the CRM refused its key');

@@ -240,7 +240,7 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'ids, and partners and deals name them; a market\'s counts, the deal values, the reviews\' targets and actuals, '
       + 'waiting and unread are plain numbers. A check advises; a person decides what to change. The check noActivity lists the '
       + `signed partners with no activity for ${QUIET_DAYS} days (partner ids), as of today, whatever the period. `
-      + 'crm (null without a connected CRM) holds the CRM\'s won deals in the period and its open deals today, each a total '
+      + 'crm (null without a connected, matched CRM) holds the CRM\'s won deals in the period and its open deals today, each a total '
       + '(deals, value in the company\'s currency, otherCurrency: deals in another currency, left out of the value) with the '
       + 'partner lines (partner, us, notSet), each with its deal ids, named in deals, their value and share of the CRM\'s value; '
       + 'undated counts the CRM\'s won deals with no close date or a later one, in no total; readAt is when the totals were '

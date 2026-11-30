@@ -283,6 +283,21 @@ describe('crmTotals', () => {
     expect(await totalsRows(w)).toEqual([]);
   });
 
+  it('a read that waited while the key was refused says so, asks nothing and writes nothing (Ruling V)', async () => {
+    const w = await world();
+    let waiting!: Promise<unknown>;
+    // Another read holds the lock and meets a refused key: the one that waited answers the refused key, as a read
+    // started after it would.
+    await w.deps.dealBooks.exclusive!({ fileId: w.fileId }, 'crm-totals', async () => {
+      waiting = read(w, { force: true });
+      await sleep(5);
+      await w.deps.crmConnections.markNeedsKey(w.connection().id);
+    });
+    expect(await waiting).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(w.totals).not.toHaveBeenCalled();
+    expect(await totalsRows(w)).toEqual([]);
+  });
+
   it('is a person’s, never an agent’s; refused before a match and without a connection; takes only its fields', async () => {
     const w = await world();
     for (const level of ['read', 'change', 'propose'] as const) expect(await read(w, {}, agent(level))).toEqual(FORBIDDEN);

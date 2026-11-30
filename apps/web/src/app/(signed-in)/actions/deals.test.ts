@@ -252,6 +252,21 @@ describe('the CRM on the Deals page', () => {
     ]);
   });
 
+  it('the read on opening a page reads the totals too when it runs the day’s full pass, at most once a day (Ruling U)', async () => {
+    const partnerId = await partnerType('reseller');
+    await addDeal(state.deps, anna, { companyId: COMPANY, values: { partnerId, customer: 'Kestrel Bakery' } });
+    const saved = await connect();
+    // The last full pass a day ago: this read runs the day's.
+    await state.deps.crmConnections.markRead(saved.id, { cursor: null, at: '2026-10-27T10:00:00.000Z', full: true });
+    const totals = vi.spyOn(state.deps.fakeCrms.twenty, 'totals');
+    expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    expect(state.deps.crmConnections.rows[0]!.lastFullAt).toBe(TEST_NOW);
+    expect(totals).toHaveBeenCalledTimes(1);
+    // The next opening the same day: no full pass, no totals.
+    expect(await crmReadNow()).toEqual({ ok: true, changed: 0, more: false });
+    expect(totals).toHaveBeenCalledTimes(1);
+  });
+
   it('crmReadNow puts a partner added in Desk into HubSpot at once, not only with the daily pass (Ruling 4)', async () => {
     await partnerType('reseller');
     expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'hubspot', key: 'pat-eu1-key-1234' })).ok).toBe(true);

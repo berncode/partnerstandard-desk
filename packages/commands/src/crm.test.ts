@@ -561,7 +561,7 @@ describe('crmSync', () => {
     const w = await connected();
     const totals = vi.spyOn(w.crm, 'totals');
     const nextDay = { ...w.deps, clock: () => '2026-10-29T10:00:00.000Z' };
-    // The job: its budget's clock, and a totals read of 25 seconds of its own after the change read, within the run's.
+    // The job: its budget's clock; the totals read gets what is left of the run's CRM budget, at most 25 seconds (Ruling 7b).
     let now = 1_000;
     const budget = { until: 1_000_000, now: () => now };
     expect(await crmSync(nextDay, owner, { companyId }, budget)).toEqual({ ok: true, value: { changed: 0, more: false } });
@@ -658,6 +658,29 @@ describe('after the first walk (Ruling 31)', () => {
     const w = await connected();
     // The walk's last deal is the latest the fake holds: the cursor stays on it.
     expect(connection(w).cursor).toEqual({ updatedAt: at(4), id: 'opp-4' });
+  });
+});
+
+describe('crmMatch and the kept totals', () => {
+  it('a new match starts with no kept totals, even ones a read in flight wrote after a Disconnect (Ruling V)', async () => {
+    const w = await connected();
+    value(await crmTotals(w.deps, owner, { companyId }));
+    expect((await bookOf(w)).crm.filter((r) => r.kind === 'totals')).toHaveLength(5);
+    value(await crmDisconnect(w.deps, owner, { companyId }));
+    // A read under way before the Disconnect wrote after it.
+    const fileId = (await w.deps.directory.dealBook(companyId))!.fileId;
+    const late = await w.deps.dealBooks.applyMany({ fileId }, [
+      { kind: 'crmPut', row: { id: 'cr_late01', kind: 'totals', crmId: 'open', crmName: '', desk: '{"deals":9,"value":9,"otherCurrency":0}' } },
+    ], { now: TEST_NOW, actor: 'From Twenty' });
+    expect(late.ok).toBe(true);
+    value(await connect(w));
+    const before = await bookOf(w);
+    value(await match(w));
+    const after = await bookOf(w);
+    expect(after.crm.filter((r) => r.kind === 'totals')).toEqual([]);
+    // The rest of the CRM tab is the match's, as before.
+    expect(after.crm.filter((r) => r.kind === 'stage')).toEqual(before.crm.filter((r) => r.kind === 'stage'));
+    expect(w.deps.events.events.filter((e) => e.command === 'crm.match').map((e) => e.entityIds)).toEqual([[connection(w).id]]);
   });
 });
 

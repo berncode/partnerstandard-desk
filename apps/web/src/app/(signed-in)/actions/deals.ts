@@ -136,7 +136,8 @@ export async function dealsRecreate(input?: unknown): Promise<RemoteOutcome<Snap
 /**
  * Reads the connected CRM once, now: the Deals page's and the partner Deals tab's Read now (`{ totals: true }`), and
  * their read when the page opens (no input). A choice CRM's choices are updated with it (Ruling 4). Only the button reads
- * the CRM's totals for the Overview too (Rulings E and Q): a person pressed it.
+ * the CRM's totals for the Overview too (Rulings E and Q): a person pressed it; the read on opening does only when it runs
+ * the day's full pass (Ruling U), at most once a day.
  */
 export async function crmReadNow(input?: unknown): Promise<RemoteOutcome<{ changed: number; more: boolean }>> {
   return asOwner(async ({ deps, actor, companyId }) => {

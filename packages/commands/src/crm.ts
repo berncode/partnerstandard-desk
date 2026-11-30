@@ -21,7 +21,7 @@ import {
   connectedOf, CRM_COMMAND_BUDGET_MS, CRM_READ_BUDGET_MS, crmFailed, crmOf, crmStamp, currencyOf, deadlineIn, fromCrm, keyRefused, noCrm,
   NOT_CONNECTED, pastOf, type Connected,
 } from './crm-shared';
-import { forgetTotals, readTotals } from './crm-totals';
+import { dropTotals, forgetTotals, readTotals } from './crm-totals';
 import { dealsEntry, partnerBookOf, stampOf } from './deals';
 import type { Deps } from './deps';
 import { ownCompanyOnly } from './own-company';
@@ -718,7 +718,8 @@ function pipelineRowsOf(
  * (`partnerStepOf`): Twenty's companies, the account's own choices (crm-choices.ts: `choiceMatch`), or none with
  * Desk's own field; then, for a CRM whose partners are choices, Desk's own choices go there before the first read
  * (`syncChoices`, within the match's deadline): a refused key leaves the match saved and answers it, with no read
- * (Ruling 28); another failure leaves the match saved and the read runs. Records `crm.match` with the connection's id.
+ * (Ruling 28); another failure leaves the match saved and the read runs. The kept totals go with the old match (Ruling
+ * V). Records `crm.match` with the connection's id.
  */
 export const crmMatch = ownCompanyOnly(async function crmMatch(
   deps: Deps, actor: Actor, input: unknown,
@@ -780,8 +781,10 @@ export const crmMatch = ownCompanyOnly(async function crmMatch(
 
   // The CRM's label as it has it now; the match is kept by the value, which stays when a seller renames the stage.
   const stageRows = matched.map((stage) => ({ crmId: stage.value, crmName: stage.label, desk: byValue.get(stage.value)! }));
+  // A new match starts with no kept totals (Ruling V): none a read in flight wrote after a Disconnect shows under it.
   const plan = (book: DealBook) => [
     ...replaceRows(book, 'stage', stageRows), ...replaceRows(book, 'partner', partnerRows(book)), ...replaceRows(book, 'pipeline', pipelineRows.rows),
+    ...dropTotals(book),
   ];
   const written = await writePlan(deps, actor, company, target.entry, plan, stampOf(deps, actor));
   if (!written.ok) return written;
@@ -864,8 +867,9 @@ export const crmPickType = ownCompanyOnly(async function crmPickType(
  * match (within the match's own deadline). Without a budget, 25 seconds (`CRM_READ_BUDGET_MS`) on the commands' clock.
  * `choices`: a choice CRM's choices are updated with this read (Read now and the saves on Settings, Ruling 4); without
  * it, with the daily full pass only. Then the CRM's totals (crm-totals.ts), forced, when asked (`totals`: Read now,
- * within what is left of the read's budget) or after the full pass (the job's daily one: 25 seconds of its own, within
- * the caller's budget, Ruling 7); never with the 15-minute reads. A totals read that fails leaves this answer as it is,
+ * within what is left of the read's budget) or after the full pass, whoever's read runs it (the job's daily one: within
+ * what is left of the run's CRM budget, at most 25 seconds, Ruling 7b; a page's read on opening once a day, Ruling U);
+ * never with the other 15-minute reads. A totals read that fails leaves this answer as it is,
  * logged by ids and its code (a refused key marks the connection). Refused before the stages are matched and while the
  * key is refused. Answers how many deals changed, and whether more is waiting. Records `crm.sync` with the ids of the
  * deals it changed, and nothing when it changed none; `crm.totals` with the totals.
@@ -887,8 +891,8 @@ export const crmSync = ownCompanyOnly(async function crmSync(
   });
   if (!read.ok) return read;
   if (totals === true || read.value.full) {
-    // Read now: what is left of its deadline. The job's full pass: 25 seconds of its own on the job's clock, never past
-    // the job's budget, which keeps time for the files and the sends after it.
+    // Read now: what is left of its deadline. The job's full pass: what is left of the run's CRM budget, on the job's
+    // clock, at most 25 seconds (Ruling 7b); the run's budget keeps time for the files and the sends after it.
     const now = deadline.now ?? Date.now;
     const own = budget === undefined ? deadline : { until: Math.min(budget.until, now() + CRM_READ_BUDGET_MS), now };
     const out = target.entry === null ? NOT_FOUND_FILE : await readTotals(deps, actor, company, target.entry, connected, { force: true, deadline: own });

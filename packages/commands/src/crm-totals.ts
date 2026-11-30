@@ -12,7 +12,7 @@ import { z } from 'zod';
 import type { Actor } from './actor';
 import { bookOf, writePlan } from './crm-book';
 import {
-  connectedOf, CRM_READ_BUDGET_MS, crmFailed, crmStamp, currencyOf, deadlineIn, fromCrm, NOT_CONNECTED, pastOf, type Connected,
+  connectedOf, CRM_READ_BUDGET_MS, crmFailed, crmStamp, currencyOf, deadlineIn, fromCrm, keyRefused, NOT_CONNECTED, pastOf, type Connected,
 } from './crm-shared';
 import { dealsEntry, stampOf } from './deals';
 import type { Deps } from './deps';
@@ -58,8 +58,8 @@ function keepTotals(book: DealBook, rows: TotalsRow[]): DealBookChange[] {
   return [...old.filter((row) => !reused.has(row.id)).map((row): DealBookChange => ({ kind: 'crmDrop', id: row.id })), ...puts];
 }
 
-/** Every totals row dropped (Disconnect). */
-const dropTotals = (book: DealBook): DealBookChange[] =>
+/** Every totals row dropped: Disconnect, and a new match (Ruling V), so no CRM's earlier totals show under it. */
+export const dropTotals = (book: DealBook): DealBookChange[] =>
   book.crm.filter((row) => row.kind === 'totals').map((row): DealBookChange => ({ kind: 'crmDrop', id: row.id }));
 
 /**
@@ -67,7 +67,7 @@ const dropTotals = (book: DealBook): DealBookChange[] =>
  * skipped (`read: false`) when another read wrote today's totals while this one waited (they changed since a look before
  * the lock, or were read after this read began; forced or not: Review Focus 2), or, unless `force`, when they are fresh
  * for each of today's periods (`totalsFresh`, by the CRM's one limit `CRM_TOTALS_FRESH_MS`, Ruling P). Else the connection is checked again (a Disconnect waited for
- * meanwhile: nothing is asked, nothing written), and the CRM asked for today's three periods in the company's time zone
+ * meanwhile: nothing is asked, nothing written; a key refused meanwhile answers so), and the CRM asked for today's three periods in the company's time zone
  * and its currency (`currencyOf`, as the CRM's reads take it), within `deadline`; a deadline already past asks nothing.
  * On success every totals row is put (`keepTotals`), dated when the CRM answered and written as the CRM, and
  * `crm.totals` recorded with the connection's id. On a failure nothing is written and the failure is the answer: a
@@ -99,8 +99,11 @@ export async function readTotals(
       && ((seenAt !== undefined && kept.readAt !== seenAt) || Date.parse(kept.readAt) > Date.parse(started));
     if (since || (!options.force && fresh)) return ok({ read: false });
 
+    // A Disconnect while this one waited: no connection; a key refused meanwhile: the refused key, as `connectedOf`
+    // answers it (Ruling V).
     const current = await deps.crmConnections.forCompany(company);
-    if (current?.id !== connection.id || current.status !== 'active') return NOT_CONNECTED;
+    if (current?.id !== connection.id || current.status === 'off') return NOT_CONNECTED;
+    if (current.status === 'needs_key') return keyRefused(name);
     const currency = await currencyOf(deps, actor, company);
     if (!currency.ok) return currency;
     if (pastOf(options.deadline)) return fromCrm({ ok: false, error: 'unavailable', message: '' }, connection.kind);

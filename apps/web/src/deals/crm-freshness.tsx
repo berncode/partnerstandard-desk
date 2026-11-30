@@ -2,7 +2,8 @@
 
 // The line under a list of deals that come from a connected CRM: where the stages and values come from and when they
 // were last read, with Read now, which reads the CRM's totals for the Overview too (Ruling Q). Opening the page reads
-// once in the background when the last read is older than two minutes, never the totals, then the page takes the new read. A refused key replaces the line with where to paste a new one, and a
+// once in the background when the last read is older than two minutes, the totals only with the day's full pass (Ruling
+// U), then the page takes the new read. A refused key replaces the line with where to paste a new one, and a
 // connection not matched yet with where to finish connecting.
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
