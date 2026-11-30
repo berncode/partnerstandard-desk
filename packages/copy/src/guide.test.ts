@@ -250,18 +250,18 @@ describe('the guide after personal links and deal registration', () => {
     expect(text('set-up')).toContain(`A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`);
   });
 
-  it('writing to Twenty: Accept, Remove, the earlier deals, Disconnect and Withdraw each have their line, after the line they follow', () => {
+  it('writing to the CRM: Accept, Remove, the earlier deals, Disconnect and Withdraw each have their line, after the line they follow', () => {
     const steps = section('deals').steps;
     const open = steps.findIndex((l) => l.startsWith('Open it, check the other deals'));
-    expect(steps[open + 1]).toBe('Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
-      + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`);
+    expect(steps[open + 1]).toBe('Connected to Twenty or HubSpot, the answer also shows what the CRM has at the customer’s website: the company and its open deals. '
+      + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in the CRM, or links it to a deal there that names no partner yet.`);
     const does = section('deals').appDoes;
-    const read = does.findIndex((l) => l.startsWith('PartnerStandard Desk works without a CRM. Connected to Twenty'));
+    const read = does.findIndex((l) => l.startsWith('PartnerStandard Desk works without a CRM. Connected to Twenty or HubSpot'));
     expect(does.slice(read + 1, read + 3)).toEqual([
-      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
-      // The panel's own words: its title, and the button that asks Twenty, which comes before Link.
-      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE('Twenty')}” on ${ui(COPY.NAV_DEALS)}: `
-        + `click “${COPY.EARLIER_LOOK_UP('Twenty')}”, then link each to its deal in Twenty, or create it there.`,
+      `Connected to Twenty or HubSpot, ${ui(COPY.REMOVE)} on a deal from the CRM asks each time: delete it in the CRM too, which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.`,
+      // The panel's own words, with the CRM in place of its name: its title, and the button that asks the CRM, which comes before Link.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE('the CRM')}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP('the CRM')}”, then link each to its deal in the CRM, or create it there.`,
     ]);
     const setUp = section('set-up').steps;
     const twenty = setUp.findIndex((l) => l.startsWith('To fill your deals from Twenty'));
@@ -278,9 +278,9 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).not.toContain('never this list');
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
-    // “Read only” belongs to what Twenty holds, and to nothing about what the partner sees.
+    // “Read only” belongs to what the CRM holds, and to nothing about what the partner sees.
     expect(body.match(/read only/g)).toHaveLength(1);
-    expect(body).toContain('what Twenty holds is read only here: change it in Twenty.');
+    expect(body).toContain('what the CRM holds is read only here: change it in the CRM.');
   });
 
   it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
@@ -711,5 +711,39 @@ describe('the guide after the operating models', () => {
       for (const n of m.scorecard) expect(names.has(n.name), n.name).toBe(true);
     }
     for (const l of Object.values(L)) expect(names.has(l)).toBe(true);
+  });
+});
+
+describe('the guide after the HubSpot connection', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+
+  it('Set up once says how to connect HubSpot, after Twenty’s lines: the Service Key and its rights, the field, the pipelines and the stages', () => {
+    const steps = section('set-up').steps;
+    const off = steps.findIndex((l) => l.startsWith(`${ui(COPY.CRM_DISCONNECT)} stops the reading.`));
+    expect(off).toBeGreaterThan(-1);
+    // The owner's paragraph (rulings 14 and 22), in two steps: a step holds 400 characters at most.
+    expect(steps.slice(off + 1, off + 3)).toEqual([
+      `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
+        + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
+      'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
+    ]);
+    // The place and the rights read as the Settings hint does.
+    expect(COPY.HUBSPOT_KEY_HINT).toContain('under Development, Keys, Service Keys');
+    expect(COPY.HUBSPOT_KEY_HINT).toContain('read and write for deals, companies and deal properties, and read for owners');
+  });
+
+  it('Set up once says what the pipelines are for on Settings: the one for new deals, and a deal in a pipeline not ticked', () => {
+    expect(section('set-up').appDoes).toContain(
+      'With HubSpot you tick the pipelines that hold partner deals and pick the one new deals go to. A partner deal in a pipeline you didn’t tick shows among the deals that need you.',
+    );
+  });
+
+  it('Deals says Twenty or HubSpot where it said Twenty, the CRM where it said in Twenty, and HubSpot’s recycling bin', () => {
+    const body = texts(section('deals')).join('\n');
+    expect(body.match(/Connected to Twenty or HubSpot,/g)).toHaveLength(3);
+    // Twenty is named only beside HubSpot: every other place says the CRM.
+    expect(body.replaceAll('Twenty or HubSpot', '')).not.toMatch(/Twenty/);
+    expect(body).not.toMatch(/in Twenty/);
+    expect(body).toContain('which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.');
   });
 });

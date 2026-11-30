@@ -103,6 +103,8 @@ const EXTEND_BY = COPY.REGISTRATION_EXTEND(2).replace(' 2 days', '');
 /** “Last updated by” and “(by link)”, as a deal's row words them, taken from the row's own copy. */
 const LAST_UPDATED_BY = COPY.DEAL_LAST_UPDATED_BY('').trim().replace(/\.$/, '').trim();
 const BY_LINK = COPY.LINK_ACTOR('x').replace('x ', '');
+/** The connected CRM, Twenty or HubSpot, where a text of the app names it: the guide describes both. */
+const THE_CRM = 'the CRM';
 
 export const GUIDE_INTRO =
   'PartnerStandard Desk is one place to run each partner, from the first idea to exit. Every company is a partner from the day you add it, and only its stage and step change after that.';
@@ -146,12 +148,21 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`,
       `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
         + 'Paste a new key at the same address to connect again: the matches stay.',
+      // [builder's call] The owner's HubSpot paragraph (rulings 14 and 22) as two steps, its words unchanged: one step
+      // holds 400 characters at most, and the paragraph has 406. After Twenty's two lines, which name Twenty only.
+      // Costs if wrong: the place of a line, or one step instead of two.
+      `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
+        + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
+      'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
       `${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
       `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name and your list of files from PartnerStandard Desk. Your spreadsheets stay in your Google Drive.`,
       `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
+      // [builder's call] The guide has no Settings section: the line about Settings' pipelines is here, last, with what
+      // the app does. Costs if wrong: the place of a line.
+      'With HubSpot you tick the pipelines that hold partner deals and pick the one new deals go to. A partner deal in a pipeline you didn’t tick shows among the deals that need you.',
     ],
   },
   {
@@ -458,8 +469,10 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Click ${ui(COPY.LAYOUT_BOARD)} to see the open deals by stage, one column each with how many are in it. A card opens its partner. Won and lost deals are under ${ui(COPY.LAYOUT_LIST)}.`,
       `A person at your partner with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} registers a deal on their own page. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on top of ${ui(COPY.NAV_DEALS)}, under ${ui(COPY.REGISTRATIONS_WAITING)}.`,
       `Open it, check the other deals and registrations with the same customer, then click ${ui(COPY.REGISTRATION_ACCEPT)} or ${ui(COPY.REGISTRATION_DECLINE)}. Declining asks for one of the three reasons in ${ui(COPY.NAV_COMPANY_FACTS)}, and you may add a line.`,
-      'Connected to Twenty, the answer also shows what Twenty has at the customer’s website: the company and its open deals. '
-        + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in Twenty, or links it to a deal there that names no partner yet.`,
+      // [builder's call] "what Twenty has", "what Twenty holds" and "a deal from Twenty" say the CRM too, as every "in
+      // Twenty" does (Task 9's brief). Costs if wrong: a few words the owner rewords.
+      'Connected to Twenty or HubSpot, the answer also shows what the CRM has at the customer’s website: the company and its open deals. '
+        + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in the CRM, or links it to a deal there that names no partner yet.`,
       // [builder's call] "while the deal is open": owner point 6 ends the protection with the deal. Costs if wrong: five words.
       `An accepted registration is a deal on the list, brought by the partner. Its row says until when it is protected, while the deal is open. “${EXTEND_BY}” on the row extends it once, by the days in ${ui(COPY.NAV_COMPANY_FACTS)}; with 0 days there is no button.`,
     ],
@@ -468,12 +481,13 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
       `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
       `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
-      'PartnerStandard Desk works without a CRM. Connected to Twenty, the deals there that name a partner fill this list every 15 minutes, and what Twenty holds is read only here: change it in Twenty. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
-      `Connected to Twenty, ${ui(COPY.REMOVE)} on a deal from Twenty asks each time: delete it in Twenty too, which moves it to Twenty’s trash, or keep it there without a partner.`,
-      // [builder's call] The plan's line names no button; the panel asks Twenty only after Look up (Task 7's review I1),
-      // so the line says to press it first. Costs if wrong: a line the owner rewords.
-      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(CRM_NAMES.twenty)}” on ${ui(COPY.NAV_DEALS)}: `
-        + `click “${COPY.EARLIER_LOOK_UP(CRM_NAMES.twenty)}”, then link each to its deal in Twenty, or create it there.`,
+      'PartnerStandard Desk works without a CRM. Connected to Twenty or HubSpot, the deals there that name a partner fill this list every 15 minutes, and what the CRM holds is read only here: change it in the CRM. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
+      `Connected to Twenty or HubSpot, ${ui(COPY.REMOVE)} on a deal from the CRM asks each time: delete it in the CRM too, which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.`,
+      // [builder's call] The plan's line names no button; the panel asks the CRM only after Look up (Task 7's review I1),
+      // so the line says to press it first. The panel's title and button name the CRM connected; here they say the CRM,
+      // as the rest of the line does. Costs if wrong: a line the owner rewords.
+      `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(THE_CRM)}” on ${ui(COPY.NAV_DEALS)}: `
+        + `click “${COPY.EARLIER_LOOK_UP(THE_CRM)}”, then link each to its deal in the CRM, or create it there.`,
       `${ui(COPY.NAV_DEALS)} shows every deal of every partner, open ones first. A lost deal is better set to ${ui(DEAL_STATUS_LABELS.lost)} than removed, so it stays on the list.`,
       `In a business review, the ${ui(COPY.REVIEW_SCORECARD)} can use the list for its deal numbers, and ${ui(COPY.REVIEW_AREA_DEALS)} goes through the deals by name.`,
       `A person with ${ui(A.registerDeals)} sees only their own registrations. With ${ui(A.sharedDeals)} as well, the registrations of their whole company take the place of ${ui(COPY.MY_REGISTRATIONS)}. A person with ${ui(A.sharedDeals)} sees the whole list of their company, and the section says who.`,
