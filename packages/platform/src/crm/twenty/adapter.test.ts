@@ -1112,9 +1112,10 @@ describe('the Twenty adapter adds up deals', () => {
     const auth = { ok: false, error: 'auth', message: COPY.CRM_KEY_REFUSED('Twenty') };
     const rows = (opportunitiesGroupBy: unknown) => ({ status: 200, body: { data: { opportunitiesGroupBy } } });
     for (const [answer, out] of [
+      // A key refused, in any of Twenty's ways (Ruling M): FORBIDDEN is how its GraphQL refused a made-up key.
       [refusal('UNAUTHENTICATED'), auth],
+      [refusal('FORBIDDEN'), auth],
       [{ status: 401, body: recorded('unauthorized').body }, auth],
-      [refusal('FORBIDDEN'), { ...auth, error: 'forbidden' }],
       [refusal('BAD_USER_INPUT'), { ...down, error: 'invalid' }],
       [refusal('INTERNAL_SERVER_ERROR'), down],
       // Rows with an error beside them are never part of the totals.
@@ -1179,6 +1180,24 @@ describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 
     expect(must(await after.crm.totals(LIVE)).won).toEqual({ live: { deals: 1, value: 0, otherCurrency: 1 } });
   });
 
+  it('asks for the stages in use as the live check did, and sends only those it answered', async () => {
+    // totals-stages.json: CUSTOMER and MEETING hold deals; NEW and SCREENING none.
+    const nothing = { status: 200, body: { data: { opportunitiesGroupBy: [] } } };
+    const { crm, sent } = await graphReplay([answer('totals-stages'), nothing]);
+    expect(await crm.totals({ ...LIVE, openStages: ['NEW', 'SCREENING', 'MEETING'] })).toEqual({
+      ok: true, value: { won: { live: NONE }, open: NONE, undated: 0 },
+    });
+    expect(sent[0]).toBe(recorded('totals-stages').request!.query);
+    expect(sent.at(-1)).toBe('{ opportunitiesGroupBy(groupBy: [{amount: {currencyCode: true}}], filter: {and: [{stage: {in: [MEETING]}}]}) { groupByDimensionValues totalCount sumAmountAmountMicros } }');
+    expect(sent).toHaveLength(4);
+  });
+
+  it('a key Twenty’s GraphQL refuses (200, FORBIDDEN) is auth, in Desk’s words (Ruling M)', async () => {
+    const { crm, sent } = await graphReplay([answer('totals-bad-key')]);
+    expect(await crm.totals(LIVE)).toEqual({ ok: false, error: 'auth', message: COPY.CRM_KEY_REFUSED('Twenty') });
+    expect(sent).toHaveLength(1);
+  });
+
   it('a stage Twenty refuses (an enum value it no longer has) fails the totals: invalid, never part of them', async () => {
     const { crm, sent } = await graphReplay([answer('totals-groupby'), answer('totals-unknown-stage')]);
     expect(await crm.totals(LIVE)).toEqual({ ok: false, error: 'invalid', message: COPY.CRM_UNREACHABLE('Twenty') });
@@ -1214,9 +1233,11 @@ describe('the Twenty adapter adds up as Twenty’s GraphQL answered (live check 
     expect(await post(recorded('totals-two-roots').request)).toEqual(answer('totals-two-roots'));
     await fake.seed.remove('A', 'trash');
     expect(inAnyOrder(await post({ query: asDesk('totals-won-range-after-trash') }))).toEqual(inAnyOrder(answer('totals-won-range-after-trash')));
-    // A wrong key: refused as Twenty's GraphQL refuses one (not live-checked: Desk reads a 401 the same way).
-    const res = await fetch(`${fake.url}/graphql`, { method: 'POST', headers: { authorization: 'Bearer wrong', 'content-type': 'application/json' }, body: JSON.stringify({ query: asDesk('totals-open') }) });
-    expect(await res.json()).toMatchObject({ errors: [{ extensions: { code: 'UNAUTHENTICATED' } }] });
+    // A wrong key: refused as Twenty's GraphQL refused a made-up one (totals-bad-key.json).
+    const res = await fetch(`${fake.url}/graphql`, {
+      method: 'POST', headers: { authorization: 'Bearer wrong', 'content-type': 'application/json' }, body: JSON.stringify(recorded('totals-bad-key').request),
+    });
+    expect({ status: res.status, body: await res.json() as unknown }).toEqual(answer('totals-bad-key'));
   });
 
 });

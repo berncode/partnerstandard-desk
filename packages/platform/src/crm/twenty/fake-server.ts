@@ -15,7 +15,8 @@
 // GraphQL (`POST /graphql`): only the group-by of opportunities the adapter's totals send, as the live check of
 // 2026-11-30 asked and Twenty answered it (fixtures/totals-*.json): grouped by stage or by the amount's currency, filtered
 // by `and`, `or`, the stage (`in`) and the close date (`gte`, `lte`, `gt`, `is: NULL`), the trash never counted. As Twenty
-// did, it refuses a second root ("Duplicate root resolver") and a stage it doesn't have (the enum's error), with 200.
+// did, it refuses a second root ("Duplicate root resolver"), a stage it doesn't have (the enum's error) and a wrong key
+// (FORBIDDEN, totals-bad-key.json), each with 200.
 // Stricter: any other root, argument, filter, field, alias of a field or variable is refused (a 400).
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -512,8 +513,8 @@ export async function startFakeTwenty(options: FakeTwentyOptions = {}): Promise<
 
     if (method === 'GET' && url.pathname === '/client-config') return send(res, 200, fake.config);
     if (method === 'POST' && url.pathname === '/graphql') {
-      // Not live-checked: Twenty's GraphQL refuses a key with 200 and UNAUTHENTICATED, its REST with a 401 (unauthorized.json).
-      if (revoked || req.headers.authorization !== `Bearer ${key}`) return send(res, 200, { errors: [{ message: 'Token invalid.', extensions: { code: 'UNAUTHENTICATED' } }] });
+      // As Twenty's GraphQL refused a made-up key: 200 and FORBIDDEN (totals-bad-key.json); its REST says 401 (unauthorized.json).
+      if (revoked || req.headers.authorization !== `Bearer ${key}`) return send(res, 200, fixture('totals-bad-key').body);
       return graphql(res, body);
     }
     if (!url.pathname.startsWith('/rest/')) return send(res, 404, { statusCode: 404, error: 'Not Found', messages: [`Cannot ${method} ${url.pathname}`] });

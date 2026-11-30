@@ -313,12 +313,12 @@ function totalOf(groups: readonly Group[], currency: string): CrmTotal {
 
 /**
  * Twenty's GraphQL errors (it answers them with 200: totals-unknown-stage.json) in Desk's words, never its own: the key
- * refused (UNAUTHENTICATED), a right the key lacks (FORBIDDEN), a request refused (an unknown stage, two roots).
+ * refused, a request refused (an unknown stage, two roots). A key Twenty doesn't take is FORBIDDEN on /graphql (live
+ * check: totals-bad-key.json), so FORBIDDEN and UNAUTHENTICATED are both `auth` (Ruling M): the key is asked for again.
  */
 function graphFailureOf(errors: readonly unknown[]): CrmFailure {
   const codes = errors.map((error) => text(asJson(asJson(error)?.extensions)?.code));
-  if (codes.includes('UNAUTHENTICATED')) return fail('auth', COPY.CRM_KEY_REFUSED(NAME));
-  if (codes.includes('FORBIDDEN')) return fail('forbidden', COPY.CRM_KEY_REFUSED(NAME));
+  if (codes.includes('UNAUTHENTICATED') || codes.includes('FORBIDDEN')) return fail('auth', COPY.CRM_KEY_REFUSED(NAME));
   if (codes.some((code) => code === 'BAD_USER_INPUT' || code === 'GRAPHQL_VALIDATION_FAILED' || code === 'GRAPHQL_PARSE_FAILED')) {
     return fail('invalid', COPY.CRM_UNREACHABLE(NAME));
   }
