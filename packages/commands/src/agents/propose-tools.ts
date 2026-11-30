@@ -109,7 +109,8 @@ export const PROPOSE_TOOLS: readonly AgentTool[] = [
     description: 'Proposes 1 to 50 deals of one partner type (partnerId from list_partners) with the deal table\'s columns. alreadyOnList in '
       + 'the answer lists, by their place (0 first), the ones that look like an open deal of that partner Desk has. The person picks which to '
       + 'add in PartnerStandard Desk; nothing is added before. A new proposal of yours for the same partner replaces your waiting one: send the '
-      + 'whole list. Refused while a CRM is connected: it fills the deals.',
+      + 'whole list. Refused while a CRM is connected: it fills the deals. A new open deal starts at Registered; set its stage with update_deal '
+      + 'after it is added.',
     input: z.object({
       partnerId: id,
       deals: z.array(proposedDealSchema).min(1).max(PROPOSAL_MAX_DEALS).describe('Each deal as text in the columns of a pasted table: customer, '

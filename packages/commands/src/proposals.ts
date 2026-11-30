@@ -25,6 +25,7 @@ import { companyOf, ownCompanyOnly } from './own-company';
 import { changePartner, importPartners } from './partners';
 import { makerOf, sameMaker, type ProposalEntry } from './proposal-index';
 import { FORBIDDEN, fromStore, invalid, isOwner, NOT_FOUND_FILE, ok, record, type CommandResult, type Failure } from './result';
+import { logQuietly } from './shared';
 import { proposalWebhooks } from './webhooks';
 
 /** What an agent hears back once its proposal is made (spec 6.1). */
@@ -533,7 +534,8 @@ async function accepting(
   if (view.state === 'answered') return answeredInFile(deps, owner, index, items);
 
   const scene: Scene = {
-    deps, owner: withProposal(owner, { id: index.id, agentName: index.agentName }) as OwnerActor, input, fileId, index, view, items, book, now,
+    deps, owner: withProposal(owner, { id: index.id, agentName: index.agentName }) as OwnerActor, input, fileId, index, view, items, book,
+    read: read.snapshot, now,
     tidied: await tidy(deps, owner.userId, book.proposalItems.filter((i) => i.proposalId !== index.id), now),
   };
   let answer: CommandResult<ProposalAccepted>;
@@ -566,6 +568,8 @@ interface Scene {
   view: ProposalView;
   items: ProposalItem[];
   book: PartnerBook;
+  /** The Partners file as read before the accept: `book` is its value. */
+  read: Snapshot<PartnerBook>;
   now: IsoDateTime;
   /** The tab's tidy-up, written with the answer like every proposals write. */
   tidied: PartnerChange[];
@@ -680,8 +684,10 @@ async function acceptMarketKind(s: Scene, market: Snapshot<Market>): Promise<Com
  * needs a close date, a row on the list already can't be added), the ticked rows that can be added through `importDeals`
  * (the Deals file, made by the first one), then the index's answer, then every deal's answer in the Partners file. Two
  * files, so two writes: a rows write that fails leaves the deals added and the rows waiting, but the index answered, so a
- * retry is refused and no deal is added twice (Task 8 review); the card shows the index's answer. A CRM connected since
- * refuses in `importDeals`' words, and nothing is written.
+ * retry is refused and no deal is added twice (Task 8 review); the card shows the index's answer. That failure is
+ * logged (ids and its code) and the accept answers done, with the Partners file as read before it, so its event and the
+ * webhook `proposal.answered` go out as for any accept (final wave S3). A CRM connected since refuses in `importDeals`'
+ * words, and nothing is written.
  */
 async function acceptDeals(s: Scene): Promise<CommandResult<ProposalAccepted>> {
   const { deps, input, items, view } = s;
@@ -704,8 +710,8 @@ async function acceptDeals(s: Scene): Promise<CommandResult<ProposalAccepted>> {
   // two) leaves a proposal a retry finds answered ("You already answered this proposal.") and adds nothing twice.
   await answerIndex(deps, s.owner.userId, s.index.id, answers.status, s.now);
   const written = await writeAnswers(s, answers.changes);
-  if (!written.ok) return written;
-  return ok({ status: answers.status, book: written.value, added: added.value.added });
+  if (!written.ok) logQuietly(deps, 'proposal_rows_failed', { proposalId: s.index.id, error: written.error });
+  return ok({ status: answers.status, book: written.ok ? written.value : s.read, added: added.value.added });
 }
 
 /**

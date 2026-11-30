@@ -77,11 +77,12 @@ const PROPOSE_TOOLS = [
   'propose_4c_scores', 'propose_stage', 'propose_close', 'propose_signed', 'propose_partners', 'propose_hypothesis_status',
   'propose_market_status', 'propose_deals', 'withdraw_proposal',
 ];
-/** The tool's description, as the plan words it (Task 8). */
+/** The tool's description, as the plan words it (Task 8), with where a new deal's stage is set (final wave S8). */
 const DEALS_DESCRIPTION = 'Proposes 1 to 50 deals of one partner type (partnerId from list_partners) with the deal table\'s columns. alreadyOnList '
   + 'in the answer lists, by their place (0 first), the ones that look like an open deal of that partner Desk has. The person picks which to add '
   + 'in PartnerStandard Desk; nothing is added before. A new proposal of yours for the same partner replaces your waiting one: send the whole '
-  + 'list. Refused while a CRM is connected: it fills the deals.';
+  + 'list. Refused while a CRM is connected: it fills the deals. A new open deal starts at Registered; set its stage with update_deal after it '
+  + 'is added.';
 
 describe('the propose tools', () => {
   it('are the seven of spec 6.1, propose_deals and withdraw_proposal, at level propose, with the plan’s routes', () => {

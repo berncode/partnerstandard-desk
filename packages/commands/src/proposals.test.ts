@@ -1018,14 +1018,27 @@ describe('accepting a deals proposal', () => {
 
   it('a Partners write that fails after the import leaves the proposal answered: a second accept is refused and adds no deal twice', async () => {
     const deps = await setup();
-    const { partnerId } = await addPartner(deps, 'SECRET Acme');
+    const hook = await deps.webhooks.create({ userId: 'u_bern', url: 'https://hooks.example.com/in', events: ['proposal.answered'] });
+    const logs: unknown[] = [];
+    deps.log = (event, ids) => { logs.push([event, ids]); };
+    const { accountId, partnerId } = await addPartner(deps, 'SECRET Acme');
     const made = value(await propose(deps, claude, deals(partnerId, [
       { customer: 'SECRET Contoso', deal: 'Rollout' }, { customer: 'SECRET Tailspin', deal: 'Upgrade', status: 'Won', closedOn: '2026-10-20' },
     ])));
+    deps.events.events.length = 0;
     const applyMany = deps.partnerBooks.applyMany.bind(deps.partnerBooks);
     deps.partnerBooks.applyMany = async () => ({ ok: false, error: 'unavailable', message: 'Google Sheets isn’t responding right now.' });
-    expect(await accept(deps, { proposalId: made.proposalId })).toEqual({ ok: false, error: 'unavailable', message: 'Google Sheets isn’t responding right now.' });
+    // The deals are in and the index answered: the accept is done (final wave S3). The rows' write that failed is logged,
+    // ids and its code only; the event and the webhook go out as for any accept.
+    expect(await accept(deps, { proposalId: made.proposalId })).toMatchObject({ ok: true, value: { status: 'accepted', added: 2 } });
     deps.partnerBooks.applyMany = applyMany;
+    expect(logs).toEqual([['proposal_rows_failed', { proposalId: made.proposalId, error: 'unavailable' }]]);
+    expect(deps.events.events.map((e) => [e.command, e.entityIds])).toEqual([
+      ['deals.import', expect.any(Array)], ['proposals.accept', [made.proposalId, accountId, partnerId]],
+    ]);
+    expect(deps.webhooks.deliveries.map((d) => [d.webhookId, d.type, d.data])).toEqual([
+      [hook.webhook.id, 'proposal.answered', { proposalId: made.proposalId, kind: 'deals', accountId, partnerId }],
+    ]);
     // The deals are in; the index holds the answer, though the rows still wait.
     expect((await dealsOf(deps)).map((d) => d.customer)).toEqual(['SECRET Contoso', 'SECRET Tailspin']);
     expect(indexOf(deps, made.proposalId).status).toBe('accepted');
