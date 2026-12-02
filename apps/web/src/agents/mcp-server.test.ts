@@ -134,12 +134,12 @@ describe('the MCP server', () => {
     const { client } = await connect('read');
     const { prompts } = await client.listPrompts();
     expect(prompts.map((p) => p.name)).toEqual(AGENT_PROMPTS.map((p) => p.name));
-    const after = AGENT_PROMPTS.find((p) => p.name === 'after_discovery_call')!;
+    const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!;
     expect(prompts.find((p) => p.name === after.name)?.arguments?.map((a) => a.name)).toEqual(after.args);
     const got = await client.getPrompt({ name: after.name, arguments: { partner: 'Northwind' } });
     expect(got.messages).toEqual([{ role: 'user', content: { type: 'text', text: after.text({ partner: 'Northwind' }) } }]);
-    const weekly = await client.getPrompt({ name: 'weekly_review' });
-    expect(weekly.messages[0]?.content).toMatchObject({ type: 'text', text: AGENT_PROMPTS.find((p) => p.name === 'weekly_review')!.text({}) });
+    const weekly = await client.getPrompt({ name: 'weekly-review' });
+    expect(weekly.messages[0]?.content).toMatchObject({ type: 'text', text: AGENT_PROMPTS.find((p) => p.name === 'weekly-review')!.text({}) });
 
     const { resources } = await client.listResources();
     expect(resources.map((r) => r.uri)).toEqual(AGENT_RESOURCES.map((r) => r.uri));
