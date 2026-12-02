@@ -41,6 +41,13 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
     + 'You choose whether its cases and MAP go to the Drive trash or stay in Drive; either way their links stop working. To stop working with a partner, close it or exit it.',
   `Removing a partner type is different: the remove button under the stepper takes that type out of ${ui(COPY.NAV_PARTNERS)}, and with the company’s last type, the company and its contacts too. `
     + 'Its cases and MAP go to the trash, and their links stop working; they can come back only with the partner type. To stop working with a partner, close it or exit it.'],
+  // Deals: the CRM's stages are an admin's to match on a company server
+  [`When a deal from the CRM needs you, ${ui(COPY.NAV_DEALS)} lists it under “${COPY.CRM_PROBLEMS_TITLE('the CRM')}”, with the reason. `
+    + 'For example, you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM. '
+    + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists most of those about its own deals.`,
+  `When a deal from the CRM needs you, ${ui(COPY.NAV_DEALS)} lists it under “${COPY.CRM_PROBLEMS_TITLE('the CRM')}”, with the reason. `
+    + 'For example, you pick a partner type in the row, an admin follows the link to match a stage, or you set a missing close date in the CRM. '
+    + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists most of those about its own deals.`],
   // Agents and the API
   [`Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once. Your Google sign-in stays as it is.`,
     `Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once.`],

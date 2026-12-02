@@ -64,4 +64,13 @@ describe('the guide on each edition (plan 13, task 13)', () => {
       .toBe('**Delete account** in **Settings** removes your account with your API keys, connected agents and webhooks, and signs you out, and every link you shared stops working. '
         + 'Your company’s partner work and its CRM connection stay.');
   });
+
+  it('says on a company server that an admin matches a stage, where hosted says you do', () => {
+    const line = (storage: 'google' | 'database') =>
+      guideFor(storage).sections.find((s) => s.id === 'deals')!.appDoes.find((l) => l.startsWith('When a deal from the CRM needs you'))!;
+    expect(line('google')).toContain('you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM.');
+    expect(line('database')).toBe('When a deal from the CRM needs you, **Deals** lists it under “Some deals from the CRM need you”, with the reason. '
+      + 'For example, you pick a partner type in the row, an admin follows the link to match a stage, or you set a missing close date in the CRM. '
+      + 'The partner’s **Deals** tab lists most of those about its own deals.');
+  });
 });

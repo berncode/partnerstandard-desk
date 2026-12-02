@@ -831,11 +831,11 @@ describe('the guide’s gaps closed (2026-12-02)', () => {
     const earlier = does.findIndex((l) => l.startsWith('Open deals you had before connecting'));
     expect(earlier).toBeGreaterThan(-1);
     expect(does[earlier + 1]).toBe('When a deal from the CRM needs you, **Deals** lists it under “Some deals from the CRM need you”, with the reason. '
-      + 'You answer some in the row, like which partner type a deal belongs to. Others link to where you fix them, like a stage with no match, or you fix them in the CRM, like a missing close date. '
-      + 'The partner’s **Deals** tab lists those of its own deals.');
+      + 'For example, you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM. '
+      + 'The partner’s **Deals** tab lists most of those about its own deals.');
   });
 
-  it('Delete account names everything of yours it removes, in Set up once and in its question', () => {
+  it('Delete account names the CRM connection, API keys, agents and webhooks too, in Set up once and in its question', () => {
     const removes = 'removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk';
     const stays = 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.';
     expect(section('set-up').appDoes).toContain(`**Delete account** ${removes}. ${stays}`);

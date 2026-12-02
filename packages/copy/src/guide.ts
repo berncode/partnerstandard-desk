@@ -499,8 +499,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(THE_CRM)}” on ${ui(COPY.NAV_DEALS)}: `
         + `click “${COPY.EARLIER_LOOK_UP(THE_CRM)}”, then link each to its deal in the CRM, or create it there.`,
       `When a deal from the CRM needs you, ${ui(COPY.NAV_DEALS)} lists it under “${COPY.CRM_PROBLEMS_TITLE(THE_CRM)}”, with the reason. `
-        + 'You answer some in the row, like which partner type a deal belongs to. Others link to where you fix them, like a stage with no match, or you fix them in the CRM, like a missing close date. '
-        + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists those of its own deals.`,
+        + 'For example, you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM. '
+        + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists most of those about its own deals.`,
       // CRM numbers, Task 9. [builder's call] After the lines on a connected CRM: the way in from any other. Costs if
       // wrong: its place.
       `An agent may propose deals of one partner from another CRM. The proposal waits on the partner’s ${ui(COPY.NAV_DEALS)} tab and on ${ui(COPY.NAV_THIS_WEEK)}: `
