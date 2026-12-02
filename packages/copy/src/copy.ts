@@ -2079,7 +2079,8 @@ export const COPY = {
   SETTINGS_ALSO_SIGNS_OUT: 'This also signs you out of the other PartnerStandard tools.',
   SETTINGS_DELETE: 'Delete account',
   SETTINGS_DELETE_TEXT:
-    'This deletes your account, your company name and your list of files, and signs you out. Your spreadsheets stay in your Google Drive. This can’t be undone.',
+    'This deletes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks, and signs you out. '
+    + 'Every link you shared stops working. Your spreadsheets stay in your Google Drive, and nothing in the CRM changes. This can’t be undone.',
   SETTINGS_DELETE_LABEL: 'Type DELETE to confirm',
   SETTINGS_DELETE_BUTTON: 'Delete my account',
   SETTINGS_DELETE_TYPE: 'Type DELETE to confirm.',
@@ -3101,7 +3102,8 @@ export const DATABASE_COPY = {
   OLD_PARTNERS_FILE_TEXT: 'Start a new Partners file to keep working. The old file goes to the trash and stays in the database.',
   SETTINGS_INTRO: 'Your company, your timezone and emails, where your work is stored, the agents and API keys you connect, and your account.',
   SETTINGS_STORAGE_TEXT: (email: string) => `Your partners, markets and plans are in your company’s own database, on this server. You sign in as ${email}.`,
-  SETTINGS_DELETE_TEXT: 'This deletes your account and signs you out. Your company’s partner work stays in its database. This can’t be undone.',
+  SETTINGS_DELETE_TEXT: 'This deletes your account with your API keys, connected agents and webhooks, and signs you out. '
+    + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. This can’t be undone.',
   CASE_DELETE_TEXT: (title: string) => `${title} goes to the trash, where an admin can restore it later. Its share link stops working.`,
   PROG_DELETE_TEXT: (name: string) => `${name} goes to the trash, where an admin can restore it later.`,
   PROG_SHEET_STORED: 'Saved in your company’s database. Download it as a spreadsheet when you need a file.',
