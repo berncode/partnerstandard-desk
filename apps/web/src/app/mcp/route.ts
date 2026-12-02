@@ -6,6 +6,7 @@ import type { AgentContext } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { connection } from 'next/server';
 import { buildMcpServer } from '@/agents/mcp-server';
+import { agentSkillCatalog } from '@/agents/skill-catalog';
 import { resolveAgent } from '@/server/agent-auth';
 import { log } from '@/server/log';
 
@@ -22,7 +23,18 @@ function contextOf(authInfo: AuthInfo | undefined): AgentContext {
   return ctx as AgentContext;
 }
 
-const handler = createMcpHandler(({ authInfo }) => buildMcpServer(contextOf(authInfo)), {
+/** The skills, or `null` when they cannot be built: the tools still work, and the next request tries again. */
+async function skillsOrNull() {
+  try {
+    return await agentSkillCatalog();
+  } catch (error) {
+    // The error's name, never its message.
+    log('agent_skills_failed', { error: error instanceof Error ? error.name : 'unknown' });
+    return null;
+  }
+}
+
+const handler = createMcpHandler(async ({ authInfo }) => buildMcpServer(contextOf(authInfo), await skillsOrNull()), {
   // Reporting only. The error's name, never its message: it can carry the request's content.
   onerror: (error) => log('mcp_request_failed', { error: error.name }),
 });

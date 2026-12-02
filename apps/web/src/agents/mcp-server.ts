@@ -1,6 +1,7 @@
 // The MCP server one agent request gets (agents spec 5): the tools its level may see, the method's prompts and
 // resources, and the instructions. One fresh server per request (stateless, `app/mcp/route.ts`).
 import { McpServer } from '@modelcontextprotocol/server';
+import type { SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
 import { toolsFor, type AgentContext } from '@partner-desk/commands';
 import { AGENT_INSTRUCTIONS, AGENT_PROMPTS, AGENT_RESOURCES } from '@partner-desk/method';
 import { z } from 'zod';
@@ -12,7 +13,8 @@ export const MCP_SERVER_NAME = 'partner-desk';
 /** A prompt's arguments: all optional text (`AgentPrompt.args`). */
 const argsSchema = (args: readonly string[]) => z.object(Object.fromEntries(args.map((a) => [a, z.string().max(200).optional()])));
 
-export function buildMcpServer(ctx: AgentContext): McpServer {
+/** `skills` is the catalog of the ready-made jobs; `null` serves everything else without them. */
+export function buildMcpServer(ctx: AgentContext, skills: SkillCatalog | null): McpServer {
   const server = new McpServer({ name: MCP_SERVER_NAME, version: packageJson.version }, { instructions: AGENT_INSTRUCTIONS });
 
   for (const tool of toolsFor(ctx.actor.level)) {
@@ -53,5 +55,6 @@ export function buildMcpServer(ctx: AgentContext): McpServer {
     server.registerResource(resource.name, resource.uri, { title: resource.title, description: resource.description, mimeType: resource.mimeType },
       async (uri) => ({ contents: [{ uri: uri.href, mimeType: resource.mimeType, text: resource.text }] }));
   }
+  skills?.attach(server);
   return server;
 }

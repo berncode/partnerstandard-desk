@@ -1,15 +1,17 @@
-import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
+import { createMcpHandler, InMemoryTransport } from '@modelcontextprotocol/server';
 import {
   AGENT_TOOLS, agentContext, changeMarket, changePartner, createMarket, readMarket, readPartners, toolsFor, type Actor, type AgentLevel,
 } from '@partner-desk/commands';
 import { makeTestDeps } from '@partner-desk/commands/testing';
-import { AGENT_INSTRUCTIONS, AGENT_PROMPTS, AGENT_RESOURCES } from '@partner-desk/method';
+import { AGENT_INSTRUCTIONS, AGENT_PROMPTS, AGENT_RESOURCES, AGENT_SKILLS, skillMarkdown } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import packageJson from '../../package.json';
 import { buildMcpServer } from './mcp-server';
+import { agentSkillCatalog } from './skill-catalog';
 
 /** The tools spec 5.3 keeps out until the proposals design (plan, Global Constraints). */
 const DECISION_TOOLS = ['add_partners', 'score_4c', 'move_stage', 'close_partner', 'mark_signed', 'record_review'];
@@ -35,11 +37,11 @@ afterEach(async () => {
 });
 
 /** A client connected in memory to the server one agent request gets, at the level its grant or key has. */
-async function connect(level: AgentLevel) {
+async function connect(level: AgentLevel, withSkills = true) {
   const deps = makeTestDeps({ companies: { u_anna: 'co_aaaaaaaaaa' } });
   const ctx = await agentContext(deps, { userId: 'u_anna', displayName: 'Anna', agentName: 'Claude', level, via: { kind: 'app', clientId: 'c_claude' } });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await buildMcpServer(ctx).connect(serverSide);
+  await buildMcpServer(ctx, withSkills ? await agentSkillCatalog() : null).connect(serverSide);
   const client = new Client({ name: 'test-client', version: '1.0.0' });
   await client.connect(clientSide);
   open.push(client);
@@ -134,6 +136,7 @@ describe('the MCP server', () => {
     const { client } = await connect('read');
     const { prompts } = await client.listPrompts();
     expect(prompts.map((p) => p.name)).toEqual(AGENT_PROMPTS.map((p) => p.name));
+    expect(prompts.map((p) => p.name)).toEqual(AGENT_SKILLS.map((s) => s.name));
     const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!;
     expect(prompts.find((p) => p.name === after.name)?.arguments?.map((a) => a.name)).toEqual(after.args);
     const got = await client.getPrompt({ name: after.name, arguments: { partner: 'Northwind' } });
@@ -142,7 +145,11 @@ describe('the MCP server', () => {
     expect(weekly.messages[0]?.content).toMatchObject({ type: 'text', text: AGENT_PROMPTS.find((p) => p.name === 'weekly-review')!.text({}) });
 
     const { resources } = await client.listResources();
-    expect(resources.map((r) => r.uri)).toEqual(AGENT_RESOURCES.map((r) => r.uri));
+    // The five skills are listed beside the method's resources, as `skill://<name>/SKILL.md`.
+    expect(resources.map((r) => r.uri).sort()).toEqual(
+      [...AGENT_RESOURCES.map((r) => r.uri), ...AGENT_SKILLS.map((s) => `skill://${s.name}/SKILL.md`)].sort(),
+    );
+    expect(resources.map((r) => r.uri).slice(0, AGENT_RESOURCES.length)).toEqual(AGENT_RESOURCES.map((r) => r.uri));
     const stages = AGENT_RESOURCES[0]!;
     const read = await client.readResource({ uri: stages.uri });
     expect(read.contents).toEqual([{ uri: stages.uri, mimeType: 'text/markdown', text: stages.text }]);
@@ -239,5 +246,48 @@ describe('the MCP server', () => {
     expect(await book()).toEqual(before);
     expect(value(await readMarket(deps, anna, { marketId })).value).toEqual(market);
     expect(deps.events.events.filter((e) => e.actorKind === 'agent')).toEqual([]);
+  });
+  it.each(['read', 'change', 'propose'] as const)('at %s, the five skills are listed and read as the method writes them', async (level) => {
+    const { client } = await connect(level);
+    const skills = new SkillsClient(client);
+    expect(skills.supported).toBe(true);
+    const listing = await skills.list();
+    expect(listing.skills.map((s) => s.frontmatter.name).sort()).toEqual(AGENT_SKILLS.map((s) => s.name).sort());
+    for (const skill of AGENT_SKILLS) {
+      const read = await client.readResource({ uri: `skill://${skill.name}/SKILL.md` });
+      expect(read.contents).toHaveLength(1);
+      expect((read.contents[0] as { text?: string }).text).toBe(skillMarkdown(skill));
+    }
+  });
+
+  it('without a catalog, there are no skills and the tools, prompts and resources are as before', async () => {
+    const { client } = await connect('propose', false);
+    expect(new SkillsClient(client).supported).toBe(false);
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(AGENT_TOOLS.map((t) => t.name));
+    expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(AGENT_PROMPTS.map((p) => p.name));
+    expect((await client.listResources()).resources.map((r) => r.uri)).toEqual(AGENT_RESOURCES.map((r) => r.uri));
+  });
+
+  describe.each([
+    ['2025-11-25', undefined],
+    ['2026-07-28', { mode: 'auto' as const }],
+  ])('over HTTP, speaking %s', (version, versionNegotiation) => {
+    it('lists skills and prompts, and runs a tool', async () => {
+      const deps = makeTestDeps({ companies: { u_anna: 'co_aaaaaaaaaa' } });
+      const ctx = await agentContext(deps, { userId: 'u_anna', displayName: 'Anna', agentName: 'Claude', level: 'read', via: { kind: 'app', clientId: 'c_claude' } });
+      const catalog = await agentSkillCatalog();
+      const handler = createMcpHandler(() => buildMcpServer(ctx, catalog));
+      const fetch = (input: string | URL | Request, init?: RequestInit) => handler.fetch(new Request(input, init));
+      const client = new Client({ name: 'test-client', version: '1.0.0' }, versionNegotiation ? { versionNegotiation } : undefined);
+      await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), { fetch }));
+      open.push(client);
+      expect(client.getNegotiatedProtocolVersion()).toBe(version);
+      const skills = await new SkillsClient(client).list();
+      expect(skills.skills.map((s) => s.frontmatter.name).sort()).toEqual(AGENT_SKILLS.map((s) => s.name).sort());
+      expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(AGENT_PROMPTS.map((p) => p.name));
+      const result = await client.callTool({ name: 'recommend_4c', arguments: { desk: { customerBase: 2, credibility: 0 } } });
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent).toHaveProperty('recommendation');
+    });
   });
 });

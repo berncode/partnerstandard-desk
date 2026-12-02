@@ -8,7 +8,12 @@ import type { AgentAuth } from '@/server/agent-auth';
 const state = vi.hoisted(() => ({
   resolve: null as unknown as (request: Request) => Promise<AgentAuth>,
   log: [] as Array<[string, Record<string, string>]>,
+  catalog: null as null | (() => Promise<unknown>),
 }));
+vi.mock('@/agents/skill-catalog', async (original) => {
+  const real = await original<typeof import('@/agents/skill-catalog')>();
+  return { agentSkillCatalog: () => (state.catalog ? state.catalog() : real.agentSkillCatalog()) };
+});
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('@/server/agent-auth', () => ({ resolveAgent: (request: Request) => state.resolve(request) }));
 vi.mock('@/server/log', () => ({ log: (event: string, ids: Record<string, string>) => state.log.push([event, ids]) }));
@@ -40,6 +45,7 @@ async function signedIn(level: 'read' | 'change' = 'read'): Promise<AgentAuth> {
 
 beforeEach(() => {
   state.log = [];
+  state.catalog = null;
 });
 
 describe('/mcp', () => {
@@ -126,5 +132,21 @@ describe('/mcp', () => {
     } finally {
       await client.close();
     }
+  });
+  it('a catalog that fails to build never stops the tools: it logs the error’s name only, and the next request tries again', async () => {
+    state.resolve = () => signedIn('read');
+    state.catalog = async () => {
+      throw new TypeError('secret detail from the catalog');
+    };
+    const list = await route.POST(rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }));
+    const tools = ((await answer(list)).result as { tools: Array<{ name: string }> }).tools.map((t) => t.name);
+    expect(tools).toContain('get_partner');
+    expect(state.log).toEqual([['agent_skills_failed', { error: 'TypeError' }]]);
+    expect(JSON.stringify(state.log)).not.toContain('secret detail');
+    // The next request, with the catalog back, serves the skills.
+    state.catalog = null;
+    const resources = await route.POST(rpc({ jsonrpc: '2.0', id: 3, method: 'resources/list', params: {} }));
+    const uris = ((await answer(resources)).result as { resources: Array<{ uri: string }> }).resources.map((r) => r.uri);
+    expect(uris).toContain('skill://weekly-review/SKILL.md');
   });
 });
