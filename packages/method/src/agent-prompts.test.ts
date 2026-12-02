@@ -37,7 +37,7 @@ describe('the agent prompts, instructions and resources', () => {
       const p = AGENT_PROMPTS.find((x) => x.name === skill.name)!;
       expect(p.args).toEqual([...skill.args]);
       expect(p.text({})).toBe(skill.body);
-      expect(p.text({ partner: '  ' })).toBe(skill.body);
+      for (const a of p.args) expect(p.text({ [a]: '  ' }), `${skill.name} ${a}`).toBe(skill.body);
     }
     const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!.text({ partner: ' Acme ' });
     expect(after.startsWith('The partner is Acme.\n\n')).toBe(true);

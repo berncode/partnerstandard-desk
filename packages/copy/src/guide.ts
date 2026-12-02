@@ -770,7 +770,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           head: ['Job', 'It can', 'Level', 'For example'],
           rows: [
             ['weekly-review', 'Lists what needs you, most urgent first. Changes nothing.', ui(COPY.AGENT_LEVEL_READ), '“Run my weekly review.”'],
-            ['after-discovery-call', 'Logs the call and suggests what it means for the partner hypothesis and the desk check.', ui(COPY.AGENT_LEVEL_CHANGE), '“Log my discovery call with Brightwater.”'],
+            ['after-discovery-call', 'Logs the call and suggests what it means for the partner hypothesis and the desk check. At the next level it proposes them.', ui(COPY.AGENT_LEVEL_CHANGE), '“Log my discovery call with Brightwater.”'],
             ['prepare-business-review', 'Reads the MAP, the business case, the deals and the last review, and fills the prep.', ui(COPY.AGENT_LEVEL_CHANGE), '“Prepare the business review for Tallis Cloud.”'],
             ['bring-in-deals', 'Proposes new deals from a CRM your assistant is connected to, and updates the ones on the list.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Bring in our deals from Pipedrive.”'],
             ['find-partners-with-orbit', 'Takes the companies Orbit finds missing, leaves out the ones you have, and proposes the ones you pick.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Which partners am I missing in Germany?”'],
@@ -785,7 +785,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
           'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
             + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
-          `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
+          `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
         ],
       },
     ],

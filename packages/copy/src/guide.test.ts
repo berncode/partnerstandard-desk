@@ -801,7 +801,7 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
       'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
       'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
         + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
-      `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
+      `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
     ]);
     expect(part.groups ?? []).toEqual([]);
     expect(part.table).toBeUndefined();
@@ -820,6 +820,7 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
     expect(rows.map((r) => r[0])).toEqual(AGENT_SKILLS.map((k) => k.name));
     const label = { read: COPY.AGENT_LEVEL_READ, change: COPY.AGENT_LEVEL_CHANGE, propose: COPY.AGENT_LEVEL_PROPOSE } as const;
     AGENT_SKILLS.forEach((k, i) => expect(rows[i]![2], k.name).toBe(ui(label[k.level])));
+    expect(rows[1]![1]).toBe('Logs the call and suggests what it means for the partner hypothesis and the desk check. At the next level it proposes them.');
     expect(rows.map((r) => r[3])).toEqual([
       '“Run my weekly review.”',
       '“Log my discovery call with Brightwater.”',

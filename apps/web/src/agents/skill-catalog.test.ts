@@ -1,6 +1,6 @@
 import { AGENT_TOOLS } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
-import { AGENT_SKILLS, skillMarkdown } from '@partner-desk/method';
+import { AGENT_SKILLS } from '@partner-desk/method';
 import { describe, expect, it } from 'vitest';
 import { agentSkillCatalog } from './skill-catalog';
 
@@ -29,6 +29,8 @@ describe('the agent skill catalog', () => {
         }
       }
       for (const name of skill.optionalTools) expect(toolsIn(skill.body), `${skill.name} ${name}`).toContain(name);
+      const needed = Math.max(0, ...toolsIn(skill.body).filter((n) => !skill.optionalTools.includes(n)).map((n) => RANK[AGENT_TOOLS.find((t) => t.name === n)!.level]));
+      expect(RANK[skill.level], `${skill.name} level equals what its tools need`).toBe(needed);
     }
   });
 
@@ -43,11 +45,6 @@ describe('the agent skill catalog', () => {
     const orbit = AGENT_SKILLS.find((s) => s.name === 'find-partners-with-orbit')!;
     expect(orbit.body).toContain(COPY.FIND_WITH_AI);
     expect(orbit.body).toContain(COPY.COPY_SEARCH_PROMPT);
-  });
-
-  it('serves each SKILL.md as the method writes it', async () => {
-    const catalog = await agentSkillCatalog();
-    expect(catalog.entries).toHaveLength(AGENT_SKILLS.length);
-    expect(AGENT_SKILLS.every((s) => skillMarkdown(s).includes(s.body))).toBe(true);
+    expect(orbit.body).toContain(COPY.TAB_MARKET_HYPOTHESIS);
   });
 });

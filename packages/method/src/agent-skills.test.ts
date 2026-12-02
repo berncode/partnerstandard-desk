@@ -48,6 +48,14 @@ describe('the five jobs', () => {
     const orbit = AGENT_SKILLS.find((s) => s.name === 'find-partners-with-orbit')!;
     expect(orbit.body).toContain('PartnerStandard Desk\'s `list_proposals`');
     expect(orbit.body).toContain('Never start an Expand');
+    expect(orbit.body).toContain('Don\'t send Orbit the partners you read in PartnerStandard Desk');
+  });
+
+  it('the deal and Orbit jobs keep a waiting proposal, the deals job stops with a connected CRM, the prep keeps what is filled', () => {
+    const body = (name: string) => AGENT_SKILLS.find((s) => s.name === name)!.body;
+    for (const name of ['bring-in-deals', 'find-partners-with-orbit']) expect(body(name)).toContain('If one of yours waits for this');
+    expect(body('bring-in-deals')).toContain('`get_overview`');
+    expect(body('prepare-business-review')).toContain('fill only what is empty');
   });
 
   it('SKILL.md has front matter with name and description only, then the body', () => {

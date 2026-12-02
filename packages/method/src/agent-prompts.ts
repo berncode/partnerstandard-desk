@@ -1,7 +1,7 @@
 // What PartnerStandard Desk's MCP server tells an agent (spec 5.5): its instructions, five prompts and three resources. Method
 // content, so it lives here with the method's own license. Tool names in the texts are the agent tools' names.
 import { CALL_GUIDE, TOPICS } from './call-guide';
-import { AGENT_SKILLS } from './agent-skills';
+import { AGENT_SKILLS, type AgentSkill } from './agent-skills';
 import { FOUR_C, FOUR_C_LEVELS } from './four-c';
 import { RECRUITMENT_STEPS, STAGES, STAGE_LABELS, STEP_LABELS } from './stages';
 
@@ -50,7 +50,7 @@ export const AGENT_INSTRUCTIONS = [
 ].join('\n\n');
 
 /** The line a prompt's argument adds before the text, or nothing when it is missing or blank. */
-const ARG_LINES: Record<string, (value: string) => string> = {
+const ARG_LINES: Record<AgentSkill['args'][number], (value: string) => string> = {
   partner: (v) => `The partner is ${v}.`,
   market: (v) => `The market is ${v}.`,
 };
@@ -64,7 +64,7 @@ export const AGENT_PROMPTS: ReadonlyArray<AgentPrompt> = AGENT_SKILLS.map((skill
   text: (args) => {
     const lines = skill.args.flatMap((key) => {
       const value = args[key]?.trim();
-      return value ? [ARG_LINES[key]!(value)] : [];
+      return value ? [ARG_LINES[key](value)] : [];
     });
     return lines.length ? [...lines, '', skill.body].join('\n') : skill.body;
   },

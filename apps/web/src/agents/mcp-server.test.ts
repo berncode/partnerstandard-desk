@@ -285,6 +285,9 @@ describe('the MCP server', () => {
       const skills = await new SkillsClient(client).list();
       expect(skills.skills.map((s) => s.frontmatter.name).sort()).toEqual(AGENT_SKILLS.map((s) => s.name).sort());
       expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(AGENT_PROMPTS.map((p) => p.name));
+      const weekly = AGENT_SKILLS.find((s) => s.name === 'weekly-review')!;
+      const read = await client.readResource({ uri: 'skill://weekly-review/SKILL.md' });
+      expect((read.contents[0] as { text?: string }).text).toBe(skillMarkdown(weekly));
       const result = await client.callTool({ name: 'recommend_4c', arguments: { desk: { customerBase: 2, credibility: 0 } } });
       expect(result.isError).toBeFalsy();
       expect(result.structuredContent).toHaveProperty('recommendation');
