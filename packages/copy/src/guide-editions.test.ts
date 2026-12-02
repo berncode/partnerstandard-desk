@@ -55,4 +55,13 @@ describe('the guide on each edition (plan 13, task 13)', () => {
     // Every line of the company server's guide keeps to the guide's length, as the hosted guide's do.
     for (const line of guideFor('database').sections.flatMap(lines)) expect(line.length, line.slice(0, 40)).toBeLessThanOrEqual(400);
   });
+
+  it('says on a company server that Delete account takes what is yours, and that the company’s CRM connection stays', () => {
+    const guide = guideFor('database');
+    expect(guide.sections.find((s) => s.id === 'set-up')!.appDoes).toContain('**Delete account** removes your account with your API keys, connected agents and webhooks, and signs you out. '
+      + 'Your company’s partner work and its CRM connection stay. The last admin makes someone else an admin first.');
+    expect(guide.questions.find((q) => q.question === 'What does Delete account remove?')!.answer)
+      .toBe('**Delete account** in **Settings** removes your account with your API keys, connected agents and webhooks, and signs you out, and every link you shared stops working. '
+        + 'Your company’s partner work and its CRM connection stay.');
+  });
 });
