@@ -21,7 +21,8 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
       + `Under ${ui(COPY.TRASH_TITLE)}, an admin brings back a deleted case, MAP or program; its old links stay off.`],
   [`${ui(COPY.SETTINGS_DELETE)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk. `
     + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
-  `${ui(COPY.SETTINGS_DELETE)} removes your account with your API keys, connected agents and webhooks, and signs you out. Your company’s partner work and its CRM connection stay. The last admin makes someone else an admin first.`],
+  `${ui(COPY.SETTINGS_DELETE)} removes your account with your API keys, connected agents and webhooks, and signs you out. `
+    + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it. The last admin makes someone else an admin first.'],
   // Markets, programs, MAP, business cases
   ['Each market is a spreadsheet in the folder PartnerStandard / PartnerStandard Desk.',
     `Each market is kept in your company’s database. ${ui(DATABASE_COPY.OPEN_IN_SHEETS)} gives you a copy.`],
@@ -72,8 +73,10 @@ export const DATABASE_GUIDE_ANSWERS: ReadonlyMap<string, { hosted: string; answe
   [`What does ${COPY.SETTINGS_DELETE} remove?`, {
     hosted: `${ui(COPY.SETTINGS_DELETE)} in ${ui(COPY.NAV_SETTINGS)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk, and every link you shared stops working. `
       + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
-    answer: `${ui(COPY.SETTINGS_DELETE)} in ${ui(COPY.NAV_SETTINGS)} removes your account with your API keys, connected agents and webhooks, and signs you out, and every link you shared stops working. `
-      + 'Your company’s partner work and its CRM connection stay.',
+    // A company server's files, and every link to them, are the company's (workspace-access.ts): a member's Delete
+    // account leaves them (account-service.test.ts, "leaves the links to the company's work").
+    answer: `${ui(COPY.SETTINGS_DELETE)} in ${ui(COPY.NAV_SETTINGS)} removes your account with your API keys, connected agents and webhooks, and signs you out. `
+      + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it: to stop one, turn it off where it was shared.',
   }],
   [`Why doesn’t ${COPY.SETTINGS_DELETE} sign me out of Google?`, {
     hosted: 'All PartnerStandard tools share one Google sign-in, and PartnerStandard Desk never takes it away, so the other tools keep working. '
