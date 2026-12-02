@@ -5,6 +5,7 @@ export * from './caso';
 export * from './call-guide';
 export * from './tips';
 export * from './prompt-templates';
+export * from './agent-skills';
 export * from './agent-prompts';
 export * from './links';
 export * from './example-market';

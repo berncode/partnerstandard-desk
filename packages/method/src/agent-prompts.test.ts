@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_INSTRUCTIONS, AGENT_PROMPTS, AGENT_RESOURCES } from './agent-prompts';
+import { AGENT_SKILLS } from './agent-skills';
 import { CALL_GUIDE, TOPICS } from './call-guide';
 import { FOUR_C, FOUR_C_LEVELS } from './four-c';
 import { RECRUITMENT_STEPS, STAGES, STAGE_LABELS, STEP_LABELS } from './stages';
@@ -22,8 +23,8 @@ describe('the agent prompts, instructions and resources', () => {
     }
   });
 
-  it('are the three prompts of spec 5.5, each using its arguments', () => {
-    expect(AGENT_PROMPTS.map((p) => p.name)).toEqual(['after_discovery_call', 'prepare_business_review', 'weekly_review']);
+  it('are the five jobs, each using its arguments', () => {
+    expect(AGENT_PROMPTS.map((p) => p.name)).toEqual(AGENT_SKILLS.map((s) => s.name));
     for (const p of AGENT_PROMPTS) {
       const text = p.text(Object.fromEntries(p.args.map((a) => [a, `<${a}>`])));
       for (const a of p.args) expect(text).toContain(`<${a}>`);
@@ -31,16 +32,31 @@ describe('the agent prompts, instructions and resources', () => {
     }
   });
 
+  it('a prompt is its job\'s text, with a line for each argument given', () => {
+    for (const skill of AGENT_SKILLS) {
+      const p = AGENT_PROMPTS.find((x) => x.name === skill.name)!;
+      expect(p.args).toEqual([...skill.args]);
+      expect(p.text({})).toBe(skill.body);
+      for (const a of p.args) expect(p.text({ [a]: '  ' }), `${skill.name} ${a}`).toBe(skill.body);
+    }
+    const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!.text({ partner: ' Acme ' });
+    expect(after.startsWith('The partner is Acme.\n\n')).toBe(true);
+    expect(after.endsWith(AGENT_SKILLS[1]!.body)).toBe(true);
+    const orbit = AGENT_PROMPTS.find((p) => p.name === 'find-partners-with-orbit')!.text({ market: 'Germany' });
+    expect(orbit.startsWith('The market is Germany.\n\n')).toBe(true);
+    expect(orbit.endsWith(AGENT_SKILLS[4]!.body)).toBe(true);
+  });
+
   it('a prompt without its argument still reads as a sentence', () => {
     for (const p of AGENT_PROMPTS) expect(p.text({})).not.toMatch(/undefined|<|>/);
   });
 
   it('the prompts name only tools an agent has, and leave decisions to the person', () => {
-    const after = AGENT_PROMPTS.find((p) => p.name === 'after_discovery_call')!.text({ partner: 'Acme' });
+    const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!.text({ partner: 'Acme' });
     expect(after).toContain('log_call');
     expect(after).not.toMatch(/score_4c|move_stage|mark_signed/);
-    expect(AGENT_PROMPTS.find((p) => p.name === 'prepare_business_review')!.text({ partner: 'Acme' })).toContain('prepare_review');
-    expect(AGENT_PROMPTS.find((p) => p.name === 'weekly_review')!.text({})).toContain('this_week');
+    expect(AGENT_PROMPTS.find((p) => p.name === 'prepare-business-review')!.text({ partner: 'Acme' })).toContain('prepare_review');
+    expect(AGENT_PROMPTS.find((p) => p.name === 'weekly-review')!.text({})).toContain('this_week');
   });
 
   it('the instructions say what PartnerStandard Desk is, that decisions are the person\'s, and where guides and KPIs live', () => {
@@ -48,6 +64,11 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toMatch(/decisions/i);
     expect(AGENT_INSTRUCTIONS).toContain('Knowledge Hub');
     expect(AGENT_INSTRUCTIONS).toMatch(/KPI/);
+  });
+
+  it('the instructions name the five jobs and the deals from another CRM', () => {
+    for (const s of AGENT_SKILLS) expect(AGENT_INSTRUCTIONS).toContain(s.name);
+    expect(AGENT_INSTRUCTIONS).toContain('deals from another CRM');
   });
 
   it('the instructions keep a deal\'s stage and a partner\'s stage apart', () => {
@@ -65,7 +86,7 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toContain('desk check');
     expect(AGENT_INSTRUCTIONS).toContain('confirmed check');
     expect(AGENT_INSTRUCTIONS).toContain('list_proposals');
-    const after = AGENT_PROMPTS.find((p) => p.name === 'after_discovery_call')!.text({ partner: 'Acme' });
+    const after = AGENT_PROMPTS.find((p) => p.name === 'after-discovery-call')!.text({ partner: 'Acme' });
     expect(after).toContain('propose_4c_scores');
     expect(after).toContain('desk check');
   });
