@@ -14,7 +14,7 @@ import {
   ui,
   type GuideSection,
 } from './guide';
-import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import { AGENT_SKILLS, EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
 import { CLOSED_LABELS, CRM_NAMES, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
@@ -211,12 +211,12 @@ describe('the How it works guide', () => {
     expect(names.has('Mark as signed')).toBe(false);
   });
 
-  it('Agents and the API is told in seven parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30)', () => {
+  it('Agents and the API is told in eight parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30; Jobs your assistant knows, 2026-12-03)', () => {
     const agents = GUIDE_SECTIONS.find((s) => s.id === 'agents')!;
     expect(agents.why).toMatch(/^Desk Agent is not an AI inside PartnerStandard Desk\. It is how the Desk shows any assistant or tool you connect/);
     expect(agents.parts?.map((p) => p.heading)).toEqual([
       'The big picture', 'How you connect a helper', 'What a helper may do', 'The path of a proposal', 'Which name shows where', 'Turning a helper off',
-      'From another CRM',
+      'Jobs your assistant knows', 'From another CRM',
     ]);
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
@@ -796,15 +796,37 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
   it('Agents and the API ends with From another CRM: what to ask your agent, and the paste without one', () => {
     const part = section('agents').parts!.at(-1)!;
     expect(part.heading).toBe('From another CRM');
-    // One paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
+    // The first paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
     expect(part.lines).toEqual([
-      'Desk connects to Twenty and HubSpot. With another CRM, ask your agent to bring the deals in: “Every Monday, read our deals with a partner in Pipedrive '
-        + 'that changed last week. Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
+      'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
+      'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
+        + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
       `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
     ]);
     expect(part.groups ?? []).toEqual([]);
     expect(part.table).toBeUndefined();
     expect(part.diagram).toBeUndefined();
+  });
+
+  it('Jobs your assistant knows: three lines, and a table with one row per skill, in order, with its level label', () => {
+    const part = section('agents').parts!.find((p) => p.heading === 'Jobs your assistant knows')!;
+    expect(part.lines).toEqual([
+      'Some jobs come with the connection: the Desk tells your assistant how to do them, step by step. Ask in your own words, or name the job.',
+      'Claude and Claude Code load them as skills, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
+      'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the job tells it to give Orbit company names and websites only.',
+    ]);
+    expect(part.table?.head).toEqual(['Job', 'It can', 'Level', 'For example']);
+    const rows = part.table!.rows;
+    expect(rows.map((r) => r[0])).toEqual(AGENT_SKILLS.map((k) => k.name));
+    const label = { read: COPY.AGENT_LEVEL_READ, change: COPY.AGENT_LEVEL_CHANGE, propose: COPY.AGENT_LEVEL_PROPOSE } as const;
+    AGENT_SKILLS.forEach((k, i) => expect(rows[i]![2], k.name).toBe(ui(label[k.level])));
+    expect(rows.map((r) => r[3])).toEqual([
+      '“Run my weekly review.”',
+      '“Log my discovery call with Brightwater.”',
+      '“Prepare the business review for Tallis Cloud.”',
+      '“Bring in our deals from Pipedrive.”',
+      '“Which partners am I missing in Germany?”',
+    ]);
   });
 
   it('What a helper may do says a helper adds no deal by itself: the deals it proposes wait for you', () => {
