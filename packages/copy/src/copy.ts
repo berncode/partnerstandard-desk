@@ -3103,7 +3103,7 @@ export const DATABASE_COPY = {
   SETTINGS_INTRO: 'Your company, your timezone and emails, where your work is stored, the agents and API keys you connect, and your account.',
   SETTINGS_STORAGE_TEXT: (email: string) => `Your partners, markets and plans are in your company’s own database, on this server. You sign in as ${email}.`,
   SETTINGS_DELETE_TEXT: 'This deletes your account with your API keys, connected agents and webhooks, and signs you out. '
-    + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it. This can’t be undone.',
+    + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. This can’t be undone.',
   CASE_DELETE_TEXT: (title: string) => `${title} goes to the trash, where an admin can restore it later. Its share link stops working.`,
   PROG_DELETE_TEXT: (name: string) => `${name} goes to the trash, where an admin can restore it later.`,
   PROG_SHEET_STORED: 'Saved in your company’s database. Download it as a spreadsheet when you need a file.',

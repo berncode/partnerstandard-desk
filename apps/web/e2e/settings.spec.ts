@@ -92,7 +92,7 @@ test('a test account has nothing to connect, and Delete my account waits for DEL
     hosted: 'This deletes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks, and signs you out. '
       + 'Every link you shared stops working. Your spreadsheets stay in your Google Drive, and nothing in the CRM changes. This can’t be undone.',
     database: 'This deletes your account with your API keys, connected agents and webhooks, and signs you out. '
-      + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it. This can’t be undone.',
+      + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. This can’t be undone.',
   }))).toBeVisible();
   const remove = page.getByRole('button', { name: 'Delete my account' });
   await expect(remove).toBeDisabled();

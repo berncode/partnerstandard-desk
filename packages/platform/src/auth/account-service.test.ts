@@ -427,7 +427,7 @@ describe('deleteAccount on a company server (plan 15)', () => {
     expect((await db.select({ id: events.id, actor: events.actorUserId }).from(events))).toEqual([{ id: 'e_team', actor: 'u_anna' }]);
   });
 
-  it('leaves the links to the company’s work: they belong to the company, not to the member who made them', async () => {
+  it('leaves the company’s CRM connection and the links to its work: they belong to the company, not to the member who made them', async () => {
     const { db, ws, deps } = await team();
     // On a company server every file, and so every link to it, is the workspace's (workspace-access.ts: the actor's userId).
     const company = await ws.key();
@@ -437,10 +437,14 @@ describe('deleteAccount on a company server (plan 15)', () => {
       id: 'ml_team', mapId: 'map_t', ownerUserId: company, personId: 'pe_1', side: 'partner', emailHash: 'email-team', tokenHash: 'hash-ml-team', createdAt: T0, revokedAt: null,
     });
     await db.insert(partnerLinks).values({
-      id: 'pl_team', ownerUserId: company, companyId: 'co_1', accountId: 'a_lit001', personId: 'e_team', emailHash: 'email-pl-team', access: 'registerDeals',
+      id: 'pl_team', ownerUserId: company, companyId: 'co_1', accountId: 'a_lit001', personId: 'pe_2', emailHash: 'email-pl-team', access: 'registerDeals',
       tokenHash: 'hash-pl-team', createdAt: T0, issuedAt: T0, lastUsedAt: null, turnedOffAt: null,
     });
+    await db.insert(crmConnections).values({
+      id: 'crm_team', userId: company, companyId: 'c_team', kind: 'twenty', baseUrl: 'https://crm.example.com', keyEnc: 'enc', keyLast4: 'abcd', status: 'active', createdAt: T0,
+    });
     expect(await deleteAccount(deps, 'u_anna', { member: true })).toEqual({ ok: true });
+    expect((await db.select({ id: crmConnections.id }).from(crmConnections))).toEqual([{ id: 'crm_team' }]);
     expect((await db.select({ id: shareLinks.id, off: shareLinks.revokedAt }).from(shareLinks))).toEqual([{ id: 'sl_team', off: null }]);
     expect((await db.select({ id: reviewLinks.id, off: reviewLinks.revokedAt }).from(reviewLinks))).toEqual([{ id: 'rl_team', off: null }]);
     expect((await db.select({ id: mapLinks.id, off: mapLinks.revokedAt }).from(mapLinks))).toEqual([{ id: 'ml_team', off: null }]);

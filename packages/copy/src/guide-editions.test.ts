@@ -56,13 +56,13 @@ describe('the guide on each edition (plan 13, task 13)', () => {
     for (const line of guideFor('database').sections.flatMap(lines)) expect(line.length, line.slice(0, 40)).toBeLessThanOrEqual(400);
   });
 
-  it('says on a company server that Delete account takes what is yours, and that the company’s CRM connection and links stay', () => {
+  it('says on a company server that Delete account takes what is yours, and that the company’s CRM connection and links keep working', () => {
     const guide = guideFor('database');
     expect(guide.sections.find((s) => s.id === 'set-up')!.appDoes).toContain('**Delete account** removes your account with your API keys, connected agents and webhooks, and signs you out. '
-      + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it. The last admin makes someone else an admin first.');
+      + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. The last admin makes someone else an admin first.');
     expect(guide.questions.find((q) => q.question === 'What does Delete account remove?')!.answer)
       .toBe('**Delete account** in **Settings** removes your account with your API keys, connected agents and webhooks, and signs you out. '
-        + 'Your company’s partner work stays in its database, with its CRM connection and the links shared from it: to stop one, turn it off where it was shared.');
+        + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. An admin or a partner manager turns one off where it was shared.');
   });
 
   it('says on a company server that an admin matches a stage, where hosted says you do', () => {
