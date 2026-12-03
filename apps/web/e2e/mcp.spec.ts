@@ -58,10 +58,11 @@ test('initialize, tools/list, then get_partner and log_call through POST /mcp; t
   expect(init.body?.result).toMatchObject({ serverInfo: { name: 'partner-desk' } });
   expect(String(init.body?.result?.instructions)).toContain('PartnerStandard Desk');
 
-  // The five ready-made skills: as skills over MCP and as prompts, read from their `skill://` address.
+  // The seven ready-made skills: as skills over MCP and as prompts, read from their `skill://` address.
   const prompts = await rpc(request, key, 'prompts/list', {}, 5);
   expect(((prompts.body?.result as { prompts: Array<{ name: string }> }).prompts).map((p) => p.name)).toEqual([
     'weekly-review', 'after-discovery-call', 'prepare-business-review', 'bring-in-deals', 'find-partners-with-orbit',
+    'desk-check', 'map-after-meeting',
   ]);
   const skill = await rpc(request, key, 'resources/read', { uri: 'skill://weekly-review/SKILL.md' }, 6);
   expect(((skill.body?.result as { contents: Array<{ text: string }> }).contents)[0]!.text).toContain('this_week');

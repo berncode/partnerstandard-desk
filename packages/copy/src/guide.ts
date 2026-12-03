@@ -774,6 +774,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
             ['prepare-business-review', 'Reads the MAP, the business case, the deals and the last review, and fills the prep.', ui(COPY.AGENT_LEVEL_CHANGE), '“Prepare the business review for Tallis Cloud.”'],
             ['bring-in-deals', 'Proposes new deals from a CRM your assistant is connected to, and updates the ones on the list.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Bring in our deals from Pipedrive.”'],
             ['find-partners-with-orbit', 'Takes the companies Orbit finds missing, leaves out the ones you have, and proposes the ones you pick.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Which partners am I missing in Germany?”'],
+            // Issue 29, approved 2026-12-03.
+            ['desk-check', 'Researches a new partner on the web and suggests its four C scores, each with its sources. At the top level it proposes them.', ui(COPY.AGENT_LEVEL_READ), '“Do a desk check on Brightwater.”'],
+            ['map-after-meeting', 'Shows what your notes change in the plan: what was done, what you agreed, new dates. Changes it after your yes.', ui(COPY.AGENT_LEVEL_CHANGE), '“Update the plan with Tallis Cloud from today’s meeting.”'],
           ],
         },
       },
