@@ -50,8 +50,9 @@ describe('Settings’ sections (design issue 31)', () => {
     for (const name of [COPY.SETTINGS_COMPANY, COPY.SETTINGS_TIME_ZONE, COPY.SETTINGS_EMAILS, COPY.SETTINGS_DELETE]) {
       expect(screen.getByRole('region', { name })).toBeVisible();
     }
-    expect(screen.queryByRole('region', { name: COPY.SETTINGS_STORAGE })).toBeNull();
-    expect(screen.queryByRole('region', { name: COPY.CRM_TITLE })).toBeNull();
+    // The old panel names, now on Integrations: plain strings, so the copy keys can go.
+    expect(screen.queryByRole('region', { name: 'Connected storage' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'CRM' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Agents and API' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
     // Hosted: Delete account still says where Google's access is removed.
@@ -63,8 +64,8 @@ describe('Settings’ sections (design issue 31)', () => {
     mocks.session.storage = 'database';
     render(<StorageProvider storage="database">{await SettingsSections()}</StorageProvider>);
     expect(screen.getByText(COPY.SETTINGS_INTRO)).toBeVisible();
-    expect(screen.queryByRole('region', { name: COPY.SETTINGS_STORAGE })).toBeNull();
-    expect(screen.queryByRole('region', { name: COPY.CRM_TITLE })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Connected storage' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'CRM' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Agents and API' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Google|Drive/);
   });

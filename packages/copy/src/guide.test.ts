@@ -97,6 +97,13 @@ describe('the How it works guide', () => {
     expect(GUIDE_SECTIONS.find((s) => s.id === 'reviews')?.hub).toBe(MAP_LEARN_MORE.lifecycle);
   });
 
+  it('sends every connection to Integrations, and Settings keeps only the company and the account', () => {
+    const all = GUIDE_SECTIONS.flatMap(texts).join('\n');
+    expect(all).not.toMatch(/Settings\*\*, then \*\*CRM|Only \*\*Settings\*\* shows|in Settings\.|If Settings then/);
+    expect(all).toContain(`${ui(COPY.NAV_INTEGRATIONS)}, then ${ui(CRM_NAMES.twenty)}`);
+    expect(GUIDE_SECTIONS.find((s) => s.id === 'agents')!.where[0]!.page).toBe('/integrations');
+  });
+
   it('starts each Where line with the name of the page it links to', () => {
     const pageNames: Record<(typeof GUIDE_PAGES)[number], string> = {
       '/this-week': COPY.NAV_THIS_WEEK,
@@ -112,6 +119,7 @@ describe('the How it works guide', () => {
       '/call-guide': COPY.NAV_CALL_GUIDE,
       '/company-facts': COPY.NAV_COMPANY_FACTS,
       '/settings': COPY.NAV_SETTINGS,
+      '/integrations': COPY.NAV_INTEGRATIONS,
     };
     for (const s of GUIDE_SECTIONS) for (const w of s.where) expect(w.trail[0], s.id).toBe(pageNames[w.page]);
   });
@@ -739,7 +747,7 @@ describe('the guide after the HubSpot connection', () => {
     expect(twenty).toBeGreaterThan(-1);
     // The owner's paragraph (rulings 14 and 22), in two steps: a step holds 400 characters at most.
     expect(steps.slice(twenty + 1, twenty + 3)).toEqual([
-      `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
+      `To fill your deals from HubSpot, open ${ui(COPY.NAV_INTEGRATIONS)}, then ${ui(CRM_NAMES.hubspot)}. `
         + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
       'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
     ]);
@@ -814,12 +822,13 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
     expect(part.diagram).toBeUndefined();
   });
 
-  it('Skills your assistant knows: three lines, and a table with one row per skill, in order, with its level label', () => {
+  it('Skills your assistant knows: four lines, and a table with one row per skill, in order, with its level label', () => {
     const part = section('agents').parts!.find((p) => p.heading === 'Skills your assistant knows')!;
     expect(part.lines).toEqual([
       'Some skills come with the connection: the Desk tells your assistant how to do a task, step by step. Ask in your own words, or name the skill.',
       'Claude and Claude Code load these skills on their own, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
       'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the skill tells it to give Orbit company names and websites only.',
+      '**Integrations** lists the tools that work through your assistant, each with a prompt to copy.',
     ]);
     expect(part.table?.head).toEqual(['Skill', 'It can', 'Level', 'For example']);
     const rows = part.table!.rows;
@@ -902,7 +911,7 @@ describe('with or without a CRM (owner, 2026-12-03)', () => {
   it('answers Do I need a CRM?', () => {
     expect(GUIDE_QUESTIONS.find((q) => q.question === 'Do I need a CRM?')?.answer).toBe(
       'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
-        + 'If your team uses Twenty or HubSpot, connect it in **Settings** and the deals come from there. '
+        + 'If your team uses Twenty or HubSpot, connect it in **Integrations** and the deals come from there. '
         + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
     );
   });

@@ -108,8 +108,7 @@ export const COPY = {
   CRM_ADD_THERE: (crm: string) => `New deals start in ${crm}: add the deal there and pick the partner.`,
   /** The stage match is saved only when every stage of the CRM has a stage here. */
   CRM_STAGES_MISSING: 'Every stage needs a match.',
-  /** The CRM's side panel on Integrations (design-crm-connection, "Connecting"). CRM_TITLE: Settings' old panel, which only the guide names. */
-  CRM_TITLE: 'CRM',
+  /** The CRM's side panel on Integrations (design-crm-connection, "Connecting"). */
   CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
   /** HubSpot's own texts (design-hubspot-connection). */
   HUBSPOT_KEY_LABEL: 'Service Key',
@@ -738,9 +737,8 @@ export const COPY = {
   WEBHOOK_GONE: 'This webhook no longer exists.',
   /**
    * The AI assistants, API keys and webhooks that act in the person's name (agents spec 4.5, 7.1, 10), on Integrations:
-   * each assistant's side panel, and Webhooks and API's. AGENTS_TITLE is Settings' old panel, which only the guide names.
+   * each assistant's side panel, and Webhooks and API's.
    */
-  AGENTS_TITLE: 'Agents and API',
   AGENTS_ADDRESS: 'Connector address',
   /** Self-hosted on plain http: the agents' sign-in is off (it needs https, or this machine). */
   AGENTS_CONNECT_NEEDS_HTTPS: 'AI assistants can connect once PartnerStandard Desk runs on an https address.',
@@ -2143,7 +2141,6 @@ export const COPY = {
   SETTINGS_COMPANY_HINT: (name: string) => `The search prompts name your company as “${name}”.`,
   SETTINGS_COMPANY_HINT_EMPTY: 'Add it so the search prompts can name your company.',
   SETTINGS_SAVED: 'Saved.',
-  SETTINGS_STORAGE: 'Connected storage',
   SETTINGS_STORAGE_TEXT: (email: string) =>
     `Your partners and markets are spreadsheets in your Google Drive, in the folder PartnerStandard / PartnerStandard Desk, reached through the Google account ${email}.`,
   SETTINGS_STORAGE_TEST: 'Test account: your partners and markets live in the server’s memory, so there’s nothing to connect.',

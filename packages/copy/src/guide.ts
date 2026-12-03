@@ -10,7 +10,7 @@ import {
 
 /** The app's pages a guide link can open: the sidebar's, since the guide knows no partner, market or MAP id. */
 export const GUIDE_PAGES = [
-  '/this-week', '/partners', '/overview', '/markets', '/programs', '/operating-models', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings',
+  '/this-week', '/partners', '/overview', '/markets', '/programs', '/operating-models', '/business-cases', '/plans', '/deals', '/reviews', '/call-guide', '/company-facts', '/settings', '/integrations',
 ] as const;
 export type GuidePage = (typeof GUIDE_PAGES)[number];
 
@@ -133,10 +133,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: 'set-up',
     title: 'Set up once',
-    why: `Two pages hold what the rest of the app uses: ${ui(COPY.NAV_SETTINGS)} for your company and account, and ${ui(COPY.NAV_COMPANY_FACTS)} for the facts every business case and program starts from. `
+    why: `Three pages hold what the rest of the app uses: ${ui(COPY.NAV_SETTINGS)} for your company and account, ${ui(COPY.NAV_INTEGRATIONS)} for the tools you connect, and ${ui(COPY.NAV_COMPANY_FACTS)} for the facts every business case and program starts from. `
       + 'Fill them in once, and change them when things change.',
     where: [
       { page: '/settings', trail: [COPY.NAV_SETTINGS] },
+      { page: '/integrations', trail: [COPY.NAV_INTEGRATIONS] },
       { page: '/company-facts', trail: [COPY.NAV_COMPANY_FACTS] },
     ],
     steps: [
@@ -144,12 +145,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Set your ${ui(COPY.SETTINGS_TIME_ZONE)} and click ${ui(COPY.SETTINGS_TIME_ZONE_SAVE)}. Reminders and digests go out at 8:00 in it.`,
       `Under ${ui(COPY.SETTINGS_EMAILS)}, choose which emails you get.`,
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
-      `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
+      `To fill your deals from Twenty, open ${ui(COPY.NAV_INTEGRATIONS)}, then ${ui(CRM_NAMES.twenty)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
         + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`,
       // [builder's call] The owner's HubSpot paragraph (rulings 14 and 22) as two steps, its words unchanged: one step
       // holds 400 characters at most, and the paragraph has 406. After Twenty's line, which names Twenty only.
       // Costs if wrong: the place of a line, or one step instead of two.
-      `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
+      `To fill your deals from HubSpot, open ${ui(COPY.NAV_INTEGRATIONS)}, then ${ui(CRM_NAMES.hubspot)}. `
         + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
       'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
       // [builder's call] After both CRMs, as it is the same for both. Costs if wrong: the place of a line.
@@ -158,7 +159,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
-      `${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
+      `${ui(COPY.INTEGRATION_GOOGLE_DRIVE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
       `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk. `
         + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
       `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
@@ -676,8 +677,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Agents and the API',
     why: `${COPY.DESK_AGENT} is not an AI inside PartnerStandard Desk. It is how the Desk shows any assistant or tool you connect: Claude, ChatGPT, n8n or your own script. `
       + `You connect it, you choose what it may do, and what it does is saved as “${COPY.DESK_AGENT} for” your name. `
-      + `Only ${ui(COPY.NAV_SETTINGS)} shows each one’s own name, so you can tell them apart and turn one off.`,
-    where: [{ page: '/settings', trail: [COPY.NAV_SETTINGS, COPY.AGENTS_TITLE] }],
+      + `Only ${ui(COPY.NAV_INTEGRATIONS)} shows each one’s own name, so you can tell them apart and turn one off.`,
+    where: [{ page: '/integrations', trail: [COPY.NAV_INTEGRATIONS, COPY.INTEGRATIONS_ASSISTANTS] }],
     steps: [],
     appDoes: [],
     parts: [
@@ -695,7 +696,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           {
             title: 'An AI assistant, like Claude or ChatGPT',
             steps: [
-              `Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.AGENTS_COPY_ADDRESS)}.`,
+              `On ${ui(COPY.NAV_INTEGRATIONS)}, open your assistant under ${ui(COPY.INTEGRATIONS_ASSISTANTS)} and click ${ui(COPY.AGENTS_COPY_ADDRESS)}.`,
               'Add the address to your assistant as a connector.',
               `A PartnerStandard Desk page opens. Under ${ui(COPY.AGENT_ALLOW_LEVEL)}, pick what it may do (it offers only what your assistant asked for), then click ${ui(COPY.AGENT_ALLOW)}.`,
             ],
@@ -704,16 +705,16 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           {
             title: 'A tool or script, like n8n, Zapier or Make',
             steps: [
-              `Under ${ui(COPY.API_KEYS)}, click ${ui(COPY.API_KEY_CREATE)}, name the key and pick what it can do.`,
+              `On ${ui(COPY.NAV_INTEGRATIONS)}, open ${ui(COPY.INTEGRATION_API)}. Under ${ui(COPY.API_KEYS)}, click ${ui(COPY.API_KEY_CREATE)}, name the key and pick what it can do.`,
               `Click ${ui(COPY.API_KEY_CREATE)} again, then ${ui(COPY.API_KEY_COPY)} at once. It can’t be shown again.`,
               'Paste the key into the tool.',
             ],
-            note: 'The key’s name is only for you, in Settings.',
+            note: `The key’s name is only for you, on ${ui(COPY.NAV_INTEGRATIONS)}.`,
           },
           {
             title: 'A notification, with a webhook',
             steps: [
-              `Under ${ui(COPY.WEBHOOKS)}, click ${ui(COPY.WEBHOOK_ADD)} and enter your tool’s address.`,
+              `In ${ui(COPY.INTEGRATION_API)}, under ${ui(COPY.WEBHOOKS)}, click ${ui(COPY.WEBHOOK_ADD)} and enter your tool’s address.`,
               `Pick the events under ${ui(COPY.WEBHOOK_EVENTS_LABEL)}, click ${ui(COPY.WEBHOOK_ADD)} again, then ${ui(COPY.WEBHOOK_SECRET_COPY)}.`,
             ],
             note: 'Your tool uses the secret to check that a delivery came from PartnerStandard Desk. A webhook sends ids only, and only for what happens after you add it; your tool reads the details through the API, with a key.',
@@ -746,7 +747,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         lines: [
           `A proposal is a decision an agent asks you to make. It waits on ${ui(COPY.NAV_THIS_WEEK)} and on the page it changes. Answer with ${ui(COPY.PROPOSAL_ACCEPT)}, ${ui(COPY.PROPOSAL_ACCEPT_SOME)} or ${ui(COPY.PROPOSAL_REJECT)}. Nothing changes before you answer.`,
           `What you accept is saved in your name, like “Ruth, proposed by ${COPY.DESK_AGENT}”. An agent proposes desk check scores only, and never a move into ${ui(S.exit)}. A proposal you don’t answer expires after 30 days.`,
-          `An assistant you connected before keeps its level. To let it propose, remove it in the assistant, add it again and pick ${ui(COPY.AGENT_LEVEL_PROPOSE)}. If Settings then lists it twice, turn the older one off.`,
+          `An assistant you connected before keeps its level. To let it propose, remove it in the assistant, add it again and pick ${ui(COPY.AGENT_LEVEL_PROPOSE)}. If ${ui(COPY.NAV_INTEGRATIONS)} then lists it twice, turn the older one off.`,
         ],
         diagram: 'proposalPath',
       },
@@ -758,15 +759,15 @@ export const GUIDE_SECTIONS: GuideSection[] = [
             ['A proposal’s card', `“${COPY.PROPOSAL_BY(COPY.DESK_AGENT)}”`, 'The work is your Desk Agent’s, working for you.'],
             ['Who changed something last', `“${COPY.DESK_AGENT} for Ruth”`, 'A helper did it, and for whom.'],
             ['After you accept', `“Ruth, proposed by ${COPY.DESK_AGENT}”`, 'You decided; the helper only suggested.'],
-            [`${ui(COPY.NAV_SETTINGS)}, ${ui(COPY.AGENTS_TITLE)}`, 'Claude, n8n sync, Zapier', 'The real names, so you know which one to turn off.'],
+            [`${ui(COPY.NAV_INTEGRATIONS)}, ${ui(COPY.INTEGRATIONS_ASSISTANTS)}`, 'Claude, n8n sync, Zapier', 'The real names, so you know which one to turn off.'],
           ],
         },
-        lines: [`Everywhere except ${ui(COPY.NAV_SETTINGS)}, a helper shows as ${COPY.DESK_AGENT}. Behind the scenes the Desk still knows which tool made each proposal, so two helpers never replace each other’s proposals.`],
+        lines: [`Everywhere except ${ui(COPY.NAV_INTEGRATIONS)}, a helper shows as ${COPY.DESK_AGENT}. Behind the scenes the Desk still knows which tool made each proposal, so two helpers never replace each other’s proposals.`],
       },
       {
         heading: 'Turning a helper off',
         lines: [
-          `Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once. Your Google sign-in stays as it is.`,
+          `On ${ui(COPY.NAV_INTEGRATIONS)}, open the assistant and click ${ui(COPY.TURN_OFF)} beside it. A key or a webhook: open ${ui(COPY.INTEGRATION_API)}. It stops at once. Your Google sign-in stays as it is.`,
           `Its waiting proposals stay, as “${COPY.PROPOSAL_BY_OFF(COPY.DESK_AGENT)}”, and you can still answer them.`,
         ],
       },
@@ -779,6 +780,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'Some skills come with the connection: the Desk tells your assistant how to do a task, step by step. Ask in your own words, or name the skill.',
           'Claude and Claude Code load these skills on their own, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
           'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the skill tells it to give Orbit company names and websites only.',
+          `${ui(COPY.NAV_INTEGRATIONS)} lists the tools that work through your assistant, each with a prompt to copy.`,
         ],
         table: {
           head: ['Skill', 'It can', 'Level', 'For example'],
@@ -843,7 +845,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   {
     question: 'Where are my files?',
     answer: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, your deals, each market, MAP, business case and program are spreadsheets there. '
-      + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
+      + `${ui(COPY.INTEGRATION_GOOGLE_DRIVE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
   },
   {
     question: 'What happens if I edit a sheet by hand?',
@@ -866,7 +868,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   {
     question: 'Do I need a CRM?',
     answer: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
-      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_INTEGRATIONS)} and the deals come from there. `
       + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
   },
 ];
@@ -1089,6 +1091,8 @@ export function guideNames(storage: 'google' | 'database' = 'google'): Set<strin
   // A name the app builds from the CRM's: the guide shows the one for Twenty, the CRM it describes; and the Overview's
   // block for each CRM, as its title shows it (CRM numbers, Ruling F).
   names.add(copyFor(storage).CRM_FIND(CRM_NAMES.twenty));
+  // The CRMs' own names: Integrations lists each, and the guide sends you to it by name.
+  for (const crm of Object.values(CRM_NAMES)) names.add(crm);
   for (const crm of Object.values(CRM_NAMES)) names.add(copyFor(storage).OVERVIEW_CRM_TITLE(crm));
   return names;
 }
