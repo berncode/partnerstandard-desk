@@ -1,4 +1,4 @@
-// The five ready-made jobs as skills over MCP (the "skills" extension): one catalog from the method's texts.
+// The five ready-made skills over MCP (the "skills" extension): one catalog from the method's texts.
 import { memorySkillFiles, SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
 import { AGENT_SKILLS, skillMarkdown } from '@partner-desk/method';
 
