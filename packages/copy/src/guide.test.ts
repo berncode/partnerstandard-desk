@@ -908,7 +908,8 @@ describe('with or without a CRM (owner, 2026-12-03)', () => {
   });
 
   it('never says how often the CRM’s deals are read, on either edition: no minutes or hours in a line about the CRM, nor in the picture', () => {
-    // [builder's call] The Overview's totals keep “with the daily read” until the owner rules on it (2026-12-03).
+    // The new part leaves the timing out (owner, 2026-12-03); Settings' “every 15 minutes” and the Overview's “with the
+    // daily read” stay, where they answer when the deals show up and how fresh the totals are (owner, 2026-12-03).
     for (const storage of ['google', 'database'] as const) {
       const guide = guideFor(storage);
       const crm = [...guide.sections.flatMap((s) => [s.title, ...texts(s)]), ...guide.questions.flatMap((q) => [q.question, q.answer])]
