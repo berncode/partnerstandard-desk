@@ -14,6 +14,8 @@ describe('IntegrationLogo', () => {
     expect(img).toHaveAttribute('src', '/logos/twenty.svg');
     expect(img).toHaveAttribute('alt', '');
     expect(container.firstElementChild).toHaveClass('bg-white');
+    // The tile's border is the app's line color: the theme has no `border` color, which would leave the text's.
+    expect(container.firstElementChild).toHaveClass('border-line');
     rerender(<IntegrationLogo logo="database" />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('svg')).not.toBeNull();

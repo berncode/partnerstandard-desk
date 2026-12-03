@@ -32,7 +32,7 @@ export function IntegrationLogo({ logo }: { logo: LogoName }) {
   const file = FILE_LOGOS[logo];
   const Icon = ICONS[logo];
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-white">
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-white">
       {file ? (
         // A tiny static file: next/image gains nothing here.
         // eslint-disable-next-line @next/next/no-img-element
