@@ -44,7 +44,8 @@ export const AGENT_INSTRUCTIONS = [
   'Five jobs come with this server, each as a skill and as a prompt of the same name: weekly-review (what needs the person), '
     + 'after-discovery-call (log a call and say what it means), prepare-business-review (fill a review\'s prep), bring-in-deals '
     + '(deals from a CRM that isn\'t connected here) and find-partners-with-orbit (partners Orbit finds missing, proposed here). '
-    + 'Use the job when the person asks for what it does.',
+    + 'Use the job when the person asks for what it does. If your app shows neither skills nor prompts, read the job\'s text '
+    + 'as the resource skill://<name>/SKILL.md, for example skill://weekly-review/SKILL.md, and follow it.',
   'For the partnership method, guides and KPIs, use the PartnerStandard Knowledge Hub\'s own MCP server. The resources here hold '
     + 'only a partner\'s stage names, the four Cs and the discovery call\'s six topics.',
 ].join('\n\n');
