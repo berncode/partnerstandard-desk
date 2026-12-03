@@ -265,7 +265,6 @@ export const COPY = {
   INTEGRATION_STEP_DESK_HOW: 'See AI assistants on this page.',
   INTEGRATION_STEP_DESK_DONE: (assistant: string) => `Done: Desk is in ${assistant}.`,
   INTEGRATION_STEP_DESK_LOW: (level: string) => `This needs the level ${level}: remove Desk in your assistant, add it again and pick that level.`,
-  INTEGRATION_STEP_TOOL: (tool: string) => `Add ${tool} to the same assistant.`,
   INTEGRATION_STEP_TOOL_HINT: 'In its settings, under connectors.',
   INTEGRATION_THEN_ASK: 'Then ask your assistant',
   INTEGRATION_COPY_PROMPT: 'Copy prompt',
@@ -3196,7 +3195,6 @@ export const DATABASE_COPY = {
   CASES_LINKS_OFF: (cases: number) => (cases === 1 ? 'Its share link stops working.' : 'Their share links stop working.'),
 } satisfies Partial<Copy>;
 
-/** COPY with the company server's texts, made once. */
 /**
  * The tools that work through the person's own AI assistant (Integrations page, design issue 31). `skill` is the name of a
  * Desk skill in `AGENT_SKILLS` (@partner-desk/method), which holds what the assistant does; the rest is the page's words.
@@ -3236,6 +3234,7 @@ export const INTEGRATION_TOOLS = [
   },
 ] as const;
 
+/** COPY with the company server's texts, made once. */
 const DATABASE_WORDS: Copy = { ...COPY, ...DATABASE_COPY };
 
 /** The texts for where a person's work lives: the company server's for the database, COPY as it is everywhere else. */
