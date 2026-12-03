@@ -41,8 +41,9 @@ export function IntegrationLogo({ logo }: { logo: LogoName }) {
     <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-white">
       {file ? (
         // A tiny static file: next/image gains nothing here.
+        // Rounded a little, so an app icon drawn as a square (Granola, Grok Bot) sits in the tile like the others.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/logos/${file}`} alt="" width={20} height={20} />
+        <img src={`/logos/${file}`} alt="" width={20} height={20} className="rounded-[4px]" />
       ) : Icon ? (
         <Icon className="size-4 text-neutral-700" aria-hidden />
       ) : null}

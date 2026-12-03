@@ -169,6 +169,7 @@ describe('IntegrationsView', () => {
       if (who) expect(within(panel).getByText(who)).toBeTruthy();
       else for (const line of [COPY.INTEGRATION_WHO_CHATGPT, COPY.INTEGRATION_WHO_GEMINI, COPY.INTEGRATION_WHO_GROK]) expect(within(panel).queryByText(line)).toBeNull();
       await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
     }
   });
 

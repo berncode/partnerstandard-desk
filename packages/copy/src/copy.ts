@@ -256,14 +256,14 @@ export const COPY = {
   /** [builder's call] The menu words follow xAI's page "Connectors" (docs.grok.com/grok/connectors), read 2026-12-03: grok.com/connectors, New Connector, then Custom. Costs if wrong: this one step's words. */
   INTEGRATION_STEP_ADD_GROK: 'In Grok, open Connectors, click New Connector, then Custom, and paste this address.',
   /** [builder's call] The menu words follow xAI's page "Use the computer and apps" (docs.grok.com/grok-bot/computer-and-apps), read 2026-12-03: in the desktop app, Connect apps, Add a custom connector, Type Remote HTTPS, Server URL. Costs if wrong: this one step's words. */
-  INTEGRATION_STEP_ADD_GROK_BOT: 'In the Grok Bot desktop app, open Connect apps, then Add a custom connector, pick Remote HTTPS and paste this address.',
+  INTEGRATION_STEP_ADD_GROK_BOT: 'In the Grok Bot desktop app, open Connect apps, then Add a custom connector. Give it a name, pick Remote HTTPS, paste this address and click Add plugin.',
   /**
    * Who may add Desk, where the assistant's maker limits it (the same help pages, read 2026-12-03). [builder's call] One
    * line in the panel, under the steps, so nobody follows steps their plan doesn't offer. Costs if wrong: a line that ages
    * when a maker changes its plans.
    */
-  INTEGRATION_WHO_CHATGPT: 'ChatGPT takes Desk on Business and Enterprise, added by an admin. On Pro it can only read Desk.',
-  INTEGRATION_WHO_GEMINI: 'Gemini takes Desk only with a personal Google account, not a work one, and for now only in the US.',
+  INTEGRATION_WHO_CHATGPT: 'ChatGPT takes Desk on Business, Enterprise and Edu. On Business, only an admin or owner can add it. On Pro, it can only read Desk.',
+  INTEGRATION_WHO_GEMINI: 'Gemini takes Desk only on a personal Google account, not a work or school one. You must be 18 or over and in the US, with Gemini History on, and use Gemini in English.',
   INTEGRATION_WHO_GROK: 'On Grok Business and Enterprise, an admin adds Desk for the team first.',
   INTEGRATION_STEP_ADD_OTHER: 'In your assistant, add a connector with this address. Some call it an MCP server.',
   INTEGRATION_STEP_ALLOW: 'A PartnerStandard Desk page opens. Pick what it may do, then click Allow.',

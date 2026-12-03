@@ -40,9 +40,10 @@ export function assistantOf(appName: string): AssistantId {
   if (name.includes('claude')) return 'claude';
   if (name.includes('chatgpt') || name.includes('openai')) return 'chatgpt';
   if (name.includes('gemini')) return 'gemini';
-  // "grok" at the start of a word, so a tunnel such as ngrok isn't Grok. Grok Bot is xAI's other product, its own row.
-  if (/(^|[^a-z])grok[\s_-]*bot/.test(name)) return 'grok-bot';
-  if (/(^|[^a-z])grok/.test(name)) return 'grok';
+  // [builder's call] "grok" as a word of its own, so ngrok (a tunnel) and Grokipedia aren't Grok; Grok Bot, xAI's other
+  // product, first. Costs if wrong: a name such as "SuperGrok" lands on Another assistant until it is matched here.
+  if (/(^|[^a-z])grok[\s_-]*bot(?![a-z])/.test(name)) return 'grok-bot';
+  if (/(^|[^a-z])grok(?![a-z])/.test(name)) return 'grok';
   return 'another-assistant';
 }
 
