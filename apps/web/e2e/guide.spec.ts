@@ -67,9 +67,9 @@ test('at 375 px only the journey and the two wide pictures scroll sideways, each
   await expect(frames).toHaveCount(2);
   for (const frame of await frames.all()) await expect.poll(() => frame.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect(page.getByText('Scroll sideways to see the whole picture.').first()).toBeVisible();
-  // The small ones: the account, markets feed a program, the MAP over time and how it ends.
+  // The small ones: the account, markets feed a program, with or without a CRM, the MAP over time and how it ends.
   const diagrams = page.getByRole('main').locator('svg[role="img"]:not([data-testid="picture-frame"] svg)');
-  await expect(diagrams).toHaveCount(4);
+  await expect(diagrams).toHaveCount(5);
   for (const svg of await diagrams.all()) {
     // Each small diagram sits inside its own column, not wider than its parent. Shown first: a hidden one has no width
     // and would pass without being checked.

@@ -83,6 +83,15 @@ export const DATABASE_GUIDE_ANSWERS: ReadonlyMap<string, { hosted: string; answe
       + `To remove that access, use ${ui(COPY.GOOGLE_CONNECTIONS_LINK)}, linked in ${ui(COPY.NAV_SETTINGS)}. That signs you out of the other PartnerStandard tools too.`,
     answer: null,
   }],
+  // The CRM panel on Settings is an admin's on a company server (access.ts, ADMIN_COMMANDS).
+  ['Do I need a CRM?', {
+    hosted: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
+    answer: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+      + `If your team uses Twenty or HubSpot, an admin connects it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + 'An admin can disconnect it any time: the deals keep their last values, and you change them here again.',
+  }],
 ]);
 
 const swap = (line: string): string[] => {
