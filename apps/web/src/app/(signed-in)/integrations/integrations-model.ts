@@ -9,7 +9,7 @@ import type { CrmPanelConnection } from './crm-data';
 // The rules of the Integrations page (design issue 31): which row an assistant lands on, what each row's status says and
 // what a link's #hash opens. Pure: no React, no I/O. The page (task 6) builds on it.
 
-export type AssistantId = 'claude' | 'chatgpt' | 'another-assistant';
+export type AssistantId = 'claude' | 'chatgpt' | 'gemini' | 'grok' | 'grok-bot' | 'another-assistant';
 export type ToolId = (typeof INTEGRATION_TOOLS)[number]['id'];
 export type RowId = 'google-sign-in' | 'storage' | AssistantId | CrmKind | 'api' | ToolId;
 /**
@@ -20,7 +20,7 @@ export type RowId = 'google-sign-in' | 'storage' | AssistantId | CrmKind | 'api'
 export type RowStatusKind = 'nothing' | 'on' | 'attention' | 'off' | 'unavailable';
 export interface RowStatus { kind: RowStatusKind; text: string; tone: ChipTone }
 
-const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'another-assistant'];
+export const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'gemini', 'grok', 'grok-bot', 'another-assistant'];
 const CRM_KINDS: readonly CrmKind[] = ['twenty', 'hubspot'];
 const ROW_IDS: readonly RowId[] = [
   'google-sign-in', 'storage', ...ASSISTANT_IDS, ...CRM_KINDS, 'api', ...INTEGRATION_TOOLS.map((t) => t.id),
@@ -39,14 +39,22 @@ export function assistantOf(appName: string): AssistantId {
   const name = appName.toLowerCase();
   if (name.includes('claude')) return 'claude';
   if (name.includes('chatgpt') || name.includes('openai')) return 'chatgpt';
+  if (name.includes('gemini')) return 'gemini';
+  // "grok" at the start of a word, so a tunnel such as ngrok isn't Grok. Grok Bot is xAI's other product, its own row.
+  if (/(^|[^a-z])grok[\s_-]*bot/.test(name)) return 'grok-bot';
+  if (/(^|[^a-z])grok/.test(name)) return 'grok';
   return 'another-assistant';
 }
 
-/** What a sentence calls the assistant: Claude, ChatGPT, the name it registered with, or "your assistant". */
+/** The named assistants' names, as their rows and sentences show them. */
+export const ASSISTANT_NAMES: Record<Exclude<AssistantId, 'another-assistant'>, string> = {
+  claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', 'grok-bot': 'Grok Bot',
+};
+
+/** What a sentence calls the assistant: its row's name, the name it registered with, or "your assistant". */
 export function assistantName(appName: string): string {
   const id = assistantOf(appName);
-  if (id === 'claude') return 'Claude';
-  if (id === 'chatgpt') return 'ChatGPT';
+  if (id !== 'another-assistant') return ASSISTANT_NAMES[id];
   return appName.trim() || COPY.INTEGRATION_YOUR_ASSISTANT;
 }
 

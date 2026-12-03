@@ -1,7 +1,7 @@
 import { Bot, BriefcaseBusiness, Database, FlaskConical, Globe, Webhook, type LucideIcon } from 'lucide-react';
 
 export type LogoName =
-  | 'google' | 'googledrive' | 'claude' | 'openai' | 'hubspot' | 'twenty' | 'granola' | 'orbit'
+  | 'google' | 'googledrive' | 'claude' | 'openai' | 'gemini' | 'grok' | 'grokbot' | 'hubspot' | 'twenty' | 'granola' | 'orbit'
   | 'database' | 'test' | 'assistant' | 'crm' | 'web' | 'webhook';
 
 /** Logos that are files in `public/logos/` (sources in its README). */
@@ -10,6 +10,9 @@ export const FILE_LOGOS: Partial<Record<LogoName, string>> = {
   googledrive: 'googledrive.svg',
   claude: 'claude.svg',
   openai: 'openai.svg',
+  gemini: 'googlegemini.svg',
+  grok: 'grok.png',
+  grokbot: 'grokbot.png',
   hubspot: 'hubspot.svg',
   twenty: 'twenty.svg',
   granola: 'granola.png',

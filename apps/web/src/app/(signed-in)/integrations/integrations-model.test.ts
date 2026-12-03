@@ -13,6 +13,14 @@ describe('the integrations page’s rules', () => {
     expect(['Claude', 'Claude Code (partner-desk)', 'claude.ai'].map(assistantOf)).toEqual(['claude', 'claude', 'claude']);
     expect(['ChatGPT', 'OpenAI Codex'].map(assistantOf)).toEqual(['chatgpt', 'chatgpt']);
     expect(['', 'Cursor', '  '].map(assistantOf)).toEqual(['another-assistant', 'another-assistant', 'another-assistant']);
+    expect(['Gemini', 'Google Gemini'].map(assistantOf)).toEqual(['gemini', 'gemini']);
+    expect(['Grok', 'grok.com', 'xAI Grok'].map(assistantOf)).toEqual(['grok', 'grok', 'grok']);
+    expect(['Grok Bot', 'GrokBot', 'grok-bot (work)'].map(assistantOf)).toEqual(['grok-bot', 'grok-bot', 'grok-bot']);
+    // ngrok is a tunnel, not Grok.
+    expect(assistantOf('ngrok tunnel')).toBe('another-assistant');
+    expect(assistantName('Google Gemini')).toBe('Gemini');
+    expect(assistantName('grok.com')).toBe('Grok');
+    expect(assistantName('GrokBot')).toBe('Grok Bot');
     expect(assistantName('')).toBe('your assistant');
     expect(assistantName('Claude Code')).toBe('Claude');
     expect(assistantName('openai codex')).toBe('ChatGPT');

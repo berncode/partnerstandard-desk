@@ -25,13 +25,14 @@ describe('IntegrationLogo', () => {
     const names = Object.keys(FILE_LOGOS);
     expect(names).toContain('orbit');
     expect(names).toContain('granola');
+    for (const name of ['gemini', 'grok', 'grokbot']) expect(names).toContain(name);
     for (const file of Object.values(FILE_LOGOS)) {
       expect(fs.existsSync(path.join(__dirname, '../../../../public/logos', file)), file).toBe(true);
     }
   });
 
   it('draws every logo name', () => {
-    for (const logo of ['google', 'googledrive', 'claude', 'openai', 'hubspot', 'twenty', 'granola', 'orbit', 'database', 'test', 'assistant', 'crm', 'web', 'webhook'] as const) {
+    for (const logo of ['google', 'googledrive', 'claude', 'openai', 'gemini', 'grok', 'grokbot', 'hubspot', 'twenty', 'granola', 'orbit', 'database', 'test', 'assistant', 'crm', 'web', 'webhook'] as const) {
       const { container } = render(<IntegrationLogo logo={logo} />);
       expect(container.querySelector('img, svg'), logo).not.toBeNull();
       cleanup();

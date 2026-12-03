@@ -143,6 +143,35 @@ describe('IntegrationsView', () => {
     expect(within(panel).getByText(COPY.AGENTS_NONE)).toBeTruthy();
   });
 
+  it('lists Claude, ChatGPT, Gemini, Grok, Grok Bot and Another assistant, in that order', () => {
+    render(<IntegrationsView {...props()} />);
+    const assistants = screen.getByRole('region', { name: 'AI assistants' });
+    expect(within(assistants).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(
+      ['Claude', 'ChatGPT', 'Gemini', 'Grok', 'Grok Bot', COPY.INTEGRATION_ANOTHER_ASSISTANT].map((name) => `Connect ${name}`),
+    );
+  });
+
+  it('shows each assistant’s own step and, where its maker limits it, who can add Desk', async () => {
+    const user = userEvent.setup();
+    render(<IntegrationsView {...props()} />);
+    const cases: Array<[string, string, string | null]> = [
+      ['ChatGPT', COPY.INTEGRATION_STEP_ADD_CHATGPT, COPY.INTEGRATION_WHO_CHATGPT],
+      ['Gemini', COPY.INTEGRATION_STEP_ADD_GEMINI, COPY.INTEGRATION_WHO_GEMINI],
+      ['Grok', COPY.INTEGRATION_STEP_ADD_GROK, COPY.INTEGRATION_WHO_GROK],
+      ['Grok Bot', COPY.INTEGRATION_STEP_ADD_GROK_BOT, null],
+      ['Claude', COPY.INTEGRATION_STEP_ADD_CLAUDE, null],
+    ];
+    for (const [name, step, who] of cases) {
+      await user.click(screen.getByRole('button', { name: `Connect ${name}` }));
+      const panel = screen.getByRole('dialog', { name });
+      expect(within(panel).getByText(COPY.INTEGRATION_ASSISTANT_INTRO(name))).toBeTruthy();
+      expect(within(panel).getByText(step)).toBeTruthy();
+      if (who) expect(within(panel).getByText(who)).toBeTruthy();
+      else for (const line of [COPY.INTEGRATION_WHO_CHATGPT, COPY.INTEGRATION_WHO_GEMINI, COPY.INTEGRATION_WHO_GROK]) expect(within(panel).queryByText(line)).toBeNull();
+      await user.keyboard('{Escape}');
+    }
+  });
+
   it('says when the agents can’t be read, and the rest still works', async () => {
     const user = userEvent.setup();
     render(<IntegrationsView {...props({ agents: null })} />);

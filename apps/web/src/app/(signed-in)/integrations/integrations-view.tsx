@@ -13,7 +13,7 @@ import { CrmSheet } from './crm-sheet';
 import type { LogoName } from './integration-logo';
 import { IntegrationRow } from './integration-row';
 import {
-  apiStatus, assistantStatus, builtInRows, crmRowStatus, hashTarget, rowAction, throughTools, type AssistantId, type RowId, type RowStatus, type ToolId,
+  apiStatus, ASSISTANT_IDS, assistantStatus, builtInRows, crmRowStatus, hashTarget, rowAction, throughTools, type AssistantId, type RowId, type RowStatus, type ToolId,
 } from './integrations-model';
 import { ThroughSheet } from './through-sheet';
 
@@ -27,13 +27,14 @@ export interface IntegrationsViewProps {
   crm: { admin: boolean; connection: CrmPanelConnection | null | undefined }; // undefined: couldn't be read
 }
 
+const isAssistant = (id: RowId): id is AssistantId => (ASSISTANT_IDS as readonly RowId[]).includes(id);
+
 interface Row { id: RowId; logo: LogoName; name: string; text: string; status: RowStatus | null; action: string }
 interface Section { id: 'built-in' | 'assistants' | 'in-desk' | 'through'; title: string; line: string; rows: Row[] }
 
 // [builder's call] Always on in the brand tone, as Connected, for every built-in row, Test storage too (the plan names
 // the tone for Always on, not for test storage). Costs if wrong: a test account sees a green chip for memory storage.
 const ALWAYS_ON: RowStatus = { kind: 'on', text: COPY.INTEGRATION_ALWAYS_ON, tone: 'brand' };
-const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'another-assistant'];
 
 /** The storage row, named and worded by where the work lives. */
 const STORAGE_ROW: Record<StorageKind, { name: string; text: string; logo: LogoName }> = {
@@ -137,7 +138,7 @@ export function IntegrationsView(props: IntegrationsViewProps) {
   const panelOf = (id: RowId): ReactNode => {
     if (id === 'google-sign-in') return signInPanel;
     if (id === 'storage') return storagePanel;
-    if (id === 'claude' || id === 'chatgpt' || id === 'another-assistant') return <AssistantSheet id={id} agents={agents} />;
+    if (isAssistant(id)) return <AssistantSheet id={id} agents={agents} />;
     if (id === 'twenty' || id === 'hubspot') return <CrmSheet kind={id} crm={crm} onOpen={setChosen} />;
     if (id === 'api') return <ApiSheet agents={agents} />;
     const tool = INTEGRATION_TOOLS.find((t) => t.id === id);
