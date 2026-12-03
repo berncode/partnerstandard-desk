@@ -44,7 +44,7 @@ export function crmOf(deps: Deps, connection: Pick<CrmConnection, 'kind' | 'base
 /** No CRM adapter to call (`crmOf` null): the CRM couldn't be reached, in its own words (copy's `crmUnreachable`). */
 export const noCrm = (kind: CrmKind): Failure => ({ ok: false, error: 'unavailable', message: crmUnreachable(kind) });
 
-/** The CRM refused the key: a new one must be pasted on Settings. */
+/** The CRM refused the key: a new one must be pasted on Integrations. */
 export const keyRefused = (crm: string): Failure => ({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED(crm) });
 
 /**

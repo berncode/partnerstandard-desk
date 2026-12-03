@@ -9,7 +9,7 @@ export interface DealsCrm {
   kind: CrmKind;
   /** The CRM's name as a person reads it ("Twenty"). */
   name: string;
-  /** needs_key: the CRM refused the key, and nothing is read until a new one is saved in Settings. */
+  /** needs_key: the CRM refused the key, and nothing is read until a new one is saved on Integrations. */
   status: 'active' | 'needs_key';
   /** Whether the stages and partners are matched: before that nothing is read. */
   matched: boolean;

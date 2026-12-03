@@ -1,6 +1,6 @@
 'use client';
 
-// Settings, CRM, HubSpot's own steps (design-hubspot-connection, "Connecting"): the key, the field (Desk's, the account's
+// HubSpot's side panel on Integrations, its own steps (design-hubspot-connection, "Connecting"): the key, the field (Desk's, the account's
 // own dropdown, or a new one the admin names), the pipelines that hold partner deals with the one new deals go to, the
 // stages of those only, and the partners matched to the account's own choices. The panel (crm-panel.tsx) keeps the state
 // and calls the commands; these draw HubSpot's parts with the panel's own components and look.

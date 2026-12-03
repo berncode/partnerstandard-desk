@@ -53,7 +53,7 @@ test('Strategy opens the Overview, and it shows the checks and the blocks', asyn
   await parts(sidebar).getByRole('button', { name: COPY.NAV_STRATEGY }).click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect(sidebar.getByRole('navigation', { name: COPY.NAV_LABEL }).getByRole('link')).toHaveText([
-    COPY.NAV_OVERVIEW, COPY.NAV_MARKETS, COPY.NAV_PROGRAMS, COPY.NAV_OPERATING_MODELS, COPY.NAV_GUIDE, COPY.NAV_CALL_GUIDE, COPY.NAV_COMPANY_FACTS, COPY.NAV_SETTINGS,
+    COPY.NAV_OVERVIEW, COPY.NAV_MARKETS, COPY.NAV_PROGRAMS, COPY.NAV_OPERATING_MODELS, COPY.NAV_GUIDE, COPY.NAV_CALL_GUIDE, COPY.NAV_COMPANY_FACTS, COPY.NAV_INTEGRATIONS, COPY.NAV_SETTINGS,
   ]);
   await expect(sidebar.getByRole('link', { name: COPY.NAV_OVERVIEW, exact: true })).toHaveAttribute('aria-current', 'page');
 

@@ -40,7 +40,7 @@ describe('OverviewView', () => {
     unmount();
 
     render(<OverviewView {...PAGE} read={withChecks()} />);
-    expect(screen.getByRole('link', { name: 'Connect your CRM to see the share partners bring.' })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: 'Connect your CRM to see the share partners bring.' })).toHaveAttribute('href', '/integrations#crm');
     expect(region('Plan against result')).not.toHaveClass('lg:col-span-2');
   });
 

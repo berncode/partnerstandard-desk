@@ -50,7 +50,7 @@ describe('the switch between Operations and Strategy', () => {
     mocks.pathname = '/markets';
     const { rerender } = render(<NavLinks />);
     expect(part('Strategy')).toHaveAttribute('aria-pressed', 'true');
-    for (const path of ['/guide', '/settings']) {
+    for (const path of ['/guide', '/integrations', '/settings']) {
       mocks.pathname = path;
       rerender(<NavLinks />);
       expect(part('Strategy'), path).toHaveAttribute('aria-pressed', 'true');

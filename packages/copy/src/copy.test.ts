@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { AGENT_SKILLS, PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, CRM_BIN_WORDS, CRM_NAMES, crmUnreachable, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
+import { COPY, CRM_BIN_WORDS, INTEGRATION_TOOLS, CRM_NAMES, crmUnreachable, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -37,7 +37,8 @@ describe('the app’s words', () => {
 
   it('says why a CRM can’t be connected: its version, the key, the address', () => {
     expect(COPY.CRM_OLD_VERSION(CRM_NAMES.twenty, '2.49.9')).toBe('This Twenty is version 2.49.9. PartnerStandard Desk needs 2.50 or newer.');
-    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.twenty)).toBe('Twenty didn’t accept the key. Paste a new one on Settings, under CRM.');
+    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.twenty)).toBe('Twenty didn’t accept the key. Paste a new one on Integrations, under Twenty.');
+    expect(COPY.CRM_KEY_REFUSED(CRM_NAMES.hubspot)).toBe('HubSpot didn’t accept the key. Paste a new one on Integrations, under HubSpot.');
     expect(COPY.CRM_UNREACHABLE(CRM_NAMES.twenty)).toBe('PartnerStandard Desk couldn’t reach Twenty at this address.');
     expect(COPY.CRM_ADDRESS).toBe('PartnerStandard Desk can only connect to a public https address.');
   });
@@ -101,7 +102,6 @@ describe('the app’s words', () => {
 
   it('words HubSpot’s own texts', () => {
     expect(CRM_BIN_WORDS).toEqual({ twenty: 'trash', hubspot: 'recycling bin' });
-    expect(COPY.CRM_KIND_LABEL).toBe('Your CRM');
     expect(COPY.HUBSPOT_KEY_LABEL).toBe('Service Key');
     expect(COPY.HUBSPOT_KEY_HINT).toBe('Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.');
     expect(COPY.HUBSPOT_RIGHT_MISSING('crm.objects.deals.write')).toBe('This key lacks the right crm.objects.deals.write. Add it to the key in HubSpot, then connect again.');
@@ -142,7 +142,7 @@ describe('the app’s words', () => {
 
   it('words the Deals page while a CRM is connected', () => {
     const crm = CRM_NAMES.twenty;
-    expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Settings: match the stages and the partners.');
+    expect(COPY.CRM_FINISH(crm)).toBe('Finish connecting Twenty on Integrations: match the stages and the partners.');
     expect(COPY.CRM_LAST_READ(crm, '27 Nov, 10:00')).toBe('Stages and values come from Twenty, last read 27 Nov, 10:00.');
     expect(COPY.CRM_NOT_READ(crm)).toBe('Stages and values come from Twenty. Not read yet.');
     expect(COPY.CRM_OPEN(crm)).toBe('Open in Twenty');
@@ -194,10 +194,17 @@ describe('the app’s words', () => {
     expect(COPY.OVERVIEW_CRM_CONNECT).toBe('Connect your CRM to see the share partners bring.');
   });
 
+  it('names Integrations wherever the CRM, the keys and the agents are set up, and Settings for the rest (design issue 31)', () => {
+    expect(COPY.AGENT_API_KEY_HELP).toBe('An API key from Integrations, under Webhooks and API, sent as "Authorization: Bearer pd_…". An app you connected to PartnerStandard Desk sends its own.');
+    expect(COPY.AGENT_ALLOW_TEXT('Anna')).toBe('It acts in your name, Anna, with your access. You can turn it off in Integrations at any time.');
+    expect(COPY.API_KEY_NAME_HINT('Anna')).toBe('Only Integrations shows this name, so you can tell your keys apart. Its changes show as “Desk Agent for Anna”.');
+    expect(COPY.SETTINGS_INTRO).toBe('Your company, your timezone and emails, and your account. Where your work is stored, your CRM and your assistants are on Integrations.');
+  });
+
   it('says why Desk can’t write a deal to the CRM', () => {
     expect(COPY.CRM_IN_TRASH(CRM_NAMES.twenty, 'northwind.example'))
       .toBe('Twenty has a company with the website northwind.example in its trash. Restore it there or delete it for good, then try again.');
-    expect(COPY.CRM_NO_STAGE_FOR(CRM_NAMES.twenty, 'Demo')).toBe('No stage in Twenty is matched to Demo. Change the match on Settings.');
+    expect(COPY.CRM_NO_STAGE_FOR(CRM_NAMES.twenty, 'Demo')).toBe('No stage in Twenty is matched to Demo. Change the match on Integrations.');
     expect(COPY.CRM_LINK_OTHER(CRM_NAMES.twenty, 'Contoso Partners')).toBe('This deal names Contoso Partners as partner in Twenty.');
   });
 
@@ -364,5 +371,25 @@ describe('a channel review’s seller line (final review C8)', () => {
       registered: 1, open: ['First call', 'Negotiation'], won: ['10 Oct 2026', '1 Sep 2026'], lost: ['15 Sep 2026'],
     });
     expect(sam.rest).toBe(' · registered 1 deal, owns 2 open deals (First call, Negotiation), owns 2 deals won, the last on 10 Oct 2026, owns 1 deal lost on 15 Sep 2026');
+  });
+});
+
+describe('the integrations page’s words (issue 31)', () => {
+  it('names an existing Desk skill for each tool that works through an assistant', () => {
+    const skills = new Set(AGENT_SKILLS.map((s) => s.name));
+    for (const tool of INTEGRATION_TOOLS) expect(skills.has(tool.skill), tool.id).toBe(true);
+    expect(INTEGRATION_TOOLS.map((t) => t.id)).toEqual(['granola', 'orbit', 'web-search', 'another-crm']);
+  });
+
+  it('names no company outside the repo’s examples in a tool’s prompt', () => {
+    const known = new Set(['Update', 'MAP', 'Tallis', 'Cloud', 'Granola', 'Which', 'Germany', 'Ask', 'Orbit', 'Do', 'Brightwater', 'Bring', 'Pipedrive']);
+    for (const tool of INTEGRATION_TOOLS) {
+      for (const word of tool.prompt.match(/\b[A-Z][A-Za-z]+/g) ?? []) expect(known.has(word), `${tool.id}: ${word}`).toBe(true);
+    }
+  });
+
+  it('counts keys and webhooks in the singular and the plural', () => {
+    expect(COPY.INTEGRATION_API_COUNT(1, 1)).toBe('1 key, 1 webhook');
+    expect(COPY.INTEGRATION_API_COUNT(0, 3)).toBe('3 webhooks');
   });
 });

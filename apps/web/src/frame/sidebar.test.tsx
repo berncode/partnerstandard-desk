@@ -54,16 +54,16 @@ describe('Sidebar', () => {
     expect(within(aside).getByRole('button', { name: 'Anna' })).toBeInTheDocument();
   });
 
-  it('shows Company facts and Settings at the bottom in both parts, also in the phone panel', async () => {
+  it('shows Company facts, Integrations and Settings at the bottom in both parts, also in the phone panel', async () => {
     const user = userEvent.setup();
-    const lastTwo = (where: HTMLElement) => within(where).getAllByRole('link').slice(-2).map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]);
-    const bottom = [['Company facts', '/company-facts'], ['Settings', '/settings']];
+    const lastThree = (where: HTMLElement) => within(where).getAllByRole('link').slice(-3).map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]);
+    const bottom = [['Company facts', '/company-facts'], ['Integrations', '/integrations'], ['Settings', '/settings']];
     for (const path of ['/partners', '/markets']) {
       mocks.pathname = path;
       const { unmount } = renderSidebar();
-      expect(lastTwo(within(screen.getByRole('complementary')).getByRole('navigation')), path).toEqual(bottom);
+      expect(lastThree(within(screen.getByRole('complementary')).getByRole('navigation')), path).toEqual(bottom);
       await user.click(screen.getByRole('button', { name: 'Open menu' }));
-      expect(lastTwo(within(screen.getByRole('dialog')).getByRole('navigation')), path).toEqual(bottom);
+      expect(lastThree(within(screen.getByRole('dialog')).getByRole('navigation')), path).toEqual(bottom);
       unmount();
     }
   });

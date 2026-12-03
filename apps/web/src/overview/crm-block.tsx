@@ -10,6 +10,7 @@ import { COPY } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RemoteOutcome } from '@/editor/remote';
+import { CRM_SETUP_HREF } from '@/integrations-links';
 import { formatScore } from '@/reviews/review-model';
 import { cn } from '@/ui/cn';
 import { timeTodayIn } from '@/ui/dates';
@@ -22,7 +23,6 @@ export type ReadTotals = () => Promise<RemoteOutcome<{ read: boolean }>>;
 /** The owner's time zone (Settings) and the time of the page's read, for when the totals were read. */
 export interface OverviewClock { timeZone: string; now: string }
 
-const SETTINGS = '/settings#crm';
 const LINK = 'rounded font-medium text-ink-2 underline underline-offset-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand';
 /** Desk's three partner lines under each of the CRM's totals, by who brought the deal. */
 const LINES = [['partner', COPY.OVERVIEW_CRM_BY_PARTNER], ['us', COPY.OVERVIEW_CRM_BY_US], ['notSet', COPY.OVERVIEW_CRM_NOT_SET]] as const;
@@ -89,7 +89,7 @@ type Outcome = { kind: 'none' } | { kind: 'done' } | { kind: 'refused' } | { kin
 
 /**
  * The line beside the title: a refused key (Ruling R, or met by the background read: final wave S6) with the way to
- * Settings; while the read runs, "Reading …" (or, with nothing kept, that Desk reads them now, and for someone who can't
+ * Integrations; while the read runs, "Reading …" (or, with nothing kept, that Desk reads them now, and for someone who can't
  * read them, that there are none yet: S6); after a failure, that the CRM couldn't be read with the kept totals' time
  * when the block shows them, else the failure's own words (final wave F4); else when the totals were read.
  */
@@ -101,7 +101,7 @@ function StatusLine({ crm, clock, reading, outcome, canRefresh }: {
     return (
       <p role="status" className="flex flex-wrap items-baseline gap-x-2 text-xs text-warn">
         <span>{COPY.CRM_KEY_REFUSED(crm.name)}</span>
-        <AppLink href={SETTINGS} className={LINK}>{COPY.NAV_SETTINGS}</AppLink>
+        <AppLink href={CRM_SETUP_HREF} className={LINK}>{COPY.NAV_INTEGRATIONS}</AppLink>
       </p>
     );
   }
@@ -181,7 +181,7 @@ function CrmNumbers({ crm, read, clock, readTotals }: { crm: OverviewCrm; read: 
 }
 
 /**
- * The block "In {CRM}" (`read.overview.crm`), or without a connected CRM the one line that links to Settings, CRM,
+ * The block "In {CRM}" (`read.overview.crm`), or without a connected CRM the one line that links to the CRM on Integrations,
  * across the page below the blocks.
  */
 export function CrmBlock({ read, clock, readTotals }: { read: OverviewRead; clock: OverviewClock; readTotals: ReadTotals }) {
@@ -189,7 +189,7 @@ export function CrmBlock({ read, clock, readTotals }: { read: OverviewRead; cloc
   if (crm === null) {
     return (
       <p className="rounded-lg border border-dashed border-line px-3.5 py-2.5 text-[13px] lg:col-span-2">
-        <AppLink href={SETTINGS} className={LINK}>{COPY.OVERVIEW_CRM_CONNECT}</AppLink>
+        <AppLink href={CRM_SETUP_HREF} className={LINK}>{COPY.OVERVIEW_CRM_CONNECT}</AppLink>
       </p>
     );
   }

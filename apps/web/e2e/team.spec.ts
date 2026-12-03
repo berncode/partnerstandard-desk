@@ -9,6 +9,12 @@ test.beforeEach(() => test.skip(edition() !== 'database', 'Only a company server
 
 const ADMIN = 'admin@halden.example';
 const main = (page: Page) => page.getByRole('main');
+/** Webhooks and API's side panel on Integrations (design issue 31), opened from its row: Connect or Manage. */
+async function apiPanel(page: Page) {
+  await page.goto('/integrations');
+  await main(page).getByRole('button', { name: /^(Connect|Manage) Webhooks and API$/ }).click();
+  return page.getByRole('dialog', { name: 'Webhooks and API', exact: true });
+}
 
 type Mail = { subject: string; text: string };
 const outbox = async (request: APIRequestContext, to: string): Promise<Mail[]> =>
@@ -216,13 +222,12 @@ test('the admin invites a partner manager and a viewer; they share the partners 
   const changing = await main(viewer).getByRole('button').evaluateAll((buttons) => buttons.filter((b) => !b.hasAttribute('aria-expanded')).map((b) => b.outerHTML.slice(0, 160)));
   expect(changing).toEqual([]);
 
-  await pm.goto('/settings');
-  await expect(pm.getByRole('button', { name: 'Add webhook' })).toBeVisible();
-  await viewer.goto('/settings');
-  await expect(viewer.getByRole('button', { name: 'Create key' })).toBeVisible();
-  await expect(viewer.getByRole('button', { name: 'Add webhook' })).toHaveCount(0);
+  await expect((await apiPanel(pm)).getByRole('button', { name: 'Add webhook' })).toBeVisible();
+  const viewerApi = await apiPanel(viewer);
+  await expect(viewerApi.getByRole('button', { name: 'Create key' })).toBeVisible();
+  await expect(viewerApi.getByRole('button', { name: 'Add webhook' })).toHaveCount(0);
   // A viewer still makes a Read only key: the one level the dialog offers.
-  await viewer.getByRole('button', { name: 'Create key' }).click();
+  await viewerApi.getByRole('button', { name: 'Create key' }).click();
   await expect(viewer.getByRole('dialog', { name: 'Create key' }).getByRole('radio')).toHaveCount(1);
   await expect(viewer.getByRole('dialog', { name: 'Create key' }).getByRole('radio', { name: /^Read only/ })).toBeChecked();
   await viewer.keyboard.press('Escape');

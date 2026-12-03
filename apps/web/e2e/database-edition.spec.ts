@@ -27,7 +27,7 @@ test('no signed-in page of a company server speaks of Google, Drive or Sheets', 
   const pages = [
     '/this-week', '/partners', `/partners/${seeded.acmeAccountId}`, '/markets', `/markets/${seeded.marketIds[0]}`, '/programs',
     `/programs/${seeded.programId}/basics`, `/programs/${seeded.programId}/sheet`, '/company-facts', '/business-cases', `/business-cases/${caseId}`,
-    '/plans', `/plans/${mapId}`, '/reviews', '/call-guide', '/guide', '/settings',
+    '/plans', `/plans/${mapId}`, '/reviews', '/call-guide', '/guide', '/settings', '/integrations',
   ];
   for (const path of pages) {
     await page.goto(path);

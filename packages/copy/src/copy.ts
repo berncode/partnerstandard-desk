@@ -97,7 +97,7 @@ export const COPY = {
   /** A connected CRM older than PartnerStandard Desk supports. `version` as the CRM gives it, without a leading v. */
   CRM_OLD_VERSION: (crm: string, version: string) => `This ${crm} is version ${version}. PartnerStandard Desk needs 2.50 or newer.`,
   /** The CRM refused the key (it was revoked, mistyped, or may not do what is needed). */
-  CRM_KEY_REFUSED: (crm: string) => `${crm} didn’t accept the key. Paste a new one on Settings, under CRM.`,
+  CRM_KEY_REFUSED: (crm: string) => `${crm} didn’t accept the key. Paste a new one on Integrations, under ${crm}.`,
   /** The CRM didn't answer, or answered in a way PartnerStandard Desk can't read. */
   CRM_UNREACHABLE: (crm: string) => `PartnerStandard Desk couldn’t reach ${crm} at this address.`,
   /** Hosted: a CRM address that isn't public https (a private network, plain http, another scheme). */
@@ -108,10 +108,8 @@ export const COPY = {
   CRM_ADD_THERE: (crm: string) => `New deals start in ${crm}: add the deal there and pick the partner.`,
   /** The stage match is saved only when every stage of the CRM has a stage here. */
   CRM_STAGES_MISSING: 'Every stage needs a match.',
-  /** Settings, CRM panel (design-crm-connection, "Connecting"). */
-  CRM_TITLE: 'CRM',
+  /** The CRM's side panel on Integrations (design-crm-connection, "Connecting"). */
   CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
-  CRM_KIND_LABEL: 'Your CRM',
   /** HubSpot's own texts (design-hubspot-connection). */
   HUBSPOT_KEY_LABEL: 'Service Key',
   HUBSPOT_KEY_HINT: 'Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.',
@@ -201,12 +199,82 @@ export const COPY = {
   /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
   CRM_OTHER_ADDRESS: (crm: string, address: string) => `PartnerStandard Desk has deals from the ${crm} at ${address}. Connect that address again.`,
   CRM_CONNECT_AGAIN: 'Connect again',
+  /** Integrations: on a CRM's panel while the other CRM is connected. `crm`: the connected CRM's name (`CRM_NAMES`). */
+  INTEGRATION_ONE_CRM: (crm: string) => `PartnerStandard Desk connects one CRM at a time. ${crm} is connected now.`,
+  /** Integrations: opens a tool's panel. */
+  INTEGRATION_OPEN: (name: string) => `Open ${name}`,
+  // The Integrations page (design issue 31, approved 2026-12-03).
+  NAV_INTEGRATIONS: 'Integrations',
+  INTEGRATIONS_TITLE: 'Integrations',
+  INTEGRATIONS_SUBTITLE: 'Tools that work with PartnerStandard Desk',
+  INTEGRATIONS_BUILT_IN: 'Built in',
+  INTEGRATIONS_BUILT_IN_LINE: 'Always on. Nothing to set up.',
+  INTEGRATIONS_ASSISTANTS: 'AI assistants',
+  INTEGRATIONS_ASSISTANTS_LINE: 'Add Desk to your assistant, and it works in Desk for you.',
+  INTEGRATIONS_IN_DESK: 'Connect in Desk',
+  INTEGRATIONS_IN_DESK_LINE: 'Set these up here.',
+  INTEGRATIONS_THROUGH: 'Through your AI assistant',
+  INTEGRATIONS_THROUGH_LINE: 'Connect the tool to the same assistant as Desk, whichever you use. A Desk skill tells it what to do.',
+  // Statuses and buttons
+  INTEGRATION_ALWAYS_ON: 'Always on',
+  INTEGRATION_CONNECTED: 'Connected',
+  INTEGRATION_NOT_CONNECTED: 'Not connected',
+  INTEGRATION_FINISH: 'Finish setting up',
+  INTEGRATION_NEW_KEY: 'Needs a new key',
+  INTEGRATION_TURNED_OFF: 'Turned off',
+  INTEGRATION_NOT_SET_UP: 'Not set up',
+  INTEGRATION_UNAVAILABLE: 'Can’t be read now',
+  INTEGRATION_API_COUNT: (keys: number, webhooks: number) => [keys && `${keys} ${keys === 1 ? 'key' : 'keys'}`, webhooks && `${webhooks} ${webhooks === 1 ? 'webhook' : 'webhooks'}`].filter(Boolean).join(', '),
+  INTEGRATION_VIEW: 'View',
+  INTEGRATION_CONNECT: 'Connect',
+  INTEGRATION_MANAGE: 'Manage',
+  INTEGRATION_SET_UP: 'Set up',
+  /** A row's button, named with its tool for screen readers: "Connect Twenty". */
+  INTEGRATION_ACTION_NAMED: (action: string, tool: string) => `${action} ${tool}`,
+  // Built in
+  INTEGRATION_GOOGLE_SIGN_IN: 'Google sign-in',
+  INTEGRATION_GOOGLE_SIGN_IN_TEXT: 'One Google sign-in for all PartnerStandard tools.',
+  INTEGRATION_GOOGLE_SIGN_IN_INTRO: 'All PartnerStandard tools share this sign-in. There is nothing to set up.',
+  INTEGRATION_GOOGLE_DRIVE: 'Google Drive',
+  INTEGRATION_GOOGLE_DRIVE_TEXT: 'Your partners, plans and cases are saved as files in your own Drive.',
+  INTEGRATION_DATABASE: 'Your company’s database',
+  INTEGRATION_DATABASE_TEXT: 'Your partners, plans and cases are saved in your company’s own database, on this server.',
+  INTEGRATION_TEST_STORAGE: 'Test storage',
+  // AI assistants
+  INTEGRATION_ASSISTANT_TEXT: (assistant: string) => `Work in Desk from ${assistant}.`,
+  INTEGRATION_ANOTHER_ASSISTANT: 'Another assistant',
+  INTEGRATION_ANOTHER_ASSISTANT_TEXT: 'Any AI assistant that takes a connector by its address.',
+  INTEGRATION_ASSISTANT_INTRO: (assistant: string) => `Add PartnerStandard Desk to ${assistant} as a connector. Then ask in your own words, and it works in Desk in your name.`,
+  INTEGRATION_YOUR_ASSISTANT: 'your assistant',
+  INTEGRATION_STEP_COPY: 'Copy the connector address above.',
+  /** [builder's call] The menu words follow Anthropic's help page "Get started with custom connectors using remote MCP" (support.claude.com/en/articles/11175166), read 2026-12-03: Customize, Connectors, then + Add, Add custom connector. Costs if wrong: this one step, until the owner's live check. */
+  INTEGRATION_STEP_ADD_CLAUDE: 'In Claude, open Customize, then Connectors, and add a custom connector with this address.',
+  /** [builder's call] The menu words follow OpenAI's help page "Connecting custom MCP servers in ChatGPT" (help.openai.com/en/articles/12584461), read 2026-12-03: Plugins, the plus button, then Add custom MCP server (Business and Enterprise plans). Costs if wrong: this one step, until the owner's live check. */
+  INTEGRATION_STEP_ADD_CHATGPT: 'In ChatGPT, open Plugins, then add a custom MCP server with this address.',
+  INTEGRATION_STEP_ADD_OTHER: 'In your assistant, add a connector with this address. Some call it an MCP server.',
+  INTEGRATION_STEP_ALLOW: 'A PartnerStandard Desk page opens. Pick what it may do, then click Allow.',
+  INTEGRATION_SKILLS_CLAUDE: 'The Desk skills come with the connection. Claude loads them on its own.',
+  INTEGRATION_SKILLS_OTHER: 'The Desk skills come with the connection. Your assistant may show them as prompts.',
+  // Connect in Desk
+  INTEGRATION_CRM_TEXT: 'Desk reads the deals you work on with partners.',
+  INTEGRATION_API: 'Webhooks and API',
+  INTEGRATION_API_TEXT: 'Send Desk’s events to n8n, Zapier or Make, or connect your own code.',
+  // Through your AI assistant
+  INTEGRATION_YOUR_ASSISTANT_PILL: 'Your assistant',
+  INTEGRATION_STEP_DESK: 'Add Desk to your AI assistant.',
+  INTEGRATION_STEP_DESK_HOW: 'See AI assistants on this page.',
+  INTEGRATION_STEP_DESK_DONE: (assistant: string) => `Done: Desk is in ${assistant}.`,
+  INTEGRATION_STEP_DESK_LOW: (level: string) => `This needs the level ${level}: remove Desk in your assistant, add it again and pick that level.`,
+  INTEGRATION_STEP_TOOL_HINT: 'In its settings, under connectors.',
+  INTEGRATION_THEN_ASK: 'Then ask your assistant',
+  INTEGRATION_COPY_PROMPT: 'Copy prompt',
+  INTEGRATION_SKILL: (title: string) => `Desk skill: ${title}`,
   CRM_LOADING: (crm: string) => `Looking at ${crm}…`,
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
   CRM_NOT_READ: (crm: string) => `Stages and values come from ${crm}. Not read yet.`,
   /** Connected but not matched yet: the Deals list works as without a CRM, and says where to finish. */
-  CRM_FINISH: (crm: string) => `Finish connecting ${crm} on Settings: match the stages and the partners.`,
+  CRM_FINISH: (crm: string) => `Finish connecting ${crm} on Integrations: match the stages and the partners.`,
   CRM_OPEN: (crm: string) => `Open in ${crm}`,
   CRM_NOT_IN: (crm: string) => `Not in ${crm} yet`,
   CRM_PROBLEMS_TITLE: (crm: string) => `Some deals from ${crm} need you`,
@@ -228,7 +296,7 @@ export const COPY = {
   CRM_IN_TRASH: (crm: string, domain: string) =>
     `${crm} has a company with the website ${domain} in its trash. Restore it there or delete it for good, then try again.`,
   /** A deal Desk would create in the CRM is at a Desk stage no CRM stage is matched to. `stage`: the Desk stage's label. */
-  CRM_NO_STAGE_FOR: (crm: string, stage: string) => `No stage in ${crm} is matched to ${stage}. Change the match on Settings.`,
+  CRM_NO_STAGE_FOR: (crm: string, stage: string) => `No stage in ${crm} is matched to ${stage}. Change the match on Integrations.`,
   /** A CRM deal that names another partner can't be linked to this one. */
   CRM_LINK_OTHER: (crm: string, partner: string) => `This deal names ${partner} as partner in ${crm}.`,
   /** The owner's Deals page while connected: the open deals Desk had before, each linked or created there once (part 2). */
@@ -573,7 +641,7 @@ export const COPY = {
   ACTOR_PROPOSED_BY: (person: string, agent: string) => `${person}, proposed by ${agent}`,
   /** What an agent is called when its client gave no name. */
   AGENT_FALLBACK_NAME: 'Agent',
-  /** Who an agent's work is credited to, wherever a person reads it: the agent's own name stays only in Settings (owner, 2026-11-14). */
+  /** Who an agent's work is credited to, wherever a person reads it: the agent's own name stays only on Integrations (owner, 2026-11-14). */
   DESK_AGENT: 'Desk Agent',
   /** An agent or a script asked for a tool (or an API route's tool) that doesn't exist. */
   AGENT_NO_TOOL: 'No tool has this name.',
@@ -615,7 +683,7 @@ export const COPY = {
   AGENT_API_TITLE: 'PartnerStandard Desk API',
   AGENT_API_DESCRIPTION: 'Read and change your partner work in PartnerStandard Desk, under the same rules as the screens. '
     + 'Every request acts for the person who made the key, with their access. Refusals come as problem JSON with a code.',
-  AGENT_API_KEY_HELP: 'An API key from Settings, sent as "Authorization: Bearer pd_…". An app you connected to PartnerStandard Desk sends its own.',
+  AGENT_API_KEY_HELP: 'An API key from Integrations, under Webhooks and API, sent as "Authorization: Bearer pd_…". An app you connected to PartnerStandard Desk sends its own.',
   /** The REST API's description: what each answer means, by HTTP status. */
   AGENT_API_RESPONSES: {
     200: 'The result.',
@@ -634,7 +702,7 @@ export const COPY = {
   /** The allow page (agents spec 4.3, 10): an AI assistant or another app asks to use PartnerStandard Desk as the person. */
   AGENT_ALLOW_PAGE_TITLE: 'Allow an app',
   AGENT_ALLOW_TITLE: (app: string) => `Allow ${app} to use PartnerStandard Desk?`,
-  AGENT_ALLOW_TEXT: (person: string) => `It acts in your name, ${person}, with your access. You can turn it off in Settings at any time.`,
+  AGENT_ALLOW_TEXT: (person: string) => `It acts in your name, ${person}, with your access. You can turn it off in Integrations at any time.`,
   /** Where the app sends the person back after Allow: the host of its return address (any app can call itself "Claude"). */
   AGENT_ALLOW_RETURN: (host: string) => `After you allow it, you go back to ${host}.`,
   /** The same, when the app's return address is its own scheme on this device (`cursor:`), not a web address. */
@@ -654,7 +722,7 @@ export const COPY = {
   AGENT_ALLOW_INVALID: 'Go back to your app and connect PartnerStandard Desk again.',
   /** Allow or Cancel didn't go through. */
   AGENT_ALLOW_FAILED: 'PartnerStandard Desk couldn’t finish this. Go back to your app and connect again.',
-  /** A webhook's address (Settings and the API, agents spec 7.4): hosted, https only. */
+  /** A webhook's address (Integrations and the API, agents spec 7.4): hosted, https only. */
   WEBHOOK_URL_HTTPS: 'Use an https address.',
   /** The address is, or leads to, a private or local network. */
   WEBHOOK_URL_PRIVATE: 'This address leads to a private network. Use a public https address.',
@@ -666,10 +734,11 @@ export const COPY = {
   WEBHOOK_LIMIT: (max: number) => `You can have up to ${max} webhooks. Delete one first.`,
   /** The webhook is gone, or was never this person's. */
   WEBHOOK_GONE: 'This webhook no longer exists.',
-  /** Settings, "Agents and API" (agents spec 4.5, 7.1, 10): the AI assistants, API keys and webhooks that act in the person's name. */
-  AGENTS_TITLE: 'Agents and API',
+  /**
+   * The AI assistants, API keys and webhooks that act in the person's name (agents spec 4.5, 7.1, 10), on Integrations:
+   * each assistant's side panel, and Webhooks and API's.
+   */
   AGENTS_ADDRESS: 'Connector address',
-  AGENTS_CONNECT_HINT: 'Add this address to Claude, ChatGPT or another AI assistant as a connector.',
   /** Self-hosted on plain http: the agents' sign-in is off (it needs https, or this machine). */
   AGENTS_CONNECT_NEEDS_HTTPS: 'AI assistants can connect once PartnerStandard Desk runs on an https address.',
   AGENTS_COPY_ADDRESS: 'Copy address',
@@ -677,7 +746,7 @@ export const COPY = {
   AGENTS_CREATED_ON: (date: string) => `Created ${date}`,
   AGENTS_LAST_USED: (date: string) => `Last used ${date}`,
   AGENTS_NOT_USED: 'Not used yet',
-  /** Settings, an agent's or a key's row, when its proposals wait for the person. */
+  /** Integrations, an agent's or a key's row, when its proposals wait for the person. */
   SETTINGS_PROPOSALS_WAITING: (n: number) => `${n === 1 ? '1 proposal' : `${n} proposals`} waiting`,
   TURN_OFF: 'Turn off',
   TURN_ON: 'Turn on',
@@ -692,7 +761,7 @@ export const COPY = {
   API_KEYS_NONE: 'No API keys yet.',
   API_KEY_CREATE: 'Create key',
   API_KEY_NAME: 'Name',
-  API_KEY_NAME_HINT: (person: string) => `Only Settings shows this name, so you can tell your keys apart. Its changes show as “Desk Agent for ${person}”.`,
+  API_KEY_NAME_HINT: (person: string) => `Only Integrations shows this name, so you can tell your keys apart. Its changes show as “Desk Agent for ${person}”.`,
   API_KEY_NAME_MISSING: 'Name the key.',
   API_KEY_NAME_LONG: (max: number) => `Use at most ${max} characters.`,
   API_KEY_MADE_TITLE: 'Your new API key',
@@ -995,7 +1064,7 @@ export const COPY = {
     : `${n} won deals in ${crm} have no close date, or a later one, and are left out.`),
   /** A share above 0 and below 1% (rounded, it would read 0%). */
   OVERVIEW_CRM_UNDER_ONE: 'under 1%',
-  /** Without a connected CRM: the one line, a link to Settings, CRM. */
+  /** Without a connected CRM: the one line, a link to the CRM on Integrations. */
   OVERVIEW_CRM_CONNECT: 'Connect your CRM to see the share partners bring.',
 
   /** The sidebar's top line while the company has no name yet: a link to Settings. */
@@ -2065,13 +2134,12 @@ export const COPY = {
   PRINT: 'Print',
   /** Settings. */
   SETTINGS_TITLE: 'Settings',
-  SETTINGS_INTRO: 'Your company, your timezone and emails, your Google storage, the agents and API keys you connect, and your account.',
+  SETTINGS_INTRO: 'Your company, your timezone and emails, and your account. Where your work is stored, your CRM and your assistants are on Integrations.',
   SETTINGS_COMPANY: 'Company',
   SETTINGS_COMPANY_FIELD: 'Company name',
   SETTINGS_COMPANY_HINT: (name: string) => `The search prompts name your company as “${name}”.`,
   SETTINGS_COMPANY_HINT_EMPTY: 'Add it so the search prompts can name your company.',
   SETTINGS_SAVED: 'Saved.',
-  SETTINGS_STORAGE: 'Connected storage',
   SETTINGS_STORAGE_TEXT: (email: string) =>
     `Your partners and markets are spreadsheets in your Google Drive, in the folder PartnerStandard / PartnerStandard Desk, reached through the Google account ${email}.`,
   SETTINGS_STORAGE_TEST: 'Test account: your partners and markets live in the server’s memory, so there’s nothing to connect.',
@@ -3089,6 +3157,8 @@ export type Copy = { readonly [K in keyof typeof COPY]: Text<(typeof COPY)[K]> }
  * where the work is in the company's own database. Every other text is the same on both editions.
  */
 export const DATABASE_COPY = {
+  INTEGRATION_GOOGLE_SIGN_IN_TEXT: 'Sign in with your Google account.',
+  INTEGRATION_GOOGLE_SIGN_IN_INTRO: 'Your company turned on Google sign-in for this server. There is nothing to set up.',
   CASE_NOT_LISTED: 'This case is no longer in PartnerStandard Desk. If it went to the trash, an admin can restore it later.',
   MAP_NOT_LISTED: 'This MAP is no longer in PartnerStandard Desk. If it went to the trash, an admin can restore it later.',
   SIGN_IN_TEXT: 'Your partner work lives in your company’s own database, on its own server.',
@@ -3100,7 +3170,6 @@ export const DATABASE_COPY = {
   PARTNERS_PROBLEM_GONE_TEXT: 'We can’t find your partners file. It may have been moved to the trash. Or start a new partners file.',
   DEALS_PROBLEM_GONE_TEXT: 'We can’t find your deals file. It may have been moved to the trash. Or start a new deals file: the list then starts empty.',
   OLD_PARTNERS_FILE_TEXT: 'Start a new Partners file to keep working. The old file goes to the trash and stays in the database.',
-  SETTINGS_INTRO: 'Your company, your timezone and emails, where your work is stored, the agents and API keys you connect, and your account.',
   SETTINGS_STORAGE_TEXT: (email: string) => `Your partners, markets and plans are in your company’s own database, on this server. You sign in as ${email}.`,
   SETTINGS_DELETE_TEXT: 'This deletes your account with your API keys, connected agents and webhooks, and signs you out. '
     + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. This can’t be undone.',
@@ -3125,6 +3194,45 @@ export const DATABASE_COPY = {
   ITEMS_LINKS_OFF: (files: number) => (files === 1 ? 'Its links stop working.' : 'Their links stop working.'),
   CASES_LINKS_OFF: (cases: number) => (cases === 1 ? 'Its share link stops working.' : 'Their share links stop working.'),
 } satisfies Partial<Copy>;
+
+/**
+ * The tools that work through the person's own AI assistant (Integrations page, design issue 31). `skill` is the name of a
+ * Desk skill in `AGENT_SKILLS` (@partner-desk/method), which holds what the assistant does; the rest is the page's words.
+ */
+export const INTEGRATION_TOOLS = [
+  {
+    id: 'granola', name: 'Granola', skill: 'map-after-meeting',
+    text: 'Update a partner’s Mutual Action Plan from your meeting notes.',
+    intro: 'Your assistant reads your Granola notes and shows what they change in the partner’s MAP. It changes the plan after your yes.',
+    step: 'Add Granola to the same assistant.',
+    prompt: 'Update the MAP with Tallis Cloud from my Granola notes of today’s call.',
+    leaves: 'Nothing goes to Granola. Your assistant reads your notes there and sends Desk only the changes you said yes to.',
+  },
+  {
+    id: 'orbit', name: 'Orbit', skill: 'find-partners-with-orbit',
+    text: 'Find the partners you’re missing in a market, and add the ones you pick.',
+    intro: 'Your assistant asks Orbit which companies you’re missing and proposes the ones you pick. Each proposal waits for you in Desk.',
+    step: 'Add Orbit to the same assistant.',
+    prompt: 'Which partners am I missing in Germany? Ask Orbit.',
+    leaves: 'Orbit gets company names and websites only.',
+  },
+  {
+    id: 'web-search', name: 'Web search', skill: 'desk-check',
+    text: 'Research a new partner on the web and score the four Cs.',
+    intro: 'Your assistant researches the company on the web and suggests its four C scores, each with its sources.',
+    step: 'Turn on web search in your assistant.',
+    prompt: 'Do a desk check on Brightwater.',
+    leaves: 'Your assistant searches for the company’s name and website.',
+  },
+  {
+    id: 'another-crm', name: 'Another CRM', skill: 'bring-in-deals',
+    text: 'Bring in deals with partners from Salesforce, Pipedrive or Zoho.',
+    intro: 'Your assistant reads the deals in your CRM and proposes the new ones in Desk. You add the ones you want.',
+    step: 'Add your CRM to the same assistant.',
+    prompt: 'Bring in the deals with partners from Pipedrive that changed last week.',
+    leaves: 'Nothing goes to the CRM. Your assistant only reads it.',
+  },
+] as const;
 
 /** COPY with the company server's texts, made once. */
 const DATABASE_WORDS: Copy = { ...COPY, ...DATABASE_COPY };
