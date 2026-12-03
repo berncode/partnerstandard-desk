@@ -1,7 +1,7 @@
 'use client';
 
 // The deals a read of the CRM could not place, one row each with what the person can do: pick the partner type of a
-// deal whose company is several here, or go to Settings to match a stage or a partner. Plain words, one line each.
+// deal whose company is several here, or go to Integrations to match a stage or a partner. Plain words, one line each.
 import { dayLabel, type CrmProblem, type Deal, type IsoDate, type Registration } from '@partner-desk/core';
 import { COPY } from '@partner-desk/copy';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { RemoteOutcome } from '@/editor/remote';
+import { CRM_SETUP_HREF } from '@/integrations-links';
 import { PillSelect } from '@/maps/pieces';
 import { partnerHref } from '@/partner/partner-model';
 import type { DealsCrm } from './crm-info';
@@ -17,7 +18,6 @@ import type { DealPartner } from './deals-page';
 /** Picks the partner type of a CRM deal (`crmPickType`); the pick is saved before the deal is read again. */
 export type PickType = (input: { crmDealId: string; partnerId: string }) => Promise<RemoteOutcome>;
 
-const SETTINGS = '/settings#crm';
 const linkClass = 'font-medium text-ink-2 underline underline-offset-2';
 
 /**
@@ -74,7 +74,7 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
         const label = crm.stageLabels[p.detail];
         return {
           text: label === undefined && crm.kind === 'hubspot' ? COPY.HUBSPOT_PROBLEM_STAGE(p.dealName) : COPY.CRM_PROBLEM_STAGE(p.dealName, label ?? p.detail),
-          action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_STAGES}</Link>,
+          action: <Link href={CRM_SETUP_HREF} className={linkClass}>{COPY.CRM_MATCH_STAGES}</Link>,
         };
       }
       case 'currency':
@@ -82,7 +82,7 @@ export function CrmProblems({ crm, deals, partners, registrations, today, canPic
       case 'close_date':
         return { text: COPY.CRM_PROBLEM_CLOSE_DATE(crm.name, p.dealName) };
       case 'partner':
-        return { text: COPY.CRM_PROBLEM_PARTNER(crm.name, p.dealName), action: <Link href={SETTINGS} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
+        return { text: COPY.CRM_PROBLEM_PARTNER(crm.name, p.dealName), action: <Link href={CRM_SETUP_HREF} className={linkClass}>{COPY.CRM_MATCH_PARTNERS}</Link> };
       case 'type': {
         // That account's partner types, those still running first.
         const types = partners.filter((x) => x.accountId === p.detail);

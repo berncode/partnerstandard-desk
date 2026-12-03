@@ -654,11 +654,11 @@ describe('DealsPage with a connected CRM', () => {
     expect(screen.getByRole('button', { name: COPY.CRM_READ_NOW })).toBeInTheDocument();
   });
 
-  it('connected but not matched: says to finish connecting on Settings, with a link there, and has no Read now', () => {
+  it('connected but not matched: says to finish connecting on Integrations, with a link there, and has no Read now', () => {
     const crmActions = actions();
     setup({ crm: { ...CRM, matched: false, lastReadAt: null }, crmActions });
     expect(screen.getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
     expect(crmActions.read).not.toHaveBeenCalled();
   });
@@ -739,10 +739,10 @@ describe('DealsPage with a connected CRM', () => {
     expect(crmActions.read).not.toHaveBeenCalled();
   });
 
-  it('shows the refused key in place of the time, with a link to Settings', () => {
+  it('shows the refused key in place of the time, with a link to Integrations', () => {
     setup({ crm: { ...CRM, status: 'needs_key' }, crmActions: actions() });
     expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByText(/last read/)).toBeNull();
   });
 

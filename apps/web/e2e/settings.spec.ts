@@ -1,3 +1,4 @@
+import { COPY } from '@partner-desk/copy';
 import { expect, test, type Page } from '@playwright/test';
 import { byEdition } from './edition';
 
@@ -82,11 +83,22 @@ test('settings saves the company name, the sidebar shows it at once, and it stay
 });
 
 test('a test account has nothing to connect, and Delete my account waits for DELETE', async ({ page }) => {
-  await signIn(page, 'Settings Tester');
-  await expect(page.getByText(byEdition({
+  // Where the work is stored is on Integrations (design issue 31): the storage row's side panel says it.
+  await signIn(page, 'Settings Tester', '/integrations');
+  const storage = byEdition({ hosted: COPY.INTEGRATION_TEST_STORAGE, database: COPY.INTEGRATION_DATABASE });
+  await page.getByRole('main').getByRole('button', { name: COPY.INTEGRATION_ACTION_NAMED(COPY.INTEGRATION_VIEW, storage) }).click();
+  const panel = page.getByRole('dialog', { name: storage, exact: true });
+  await expect(panel.getByText(byEdition({
     hosted: 'Test account: your partners and markets live in the server’s memory, so there’s nothing to connect.',
     database: 'Your partners, markets and plans are in your company’s own database, on this server.',
   }), { exact: false })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Reconnect Google' })).toHaveCount(0);
+
+  // Settings keeps the company, the timezone, the emails and the account; no connection panel is left there.
+  await page.goto('/settings');
+  await expect(page.getByText('Your company, your timezone and emails, and your account. Where your work is stored, your CRM and your assistants are on Integrations.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Delete account' })).toBeVisible();
+  for (const name of ['Connected storage', 'CRM', 'Agents and API']) await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reconnect Google' })).toHaveCount(0);
   await expect(page.getByText(byEdition({
     hosted: 'This deletes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks, and signs you out. '

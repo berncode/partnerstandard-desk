@@ -6,9 +6,6 @@ import type { AgentGrant, ApiKeyInfo } from '@partner-desk/platform';
 import { CopyButton } from '@/ui/copy-button';
 import { FieldRow } from '@/ui/pieces';
 import type { WebhookView } from './agents-actions';
-import { ConnectedAgents } from './agents-list';
-import { ApiKeys } from './api-keys-list';
-import { Webhooks } from './webhooks-list';
 
 export interface AgentsPanelProps {
   /** The connector address (`<APP_URL>/mcp`), or null when agents can't sign in here (plain http, self-hosted). */
@@ -20,7 +17,7 @@ export interface AgentsPanelProps {
   agents: AgentGrant[];
   keys: ApiKeyInfo[];
   webhooks: WebhookView[];
-  /** How many proposals wait for the person, by agent (`makerKey`): Settings shows each row's count when above 0. */
+  /** How many proposals wait for the person, by agent (`makerKey`): each row shows its count when above 0. */
   proposalsWaiting: Record<string, number>;
   /** Each row's agent as `proposalsWaiting` counts it: an app by its client id, a key by its id. */
   makerKeys: MakerKeys;
@@ -46,27 +43,20 @@ export function AgentsUnavailable() {
 }
 
 /**
- * Settings, "Agents and API" (agents spec 4.5, 7.1, 10): the connector address to copy, then the three lists the
- * person turns off: connected agents, API keys and webhooks. The lists live in their own files beside this one.
+ * The connector address to copy; or, when agents can't sign in here (plain http), the line that says so. Each
+ * assistant's side panel on Integrations shows it, under its intro and above its steps, which say what to do with it:
+ * so no line of its own (R7).
  */
-export function AgentsPanel({ connectorUrl, personName, timeZone, agents, keys, webhooks, proposalsWaiting, makerKeys, keyLevels }: AgentsPanelProps) {
+export function ConnectorAddress({ connectorUrl }: { connectorUrl: string | null }) {
+  if (!connectorUrl) return <p className="text-sm text-ink-3">{COPY.AGENTS_CONNECT_NEEDS_HTTPS}</p>;
   return (
-    <div className="grid min-w-0 gap-3">
-      {connectorUrl ? (
-        <div>
-          <FieldRow label={COPY.AGENTS_ADDRESS}>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <code className="min-w-0 rounded-md bg-surface-2 px-2 py-1 font-mono text-[13px] break-all">{connectorUrl}</code>
-              <CopyButton size="sm" text={connectorUrl}>{COPY.AGENTS_COPY_ADDRESS}</CopyButton>
-            </div>
-            <p className="mt-1 text-xs text-ink-3">{COPY.AGENTS_CONNECT_HINT}</p>
-          </FieldRow>
+    <div>
+      <FieldRow label={COPY.AGENTS_ADDRESS}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <code className="min-w-0 rounded-md bg-surface-2 px-2 py-1 font-mono text-[13px] break-all">{connectorUrl}</code>
+          <CopyButton size="sm" text={connectorUrl}>{COPY.AGENTS_COPY_ADDRESS}</CopyButton>
         </div>
-      ) : <p className="text-sm text-ink-3">{COPY.AGENTS_CONNECT_NEEDS_HTTPS}</p>}
-      <ConnectedAgents initial={agents} timeZone={timeZone} waiting={(agent) => waitingFact(proposalsWaiting, makerKeys.apps[agent.clientId])} />
-      <ApiKeys initial={keys} personName={personName} timeZone={timeZone} waiting={(key) => waitingFact(proposalsWaiting, makerKeys.keys[key.id])}
-        {...(keyLevels ? { levels: keyLevels } : {})} />
-      <Webhooks initial={webhooks} timeZone={timeZone} />
+      </FieldRow>
     </div>
   );
 }

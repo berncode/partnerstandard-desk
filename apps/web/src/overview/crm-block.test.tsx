@@ -170,11 +170,11 @@ describe('CrmBlock', () => {
     expect(within(block()).queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('a key refused during the background read says so, with the way to Settings, beside the kept totals (final wave S6)', async () => {
+  it('a key refused during the background read says so, with the way to Integrations, beside the kept totals (final wave S6)', async () => {
     const refused = vi.fn(async (): Promise<Outcome> => ({ ok: false, error: 'invalid', message: COPY.CRM_KEY_REFUSED('HubSpot') }));
     show(owner(crmSample({ crm: { now: LATER } })), refused);
     await waitFor(() => expect(status()).toHaveTextContent(COPY.CRM_KEY_REFUSED('HubSpot')));
-    expect(within(block()).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(within(block()).getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(within(block()).queryByText(/couldn’t be read/)).not.toBeInTheDocument();
     expect(lines()).toHaveLength(8);
     expect(refused).toHaveBeenCalledTimes(1);
@@ -184,7 +184,7 @@ describe('CrmBlock', () => {
   it('shows the connect line without a CRM', () => {
     const { readTotals } = show(build());
     const link = screen.getByRole('link', { name: 'Connect your CRM to see the share partners bring.' });
-    expect(link).toHaveAttribute('href', '/settings#crm');
+    expect(link).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(readTotals).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe('CrmBlock', () => {
     // The command gives no refresh while the key is refused.
     const { readTotals } = show(crmSample({ crm: { refused: true, now: LATER } }));
     expect(status()).toHaveTextContent(COPY.CRM_KEY_REFUSED('HubSpot'));
-    expect(within(block()).getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(within(block()).getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByText(/totals of/)).not.toBeInTheDocument();
     expect(lines()).toHaveLength(8);
     expect(screen.queryByText(COPY.OVERVIEW_CRM_CONNECT)).not.toBeInTheDocument();

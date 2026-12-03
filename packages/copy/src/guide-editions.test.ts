@@ -76,9 +76,9 @@ describe('the guide on each edition (plan 13, task 13)', () => {
 
   it('says on a company server that an admin connects and disconnects the CRM', () => {
     const answer = (storage: 'google' | 'database') => guideFor(storage).questions.find((q) => q.question === 'Do I need a CRM?')?.answer;
-    expect(answer('google')).toContain('connect it in **Settings**');
+    expect(answer('google')).toContain('connect it in **Integrations**');
     expect(answer('database')).toBe('No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
-      + 'If your team uses Twenty or HubSpot, an admin connects it in **Settings** and the deals come from there. '
+      + 'If your team uses Twenty or HubSpot, an admin connects it in **Integrations** and the deals come from there. '
       + 'An admin can disconnect it any time: the deals keep their last values, and you change them here again.');
   });
 });

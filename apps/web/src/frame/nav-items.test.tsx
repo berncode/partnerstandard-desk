@@ -23,17 +23,17 @@ describe('partOfPath', () => {
   it('finds the part of a page and of the pages under it, and none for a page in both', () => {
     for (const path of ['/overview', '/markets/m_1/pipeline', '/programs/new', '/operating-models/channel']) expect(partOfPath(path), path).toBe('strategy');
     for (const path of ['/this-week', '/partners/a_1', '/plans/map_1/review', '/deals']) expect(partOfPath(path), path).toBe('operations');
-    for (const path of ['/guide', '/settings', '/company-facts', '/call-guide']) expect(partOfPath(path), path).toBeNull();
+    for (const path of ['/guide', '/settings', '/integrations', '/company-facts', '/call-guide']) expect(partOfPath(path), path).toBeNull();
   });
 });
 
 describe('NavLinks', () => {
-  it('lists Operations’ pages, then the guides, Company facts and Settings, on a page of Operations', () => {
+  it('lists Operations’ pages, then the guides, Company facts, Integrations and Settings, on a page of Operations', () => {
     mocks.pathname = '/partners';
     render(<NavLinks />);
     const nav = screen.getByRole('navigation', { name: 'Main menu' });
     expect(Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/this-week', '/partners', '/business-cases', '/plans', '/deals', '/reviews', '/guide', '/call-guide', '/company-facts', '/settings',
+      '/this-week', '/partners', '/business-cases', '/plans', '/deals', '/reviews', '/guide', '/call-guide', '/company-facts', '/integrations', '/settings',
     ]);
     expect(nav).not.toHaveTextContent('Ecosystem');
     expect(nav).toHaveTextContent('Guides');
@@ -43,7 +43,7 @@ describe('NavLinks', () => {
     mocks.pathname = '/markets/m_aaaaaaaaaa';
     render(<NavLinks />);
     expect(Array.from(screen.getByRole('navigation', { name: 'Main menu' }).querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/overview', '/markets', '/programs', '/operating-models', '/guide', '/call-guide', '/company-facts', '/settings',
+      '/overview', '/markets', '/programs', '/operating-models', '/guide', '/call-guide', '/company-facts', '/integrations', '/settings',
     ]);
   });
 

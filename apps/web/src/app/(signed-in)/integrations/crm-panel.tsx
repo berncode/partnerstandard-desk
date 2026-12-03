@@ -1,9 +1,9 @@
 'use client';
 
-// Settings, "CRM" (design-crm-connection, "Connecting"; design-hubspot-connection for HubSpot): pick the CRM, connect,
-// preview what is added to it, match the pipelines (HubSpot), the stages and the partners, then a summary. Every call
-// goes through a server action; the key is typed once and never comes back. Every text names the CRM picked or
-// connected; HubSpot's own steps are drawn by crm-hubspot.tsx.
+// A CRM's side panel on Integrations (design-crm-connection, "Connecting"; design-hubspot-connection for HubSpot):
+// connect, preview what is added to it, match the pipelines (HubSpot), the stages and the partners, then a summary.
+// Every call goes through a server action; the key is typed once and never comes back. Every text names the CRM picked
+// or connected; HubSpot's own steps are drawn by crm-hubspot.tsx.
 import { COPY, CRM_NAMES, crmUnreachable, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import type { CrmCandidates, CrmFirstRead } from '@partner-desk/commands';
 import type { CrmChoice, CrmCompany, CrmKind, CrmPipeline, CrmSetup } from '@partner-desk/core';
@@ -21,8 +21,6 @@ import {
 } from './crm-hubspot';
 
 const DESK_STAGES = Object.keys(DEAL_STAGE_CHOICE_LABELS) as (keyof typeof DEAL_STAGE_CHOICE_LABELS)[];
-/** The CRMs an admin picks from, Twenty first. */
-const KINDS: readonly CrmKind[] = ['twenty', 'hubspot'];
 
 type Step = 'form' | 'loading' | 'preview' | 'match' | 'matched';
 type Failure = { error: string; message: string };
@@ -34,21 +32,21 @@ function say(failure: Failure, kind: CrmKind): string {
 }
 
 /** The CRM panel. Only an admin changes it; everyone else is told who does. */
-export function CrmPanel({ admin, connection }: { admin: boolean; connection: CrmPanelConnection | null }) {
+export function CrmPanel({ admin, connection, kind }: { admin: boolean; connection: CrmPanelConnection | null; kind: CrmKind }) {
   if (!admin) return <p className="text-[13px] text-ink-3">{COPY.SETTINGS_ADMIN_ONLY}</p>;
-  return <CrmPanelBody connection={connection} />;
+  // The panel sees only its own CRM's connection: the other CRM's is a first connect here.
+  return <CrmPanelBody connection={connection?.kind === kind ? connection : null} kind={kind} />;
 }
 
-function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null }) {
+function CrmPanelBody({ connection, kind }: { connection: CrmPanelConnection | null; kind: CrmKind }) {
   const needsKey = connection?.status === 'needs_key';
   const startsOff = connection?.status === 'off';
   const startsMatching = connection !== null && !needsKey && !startsOff && !connection.matched;
   const [step, setStep] = useState<Step>(connection === null || needsKey || startsOff ? 'form' : connection.matched ? 'matched' : 'loading');
-  /** The CRM: the connection's, else the one picked on the form (Twenty first). Every text names it. */
-  const [kind, setKind] = useState<CrmKind>(connection?.kind ?? 'twenty');
+  /** The CRM of this panel, fixed. Every text names it. */
   const name = CRM_NAMES[kind];
   const hub = kind === 'hubspot';
-  /** The CRM of the connection there is, refused or disconnected too: Disconnect and the line that it is off name it, whichever the form picks. */
+  /** The CRM of the connection there is, refused or disconnected too: Disconnect and the line that it is off name it. */
   const [connectedKind, setConnectedKind] = useState<CrmKind | null>(connection?.kind ?? null);
   const connectedName = CRM_NAMES[connectedKind ?? kind];
   /** Disconnected: the form says so, with the address filled, and connects again (the matches stay). */
@@ -548,18 +546,6 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
       <p className="text-sm text-ink-2">{off ? (connectedKind === 'hubspot' ? COPY.HUBSPOT_OFF : COPY.CRM_OFF(connectedName)) : COPY.CRM_INTRO}</p>
       {message}
       <div className="grid max-w-md gap-3">
-        <fieldset className="grid content-start gap-1">
-          <legend className="mb-1 text-xs font-medium text-ink-3">{COPY.CRM_KIND_LABEL}</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {KINDS.map((option) => (
-              <label key={option} className="flex cursor-pointer items-center gap-2 text-sm">
-                <input type="radio" name="crm-kind" value={option} className="accent-brand" checked={kind === option} disabled={busy}
-                  onChange={() => { setKind(option); setKey(''); setErrors({}); }} />
-                {CRM_NAMES[option]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
         {hub ? (
           <HubSpotKeyField value={key} {...(errors.key ? { error: errors.key } : {})} onChange={setKey} />
         ) : (
@@ -580,7 +566,7 @@ function CrmPanelBody({ connection }: { connection: CrmPanelConnection | null })
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        {/* Again: the CRM that was disconnected. The other one picked instead is a first connect. */}
+        {/* Again: this CRM was disconnected. */}
         <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>{off && kind === connectedKind ? COPY.CRM_CONNECT_AGAIN : COPY.CRM_CONNECT}</Button>
         {refused && !off && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>{COPY.CRM_DISCONNECT}</Button>}
       </div>

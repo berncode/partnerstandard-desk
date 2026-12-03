@@ -67,7 +67,8 @@ function iso(days: number): string {
 }
 
 const main = (page: Page) => page.getByRole('main');
-const crmPanel = (page: Page) => page.getByRole('region', { name: COPY.CRM_TITLE, exact: true });
+/** Twenty's side panel on Integrations (design issue 31). Exact: the Disconnect question's dialog names Twenty too. */
+const crmPanel = (page: Page) => page.getByRole('dialog', { name: TWENTY, exact: true });
 /** The owner's Deals page: the registrations that wait, and the list. */
 const waiting = (page: Page) => main(page).getByRole('list', { name: COPY.REGISTRATIONS_WAITING, exact: true }).getByRole('listitem');
 const listed = (page: Page, customer: string) => main(page).getByRole('list', { name: COPY.DEALS_LIST, exact: true }).getByRole('listitem').filter({ hasText: customer });
@@ -166,8 +167,10 @@ test.describe('writing to Twenty', () => {
     await twenty.seed.putDeal({ ...base, id: SPA_DEAL, name: 'Spa booking system', company: SONNENHOF, stage: 'SCREENING', amount: { value: 20000, currency: 'EUR' } });
     await twenty.seed.putDeal({ ...base, id: OVENS_DEAL, name: 'Bakery ovens', company: LINDENHOF, stage: 'NEW', amount: { value: 9000, currency: 'EUR' } });
 
-    // 2. Connect, add the field Partner, match the stages (every one proposed) and the one partner, as part 1's spec does.
-    await page.goto('/settings');
+    // 2. On Integrations, connect, add the field Partner, match the stages (every one proposed) and the one partner, as
+    // part 1's spec does.
+    await page.goto('/integrations');
+    await main(page).getByRole('button', { name: COPY.INTEGRATION_ACTION_NAMED(COPY.INTEGRATION_CONNECT, TWENTY) }).click();
     const crm = crmPanel(page);
     await crm.getByLabel(COPY.CRM_ADDRESS_LABEL).fill(twenty.url);
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
@@ -294,8 +297,8 @@ test.describe('writing to Twenty', () => {
     await expect(listed(page, LINDENHOF.name).getByRole('link', { name: COPY.CRM_OPEN(TWENTY) })).toHaveAttribute('href', new RegExp(`/object/opportunity/${OVENS_DEAL}$`));
     await expect(listed(page, LINDENHOF.name)).toContainText('9,000');
 
-    // 9. Disconnect: the deal's value is changed here again.
-    await page.goto('/settings');
+    // 9. Disconnect, in Twenty's panel: the deal's value is changed here again.
+    await page.goto('/integrations#crm');
     await crm.getByRole('button', { name: COPY.CRM_DISCONNECT }).click();
     const confirm = page.getByRole('dialog', { name: COPY.CRM_DISCONNECT_TITLE(TWENTY) });
     await confirm.getByRole('button', { name: COPY.CRM_DISCONNECT }).click();
@@ -318,7 +321,8 @@ test.describe('writing to Twenty', () => {
     expect((await twentyDeals(twenty, 'live')).find((d) => d.id === OVENS_DEAL)?.amount.amountMicros).toBe(9_000_000_000);
 
     // 10. Connect again with a key at the same address: the match stays, and the job's next run brings Twenty's value back.
-    await page.goto('/settings');
+    // #crm still opens Twenty: a CRM turned off binds nothing, but it is the one the company had.
+    await page.goto('/integrations#crm');
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
     await crm.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN }).click();
     await expect(crm.getByText(COPY.CRM_CONNECTED(TWENTY))).toBeVisible();

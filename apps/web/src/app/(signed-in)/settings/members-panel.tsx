@@ -11,7 +11,7 @@ import { Field, fieldControl } from '@/markets/fields';
 import { Button } from '@/ui/button';
 import { ConfirmDialog } from '@/ui/confirm-dialog';
 import { cancelInvitation, changeMemberRole, inviteMember, removeTeamMember } from './members-actions';
-import { dayIn, EmptyLine, Facts, SubSection } from './agents-shared';
+import { dayIn, EmptyLine, Facts, SubSection } from '../integrations/agents-shared';
 
 export function MembersPanel({ initialMembers, initialInvites, admin, timeZone }: {
   initialMembers: MemberView[]; initialInvites: WorkspaceInvite[]; admin: boolean; timeZone: string;

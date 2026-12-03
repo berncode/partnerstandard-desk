@@ -33,10 +33,10 @@ async function waitingByMaker(deps: Deps, actor: Actor, userId: string, log: Log
 }
 
 /**
- * What "Agents and API" shows: the connector address, and the person's own agents, keys and webhooks with each
- * webhook's last deliveries, and how many proposals wait from each agent and key. Our tables only; never a key or a
- * secret. Null when a list couldn't be read (a throw, or the commands refusing the webhooks), logged by the error's
- * name only: the card then says so, rather than an empty list, and the rest of Settings still shows.
+ * What the assistants' and Webhooks and API's side panels show: the connector address, and the person's own agents,
+ * keys and webhooks with each webhook's last deliveries, and how many proposals wait from each agent and key. Our tables
+ * only; never a key or a secret. Null when a list couldn't be read (a throw, or the commands refusing the webhooks),
+ * logged by the error's name only: the panels then say so, rather than an empty list, and the rest of the page still shows.
  *
  * Each row's agent, as the index counts it, is worked out here (`makerKeys`): two client ids of one reconnected app
  * are one agent, as on This week's count. The rows only look it up, so the browser needs none of the commands.

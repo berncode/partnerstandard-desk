@@ -9,7 +9,7 @@ export function withinRole<T extends { level: AgentLevel }>(rows: readonly T[], 
   return rows.map((row) => ({ ...row, level: levelWithinRole(row.level, role) }));
 }
 
-/** The longest key name: an agent's own name is cut there (`agentContext`); Settings shows it. */
+/** The longest key name: an agent's own name is cut there (`agentContext`); Integrations shows it. */
 export const MAX_KEY_NAME = 40;
 
 /**

@@ -9,7 +9,7 @@ vi.mock('./agents-actions', () => ({
   turnWebhookOff: vi.fn(), turnWebhookOn: vi.fn(), removeWebhook: vi.fn(), sendWebhookAgain: vi.fn(),
 }));
 
-const { AgentsPanel, AgentsUnavailable } = await import('./agents-panel');
+const { ApiSheet } = await import('./api-sheet');
 const { StorageProvider } = await import('@/storage-context');
 const actions = await import('./agents-actions');
 
@@ -17,6 +17,9 @@ const base = {
   connectorUrl: 'https://desk.example.com/mcp', personName: 'Anna', timeZone: 'Europe/Berlin', agents: [], keys: [], webhooks: [],
   proposalsWaiting: {}, makerKeys: { apps: {}, keys: {} },
 };
+type Agents = Parameters<typeof ApiSheet>[0]['agents'] & object;
+/** Webhooks and API's side panel, for `base` with `over` in place. */
+const ApiPanel = (over: Partial<Agents>) => <ApiSheet agents={{ ...base, ...over }} />;
 
 afterEach(() => {
   cleanup();
@@ -36,28 +39,26 @@ const FOUR: Delivery[] = [
   { id: 'evt_1', at: '2026-11-01T09:00:00.000Z', type: 'partner.signed', status: null },
 ];
 
-describe('AgentsPanel', () => {
-  it('empty lists show their empty lines', () => {
-    render(<AgentsPanel {...base} />);
-    expect(screen.getByText(COPY.AGENTS_NONE)).toBeTruthy();
+describe('ApiSheet', () => {
+  it('empty lists show their empty lines, with Create key and Add webhook', () => {
+    render(<ApiPanel />);
     expect(screen.getByText(COPY.API_KEYS_NONE)).toBeTruthy();
     expect(screen.getByText(COPY.WEBHOOKS_NONE)).toBeTruthy();
-    // The connector address, to copy, with its one line.
-    expect(screen.getByText('https://desk.example.com/mcp')).toBeTruthy();
-    expect(screen.getByRole('button', { name: COPY.AGENTS_COPY_ADDRESS })).toBeTruthy();
-    expect(screen.getByText(COPY.AGENTS_CONNECT_HINT)).toBeTruthy();
     expect(screen.getByRole('button', { name: COPY.API_KEY_CREATE })).toBeTruthy();
     expect(screen.getByRole('button', { name: COPY.WEBHOOK_ADD })).toBeTruthy();
+    // The connector address and the agents are each assistant's panel's, not this one's.
+    expect(screen.queryByText('https://desk.example.com/mcp')).toBeNull();
+    expect(screen.queryByText(COPY.AGENTS_NONE)).toBeNull();
   });
 
-  it('when the lists couldn’t be read, the card says so in one line and lists nothing', () => {
-    render(<AgentsUnavailable />);
+  it('when the lists couldn’t be read, says so in one line and lists nothing', () => {
+    render(<ApiSheet agents={null} />);
     expect(screen.getByRole('status').textContent).toBe(COPY.AGENTS_LOAD_FAILED);
     expect(screen.queryByText(COPY.WEBHOOKS_NONE)).toBeNull();
   });
 
   it('a webhook turned off for failures says so', () => {
-    render(<AgentsPanel {...base} webhooks={[{
+    render(<ApiPanel webhooks={[{
       id: 'wh_1', url: 'https://hooks.example.com/in', events: ['partner.signed'], status: 'off_failing', createdAt: '2026-11-01T09:00:00.000Z',
       deliveries: [{ id: 'evt_1', at: '2026-11-01T09:00:00.000Z', type: 'partner.signed', status: 500 }],
     }]} />);
@@ -70,37 +71,23 @@ describe('AgentsPanel', () => {
     expect(within(row).getByText('500')).toBeTruthy();
   });
 
-  it('lists agents and keys with their level and dates, never a whole key', () => {
-    render(<AgentsPanel {...base}
-      agents={[{ clientId: 'c_claude', appName: 'Claude', level: 'change', allowedAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null }]}
+  it('lists keys with their level and dates, never a whole key', () => {
+    render(<ApiPanel
       keys={[{ id: 'ak_1', name: 'n8n', level: 'read', prefix: 'pd_abcde', createdAt: '2026-11-01T09:00:00.000Z', lastUsedAt: '2026-11-02T08:00:00.000Z' }]} />);
-    const agent = screen.getByRole('listitem', { name: 'Claude' });
-    expect(agent.textContent).toContain(COPY.AGENT_LEVEL_CHANGE);
-    expect(agent.textContent).toContain('Allowed 1 Nov 2026');
-    expect(agent.textContent).toContain(COPY.AGENTS_NOT_USED);
-    expect(within(agent).getByRole('button', { name: COPY.TURN_OFF_NAMED('Claude') })).toBeTruthy();
     const key = screen.getByRole('listitem', { name: 'n8n' });
     expect(key.textContent).toContain('pd_abcde…');
     expect(key.textContent).toContain(COPY.AGENT_LEVEL_READ);
     expect(key.textContent).toContain('Last used 2 Nov 2026');
   });
 
-  it('Settings shows "2 proposals waiting" on Claude’s row and none on a key without any', () => {
-    render(<AgentsPanel {...base}
-      agents={[
-        { clientId: 'c_claude', appName: 'Claude', level: 'propose', allowedAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null },
-        { clientId: 'c_cursor', appName: 'Cursor', level: 'change', allowedAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null },
-      ]}
+  it('shows "1 proposal waiting" on a key with one, and none on a key without any', () => {
+    render(<ApiPanel
       keys={[
         { id: 'ak_1', name: 'n8n', level: 'propose', prefix: 'pd_abcde', createdAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null },
         { id: 'ak_2', name: 'Make', level: 'propose', prefix: 'pd_fghij', createdAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null },
       ]}
       proposalsWaiting={{ 'app:Claude': 2, 'key:ak_2': 1 }}
-      makerKeys={{ apps: { c_claude: 'app:Claude', c_cursor: 'app:Cursor' }, keys: { ak_1: 'key:ak_1', ak_2: 'key:ak_2' } }} />);
-    const claude = screen.getByRole('listitem', { name: 'Claude' });
-    expect(claude.textContent).toContain(COPY.AGENT_LEVEL_PROPOSE);
-    expect(claude.textContent).toContain('2 proposals waiting');
-    expect(screen.getByRole('listitem', { name: 'Cursor' }).textContent).not.toContain('waiting');
+      makerKeys={{ apps: { c_claude: 'app:Claude' }, keys: { ak_1: 'key:ak_1', ak_2: 'key:ak_2' } }} />);
     const n8n = screen.getByRole('listitem', { name: 'n8n' });
     expect(n8n.textContent).toContain('Read, change and propose');
     expect(n8n.textContent).not.toContain('waiting');
@@ -112,7 +99,7 @@ describe('AgentsPanel', () => {
       ok: true, key: 'pd_secretkey', keys: [{ id: 'ak_1', name: 'Claude', level: 'propose', prefix: 'pd_secre', createdAt: '2026-11-01T09:00:00.000Z', lastUsedAt: null }],
     });
     const user = userEvent.setup();
-    render(<AgentsPanel {...base} />);
+    render(<ApiPanel />);
     await user.click(screen.getByRole('button', { name: COPY.API_KEY_CREATE }));
     const dialog = screen.getByRole('dialog', { name: COPY.API_KEY_CREATE });
     expect(within(dialog).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['read', 'change', 'propose']);
@@ -130,14 +117,8 @@ describe('AgentsPanel', () => {
     expect(screen.getByRole('listitem', { name: 'Claude' }).textContent).toContain(COPY.AGENT_LEVEL_PROPOSE);
   });
 
-  it('without an https address, says connectors need one instead of showing an address', () => {
-    render(<AgentsPanel {...base} connectorUrl={null} />);
-    expect(screen.getByText(COPY.AGENTS_CONNECT_NEEDS_HTTPS)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: COPY.AGENTS_COPY_ADDRESS })).toBeNull();
-  });
-
   it('the key name field takes at most 40 characters, as the server does', async () => {
-    render(<AgentsPanel {...base} />);
+    render(<ApiPanel />);
     await userEvent.click(screen.getByRole('button', { name: COPY.API_KEY_CREATE }));
     const dialog = screen.getByRole('dialog', { name: COPY.API_KEY_CREATE });
     expect(within(dialog).getByRole('textbox', { name: COPY.API_KEY_NAME }).getAttribute('maxlength')).toBe('40');
@@ -149,7 +130,7 @@ describe('AgentsPanel', () => {
     });
     // The open dialog makes the page under it inert (pointer-events: none); the click outside goes there all the same.
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<AgentsPanel {...base} />);
+    render(<ApiPanel />);
     await user.click(screen.getByRole('button', { name: COPY.API_KEY_CREATE }));
     await user.type(screen.getByRole('textbox', { name: COPY.API_KEY_NAME }), 'n8n');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: COPY.API_KEY_CREATE }));
@@ -169,7 +150,7 @@ describe('AgentsPanel', () => {
     });
     // The open dialog makes the page under it inert (pointer-events: none); the click outside goes there all the same.
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<AgentsPanel {...base} />);
+    render(<ApiPanel />);
     await user.click(screen.getByRole('button', { name: COPY.WEBHOOK_ADD }));
     await user.type(screen.getByRole('textbox', { name: COPY.WEBHOOK_URL_LABEL }), 'https://hooks.example.com/in');
     await user.click(screen.getByRole('checkbox', { name: new RegExp(COPY.WEBHOOK_EVENT_TEXT['partner.signed']) }));
@@ -184,7 +165,7 @@ describe('AgentsPanel', () => {
   });
 
   it('shows Send again on a failed delivery of a webhook that is on, and not on one that arrived, waits, or belongs to a webhook that is off', () => {
-    const { unmount } = render(<AgentsPanel {...base} webhooks={[hook('active', FOUR)]} />);
+    const { unmount } = render(<ApiPanel webhooks={[hook('active', FOUR)]} />);
     const row = screen.getByRole('listitem', { name: HOOK });
     const again = within(row).getAllByRole('button', { name: /^Send again/ });
     expect(again.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -199,7 +180,7 @@ describe('AgentsPanel', () => {
     expect(within(row).getByText('500')).toBeTruthy();
     unmount();
     for (const status of ['off', 'off_failing'] as const) {
-      const off = render(<AgentsPanel {...base} webhooks={[hook(status, FOUR)]} />);
+      const off = render(<ApiPanel webhooks={[hook(status, FOUR)]} />);
       expect(within(screen.getByRole('listitem', { name: HOOK })).queryAllByRole('button', { name: /^Send again/ })).toEqual([]);
       off.unmount();
     }
@@ -210,7 +191,7 @@ describe('AgentsPanel', () => {
     vi.mocked(actions.sendWebhookAgain).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     vi.mocked(actions.webhookDeliveries).mockResolvedValue({ ok: true, deliveries: [{ ...FOUR[0]!, status: 200 }, ...FOUR.slice(1)] });
     const user = userEvent.setup();
-    render(<AgentsPanel {...base} webhooks={[hook('active', FOUR)]} />);
+    render(<ApiPanel webhooks={[hook('active', FOUR)]} />);
     const row = screen.getByRole('listitem', { name: HOOK });
     await user.click(within(row).getByRole('button', { name: COPY.WEBHOOK_SEND_AGAIN_NAMED('partner.signed', '1 Nov, 13:00') }));
     expect(actions.sendWebhookAgain).toHaveBeenCalledWith('wh_1', 'evt_4');
@@ -233,7 +214,7 @@ describe('AgentsPanel', () => {
   it('Send again refused shows the reason', async () => {
     vi.mocked(actions.sendWebhookAgain).mockResolvedValue({ ok: false, message: COPY.WEBHOOK_SEND_AGAIN_BUSY });
     const user = userEvent.setup();
-    render(<AgentsPanel {...base} webhooks={[hook('active', FOUR)]} />);
+    render(<ApiPanel webhooks={[hook('active', FOUR)]} />);
     const row = screen.getByRole('listitem', { name: HOOK });
     await user.click(within(row).getByRole('button', { name: COPY.WEBHOOK_SEND_AGAIN_NAMED('webhook.test', '1 Nov, 12:00') }));
     expect((await within(row).findByRole('alert')).textContent).toBe(COPY.WEBHOOK_SEND_AGAIN_BUSY);
@@ -242,7 +223,7 @@ describe('AgentsPanel', () => {
   it('Turn on says what waited was dropped', async () => {
     vi.mocked(actions.turnWebhookOn).mockResolvedValue({ ok: true, webhook: hook('active', []), deliveries: [FOUR[2]!] });
     const user = userEvent.setup();
-    render(<AgentsPanel {...base} webhooks={[hook('off', [FOUR[2]!, FOUR[3]!])]} />);
+    render(<ApiPanel webhooks={[hook('off', [FOUR[2]!, FOUR[3]!])]} />);
     const row = screen.getByRole('listitem', { name: HOOK });
     await user.click(within(row).getByRole('button', { name: COPY.TURN_ON_NAMED(HOOK) }));
     expect((await within(row).findByRole('status')).textContent).toBe(COPY.WEBHOOK_TURNED_ON);
@@ -253,10 +234,10 @@ describe('AgentsPanel', () => {
   });
 });
 
-describe('AgentsPanel for a company server’s viewer (owner, 2026-11-14)', () => {
+describe('ApiSheet for a company server’s viewer (owner, 2026-11-14)', () => {
   const panel = (viewer: boolean) => (
     <StorageProvider storage="database" viewer={viewer}>
-      <AgentsPanel {...base} {...(viewer ? { keyLevels: ['read' as const] } : {})}
+      <ApiPanel {...(viewer ? { keyLevels: ['read' as const] } : {})}
         webhooks={[hook('active', FOUR), { ...hook('off', [FOUR[0]!]), id: 'wh_2', url: `${HOOK}/2` }]} />
     </StorageProvider>
   );

@@ -6,7 +6,7 @@ import type { TrashItem } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { useId, useRef, useState, useTransition } from 'react';
 import { Button } from '@/ui/button';
-import { dayIn, EmptyLine, Facts } from './agents-shared';
+import { dayIn, EmptyLine, Facts } from '../integrations/agents-shared';
 import { restoreTrashItem } from './trash-actions';
 
 export function TrashPanel({ initial, timeZone }: { initial: TrashItem[]; timeZone: string }) {

@@ -138,9 +138,10 @@ test.describe('the Overview with Twenty (hosted only: a company server reads the
     ]) await twenty.seed.putDeal(d);
     const lostBid = deal('Lost bid', 'Moorfeld', false, 'LOST', eur(9_000), wonThisQuarter());
 
-    // Connect, add the field Partner and the stage Lost, match the stages Desk proposes and the one partner.
-    await page.goto('/settings');
-    const crm = page.getByRole('region', { name: COPY.CRM_TITLE, exact: true });
+    // On Integrations, connect, add the field Partner and the stage Lost, match the stages Desk proposes and the one partner.
+    await page.goto('/integrations');
+    await main(page).getByRole('button', { name: COPY.INTEGRATION_ACTION_NAMED(COPY.INTEGRATION_CONNECT, TWENTY) }).click();
+    const crm = page.getByRole('dialog', { name: TWENTY, exact: true });
     await crm.getByLabel(COPY.CRM_ADDRESS_LABEL).fill(twenty.url);
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
     await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();

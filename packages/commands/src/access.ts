@@ -137,8 +137,8 @@ export const ACCESS_NEEDED: Readonly<Partial<Record<CommandName, AccessNeed>>> =
 export const ADMIN_COMMANDS: readonly CommandName[] = [
   'members.setRole', 'members.remove', 'invites.list', 'invites.create', 'invites.cancel', 'company.rename', 'company.timezone',
   'trash.list', 'trash.restore',
-  // The CRM panel on Settings is the admin's, as Storage is [builder's call]: a partner manager reads the CRM and picks a
-  // deal's partner type on Deals.
+  // The CRM panels on Integrations are the admin's, as Storage is [builder's call]: a partner manager reads the CRM and
+  // picks a deal's partner type on Deals.
   'crm.connect', 'crm.setUp', 'crm.match', 'crm.candidates', 'crm.searchCompanies', 'crm.disconnect',
 ];
 

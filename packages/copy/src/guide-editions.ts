@@ -15,8 +15,8 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
   'Your work lives in your company’s own database, on its own server. Work in the app and share through its links. '
     + `When you need a file, ${ui(DATABASE_COPY.OPEN_IN_SHEETS)} gives you a copy.`],
   // Set up once
-  [`${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
-    `${ui(COPY.SETTINGS_STORAGE)} shows where your work is: your company’s own database. Under ${ui(COPY.MEMBERS_TITLE)}, an admin invites `
+  [`${ui(COPY.INTEGRATION_GOOGLE_DRIVE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
+    `${ui(COPY.INTEGRATION_DATABASE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows where your work is: your company’s own database. Under ${ui(COPY.MEMBERS_TITLE)}, an admin invites `
       + `colleagues by email as ${ui(COPY.MEMBERS_ROLES.partnerManager)} or ${ui(COPY.MEMBERS_ROLES.viewer)}: everyone sees the same partners, and a viewer changes nothing. `
       + `Under ${ui(COPY.TRASH_TITLE)}, an admin brings back a deleted case, MAP or program; its old links stay off.`],
   [`${ui(COPY.SETTINGS_DELETE)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk. `
@@ -50,8 +50,8 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
     + 'For example, you pick a partner type in the row, an admin follows the link to match a stage, or you set a missing close date in the CRM. '
     + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists most of those about its own deals.`],
   // Agents and the API
-  [`Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once. Your Google sign-in stays as it is.`,
-    `Under ${ui(COPY.AGENTS_TITLE)}, click ${ui(COPY.TURN_OFF)} beside it. It stops at once.`],
+  [`On ${ui(COPY.NAV_INTEGRATIONS)}, open the assistant and click ${ui(COPY.TURN_OFF)} beside it. A key or a webhook: open ${ui(COPY.INTEGRATION_API)}. It stops at once. Your Google sign-in stays as it is.`,
+    `On ${ui(COPY.NAV_INTEGRATIONS)}, open the assistant and click ${ui(COPY.TURN_OFF)} beside it. A key or a webhook: open ${ui(COPY.INTEGRATION_API)}. It stops at once.`],
 ]);
 
 /**
@@ -61,9 +61,9 @@ export const DATABASE_GUIDE_LINES: ReadonlyMap<string, string | null> = new Map<
 export const DATABASE_GUIDE_ANSWERS: ReadonlyMap<string, { hosted: string; answer: string | null }> = new Map([
   ['Where are my files?', {
     hosted: 'In your Google Drive, in the folder PartnerStandard / PartnerStandard Desk: your partners, your deals, each market, MAP, business case and program are spreadsheets there. '
-      + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
+      + `${ui(COPY.INTEGRATION_GOOGLE_DRIVE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows it. Deleting a case, a MAP or a program in the app moves its file to the Drive trash, where you can restore it.`,
     answer: 'In your company’s own database, on its server: your partners, your deals, each market, MAP, business case and program. '
-      + `${ui(COPY.SETTINGS_STORAGE)} in ${ui(COPY.NAV_SETTINGS)} shows it. Each market, MAP, business case and program page has ${ui(DATABASE_COPY.OPEN_IN_SHEETS)} or ${ui(DATABASE_COPY.MAP_OPEN_SHEET)}, which gives you a copy. `
+      + `${ui(COPY.INTEGRATION_DATABASE)} on ${ui(COPY.NAV_INTEGRATIONS)} shows it. Each market, MAP, business case and program page has ${ui(DATABASE_COPY.OPEN_IN_SHEETS)} or ${ui(DATABASE_COPY.MAP_OPEN_SHEET)}, which gives you a copy. `
       + 'Deleting a case, a MAP or a program moves it to the trash, where an admin can restore it later.',
   }],
   ['What happens if I edit a sheet by hand?', {
@@ -83,13 +83,13 @@ export const DATABASE_GUIDE_ANSWERS: ReadonlyMap<string, { hosted: string; answe
       + `To remove that access, use ${ui(COPY.GOOGLE_CONNECTIONS_LINK)}, linked in ${ui(COPY.NAV_SETTINGS)}. That signs you out of the other PartnerStandard tools too.`,
     answer: null,
   }],
-  // The CRM panel on Settings is an admin's on a company server (access.ts, ADMIN_COMMANDS).
+  // The CRM panel on Integrations is an admin's on a company server (access.ts, ADMIN_COMMANDS).
   ['Do I need a CRM?', {
     hosted: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
-      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_INTEGRATIONS)} and the deals come from there. `
       + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
     answer: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
-      + `If your team uses Twenty or HubSpot, an admin connects it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + `If your team uses Twenty or HubSpot, an admin connects it in ${ui(COPY.NAV_INTEGRATIONS)} and the deals come from there. `
       + 'An admin can disconnect it any time: the deals keep their last values, and you change them here again.',
   }],
 ]);

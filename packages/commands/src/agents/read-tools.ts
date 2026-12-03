@@ -245,7 +245,9 @@ export const READ_TOOLS: readonly AgentTool[] = [
       + 'partner lines (partner, us, notSet), each with its deal ids, named in deals, their value and share of the CRM\'s value; '
       + 'undated counts the CRM\'s won deals with no close date or a later one, in no total; readAt is when the totals were '
       + 'read, and stale says a read is due; refused says the CRM refused its key, so the totals stay as last read until a '
-      + 'person pastes a new key in Settings.',
+      // [builder's call] Integrations, where the CRM's panel moved from Settings (design issue 31), as COPY.CRM_KEY_REFUSED
+      // says. Costs if wrong: one phrase only an agent reads.
+      + 'person pastes a new key on Integrations.',
     input: z.object({ period: z.enum(OVERVIEW_PERIODS).optional() }).strict(),
     run: (ctx, input): Promise<CommandResult<OverviewRead>> =>
       readOverview(ctx.deps, ctx.actor, { ...companyOnly(ctx), ...(input.period === undefined ? {} : { period: input.period }) }),
