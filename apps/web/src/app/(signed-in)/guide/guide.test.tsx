@@ -124,3 +124,11 @@ describe('the guide in a Vercel build (task 13’s review)', () => {
   });
 });
 
+describe('the guide’s tables', () => {
+  it('keep a row name of one word on one line, so a job name never breaks at its hyphens on a phone', () => {
+    render(<GuideBody guide={guideFor('google')} />);
+    expect(screen.getByRole('rowheader', { name: 'find-partners-with-orbit' })).toHaveClass('whitespace-nowrap');
+    expect(screen.getByRole('rowheader', { name: 'A proposal’s card' })).not.toHaveClass('whitespace-nowrap');
+  });
+});
+

@@ -71,6 +71,11 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toContain('deals from another CRM');
   });
 
+  it('the instructions tell an app without skills or prompts where each job\'s text is: the address the server lists', () => {
+    expect(AGENT_INSTRUCTIONS).toContain('skill://<name>/SKILL.md');
+    expect(AGENT_INSTRUCTIONS).toContain(`skill://${AGENT_SKILLS[0]!.name}/SKILL.md`);
+  });
+
   it('the instructions keep a deal\'s stage and a partner\'s stage apart', () => {
     expect(AGENT_INSTRUCTIONS).toContain('a deal\'s facts and its stage');
     expect(AGENT_INSTRUCTIONS).toContain('moving a partner\'s stage or step');
