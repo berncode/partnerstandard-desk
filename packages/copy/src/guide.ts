@@ -146,19 +146,21 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Open ${ui(COPY.NAV_COMPANY_FACTS)} and fill in ${ui(COPY.FACTS_CUSTOMER)}, ${ui(COPY.FACTS_DIRECT)}, ${ui(COPY.FACTS_DEALS)} and ${ui(COPY.FACTS_OURS)}.`,
       `To fill your deals from Twenty, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}: paste your Twenty address and a key, let PartnerStandard Desk add the field Partner, then match the stages and the partners. `
         + `A partner whose company has another website and another name in Twenty: type its name there in ${ui(COPY.CRM_FIND(CRM_NAMES.twenty))}.`,
-      `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
-        + 'Paste a new key at the same address to connect again: the matches stay.',
       // [builder's call] The owner's HubSpot paragraph (rulings 14 and 22) as two steps, its words unchanged: one step
-      // holds 400 characters at most, and the paragraph has 406. After Twenty's two lines, which name Twenty only.
+      // holds 400 characters at most, and the paragraph has 406. After Twenty's line, which names Twenty only.
       // Costs if wrong: the place of a line, or one step instead of two.
       `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
         + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
       'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
+      // [builder's call] After both CRMs, as it is the same for both. Costs if wrong: the place of a line.
+      `${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in the CRM changes. `
+        + 'To connect again, paste a new key at the same Twenty address, or a Service Key of the same HubSpot account: the matches stay.',
     ],
     appDoes: [
       `A new business case and a program start from ${ui(COPY.NAV_COMPANY_FACTS)}. ${ui(COPY.FACTS_OURS)} stays internal and never reaches a partner.`,
       `${ui(COPY.SETTINGS_STORAGE)} shows where your files are: the folder PartnerStandard / PartnerStandard Desk in your Google Drive.`,
-      `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name and your list of files from PartnerStandard Desk. Your spreadsheets stay in your Google Drive.`,
+      `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk. `
+        + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
       `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
       // [builder's call] The guide has no Settings section: the line about Settings' pipelines is here, last, with what
       // the app does. Costs if wrong: the place of a line.
@@ -470,6 +472,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
       `As the deal moves, change its ${ui(COPY.DEAL_FIELD_STAGE)} in its row on the ${ui(COPY.NAV_DEALS)} tab: ${ui(DS.registered)}, ${ui(DS.first_call)}, ${ui(DS.demo)}, ${ui(DS.negotiation)}, then ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)}. A deal may skip a stage or go back. Beside the stage, the row says since when the deal is in it, once that is known. ${ui(DEAL_STATUS_LABELS.won)} or ${ui(DEAL_STATUS_LABELS.lost)} sets ${ui(COPY.DEAL_FIELD_CLOSED_ON)} to today; change it there if it was another day.`,
       `Have the deals in a table already? Click ${ui(COPY.DEALS_PASTE)}, paste the rows or pick a file, and check the preview. Untick what you don’t want, then add the rest in one step. A won or lost deal needs a date in ${ui(COPY.DEAL_FIELD_CLOSED_ON)}.`,
+      `Once Twenty or HubSpot is connected and matched, ${ui(COPY.ADD_DEAL)} and ${ui(COPY.DEALS_PASTE)} are gone: new deals start in the CRM. Add the deal there and pick the partner.`,
       `To see the deals of all your partners, open ${ui(COPY.NAV_DEALS)}. Pick ${ui(COPY.ALL)}, ${ui(DEAL_STATUS_LABELS.open)}, ${ui(DEAL_STATUS_LABELS.won)}, ${ui(DEAL_STATUS_LABELS.lost)} or ${ui(COPY.DEALS_FILTER_DECLINED)} to filter. A row opens its partner.`,
       // [builder's call] The step sits after the stage step: the agreement is about the stages. Costs if wrong: its place.
       `At the top of a partner type’s ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.EDIT)} and set who leads each stage: ${ui(L.us)}, ${ui(L.partner)} or ${ui(L.together)}. Closing goes with ${ui(DS.negotiation)}.`,
@@ -495,6 +498,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       // as the rest of the line does. Costs if wrong: a line the owner rewords.
       `Open deals you had before connecting show under “${COPY.EARLIER_TITLE(THE_CRM)}” on ${ui(COPY.NAV_DEALS)}: `
         + `click “${COPY.EARLIER_LOOK_UP(THE_CRM)}”, then link each to its deal in the CRM, or create it there.`,
+      `When a deal from the CRM needs you, ${ui(COPY.NAV_DEALS)} lists it under “${COPY.CRM_PROBLEMS_TITLE(THE_CRM)}”, with the reason. `
+        + 'For example, you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM. '
+        + `The partner’s ${ui(COPY.NAV_DEALS)} tab lists most of those about its own deals.`,
       // CRM numbers, Task 9. [builder's call] After the lines on a connected CRM: the way in from any other. Costs if
       // wrong: its place.
       `An agent may propose deals of one partner from another CRM. The proposal waits on the partner’s ${ui(COPY.NAV_DEALS)} tab and on ${ui(COPY.NAV_THIS_WEEK)}: `
@@ -751,13 +757,35 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         ],
       },
       {
-        // CRM numbers, Task 9: the plan's paragraph, in two lines (a line holds 400 characters at most). [builder's call]
+        // Agent skills, Task 4: the ready-made jobs, before "From another CRM", which points back to bring-in-deals. [builder's call]
+        // The table's column heads (Job, It can, Level, For example) and the level cells' words (the level labels): the owner worded neither.
+        // Costs if wrong: one head or one label. The job names come from the method package's AGENT_SKILLS, in its order.
+        heading: 'Jobs your assistant knows',
+        lines: [
+          'Some jobs come with the connection: the Desk tells your assistant how to do them, step by step. Ask in your own words, or name the job.',
+          'Claude and Claude Code load them as skills, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
+          'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the job tells it to give Orbit company names and websites only.',
+        ],
+        table: {
+          head: ['Job', 'It can', 'Level', 'For example'],
+          rows: [
+            ['weekly-review', 'Lists what needs you, most urgent first. Changes nothing.', ui(COPY.AGENT_LEVEL_READ), '“Run my weekly review.”'],
+            ['after-discovery-call', 'Logs the call and suggests what it means for the partner hypothesis and the desk check. At the next level it proposes them.', ui(COPY.AGENT_LEVEL_CHANGE), '“Log my discovery call with Brightwater.”'],
+            ['prepare-business-review', 'Reads the MAP, the business case, the deals and the last review, and fills the prep.', ui(COPY.AGENT_LEVEL_CHANGE), '“Prepare the business review for Tallis Cloud.”'],
+            ['bring-in-deals', 'Proposes new deals from a CRM your assistant is connected to, and updates the ones on the list.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Bring in our deals from Pipedrive.”'],
+            ['find-partners-with-orbit', 'Takes the companies Orbit finds missing, leaves out the ones you have, and proposes the ones you pick.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Which partners am I missing in Germany?”'],
+          ],
+        },
+      },
+      {
+        // CRM numbers, Task 9: the plan's paragraph, in two lines (a line holds 400 characters at most); agent skills, Task 4: the first line now points to the job. [builder's call]
         // The last part: a way to use what the parts before tell. Costs if wrong: its place.
         heading: 'From another CRM',
         lines: [
-          'Desk connects to Twenty and HubSpot. With another CRM, ask your agent to bring the deals in: “Every Monday, read our deals with a partner in Pipedrive '
-            + 'that changed last week. Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
-          `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
+          'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
+          'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
+            + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
+          `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
         ],
       },
     ],
@@ -810,8 +838,8 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   },
   {
     question: `What does ${COPY.SETTINGS_DELETE} remove?`,
-    answer: `${ui(COPY.SETTINGS_DELETE)} in ${ui(COPY.NAV_SETTINGS)} removes your account, your company name and your list of files from PartnerStandard Desk, and every link you shared stops working. `
-      + 'Your spreadsheets stay in your Google Drive.',
+    answer: `${ui(COPY.SETTINGS_DELETE)} in ${ui(COPY.NAV_SETTINGS)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk, and every link you shared stops working. `
+      + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
   },
   {
     question: `Why doesn’t ${COPY.SETTINGS_DELETE} sign me out of Google?`,

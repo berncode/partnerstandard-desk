@@ -89,8 +89,10 @@ test('a test account has nothing to connect, and Delete my account waits for DEL
   }), { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reconnect Google' })).toHaveCount(0);
   await expect(page.getByText(byEdition({
-    hosted: 'This deletes your account, your company name and your list of files, and signs you out. Your spreadsheets stay in your Google Drive. This can’t be undone.',
-    database: 'This deletes your account and signs you out. Your company’s partner work stays in its database. This can’t be undone.',
+    hosted: 'This deletes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks, and signs you out. '
+      + 'Every link you shared stops working. Your spreadsheets stay in your Google Drive, and nothing in the CRM changes. This can’t be undone.',
+    database: 'This deletes your account with your API keys, connected agents and webhooks, and signs you out. '
+      + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. This can’t be undone.',
   }))).toBeVisible();
   const remove = page.getByRole('button', { name: 'Delete my account' });
   await expect(remove).toBeDisabled();

@@ -55,4 +55,22 @@ describe('the guide on each edition (plan 13, task 13)', () => {
     // Every line of the company server's guide keeps to the guide's length, as the hosted guide's do.
     for (const line of guideFor('database').sections.flatMap(lines)) expect(line.length, line.slice(0, 40)).toBeLessThanOrEqual(400);
   });
+
+  it('says on a company server that Delete account takes what is yours, and that the company’s CRM connection and links keep working', () => {
+    const guide = guideFor('database');
+    expect(guide.sections.find((s) => s.id === 'set-up')!.appDoes).toContain('**Delete account** removes your account with your API keys, connected agents and webhooks, and signs you out. '
+      + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. The last admin makes someone else an admin first.');
+    expect(guide.questions.find((q) => q.question === 'What does Delete account remove?')!.answer)
+      .toBe('**Delete account** in **Settings** removes your account with your API keys, connected agents and webhooks, and signs you out. '
+        + 'Your company’s partner work stays in its database with its CRM connection, and every link shared from it keeps working. An admin or a partner manager turns one off where it was shared.');
+  });
+
+  it('says on a company server that an admin matches a stage, where hosted says you do', () => {
+    const line = (storage: 'google' | 'database') =>
+      guideFor(storage).sections.find((s) => s.id === 'deals')!.appDoes.find((l) => l.startsWith('When a deal from the CRM needs you'))!;
+    expect(line('google')).toContain('you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM.');
+    expect(line('database')).toBe('When a deal from the CRM needs you, **Deals** lists it under “Some deals from the CRM need you”, with the reason. '
+      + 'For example, you pick a partner type in the row, an admin follows the link to match a stage, or you set a missing close date in the CRM. '
+      + 'The partner’s **Deals** tab lists most of those about its own deals.');
+  });
 });

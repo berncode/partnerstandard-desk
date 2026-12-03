@@ -14,7 +14,7 @@ import {
   ui,
   type GuideSection,
 } from './guide';
-import { EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import { AGENT_SKILLS, EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
 import { CLOSED_LABELS, CRM_NAMES, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
@@ -211,12 +211,12 @@ describe('the How it works guide', () => {
     expect(names.has('Mark as signed')).toBe(false);
   });
 
-  it('Agents and the API is told in seven parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30)', () => {
+  it('Agents and the API is told in eight parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30; Jobs your assistant knows, 2026-12-03)', () => {
     const agents = GUIDE_SECTIONS.find((s) => s.id === 'agents')!;
     expect(agents.why).toMatch(/^Desk Agent is not an AI inside PartnerStandard Desk\. It is how the Desk shows any assistant or tool you connect/);
     expect(agents.parts?.map((p) => p.heading)).toEqual([
       'The big picture', 'How you connect a helper', 'What a helper may do', 'The path of a proposal', 'Which name shows where', 'Turning a helper off',
-      'From another CRM',
+      'Jobs your assistant knows', 'From another CRM',
     ]);
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
@@ -267,9 +267,10 @@ describe('the guide after personal links and deal registration', () => {
         + `click “${COPY.EARLIER_LOOK_UP('the CRM')}”, then link each to its deal in the CRM, or create it there.`,
     ]);
     const setUp = section('set-up').steps;
-    const twenty = setUp.findIndex((l) => l.startsWith('To fill your deals from Twenty'));
-    expect(setUp[twenty + 1]).toBe(`${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in Twenty changes. `
-      + 'Paste a new key at the same address to connect again: the matches stay.');
+    const hubspot = setUp.findIndex((l) => l.startsWith('To fill your deals from HubSpot'));
+    expect(hubspot).toBeGreaterThan(-1);
+    expect(setUp[hubspot + 2]).toBe(`${ui(COPY.CRM_DISCONNECT)} stops the reading. The deals stay with their last values, and you change them here again; nothing in the CRM changes. `
+      + 'To connect again, paste a new key at the same Twenty address, or a Service Key of the same HubSpot account: the matches stay.');
     expect(section('your-partner').appDoes).toContain(
       `A person can withdraw their own registration while it waits for your answer, with ${ui(COPY.MY_REGISTRATION_WITHDRAW)} beside it: in ${ui(COPY.MY_REGISTRATIONS)}, or in their company’s registrations where those take its place.`,
     );
@@ -728,12 +729,12 @@ describe('the guide after the operating models', () => {
 describe('the guide after the HubSpot connection', () => {
   const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
 
-  it('Set up once says how to connect HubSpot, after Twenty’s lines: the Service Key and its rights, the field, the pipelines and the stages', () => {
+  it('Set up once says how to connect HubSpot, after Twenty’s line: the Service Key and its rights, the field, the pipelines and the stages', () => {
     const steps = section('set-up').steps;
-    const off = steps.findIndex((l) => l.startsWith(`${ui(COPY.CRM_DISCONNECT)} stops the reading.`));
-    expect(off).toBeGreaterThan(-1);
+    const twenty = steps.findIndex((l) => l.startsWith('To fill your deals from Twenty'));
+    expect(twenty).toBeGreaterThan(-1);
     // The owner's paragraph (rulings 14 and 22), in two steps: a step holds 400 characters at most.
-    expect(steps.slice(off + 1, off + 3)).toEqual([
+    expect(steps.slice(twenty + 1, twenty + 3)).toEqual([
       `To fill your deals from HubSpot, open ${ui(COPY.NAV_SETTINGS)}, then ${ui(COPY.CRM_TITLE)}, and pick HubSpot. `
         + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
       'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
@@ -786,7 +787,7 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
     const does = section('deals').appDoes;
     const earlier = does.findIndex((l) => l.startsWith(`Open deals you had before connecting show under “${COPY.EARLIER_TITLE('the CRM')}”`));
     expect(earlier).toBeGreaterThan(-1);
-    expect(does[earlier + 1]).toBe(
+    expect(does[earlier + 2]).toBe(
       `An agent may propose deals of one partner from another CRM. The proposal waits on the partner’s ${ui(COPY.NAV_DEALS)} tab and on ${ui(COPY.NAV_THIS_WEEK)}: `
         + `${ui(COPY.PROPOSAL_REVIEW_DEALS)} opens the paste preview filled in.`,
     );
@@ -795,15 +796,38 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
   it('Agents and the API ends with From another CRM: what to ask your agent, and the paste without one', () => {
     const part = section('agents').parts!.at(-1)!;
     expect(part.heading).toBe('From another CRM');
-    // One paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
+    // The first paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
     expect(part.lines).toEqual([
-      'Desk connects to Twenty and HubSpot. With another CRM, ask your agent to bring the deals in: “Every Monday, read our deals with a partner in Pipedrive '
-        + 'that changed last week. Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
-      `Without an agent, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
+      'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
+      'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
+        + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
+      `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
     ]);
     expect(part.groups ?? []).toEqual([]);
     expect(part.table).toBeUndefined();
     expect(part.diagram).toBeUndefined();
+  });
+
+  it('Jobs your assistant knows: three lines, and a table with one row per skill, in order, with its level label', () => {
+    const part = section('agents').parts!.find((p) => p.heading === 'Jobs your assistant knows')!;
+    expect(part.lines).toEqual([
+      'Some jobs come with the connection: the Desk tells your assistant how to do them, step by step. Ask in your own words, or name the job.',
+      'Claude and Claude Code load them as skills, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
+      'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the job tells it to give Orbit company names and websites only.',
+    ]);
+    expect(part.table?.head).toEqual(['Job', 'It can', 'Level', 'For example']);
+    const rows = part.table!.rows;
+    expect(rows.map((r) => r[0])).toEqual(AGENT_SKILLS.map((k) => k.name));
+    const label = { read: COPY.AGENT_LEVEL_READ, change: COPY.AGENT_LEVEL_CHANGE, propose: COPY.AGENT_LEVEL_PROPOSE } as const;
+    AGENT_SKILLS.forEach((k, i) => expect(rows[i]![2], k.name).toBe(ui(label[k.level])));
+    expect(rows[1]![1]).toBe('Logs the call and suggests what it means for the partner hypothesis and the desk check. At the next level it proposes them.');
+    expect(rows.map((r) => r[3])).toEqual([
+      '“Run my weekly review.”',
+      '“Log my discovery call with Brightwater.”',
+      '“Prepare the business review for Tallis Cloud.”',
+      '“Bring in our deals from Pipedrive.”',
+      '“Which partners am I missing in Germany?”',
+    ]);
   });
 
   it('What a helper may do says a helper adds no deal by itself: the deals it proposes wait for you', () => {
@@ -812,5 +836,33 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
       `On deals, a helper can read them and, at ${ui(COPY.AGENT_LEVEL_CHANGE)}, change one that is on the list, its stage too. `
         + 'It can never add, import or remove a deal by itself: deals it proposes wait for you.',
     );
+  });
+});
+
+describe('the guide’s gaps closed (2026-12-02)', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+
+  it('Deals says, after Paste a table, that new deals start in a connected CRM', () => {
+    const steps = section('deals').steps;
+    const paste = steps.findIndex((l) => l.startsWith('Have the deals in a table already?'));
+    expect(paste).toBeGreaterThan(-1);
+    expect(steps[paste + 1]).toBe('Once Twenty or HubSpot is connected and matched, **Add deal** and **Paste a table** are gone: new deals start in the CRM. Add the deal there and pick the partner.');
+  });
+
+  it('Deals says where the deals that need you are, and what to do with them, after the earlier deals', () => {
+    const does = section('deals').appDoes;
+    const earlier = does.findIndex((l) => l.startsWith('Open deals you had before connecting'));
+    expect(earlier).toBeGreaterThan(-1);
+    expect(does[earlier + 1]).toBe('When a deal from the CRM needs you, **Deals** lists it under “Some deals from the CRM need you”, with the reason. '
+      + 'For example, you pick a partner type in the row, follow the link to match a stage, or set a missing close date in the CRM. '
+      + 'The partner’s **Deals** tab lists most of those about its own deals.');
+  });
+
+  it('Delete account names the CRM connection, API keys, agents and webhooks too, in Set up once and in its question', () => {
+    const removes = 'removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk';
+    const stays = 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.';
+    expect(section('set-up').appDoes).toContain(`**Delete account** ${removes}. ${stays}`);
+    expect(GUIDE_QUESTIONS.find((q) => q.question === 'What does Delete account remove?')!.answer)
+      .toBe(`**Delete account** in **Settings** ${removes}, and every link you shared stops working. ${stays}`);
   });
 });
