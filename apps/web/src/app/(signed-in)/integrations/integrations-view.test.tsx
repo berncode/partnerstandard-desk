@@ -148,10 +148,12 @@ describe('IntegrationsView', () => {
     render(<IntegrationsView {...props({ agents: null })} />);
     expect(screen.getByRole('region', { name: 'AI assistants' })).toHaveTextContent('Can’t be read now');
     expect(screen.getByRole('region', { name: 'Connect in Desk' })).toHaveTextContent('Can’t be read now');
-    await user.click(screen.getByRole('button', { name: 'Connect Claude' }));
+    // Rows that can't be read offer View: their panels say something went wrong, there is nothing to connect yet.
+    for (const name of ['ChatGPT', COPY.INTEGRATION_ANOTHER_ASSISTANT]) expect(screen.getByRole('button', { name: `View ${name}` })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'View Claude' }));
     expect(screen.getByRole('status')).toHaveTextContent(COPY.AGENTS_LOAD_FAILED);
     await user.click(screen.getByRole('button', { name: COPY.CLOSE }));
-    await user.click(screen.getByRole('button', { name: 'Connect Webhooks and API' }));
+    await user.click(screen.getByRole('button', { name: 'View Webhooks and API' }));
     expect(within(screen.getByRole('dialog', { name: COPY.INTEGRATION_API })).getByRole('status')).toHaveTextContent(COPY.AGENTS_LOAD_FAILED);
     await user.click(screen.getByRole('button', { name: COPY.CLOSE }));
     await user.click(screen.getByRole('button', { name: 'Connect Twenty' }));
@@ -170,9 +172,17 @@ describe('IntegrationsView', () => {
 
   it('for a partner manager, shows the CRM status and that only an admin changes it', async () => {
     const user = userEvent.setup();
-    render(<IntegrationsView {...props({ crm: { admin: false, connection: connection('twenty', { matched: false }) } })} />);
+    render(<IntegrationsView {...props({
+      agents: agentsData({ agents: [agent('c_claude', 'Claude')] }), crm: { admin: false, connection: connection('twenty', { matched: false }) },
+    })} />);
     expect(screen.getByRole('region', { name: 'Connect in Desk' })).toHaveTextContent(COPY.INTEGRATION_FINISH);
-    await user.click(screen.getByRole('button', { name: 'Manage Twenty' }));
+    // View on both CRM rows, connected or not: only an admin changes the CRM. The person's own tools keep their actions.
+    expect(screen.getByRole('button', { name: 'View HubSpot' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Connect|Manage) (Twenty|HubSpot)$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Manage Claude' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect ChatGPT' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect Webhooks and API' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'View Twenty' }));
     const panel = screen.getByRole('dialog', { name: 'Twenty' });
     expect(within(panel).getByText(COPY.SETTINGS_ADMIN_ONLY)).toBeTruthy();
     expect(within(panel).queryByLabelText(COPY.CRM_ADDRESS_LABEL)).toBeNull();
@@ -182,7 +192,9 @@ describe('IntegrationsView', () => {
     const user = userEvent.setup();
     render(<IntegrationsView {...props({ crm: { admin: true, connection: undefined } })} />);
     expect(screen.getByRole('region', { name: 'Connect in Desk' })).toHaveTextContent('Can’t be read now');
-    await user.click(screen.getByRole('button', { name: 'Connect HubSpot' }));
+    // View, not Connect: an admin can't connect from a panel that says something went wrong.
+    expect(screen.getByRole('button', { name: 'View Twenty' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'View HubSpot' }));
     expect(within(screen.getByRole('dialog', { name: 'HubSpot' })).getByText(COPY.SETTINGS_WRONG)).toBeTruthy();
   });
 

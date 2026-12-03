@@ -12,7 +12,13 @@ import type { CrmPanelConnection } from './crm-data';
 export type AssistantId = 'claude' | 'chatgpt' | 'another-assistant';
 export type ToolId = (typeof INTEGRATION_TOOLS)[number]['id'];
 export type RowId = 'google-sign-in' | 'storage' | AssistantId | CrmKind | 'api' | ToolId;
-export interface RowStatus { text: string; tone: ChipTone }
+/**
+ * What a row's status means, beside its words: `nothing`, not connected or set up yet; `on`, connected or in use;
+ * `attention`, connected with something to fix or finish; `off`, turned off; `unavailable`, it couldn't be read. It picks
+ * the row's action (rowAction), so a status can be reworded without changing what the row offers.
+ */
+export type RowStatusKind = 'nothing' | 'on' | 'attention' | 'off' | 'unavailable';
+export interface RowStatus { kind: RowStatusKind; text: string; tone: ChipTone }
 
 const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'another-assistant'];
 const CRM_KINDS: readonly CrmKind[] = ['twenty', 'hubspot'];
@@ -20,9 +26,9 @@ const ROW_IDS: readonly RowId[] = [
   'google-sign-in', 'storage', ...ASSISTANT_IDS, ...CRM_KINDS, 'api', ...INTEGRATION_TOOLS.map((t) => t.id),
 ];
 
-const UNAVAILABLE: RowStatus = { text: COPY.INTEGRATION_UNAVAILABLE, tone: 'danger' };
-const NOT_CONNECTED: RowStatus = { text: COPY.INTEGRATION_NOT_CONNECTED, tone: 'neutral' };
-const CONNECTED: RowStatus = { text: COPY.INTEGRATION_CONNECTED, tone: 'brand' };
+const UNAVAILABLE: RowStatus = { kind: 'unavailable', text: COPY.INTEGRATION_UNAVAILABLE, tone: 'danger' };
+const NOT_CONNECTED: RowStatus = { kind: 'nothing', text: COPY.INTEGRATION_NOT_CONNECTED, tone: 'neutral' };
+const CONNECTED: RowStatus = { kind: 'on', text: COPY.INTEGRATION_CONNECTED, tone: 'brand' };
 
 /**
  * The row an app lands on, by the name it registered with. [builder's call] Matching by name is a guess: an assistant that
@@ -63,15 +69,25 @@ export function crmLocked(connection: CrmPanelConnection | null): CrmKind | null
 export function crmRowStatus(connection: CrmPanelConnection | null | undefined, kind: CrmKind): RowStatus {
   if (connection === undefined) return UNAVAILABLE;
   if (!connection || connection.kind !== kind) return NOT_CONNECTED;
-  if (connection.status === 'needs_key') return { text: COPY.INTEGRATION_NEW_KEY, tone: 'warn' };
-  if (connection.status === 'off') return { text: COPY.INTEGRATION_TURNED_OFF, tone: 'neutral' };
-  return connection.matched ? CONNECTED : { text: COPY.INTEGRATION_FINISH, tone: 'warn' };
+  if (connection.status === 'needs_key') return { kind: 'attention', text: COPY.INTEGRATION_NEW_KEY, tone: 'warn' };
+  if (connection.status === 'off') return { kind: 'off', text: COPY.INTEGRATION_TURNED_OFF, tone: 'neutral' };
+  return connection.matched ? CONNECTED : { kind: 'attention', text: COPY.INTEGRATION_FINISH, tone: 'warn' };
 }
 
 export function apiStatus(data: { keys: number; webhooks: number } | null): RowStatus {
   if (!data) return UNAVAILABLE;
-  if (data.keys === 0 && data.webhooks === 0) return { text: COPY.INTEGRATION_NOT_SET_UP, tone: 'neutral' };
-  return { text: COPY.INTEGRATION_API_COUNT(data.keys, data.webhooks), tone: 'brand' };
+  if (data.keys === 0 && data.webhooks === 0) return { kind: 'nothing', text: COPY.INTEGRATION_NOT_SET_UP, tone: 'neutral' };
+  return { kind: 'on', text: COPY.INTEGRATION_API_COUNT(data.keys, data.webhooks), tone: 'brand' };
+}
+
+/**
+ * A row's action: Connect while there is nothing yet, Manage once there is something (half set up and turned off too),
+ * and View where the person can only look: a status that couldn't be read, whose panel says something went wrong, or a
+ * tool they can't change (`canChange` false: a CRM, for someone who isn't an admin).
+ */
+export function rowAction(status: RowStatus, canChange: boolean): string {
+  if (!canChange || status.kind === 'unavailable') return COPY.INTEGRATION_VIEW;
+  return status.kind === 'nothing' ? COPY.INTEGRATION_CONNECT : COPY.INTEGRATION_MANAGE;
 }
 
 /** Step 1 of a tool's panel ("Add Desk to your AI assistant"), judged by the app with the highest level. */

@@ -2,7 +2,7 @@ import type { AgentGrant } from '@partner-desk/platform';
 import { describe, expect, it } from 'vitest';
 import type { CrmPanelConnection } from './crm-data';
 import {
-  apiStatus, assistantName, assistantOf, assistantStatus, builtInRows, crmLocked, crmRowStatus, hashTarget, stepOne, throughTools,
+  apiStatus, assistantName, assistantOf, assistantStatus, builtInRows, crmLocked, crmRowStatus, hashTarget, rowAction, stepOne, throughTools,
 } from './integrations-model';
 
 const hub = (status: CrmPanelConnection['status'], matched = true): CrmPanelConnection => ({ kind: 'hubspot', baseUrl: '', keyLast4: '1234', status, matched });
@@ -26,20 +26,20 @@ describe('the integrations page’s rules', () => {
   });
 
   it('words each assistant row from the grants', () => {
-    expect(assistantStatus(null, 'claude')).toEqual({ text: 'Can’t be read now', tone: 'danger' });
-    expect(assistantStatus([agent('Claude', 'read')], 'claude')).toEqual({ text: 'Connected', tone: 'brand' });
-    expect(assistantStatus([agent('Claude', 'read')], 'chatgpt')).toEqual({ text: 'Not connected', tone: 'neutral' });
+    expect(assistantStatus(null, 'claude')).toEqual({ kind: 'unavailable', text: 'Can’t be read now', tone: 'danger' });
+    expect(assistantStatus([agent('Claude', 'read')], 'claude')).toEqual({ kind: 'on', text: 'Connected', tone: 'brand' });
+    expect(assistantStatus([agent('Claude', 'read')], 'chatgpt')).toEqual({ kind: 'nothing', text: 'Not connected', tone: 'neutral' });
     expect(assistantStatus([agent('Cursor', 'read')], 'another-assistant').text).toBe('Connected');
   });
 
   it('words each CRM row from the one connection', () => {
-    expect(crmRowStatus(hub('active'), 'hubspot')).toEqual({ text: 'Connected', tone: 'brand' });
-    expect(crmRowStatus(hub('active', false), 'hubspot')).toEqual({ text: 'Finish setting up', tone: 'warn' });
-    expect(crmRowStatus(hub('needs_key'), 'hubspot')).toEqual({ text: 'Needs a new key', tone: 'warn' });
-    expect(crmRowStatus(hub('off'), 'hubspot').text).toBe('Turned off');
-    expect(crmRowStatus(hub('active'), 'twenty').text).toBe('Not connected');
-    expect(crmRowStatus(null, 'twenty').text).toBe('Not connected');
-    expect(crmRowStatus(undefined, 'twenty')).toEqual({ text: 'Can’t be read now', tone: 'danger' });
+    expect(crmRowStatus(hub('active'), 'hubspot')).toEqual({ kind: 'on', text: 'Connected', tone: 'brand' });
+    expect(crmRowStatus(hub('active', false), 'hubspot')).toEqual({ kind: 'attention', text: 'Finish setting up', tone: 'warn' });
+    expect(crmRowStatus(hub('needs_key'), 'hubspot')).toEqual({ kind: 'attention', text: 'Needs a new key', tone: 'warn' });
+    expect(crmRowStatus(hub('off'), 'hubspot')).toEqual({ kind: 'off', text: 'Turned off', tone: 'neutral' });
+    expect(crmRowStatus(hub('active'), 'twenty')).toEqual({ kind: 'nothing', text: 'Not connected', tone: 'neutral' });
+    expect(crmRowStatus(null, 'twenty')).toEqual({ kind: 'nothing', text: 'Not connected', tone: 'neutral' });
+    expect(crmRowStatus(undefined, 'twenty')).toEqual({ kind: 'unavailable', text: 'Can’t be read now', tone: 'danger' });
     expect(crmLocked(hub('off'))).toBeNull();
     expect(crmLocked(null)).toBeNull();
     expect(crmLocked(hub('needs_key'))).toBe('hubspot');
@@ -47,10 +47,27 @@ describe('the integrations page’s rules', () => {
   });
 
   it('counts keys and webhooks, or says none is set up', () => {
-    expect(apiStatus({ keys: 2, webhooks: 1 })).toEqual({ text: '2 keys, 1 webhook', tone: 'brand' });
-    expect(apiStatus({ keys: 1, webhooks: 0 }).text).toBe('1 key');
-    expect(apiStatus({ keys: 0, webhooks: 0 })).toEqual({ text: 'Not set up', tone: 'neutral' });
-    expect(apiStatus(null)).toEqual({ text: 'Can’t be read now', tone: 'danger' });
+    expect(apiStatus({ keys: 2, webhooks: 1 })).toEqual({ kind: 'on', text: '2 keys, 1 webhook', tone: 'brand' });
+    expect(apiStatus({ keys: 1, webhooks: 0 })).toEqual({ kind: 'on', text: '1 key', tone: 'brand' });
+    expect(apiStatus({ keys: 0, webhooks: 0 })).toEqual({ kind: 'nothing', text: 'Not set up', tone: 'neutral' });
+    expect(apiStatus(null)).toEqual({ kind: 'unavailable', text: 'Can’t be read now', tone: 'danger' });
+  });
+
+  it('offers Connect while there is nothing yet, Manage once there is, and View to someone who can only look', () => {
+    const action = (connection: CrmPanelConnection | null | undefined, canChange = true) => rowAction(crmRowStatus(connection, 'hubspot'), canChange);
+    expect(action(null)).toBe('Connect');
+    expect(action(hub('active'))).toBe('Manage');
+    expect(action(hub('active', false))).toBe('Manage');
+    expect(action(hub('needs_key'))).toBe('Manage');
+    expect(action(hub('off'))).toBe('Manage');
+    expect(rowAction(apiStatus({ keys: 0, webhooks: 0 }), true)).toBe('Connect');
+    expect(rowAction(apiStatus({ keys: 1, webhooks: 0 }), true)).toBe('Manage');
+    // A status that couldn't be read: its panel says so, and there is nothing to connect from it.
+    expect(action(undefined)).toBe('View');
+    expect(rowAction(assistantStatus(null, 'claude'), true)).toBe('View');
+    expect(rowAction(apiStatus(null), true)).toBe('View');
+    // Someone who can't change the tool (a CRM, for a partner manager): View, whatever its status.
+    for (const connection of [null, hub('active'), hub('active', false), hub('needs_key'), hub('off'), undefined]) expect(action(connection, false)).toBe('View');
   });
 
   it('marks step 1 done only at the level the skill needs', () => {

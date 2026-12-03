@@ -13,7 +13,7 @@ import { CrmSheet } from './crm-sheet';
 import type { LogoName } from './integration-logo';
 import { IntegrationRow } from './integration-row';
 import {
-  apiStatus, assistantStatus, builtInRows, crmRowStatus, hashTarget, throughTools, type AssistantId, type RowId, type RowStatus, type ToolId,
+  apiStatus, assistantStatus, builtInRows, crmRowStatus, hashTarget, rowAction, throughTools, type AssistantId, type RowId, type RowStatus, type ToolId,
 } from './integrations-model';
 import { ThroughSheet } from './through-sheet';
 
@@ -32,7 +32,7 @@ interface Section { id: 'built-in' | 'assistants' | 'in-desk' | 'through'; title
 
 // [builder's call] Always on in the brand tone, as Connected, for every built-in row, Test storage too (the plan names
 // the tone for Always on, not for test storage). Costs if wrong: a test account sees a green chip for memory storage.
-const ALWAYS_ON: RowStatus = { text: COPY.INTEGRATION_ALWAYS_ON, tone: 'brand' };
+const ALWAYS_ON: RowStatus = { kind: 'on', text: COPY.INTEGRATION_ALWAYS_ON, tone: 'brand' };
 const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'another-assistant'];
 
 /** The storage row, named and worded by where the work lives. */
@@ -43,14 +43,6 @@ const STORAGE_ROW: Record<StorageKind, { name: string; text: string; logo: LogoN
 };
 
 const TOOL_LOGO: Record<ToolId, LogoName> = { granola: 'granola', orbit: 'orbit', 'web-search': 'web', 'another-crm': 'crm' };
-
-/**
- * The statuses with nothing to manage yet: the row offers Connect. Anything else (connected, half set up, off, a count) is
- * Manage. [builder's call] Told apart by the status's text, the model's own words, rather than a kind beside it in the
- * model. Costs if wrong: a status reworded in the copy but not here would offer Manage where Connect fits.
- */
-const NOTHING_YET: readonly string[] = [COPY.INTEGRATION_NOT_CONNECTED, COPY.INTEGRATION_NOT_SET_UP, COPY.INTEGRATION_UNAVAILABLE];
-const connectOrManage = (status: RowStatus): string => (NOTHING_YET.includes(status.text) ? COPY.INTEGRATION_CONNECT : COPY.INTEGRATION_MANAGE);
 
 /** The page's sections and their rows, from what the server read. */
 function sectionsOf({ storage, googleSignIn, agents, crm }: IntegrationsViewProps): Section[] {
@@ -68,17 +60,19 @@ function sectionsOf({ storage, googleSignIn, agents, crm }: IntegrationsViewProp
       rows: ASSISTANT_IDS.map((id): Row => {
         const status = assistantStatus(agents?.agents ?? null, id);
         const { name, logo, text } = ASSISTANTS[id];
-        return { id, logo, name, text, status, action: connectOrManage(status) };
+        return { id, logo, name, text, status, action: rowAction(status, true) };
       }),
     },
     {
       id: 'in-desk', title: COPY.INTEGRATIONS_IN_DESK, line: COPY.INTEGRATIONS_IN_DESK_LINE,
       rows: [
+        // The CRM is the company's: only an admin changes it, so everyone else gets View. An assistant, and Webhooks and
+        // API, are each person's own.
         ...(['twenty', 'hubspot'] as const).map((kind): Row => {
           const status = crmRowStatus(crm.connection, kind);
-          return { id: kind, logo: kind, name: CRM_NAMES[kind], text: COPY.INTEGRATION_CRM_TEXT, status, action: connectOrManage(status) };
+          return { id: kind, logo: kind, name: CRM_NAMES[kind], text: COPY.INTEGRATION_CRM_TEXT, status, action: rowAction(status, crm.admin) };
         }),
-        { id: 'api', logo: 'webhook', name: COPY.INTEGRATION_API, text: COPY.INTEGRATION_API_TEXT, status: api, action: connectOrManage(api) },
+        { id: 'api', logo: 'webhook', name: COPY.INTEGRATION_API, text: COPY.INTEGRATION_API_TEXT, status: api, action: rowAction(api, true) },
       ],
     },
     {
