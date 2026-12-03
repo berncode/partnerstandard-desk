@@ -1,7 +1,7 @@
-import { Bot, BriefcaseBusiness, Database, FlaskConical, Globe, NotebookPen, Webhook, type LucideIcon } from 'lucide-react';
+import { Bot, BriefcaseBusiness, Database, FlaskConical, Globe, Webhook, type LucideIcon } from 'lucide-react';
 
 export type LogoName =
-  | 'google' | 'googledrive' | 'claude' | 'openai' | 'hubspot' | 'twenty' | 'granola' | 'orbit'
+  | 'google' | 'googledrive' | 'claude' | 'openai' | 'gemini' | 'grok' | 'grokbot' | 'hubspot' | 'twenty' | 'granola' | 'orbit'
   | 'database' | 'test' | 'assistant' | 'crm' | 'web' | 'webhook';
 
 /** Logos that are files in `public/logos/` (sources in its README). */
@@ -10,15 +10,17 @@ export const FILE_LOGOS: Partial<Record<LogoName, string>> = {
   googledrive: 'googledrive.svg',
   claude: 'claude.svg',
   openai: 'openai.svg',
+  gemini: 'googlegemini.svg',
+  grok: 'grok.png',
+  grokbot: 'grokbot.png',
   hubspot: 'hubspot.svg',
   twenty: 'twenty.svg',
+  granola: 'granola.png',
   orbit: 'orbit.png',
 };
 
-// [builder's call] Granola publishes no logo file with clear terms, so it gets an icon. If the owner
-// gets a file from Granola, add it to FILE_LOGOS and drop this line. Costs: a generic icon until then.
+/** The rest draw an app icon: they are kinds of tools, not companies. */
 const ICONS: Partial<Record<LogoName, LucideIcon>> = {
-  granola: NotebookPen,
   database: Database,
   test: FlaskConical,
   assistant: Bot,
@@ -39,8 +41,9 @@ export function IntegrationLogo({ logo }: { logo: LogoName }) {
     <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-white">
       {file ? (
         // A tiny static file: next/image gains nothing here.
+        // Rounded a little, so an app icon drawn as a square (Granola, Grok Bot) sits in the tile like the others.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/logos/${file}`} alt="" width={20} height={20} />
+        <img src={`/logos/${file}`} alt="" width={20} height={20} className="rounded-[4px]" />
       ) : Icon ? (
         <Icon className="size-4 text-neutral-700" aria-hidden />
       ) : null}
