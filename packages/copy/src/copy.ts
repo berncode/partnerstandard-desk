@@ -204,6 +204,73 @@ export const COPY = {
   INTEGRATION_ONE_CRM: (crm: string) => `PartnerStandard Desk connects one CRM at a time. ${crm} is connected now.`,
   /** Integrations: opens a tool's panel. */
   INTEGRATION_OPEN: (name: string) => `Open ${name}`,
+  // The Integrations page (design issue 31, approved 2026-12-03).
+  NAV_INTEGRATIONS: 'Integrations',
+  INTEGRATIONS_TITLE: 'Integrations',
+  INTEGRATIONS_SUBTITLE: 'Tools that work with PartnerStandard Desk',
+  INTEGRATIONS_BUILT_IN: 'Built in',
+  INTEGRATIONS_BUILT_IN_LINE: 'Always on. Nothing to set up.',
+  INTEGRATIONS_ASSISTANTS: 'AI assistants',
+  INTEGRATIONS_ASSISTANTS_LINE: 'Add Desk to your assistant, and it works in Desk for you.',
+  INTEGRATIONS_IN_DESK: 'Connect in Desk',
+  INTEGRATIONS_IN_DESK_LINE: 'Set these up here.',
+  INTEGRATIONS_THROUGH: 'Through your AI assistant',
+  INTEGRATIONS_THROUGH_LINE: 'Connect the tool to the same assistant as Desk, whichever you use. A Desk skill tells it what to do.',
+  // Statuses and buttons
+  INTEGRATION_ALWAYS_ON: 'Always on',
+  INTEGRATION_CONNECTED: 'Connected',
+  INTEGRATION_NOT_CONNECTED: 'Not connected',
+  INTEGRATION_FINISH: 'Finish setting up',
+  INTEGRATION_NEW_KEY: 'Needs a new key',
+  INTEGRATION_TURNED_OFF: 'Turned off',
+  INTEGRATION_NOT_SET_UP: 'Not set up',
+  INTEGRATION_UNAVAILABLE: 'Can’t be read now',
+  INTEGRATION_API_COUNT: (keys: number, webhooks: number) => [keys && `${keys} ${keys === 1 ? 'key' : 'keys'}`, webhooks && `${webhooks} ${webhooks === 1 ? 'webhook' : 'webhooks'}`].filter(Boolean).join(', '),
+  INTEGRATION_VIEW: 'View',
+  INTEGRATION_CONNECT: 'Connect',
+  INTEGRATION_MANAGE: 'Manage',
+  INTEGRATION_SET_UP: 'Set up',
+  /** A row's button, named with its tool for screen readers: "Connect Twenty". */
+  INTEGRATION_ACTION_NAMED: (action: string, tool: string) => `${action} ${tool}`,
+  // Built in
+  INTEGRATION_GOOGLE_SIGN_IN: 'Google sign-in',
+  INTEGRATION_GOOGLE_SIGN_IN_TEXT: 'One Google sign-in for all PartnerStandard tools.',
+  INTEGRATION_GOOGLE_SIGN_IN_INTRO: 'All PartnerStandard tools share this sign-in. There is nothing to set up.',
+  INTEGRATION_GOOGLE_DRIVE: 'Google Drive',
+  INTEGRATION_GOOGLE_DRIVE_TEXT: 'Your partners, plans and cases are saved as files in your own Drive.',
+  INTEGRATION_DATABASE: 'Your company’s database',
+  INTEGRATION_DATABASE_TEXT: 'Your partners, plans and cases are saved in your company’s own database, on this server.',
+  INTEGRATION_TEST_STORAGE: 'Test storage',
+  // AI assistants
+  INTEGRATION_ASSISTANT_TEXT: (assistant: string) => `Work in Desk from ${assistant}.`,
+  INTEGRATION_ANOTHER_ASSISTANT: 'Another assistant',
+  INTEGRATION_ANOTHER_ASSISTANT_TEXT: 'Any AI assistant that takes a connector by its address.',
+  INTEGRATION_ASSISTANT_INTRO: (assistant: string) => `Add PartnerStandard Desk to ${assistant} as a connector. Then ask in your own words, and it works in Desk in your name.`,
+  INTEGRATION_YOUR_ASSISTANT: 'your assistant',
+  INTEGRATION_STEP_COPY: 'Copy the connector address above.',
+  /** [builder's call] The menu words follow Anthropic's help page "Get started with custom connectors using remote MCP" (support.claude.com/en/articles/11175166), read 2026-12-03: Customize, Connectors, then + Add, Add custom connector. Costs if wrong: this one step, until the owner's live check. */
+  INTEGRATION_STEP_ADD_CLAUDE: 'In Claude, open Customize, then Connectors, and add a custom connector with this address.',
+  /** [builder's call] The menu words follow OpenAI's help page "Connecting custom MCP servers in ChatGPT" (help.openai.com/en/articles/12584461), read 2026-12-03: Plugins, the plus button, then Add custom MCP server (Business and Enterprise plans). Costs if wrong: this one step, until the owner's live check. */
+  INTEGRATION_STEP_ADD_CHATGPT: 'In ChatGPT, open Plugins, then add a custom MCP server with this address.',
+  INTEGRATION_STEP_ADD_OTHER: 'In your assistant, add a connector with this address. Some call it an MCP server.',
+  INTEGRATION_STEP_ALLOW: 'A PartnerStandard Desk page opens. Pick what it may do, then click Allow.',
+  INTEGRATION_SKILLS_CLAUDE: 'The Desk skills come with the connection. Claude loads them on its own.',
+  INTEGRATION_SKILLS_OTHER: 'The Desk skills come with the connection. Your assistant may show them as prompts.',
+  // Connect in Desk
+  INTEGRATION_CRM_TEXT: 'Desk reads the deals you work on with partners.',
+  INTEGRATION_API: 'Webhooks and API',
+  INTEGRATION_API_TEXT: 'Send Desk’s events to n8n, Zapier or Make, or connect your own code.',
+  // Through your AI assistant
+  INTEGRATION_YOUR_ASSISTANT_PILL: 'Your assistant',
+  INTEGRATION_STEP_DESK: 'Add Desk to your AI assistant.',
+  INTEGRATION_STEP_DESK_HOW: 'See AI assistants on this page.',
+  INTEGRATION_STEP_DESK_DONE: (assistant: string) => `Done: Desk is in ${assistant}.`,
+  INTEGRATION_STEP_DESK_LOW: (level: string) => `This needs the level ${level}: remove Desk in your assistant, add it again and pick that level.`,
+  INTEGRATION_STEP_TOOL: (tool: string) => `Add ${tool} to the same assistant.`,
+  INTEGRATION_STEP_TOOL_HINT: 'In its settings, under connectors.',
+  INTEGRATION_THEN_ASK: 'Then ask your assistant',
+  INTEGRATION_COPY_PROMPT: 'Copy prompt',
+  INTEGRATION_SKILL: (title: string) => `Desk skill: ${title}`,
   CRM_LOADING: (crm: string) => `Looking at ${crm}…`,
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
@@ -3092,6 +3159,8 @@ export type Copy = { readonly [K in keyof typeof COPY]: Text<(typeof COPY)[K]> }
  * where the work is in the company's own database. Every other text is the same on both editions.
  */
 export const DATABASE_COPY = {
+  INTEGRATION_GOOGLE_SIGN_IN_TEXT: 'Sign in with your Google account.',
+  INTEGRATION_GOOGLE_SIGN_IN_INTRO: 'Your company turned on Google sign-in for this server. There is nothing to set up.',
   CASE_NOT_LISTED: 'This case is no longer in PartnerStandard Desk. If it went to the trash, an admin can restore it later.',
   MAP_NOT_LISTED: 'This MAP is no longer in PartnerStandard Desk. If it went to the trash, an admin can restore it later.',
   SIGN_IN_TEXT: 'Your partner work lives in your company’s own database, on its own server.',
@@ -3130,6 +3199,45 @@ export const DATABASE_COPY = {
 } satisfies Partial<Copy>;
 
 /** COPY with the company server's texts, made once. */
+/**
+ * The tools that work through the person's own AI assistant (Integrations page, design issue 31). `skill` is the name of a
+ * Desk skill in `AGENT_SKILLS` (@partner-desk/method), which holds what the assistant does; the rest is the page's words.
+ */
+export const INTEGRATION_TOOLS = [
+  {
+    id: 'granola', name: 'Granola', skill: 'map-after-meeting',
+    text: 'Update a partner’s Mutual Action Plan from your meeting notes.',
+    intro: 'Your assistant reads your Granola notes and shows what they change in the partner’s MAP. It changes the plan after your yes.',
+    step: 'Add Granola to the same assistant.',
+    prompt: 'Update the MAP with Tallis Cloud from my Granola notes of today’s call.',
+    leaves: 'Nothing goes to Granola. Your assistant reads your notes there and sends Desk only the changes you said yes to.',
+  },
+  {
+    id: 'orbit', name: 'Orbit', skill: 'find-partners-with-orbit',
+    text: 'Find the partners you’re missing in a market, and add the ones you pick.',
+    intro: 'Your assistant asks Orbit which companies you’re missing and proposes the ones you pick. Each proposal waits for you in Desk.',
+    step: 'Add Orbit to the same assistant.',
+    prompt: 'Which partners am I missing in Germany? Ask Orbit.',
+    leaves: 'Orbit gets company names and websites only.',
+  },
+  {
+    id: 'web-search', name: 'Web search', skill: 'desk-check',
+    text: 'Research a new partner on the web and score the four Cs.',
+    intro: 'Your assistant researches the company on the web and suggests its four C scores, each with its sources.',
+    step: 'Turn on web search in your assistant.',
+    prompt: 'Do a desk check on Brightwater.',
+    leaves: 'Your assistant searches for the company’s name and website.',
+  },
+  {
+    id: 'another-crm', name: 'Another CRM', skill: 'bring-in-deals',
+    text: 'Bring in deals with partners from Salesforce, Pipedrive or Zoho.',
+    intro: 'Your assistant reads the deals in your CRM and proposes the new ones in Desk. You add the ones you want.',
+    step: 'Add your CRM to the same assistant.',
+    prompt: 'Bring in the deals with partners from Pipedrive that changed last week.',
+    leaves: 'Nothing goes to the CRM. Your assistant only reads it.',
+  },
+] as const;
+
 const DATABASE_WORDS: Copy = { ...COPY, ...DATABASE_COPY };
 
 /** The texts for where a person's work lives: the company server's for the database, COPY as it is everywhere else. */

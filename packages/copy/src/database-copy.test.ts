@@ -22,12 +22,21 @@ describe('copyFor (plan 13, task 12)', () => {
     expect(words.CASES_TRASH_HINT(1)).toBe('It can come back from the trash only with its partner type.');
   });
 
+  it('says a company server’s sign-in in its own words on the integrations page', () => {
+    const words = copyFor('database');
+    expect(words.INTEGRATION_GOOGLE_SIGN_IN_TEXT).toBe('Sign in with your Google account.');
+    expect(words.INTEGRATION_GOOGLE_SIGN_IN_INTRO).toBe('Your company turned on Google sign-in for this server. There is nothing to set up.');
+    expect(COPY.INTEGRATION_GOOGLE_SIGN_IN_TEXT).toBe('One Google sign-in for all PartnerStandard tools.');
+  });
+
   it('only replaces texts COPY has, and never says Google, Drive or Sheets, nor uses an em dash', () => {
     for (const [key, value] of Object.entries(DATABASE_COPY)) {
       expect(Object.hasOwn(COPY, key)).toBe(true);
       // A function text is tried with one and with many, so both its branches are read.
       const texts = typeof value === 'function' ? [1, 2, 'Acme'].map((arg) => (value as (a: unknown) => string)(arg)) : [value];
-      for (const text of texts) expect(text, key).not.toMatch(/Google|Drive|Sheets|—/);
+      // Sign-in is Google's even on a company server (a company can turn it on), so its two texts may say Google; storage words never do.
+      const signIn = key.startsWith('INTEGRATION_GOOGLE_SIGN_IN');
+      for (const text of texts) expect(text, key).not.toMatch(signIn ? /Drive|Sheets|—/ : /Google|Drive|Sheets|—/);
     }
   });
 });

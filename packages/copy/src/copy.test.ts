@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
+import { AGENT_SKILLS, PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import * as words from './index';
-import { COPY, CRM_BIN_WORDS, CRM_NAMES, crmUnreachable, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
+import { COPY, CRM_BIN_WORDS, INTEGRATION_TOOLS, CRM_NAMES, crmUnreachable, DEAL_BROUGHT_BY_LABELS, SOURCE_LABELS } from './index';
 
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -363,5 +363,25 @@ describe('a channel review’s seller line (final review C8)', () => {
       registered: 1, open: ['First call', 'Negotiation'], won: ['10 Oct 2026', '1 Sep 2026'], lost: ['15 Sep 2026'],
     });
     expect(sam.rest).toBe(' · registered 1 deal, owns 2 open deals (First call, Negotiation), owns 2 deals won, the last on 10 Oct 2026, owns 1 deal lost on 15 Sep 2026');
+  });
+});
+
+describe('the integrations page’s words (issue 31)', () => {
+  it('names an existing Desk skill for each tool that works through an assistant', () => {
+    const skills = new Set(AGENT_SKILLS.map((s) => s.name));
+    for (const tool of INTEGRATION_TOOLS) expect(skills.has(tool.skill), tool.id).toBe(true);
+    expect(INTEGRATION_TOOLS.map((t) => t.id)).toEqual(['granola', 'orbit', 'web-search', 'another-crm']);
+  });
+
+  it('names no company outside the repo’s examples in a tool’s prompt', () => {
+    const known = new Set(['Update', 'MAP', 'Tallis', 'Cloud', 'Granola', 'Which', 'Germany', 'Ask', 'Orbit', 'Do', 'Brightwater', 'Bring', 'Pipedrive']);
+    for (const tool of INTEGRATION_TOOLS) {
+      for (const word of tool.prompt.match(/\b[A-Z][A-Za-z]+/g) ?? []) expect(known.has(word), `${tool.id}: ${word}`).toBe(true);
+    }
+  });
+
+  it('counts keys and webhooks in the singular and the plural', () => {
+    expect(COPY.INTEGRATION_API_COUNT(1, 1)).toBe('1 key, 1 webhook');
+    expect(COPY.INTEGRATION_API_COUNT(0, 3)).toBe('3 webhooks');
   });
 });
