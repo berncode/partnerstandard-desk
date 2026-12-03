@@ -14,6 +14,8 @@ export const maxDuration = 60;
 /**
  * The settings page: Google only, inside the app frame. Where the work is stored, the CRM and the agents are on
  * Integrations (design issue 31); an old link to one of them goes on there before the panels stream in.
+ * [builder's call] `ForwardOldLinks` sits outside the Suspense, in the page's frame, so an old link goes on without
+ * waiting for the panels' reads. Costs if wrong: little; inside, the same forward would come only after those reads.
  */
 export default function SettingsPage() {
   return (
