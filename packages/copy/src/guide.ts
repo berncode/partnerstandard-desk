@@ -28,7 +28,7 @@ export const GUIDE_PLACES = {
 /** A name as the app shows it, marked for the guide's renderer (bold) and for the test that it is the app's. */
 export const ui = (label: string): string => `**${label}**`;
 
-export const GUIDE_DIAGRAM_IDS = ['journey', 'account', 'marketsFeedProgram', 'mapOverTime', 'howItEnds', 'agentsMap', 'proposalPath'] as const;
+export const GUIDE_DIAGRAM_IDS = ['journey', 'account', 'marketsFeedProgram', 'mapOverTime', 'howItEnds', 'agentsMap', 'proposalPath', 'withOrWithoutCrm'] as const;
 /** The pictures wider than a phone: each scrolls sideways inside its own frame, never the page. */
 export const GUIDE_WIDE_DIAGRAMS: readonly GuideDiagramId[] = ['agentsMap', 'proposalPath'];
 export type GuideDiagramId = (typeof GUIDE_DIAGRAM_IDS)[number];
@@ -467,6 +467,21 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE] },
       { page: '/deals', trail: [COPY.NAV_DEALS] },
     ],
+    // The two ways a deal lives, before the steps, in words and a picture (owner, 2026-12-03). How often the CRM is read
+    // is never said: the owner doesn't give the number. [builder's call] "the owner on your side" for the field Our
+    // owner, so it isn't taken for the partner's owner. Costs if wrong: a few words.
+    parts: [
+      {
+        heading: 'With or without a CRM',
+        lines: [
+          `Without a CRM, the list lives here: you add deals with ${ui(COPY.ADD_DEAL)} or ${ui(COPY.DEALS_PASTE)}, and you change every field here.`,
+          'With Twenty or HubSpot connected, the CRM is the deals’ home. A deal there that names a partner soon shows up here. '
+            + 'Its customer, the customer’s website, name, value, stage, won or lost, close date and the owner on your side change in the CRM only. '
+            + 'You set who brought it, who leads, the partner’s owner and the next step here.',
+        ],
+        diagram: 'withOrWithoutCrm',
+      },
+    ],
     steps: [
       `Open the partner type of a signed partner. On the ${ui(COPY.NAV_DEALS)} tab, under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`,
       `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
@@ -491,7 +506,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
       `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
       `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
-      'PartnerStandard Desk works without a CRM. Connected to Twenty or HubSpot, the deals there that name a partner fill this list every 15 minutes, and what the CRM holds is read only here: change it in the CRM. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
       `Connected to Twenty or HubSpot, ${ui(COPY.REMOVE)} on a deal from the CRM asks each time: delete it in the CRM too, which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.`,
       // [builder's call] The plan's line names no button; the panel asks the CRM only after Look up (Task 7's review I1),
       // so the line says to press it first. The panel's title and button name the CRM connected; here they say the CRM,
@@ -849,6 +863,12 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
     answer: 'All PartnerStandard tools share one Google sign-in, and PartnerStandard Desk never takes it away, so the other tools keep working. '
       + `To remove that access, use ${ui(COPY.GOOGLE_CONNECTIONS_LINK)}, linked in ${ui(COPY.NAV_SETTINGS)}. That signs you out of the other PartnerStandard tools too.`,
   },
+  {
+    question: 'Do I need a CRM?',
+    answer: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
+  },
 ];
 
 /**
@@ -1016,6 +1036,30 @@ export const GUIDE_DIAGRAMS: Record<GuideDiagramId, { alt: string; labels: Recor
       expansion: S.expansion,
       markExited: COPY.MARK_EXITED,
       exit: S.exit,
+    },
+  },
+  withOrWithoutCrm: {
+    alt: `Two ways to keep the deals. Without a CRM, new deals start in PartnerStandard Desk, with ${COPY.ADD_DEAL} or ${COPY.DEALS_PASTE}, and you change every field there. `
+      + 'With Twenty or HubSpot, new deals start in the CRM and show up in PartnerStandard Desk. '
+      + `${COPY.REGISTRATION_ACCEPT} on a partner’s registration creates the deal in the CRM, or links it to one there. `
+      + 'The fields the CRM holds, like the customer, value, stage and close date, change in the CRM and are read only in PartnerStandard Desk. '
+      + 'You set who brought the deal, who leads, the partner’s owner and the next step in PartnerStandard Desk.',
+    labels: {
+      without: 'Without a CRM',
+      with: 'With Twenty or HubSpot',
+      desk: 'PartnerStandard Desk',
+      deskStarts: `New deals start here: ${COPY.ADD_DEAL} or ${COPY.DEALS_PASTE}`,
+      deskAll: 'You change every field here',
+      crm: 'Twenty or HubSpot',
+      crmStarts: 'New deals start here',
+      crmFields1: 'Change customer, value,',
+      crmFields2: 'stage, close date here',
+      deals: 'Deals',
+      accept: COPY.REGISTRATION_ACCEPT,
+      deskShown: 'CRM’s fields: read only',
+      deskYours1: 'Yours here: brought by,',
+      deskYours2: 'lead, partner’s owner,',
+      deskYours3: 'next step',
     },
   },
 };
