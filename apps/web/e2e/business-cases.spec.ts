@@ -59,7 +59,7 @@ test('the sidebar has Business cases after Partners in Operations, and the empty
   await signInWithSample(page, 'Case Starter', {});
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Integrations', 'Settings']);
   await sidebar.getByRole('link', { name: 'Business cases', exact: true }).click();
   await expect(page).toHaveURL(/\/business-cases$/);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Business cases' })).toBeVisible();

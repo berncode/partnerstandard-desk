@@ -15,11 +15,11 @@ test('the sidebar has Programs in Strategy and Company facts at the bottom; the 
   await signIn(page, 'Program Lister', '/partners');
   const sidebar = page.getByRole('complementary');
   const links = sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['This week', 'Partners', 'Business cases', 'Mutual Action Plans', 'Deals', 'Business reviews', 'How it works', 'Call guide', 'Company facts', 'Integrations', 'Settings']);
   await page.waitForLoadState('networkidle');
   await sidebar.getByRole('group', { name: 'Part of the app' }).getByRole('button', { name: 'Strategy' }).click();
   await expect(page).toHaveURL(/\/overview$/);
-  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'Operating models', 'How it works', 'Call guide', 'Company facts', 'Settings']);
+  await expect(links).toHaveText(['Overview', 'Markets', 'Programs', 'Operating models', 'How it works', 'Call guide', 'Company facts', 'Integrations', 'Settings']);
 
   await sidebar.getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page).toHaveURL(/\/programs$/);
