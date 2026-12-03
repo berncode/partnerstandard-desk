@@ -116,10 +116,10 @@ describe('CrmProblems', () => {
     expect(screen.queryByText(/Lost deal/)).toBeNull();
   });
 
-  it('links a stage problem to the stage match and a partner problem to the partner match in Settings', () => {
+  it('links a stage problem to the stage match and a partner problem to the partner match on Integrations', () => {
     show([problem('stage', 'X', 'A', 'c1'), problem('partner', 'y', 'B', 'c2')]);
-    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_STAGES })).toHaveAttribute('href', '/settings#crm');
-    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_PARTNERS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_STAGES })).toHaveAttribute('href', '/integrations#crm');
+    expect(screen.getByRole('link', { name: COPY.CRM_MATCH_PARTNERS })).toHaveAttribute('href', '/integrations#crm');
   });
 
   it('offers the account’s partner types for a type problem, the active ones first, and nobody else’s', () => {

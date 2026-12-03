@@ -22,6 +22,11 @@ describe('copyFor (plan 13, task 12)', () => {
     expect(words.CASES_TRASH_HINT(1)).toBe('It can come back from the trash only with its partner type.');
   });
 
+  it('gives Settings one intro on both editions: it names no storage (design issue 31)', () => {
+    expect(Object.hasOwn(DATABASE_COPY, 'SETTINGS_INTRO')).toBe(false);
+    expect(copyFor('database').SETTINGS_INTRO).toBe(COPY.SETTINGS_INTRO);
+  });
+
   it('says a company server’s sign-in in its own words on the integrations page', () => {
     const words = copyFor('database');
     expect(words.INTEGRATION_GOOGLE_SIGN_IN_TEXT).toBe('Sign in with your Google account.');

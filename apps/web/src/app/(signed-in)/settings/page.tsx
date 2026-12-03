@@ -1,6 +1,7 @@
 import { COPY } from '@partner-desk/copy';
 import { Settings as SettingsIcon } from 'lucide-react';
 import { Suspense } from 'react';
+import { ForwardOldLinks } from './forward-old-links';
 import { SettingsSections } from './settings-sections';
 import { StackLoading } from '@/ui/loading';
 import { PageHeader } from '@/ui/page-header';
@@ -10,10 +11,14 @@ export const metadata = { title: COPY.SETTINGS_TITLE };
 // The company name and the timezone are saved through server actions on this page (Recruitment's rule for every page that saves).
 export const maxDuration = 60;
 
-/** The settings page: Google only, inside the app frame. */
+/**
+ * The settings page: Google only, inside the app frame. Where the work is stored, the CRM and the agents are on
+ * Integrations (design issue 31); an old link to one of them goes on there before the panels stream in.
+ */
 export default function SettingsPage() {
   return (
     <div>
+      <ForwardOldLinks />
       <PageHeader icon={<SettingsIcon className="h-3.5 w-3.5" />} title={COPY.SETTINGS_TITLE} />
       <div className="w-full max-w-3xl">
         <Suspense fallback={<StackLoading />}>

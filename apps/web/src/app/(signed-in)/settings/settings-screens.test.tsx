@@ -1,17 +1,33 @@
 // @vitest-environment jsdom
 import { COPY } from '@partner-desk/copy';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rename: vi.fn(), remove: vi.fn(), refresh: vi.fn(), zone: vi.fn(), emailType: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rename: vi.fn(), remove: vi.fn(), refresh: vi.fn(), zone: vi.fn(), emailType: vi.fn(),
+  session: { email: 'anna@example.test', storage: 'google' as 'google' | 'database' | 'memory', member: null, personId: 'u_anna', owner: { userId: 'u_anna' } },
+}));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
-  useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() }),
+  useRouter: () => ({ refresh: mocks.refresh, push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('../actions/company', () => ({ companyRename: mocks.rename, companyTimeZone: mocks.zone }));
 vi.mock('./actions', () => ({ deleteMyAccount: mocks.remove, setEmailType: mocks.emailType }));
 vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
+// Settings' own reads: an owner on hosted (no member, so no members, trash or version), from our own records only.
+vi.mock('@/server/runtime', () => ({
+  requireOwner: async () => ({ session: mocks.session, deps: {} }),
+  companyFor: async () => ({ companyId: 'c_1', name: 'Brightwater' }),
+  actorFor: () => ({ kind: 'owner', userId: 'u_anna' }),
+  emailPrefs: () => ({ listForHash: async () => [] }),
+  mailConfigured: () => true,
+  updateStatus: async () => null,
+}));
+vi.mock('@partner-desk/commands', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@partner-desk/commands')>()),
+  timeZoneSetting: async () => ({ ok: true, value: { timeZone: 'Europe/Berlin' } }),
+}));
 
 const { CompanyForm } = await import('./company-form');
 const { DeleteAccount } = await import('./delete-account');
@@ -20,8 +36,39 @@ const { TimeZoneForm } = await import('./time-zone-form');
 const { EmailPreferences } = await import('./email-prefs');
 const { StorageProvider } = await import('@/storage-context');
 const { copyFor } = await import('@partner-desk/copy');
+const { SettingsSections } = await import('./settings-sections');
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.session.storage = 'google';
+});
+
+describe('Settings’ sections (design issue 31)', () => {
+  it('keep the company, the timezone, the emails and Delete account; where the work is stored, the CRM and the agents are on Integrations', async () => {
+    render(await SettingsSections());
+    expect(screen.getByText(COPY.SETTINGS_INTRO)).toBeVisible();
+    for (const name of [COPY.SETTINGS_COMPANY, COPY.SETTINGS_TIME_ZONE, COPY.SETTINGS_EMAILS, COPY.SETTINGS_DELETE]) {
+      expect(screen.getByRole('region', { name })).toBeVisible();
+    }
+    expect(screen.queryByRole('region', { name: COPY.SETTINGS_STORAGE })).toBeNull();
+    expect(screen.queryByRole('region', { name: COPY.CRM_TITLE })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Agents and API' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
+    // Hosted: Delete account still says where Google's access is removed.
+    const remove = screen.getByRole('region', { name: COPY.SETTINGS_DELETE });
+    expect(within(remove).getByRole('link', { name: COPY.GOOGLE_CONNECTIONS_LINK })).toHaveAttribute('href', 'https://myaccount.google.com/connections');
+  });
+
+  it('say the same on a company server, with no Google line', async () => {
+    mocks.session.storage = 'database';
+    render(<StorageProvider storage="database">{await SettingsSections()}</StorageProvider>);
+    expect(screen.getByText(COPY.SETTINGS_INTRO)).toBeVisible();
+    expect(screen.queryByRole('region', { name: COPY.SETTINGS_STORAGE })).toBeNull();
+    expect(screen.queryByRole('region', { name: COPY.CRM_TITLE })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Agents and API' })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Google|Drive/);
+  });
+});
 
 describe('CompanyForm', () => {
   it('saves the cleaned name, says so, and refreshes so the sidebar shows it', async () => {

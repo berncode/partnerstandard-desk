@@ -14,8 +14,8 @@ export interface CrmPanelConnection {
 }
 
 /**
- * The connection for the CRM panel (Settings, admins): null before one is made. Our own records only, no call to the
- * CRM. Null with `ok: false` when it can't be read: the panel then says so, and the rest of Settings still shows.
+ * The connection for the CRM panels on Integrations: null before one is made. Our own records only, no call to the
+ * CRM. Null with `ok: false` when it can't be read: the panels then say so, and the rest of the page still shows.
  */
 export async function crmPanelData(deps: Deps, actor: Actor, companyId: string): Promise<{ ok: true; connection: CrmPanelConnection | null } | { ok: false }> {
   try {

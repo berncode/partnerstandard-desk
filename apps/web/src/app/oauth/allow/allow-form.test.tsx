@@ -10,7 +10,7 @@ describe('AllowForm', () => {
   it('names the app and the person, says it can be turned off, and picks Read only first', () => {
     render(<AllowForm appName="Claude" returnTo={{ kind: 'web', host: 'claude.ai' }} personName="Anna Keller" levels={['read', 'change']} oauthQuery={QUERY} answer={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Allow Claude to use PartnerStandard Desk?' })).toBeInTheDocument();
-    expect(screen.getByText('It acts in your name, Anna Keller, with your access. You can turn it off in Settings at any time.')).toBeInTheDocument();
+    expect(screen.getByText('It acts in your name, Anna Keller, with your access. You can turn it off in Integrations at any time.')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Read and change/ })).not.toBeChecked();
     expect(screen.getByText('It can see your partners, markets, programs, cases, MAPs, reviews, deals and deal registrations.')).toBeInTheDocument();

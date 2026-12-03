@@ -1,13 +1,9 @@
 import { addressHash, listInvites, listMembers, listTrash, timeZoneSetting } from '@partner-desk/commands';
 import { NOTIFICATION_TYPES } from '@partner-desk/core';
-import { COPY, copyFor } from '@partner-desk/copy';
+import { COPY } from '@partner-desk/copy';
 import { Suspense } from 'react';
 import { actorFor, companyFor, emailPrefs, mailConfigured, requireOwner, updateStatus } from '@/server/runtime';
-import { agentsPanelData } from '../integrations/agents-data';
-import { AgentsPanel, AgentsUnavailable } from '../integrations/agents-panel';
 import { CompanyForm } from './company-form';
-import { crmPanelData } from '../integrations/crm-data';
-import { CrmPanel } from '../integrations/crm-panel';
 import { DeleteAccount } from './delete-account';
 import { EmailPreferences } from './email-prefs';
 import { MembersPanel } from './members-panel';
@@ -16,7 +12,6 @@ import { TrashPanel } from './trash-panel';
 import { VersionPanel } from './version-panel';
 import { TimeZoneForm } from './time-zone-form';
 import { SettingsConnectionsLine } from './google-connections';
-import { Storage } from '../integrations/storage-panel';
 import { canReconnectGoogle } from '@/storage-kind';
 
 /** A company setting shown to a partner manager or a viewer: its value, and who changes it (plan 15). */
@@ -46,20 +41,21 @@ async function VersionSection() {
   );
 }
 
-/** Settings' panels, read for the signed-in person. Metadata only: no spreadsheet is read here. */
+/**
+ * Settings' panels, read for the signed-in person. Metadata only: no spreadsheet is read here. [builder's call] In a
+ * file of their own, not the page's: a page may export only what Next allows, and a test draws them. Costs if wrong:
+ * one more file.
+ */
 export async function SettingsSections() {
   const { session, deps } = await requireOwner('/settings');
-  const { name, companyId } = await companyFor(session);
+  const { name } = await companyFor(session);
   const actor = actorFor(session);
   const zone = await timeZoneSetting(deps, actor, {});
   const timeZone = zone.ok ? zone.value.timeZone : 'Europe/Berlin';
   const off = new Set((await emailPrefs().listForHash(addressHash(session.email))).map((p) => p.type));
-  const agents = await agentsPanelData(session, deps, actor, timeZone);
   // A company server's member (plan 15): the members, and the company's settings for its admins only.
   const role = session.member?.role;
   const admin = role === undefined || role === 'admin';
-  // The CRM connection, from our own records: for admins only; no call to the CRM here.
-  const crm = admin ? await crmPanelData(deps, actor, companyId) : null;
   const members = role ? await listMembers(deps, actor, {}) : null;
   const invites = role === 'admin' ? await listInvites(deps, actor, {}) : null;
   // A company server's trash, for its admins (plan 16). Hosted has none: Drive keeps its trash.
@@ -71,7 +67,7 @@ export async function SettingsSections() {
   const emailTypes = role === 'viewer' ? NOTIFICATION_TYPES.filter((type) => type === 'nudges') : NOTIFICATION_TYPES;
   return (
     <>
-      <p className="text-xs text-ink-3">{copyFor(session.storage).SETTINGS_INTRO}</p>
+      <p className="text-xs text-ink-3">{COPY.SETTINGS_INTRO}</p>
       <div className="mt-4 space-y-4">
         <Panel id="company" title={COPY.SETTINGS_COMPANY}>
           {admin ? <CompanyForm initial={name} /> : <AdminOnly value={name || COPY.COMPANY_UNNAMED} />}
@@ -88,15 +84,6 @@ export async function SettingsSections() {
         </Panel>
         <Panel id="emails" title={COPY.SETTINGS_EMAILS}>
           <EmailPreferences email={session.email} mailConfigured={mailConfigured()} initial={emailTypes.map((type) => ({ type, on: !off.has(type) }))} />
-        </Panel>
-        <Panel id="storage" title={COPY.SETTINGS_STORAGE}>
-          <Storage session={session} next="/settings" />
-        </Panel>
-        <Panel id="crm" title={COPY.CRM_TITLE}>
-          {!admin ? <CrmPanel admin={false} connection={null} kind="twenty" /> : crm?.ok ? <CrmPanel admin connection={crm.connection} kind={crm.connection?.kind ?? 'twenty'} /> : <p className="text-sm text-danger">{COPY.SETTINGS_WRONG}</p>}
-        </Panel>
-        <Panel id="agents" title={COPY.AGENTS_TITLE}>
-          {agents ? <AgentsPanel {...agents} /> : <AgentsUnavailable />}
         </Panel>
         {trash && (
           <Panel id="trash" title={COPY.TRASH_TITLE}>

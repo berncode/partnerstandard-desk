@@ -62,10 +62,10 @@ describe('CrmFreshness', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('connected but not matched: says to finish on Settings with a link there, and has no Read now', () => {
+  it('connected but not matched: says to finish on Integrations with a link there, and has no Read now', () => {
     const { read } = show({ matched: false, lastReadAt: null });
     expect(screen.getByText(COPY.CRM_FINISH('Twenty'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
     expect(screen.queryByText(/Stages and values come from/)).toBeNull();
     expect(read).not.toHaveBeenCalled();
@@ -99,10 +99,10 @@ describe('CrmFreshness', () => {
     expect(onRead).not.toHaveBeenCalled();
   });
 
-  it('a refused key shows the key line and a link to Settings in place of the time, and reads nothing', () => {
+  it('a refused key shows the key line and a link to Integrations in place of the time, and reads nothing', () => {
     const { read } = show({ status: 'needs_key', lastReadAt: null });
     expect(screen.getByText(COPY.CRM_KEY_REFUSED('Twenty'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.NAV_SETTINGS })).toHaveAttribute('href', '/settings#crm');
+    expect(screen.getByRole('link', { name: COPY.NAV_INTEGRATIONS })).toHaveAttribute('href', '/integrations#crm');
     expect(screen.queryByText(/Stages and values come from/)).toBeNull();
     expect(screen.queryByRole('button', { name: COPY.CRM_READ_NOW })).toBeNull();
     expect(read).not.toHaveBeenCalled();

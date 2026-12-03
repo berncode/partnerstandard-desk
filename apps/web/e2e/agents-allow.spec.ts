@@ -61,7 +61,7 @@ test('a registered client reaches the allow page, which names where it sends you
   await expect(page.getByText('After you allow it, you go back to 127.0.0.1:5173.')).toBeVisible();
   await expect(page.getByText('127.0.0.1:5173', { exact: true })).toBeVisible();
   await expect(page.getByText('/callback')).toHaveCount(0);
-  await expect(page.getByText('It acts in your name, Anna, with your access. You can turn it off in Settings at any time.')).toBeVisible();
+  await expect(page.getByText('It acts in your name, Anna, with your access. You can turn it off in Integrations at any time.')).toBeVisible();
   await expect(page.getByRole('radio', { name: /Read only/ })).toBeChecked();
   // The app asked for two levels: no third.
   await expect(page.getByRole('radio')).toHaveCount(2);
@@ -130,9 +130,10 @@ test('allow at the third level and the connector lists the propose tools', async
   expect(tokens.scope.split(' ').sort()).toEqual(ALL_SCOPES.split(' ').sort());
   expect(await toolNames(request, tokens.access_token)).toEqual(expect.arrayContaining([...PROPOSE_TOOLS, 'list_proposals', 'log_call']));
 
-  // Settings names the level in words.
-  await page.goto('/settings');
-  const row = page.getByRole('region', { name: 'Agents and API' }).getByRole('listitem', { name: 'Claude Code (partner-desk)' });
+  // Claude's side panel on Integrations lists the app, with its level in words.
+  await page.goto('/integrations');
+  await page.getByRole('main').getByRole('button', { name: 'Manage Claude' }).click();
+  const row = page.getByRole('dialog', { name: 'Claude', exact: true }).getByRole('listitem', { name: 'Claude Code (partner-desk)' });
   await expect(row).toContainText('Read, change and propose');
 });
 

@@ -1,6 +1,7 @@
 'use server';
 
-// Settings, "Agents and API" (agents spec 4.5, 7.1): the signed-in person's own connected agents, API keys and webhooks.
+// Integrations, the assistants' and Webhooks and API's side panels (agents spec 4.5, 7.1): the signed-in person's own
+// connected agents, API keys and webhooks.
 // Keys and grants are account records, managed through their stores as Delete account does; webhooks go through the
 // commands. Every action acts for the signed-in person only, as an owner, and never touches the Google grant.
 import {

@@ -1,6 +1,6 @@
 'use server';
 
-// Settings, "CRM" (design-crm-connection, "Connecting"): the admin connects, sets up and matches the company's CRM.
+// A CRM's side panel on Integrations (design-crm-connection, "Connecting"): the admin connects, sets up and matches the company's CRM.
 // Each action acts for the signed-in person, on their own company only: the company id comes from the session, never
 // from the input. The key goes in once, on connect, and is never sent back.
 import {

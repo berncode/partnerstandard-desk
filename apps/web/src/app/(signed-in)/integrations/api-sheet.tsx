@@ -4,7 +4,7 @@ import { AgentsUnavailable, waitingFact, type AgentsPanelProps } from './agents-
 import { ApiKeys } from './api-keys-list';
 import { Webhooks } from './webhooks-list';
 
-/** Webhooks and API's side panel: the person's API keys and webhooks, as Settings drew them; one line when they couldn't be read. */
+/** Webhooks and API's side panel: the person's API keys and webhooks; one line when they couldn't be read. */
 export function ApiSheet({ agents }: { agents: AgentsPanelProps | null }) {
   if (!agents) return <AgentsUnavailable />;
   const { keys, webhooks, personName, timeZone, proposalsWaiting, makerKeys, keyLevels } = agents;

@@ -5,8 +5,9 @@ import { expect, test, type Page } from '@playwright/test';
 // Connecting Twenty end to end (connect a CRM, part 1, task 9), in both editions: connect a Twenty that runs in this
 // process (the platform's stateful fake, on 127.0.0.1), let Desk add the field Partner and the stage Lost, match the
 // stages and the one partner, read two deals on the Deals page, see a stage move on the job's next run, see the key
-// line when the key is refused, and see a deal in another currency as a problem. Both servers may call 127.0.0.1
-// (WEBHOOKS_ALLOW_PRIVATE on hosted, the company server's own edition). The words come from the app's own copy.
+// line when the key is refused, and see a deal in another currency as a problem. The CRM's panel is Twenty's side panel
+// on Integrations (design issue 31): the Deals page's link and an old Settings bookmark open it. Both servers may call
+// 127.0.0.1 (WEBHOOKS_ALLOW_PRIVATE on hosted, the company server's own edition). The words come from the app's own copy.
 
 const TWENTY = CRM_NAMES.twenty;
 const CRON = { authorization: 'Bearer e2e-cron-secret-0000000000' };
@@ -14,6 +15,8 @@ const CRON = { authorization: 'Bearer e2e-cron-secret-0000000000' };
 const SAMPLE = { litware: 4 } as const;
 
 const main = (page: Page) => page.getByRole('main');
+/** Twenty's side panel on Integrations. Exact: the Disconnect question's dialog names Twenty too. */
+const twentyPanel = (page: Page) => page.getByRole('dialog', { name: TWENTY, exact: true });
 
 async function seed<T>(page: Page, data: Record<string, unknown>): Promise<T> {
   const out = await page.request.post('/api/test-seed', { data });
@@ -63,9 +66,10 @@ test.describe('connecting Twenty', () => {
       stage: 'NEW', amount: { value: 5000, currency: 'USD' }, updatedAt: '2026-11-01T09:00:00.000Z',
     });
 
-    // Connect: the address of the fake and its key.
-    await page.goto('/settings');
-    const crm = page.getByRole('region', { name: COPY.CRM_TITLE, exact: true });
+    // Connect, on Integrations: the address of the fake and its key.
+    await page.goto('/integrations');
+    await main(page).getByRole('button', { name: COPY.INTEGRATION_ACTION_NAMED(COPY.INTEGRATION_CONNECT, TWENTY) }).click();
+    const crm = twentyPanel(page);
     await crm.getByLabel(COPY.CRM_ADDRESS_LABEL).fill(twenty.url);
     await crm.getByLabel(COPY.CRM_KEY_LABEL).fill(twenty.key);
     await crm.getByRole('button', { name: COPY.CRM_CONNECT }).click();
@@ -82,15 +86,18 @@ test.describe('connecting Twenty', () => {
     expect(opportunity.some((f) => f.name === 'partner')).toBe(true);
     expect(opportunity.find((f) => f.name === 'stage')!.options!.map((o) => o.value)).toContain('LOST');
 
-    // Connected, not matched yet: the Deals page says where to finish, with no Read now, and its link lands on the
-    // CRM panel of Settings, which looks at Twenty again and goes on with the match.
+    // Connected, not matched yet: the Deals page says where to finish, with no Read now, and its link, inside the app,
+    // opens Twenty's panel on Integrations, which looks at Twenty again and goes on with the match.
     await page.goto('/deals');
     await expect(main(page).getByText(COPY.CRM_FINISH(TWENTY))).toBeVisible();
     await expect(main(page).getByRole('button', { name: COPY.CRM_READ_NOW })).toHaveCount(0);
-    await main(page).getByRole('link', { name: COPY.NAV_SETTINGS }).click();
-    await expect(page).toHaveURL(/\/settings#crm$/);
+    await main(page).getByRole('link', { name: COPY.NAV_INTEGRATIONS, exact: true }).click();
+    await expect(page).toHaveURL(/\/integrations#crm$/);
     await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
-    await expect(page.locator('section#crm')).toBeInViewport();
+    // An old bookmark to Settings' CRM panel opens the same panel on Integrations.
+    await page.goto('/settings#crm');
+    await expect(page).toHaveURL(/\/integrations#crm$/);
+    await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
 
     // Match the stages with the proposals (every stage of Twenty is proposed), then the one partner.
     for (const stage of ['New', 'Screening', 'Meeting', 'Proposal', 'Customer', 'Lost']) {
@@ -130,12 +137,12 @@ test.describe('connecting Twenty', () => {
     await expect(main(page).getByText(COPY.CRM_HELD(TWENTY)).first()).toBeVisible();
     await expect(main(page).getByRole('button', { name: COPY.ADD_DEAL })).toHaveCount(0);
 
-    // The key is revoked in Twenty: the next run finds it refused, and Settings says so.
+    // The key is revoked in Twenty: the next run finds it refused, and Twenty's panel on Integrations says so.
     await twenty.revokeKey();
     const refused = await tick(page, new Date(Date.now() + 32 * 60_000));
     expect(refused.crmFailed).toBeGreaterThanOrEqual(1);
-    await page.goto('/settings');
-    await expect(page.getByRole('region', { name: COPY.CRM_TITLE, exact: true }).getByText(COPY.CRM_KEY_REFUSED(TWENTY))).toBeVisible();
+    await page.goto('/integrations#crm');
+    await expect(crm.getByText(COPY.CRM_KEY_REFUSED(TWENTY))).toBeVisible();
 
     // A new key, at the same address: the connection keeps its match, and the next run reads on from where it was.
     twenty.useKey('renewed-twenty-key-for-tests-0001');

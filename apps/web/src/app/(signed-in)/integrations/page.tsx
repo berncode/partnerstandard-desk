@@ -32,7 +32,7 @@ export default function IntegrationsPage() {
   );
 }
 
-/** What Settings read for its three connection panels, from our own records: no call to a CRM or an assistant here. */
+/** What the side panels start from, from our own records: no call to a CRM or an assistant here. */
 async function Integrations() {
   const { session, deps } = await requireOwner('/integrations');
   const { companyId } = await companyFor(session);

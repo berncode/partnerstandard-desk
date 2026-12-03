@@ -4,19 +4,31 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 import { appUrl } from './edition';
 
-// Settings, "Agents and API" (agents spec 4.5, 7.1): an API key made, used and turned off; a webhook to a receiver in
+// The agents and the API, once Settings' "Agents and API", now on Integrations (design issue 31; agents spec 4.5, 7.1):
+// the connector address in Claude's side panel; an API key made, used and turned off, and a webhook to a receiver in
 // this test (the e2e server allows a local http address: WEBHOOKS_ALLOW_PRIVATE in playwright.config.ts), checked
-// with the Standard Webhooks signature and the secret shown once.
+// with the Standard Webhooks signature and the secret shown once, in the side panel of Webhooks and API.
 
 async function signIn(page: Page, name: string) {
-  await page.goto(`/api/test-auth?name=${encodeURIComponent(name)}&next=/settings`);
-  await expect(page).toHaveURL(/\/settings$/);
+  await page.goto(`/api/test-auth?name=${encodeURIComponent(name)}&next=/integrations`);
+  await expect(page).toHaveURL(/\/integrations$/);
 }
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Agents and API' });
+const main = (page: Page) => page.getByRole('main');
+/** Webhooks and API's side panel. */
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Webhooks and API', exact: true });
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-/** Makes an API key in Settings (Read only unless a level's label is given) and answers it, read from the dialog that shows it once. */
+/** Opens Webhooks and API's side panel from its row: Connect while there is no key or webhook yet, Manage after. */
+async function openApi(page: Page) {
+  await main(page).getByRole('button', { name: /^(Connect|Manage) Webhooks and API$/ }).click();
+  await expect(panel(page)).toBeVisible();
+}
+
+/**
+ * Makes an API key in Webhooks and API's panel (Read only unless a level's label is given) and answers it, read from the
+ * dialog that shows it once.
+ */
 async function createKey(page: Page, name: string, level?: string): Promise<string> {
   await panel(page).getByRole('button', { name: 'Create key' }).click();
   const dialog = page.getByRole('dialog', { name: 'Create key' });
@@ -33,7 +45,7 @@ async function createKey(page: Page, name: string, level?: string): Promise<stri
   return key;
 }
 
-/** Adds a webhook in Settings and answers its signing secret, read from the dialog that shows it once. */
+/** Adds a webhook in Webhooks and API's panel and answers its signing secret, read from the dialog that shows it once. */
 async function addWebhook(page: Page, url: string, event = 'A partner is signed'): Promise<string> {
   await panel(page).getByRole('button', { name: 'Add webhook' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add webhook' });
@@ -70,9 +82,15 @@ test('create a key, use it on /api/v1/partners, turn it off, the next call is 40
   await signIn(page, 'Key Maker');
   // A Partners file to read: a new test user has none until it is made.
   expect((await page.request.post('/api/test-seed', { data: { fixture: 'sample' } })).ok()).toBe(true);
+  // The connector address and the agents are each assistant's: Claude's panel shows them.
+  await main(page).getByRole('button', { name: 'Connect Claude' }).click();
+  const claude = page.getByRole('dialog', { name: 'Claude', exact: true });
+  await expect(claude.getByText('No agents connected yet.')).toBeVisible();
+  await expect(claude.getByText(`${appUrl()}/mcp`, { exact: true })).toBeVisible();
+  await claude.getByRole('button', { name: 'Close' }).click();
+  await expect(claude).toBeHidden();
+  await openApi(page);
   await expect(panel(page).getByText('No API keys yet.')).toBeVisible();
-  await expect(panel(page).getByText('No agents connected yet.')).toBeVisible();
-  await expect(panel(page).getByText(`${appUrl()}/mcp`, { exact: true })).toBeVisible();
 
   const key = await createKey(page, 'n8n e2e');
   const row = panel(page).getByRole('listitem', { name: 'n8n e2e' });
@@ -97,6 +115,7 @@ test('create a key, use it on /api/v1/partners, turn it off, the next call is 40
 
   // A reload agrees.
   await page.reload();
+  await openApi(page);
   await expect(panel(page).getByText('No API keys yet.')).toBeVisible();
 });
 
@@ -107,6 +126,7 @@ test('a key at "Read, change and propose": it proposes through the API, and its 
   const { accountIds } = (await seeded.json()) as { accountIds: string[] };
 
   // Three levels in the dialog, Read only first and picked.
+  await openApi(page);
   await panel(page).getByRole('button', { name: 'Create key' }).click();
   const dialog = page.getByRole('dialog', { name: 'Create key' });
   await expect(dialog.getByRole('radio')).toHaveCount(3);
@@ -128,6 +148,7 @@ test('a key at "Read, change and propose": it proposes through the API, and its 
   expect(made.status()).toBe(200);
 
   await page.reload();
+  await openApi(page);
   await expect(panel(page).getByRole('listitem', { name: 'Proposer e2e' })).toContainText('1 proposal waiting');
 });
 
@@ -135,6 +156,7 @@ test('add a webhook to the e2e receiver, Send test arrives signed', async ({ pag
   const { server, url, received } = await receiver();
   try {
     await signIn(page, 'Hook Maker');
+    await openApi(page);
     await expect(panel(page).getByText('No webhooks yet.')).toBeVisible();
     const secret = await addWebhook(page, url);
     expect(await page.content()).not.toContain(secret);
@@ -185,6 +207,7 @@ test('a failed delivery is sent again with the same webhook-id', async ({ page }
   const { server, url, received } = await receiver([500]);
   try {
     await signIn(page, 'Hook Again');
+    await openApi(page);
     const secret = await addWebhook(page, url);
     const row = panel(page).getByRole('listitem', { name: url });
     await row.getByRole('button', { name: `Send test to ${url}` }).click();
@@ -210,15 +233,19 @@ test('a failed delivery is sent again with the same webhook-id', async ({ page }
   }
 });
 
-test('the panel at 375 px has no sideways scroll', async ({ page }) => {
+test('the panel at 375 px fills the width and has no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, 'Narrow Screen With A Rather Long Name');
+  await openApi(page);
   await createKey(page, 'Make scenario for the narrow screen 0001');
   // A long address, never called: the receiver isn't needed to add it.
   await addWebhook(page, `http://127.0.0.1:9/hooks/${'a-very-long-path-segment-'.repeat(6)}end?with=query&and=more`, 'A review is coming up');
   await panel(page).getByRole('listitem').last().getByText('Last deliveries').click();
   await expect(panel(page)).toBeVisible();
+  expect((await panel(page).boundingBox())!.width).toBe(375);
   expect(await noSidewaysScroll(page)).toBe(true);
+  // Nor inside the panel: neither it, its header nor its body is wider than the screen.
+  expect(await panel(page).evaluate((el) => [el, ...Array.from(el.children)].every((n) => n.scrollWidth <= n.clientWidth))).toBe(true);
   // The dialogs fit too.
   await panel(page).getByRole('button', { name: 'Create key' }).click();
   await expect(page.getByRole('dialog', { name: 'Create key' })).toBeVisible();

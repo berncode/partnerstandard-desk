@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { RemoteOutcome } from '@/editor/remote';
+import { CRM_SETUP_HREF } from '@/integrations-links';
 import { Button } from '@/ui/button';
 import { timeIn } from '@/ui/dates';
 import type { DealsCrm } from './crm-info';
@@ -67,7 +68,7 @@ export function CrmFreshness({ crm, canRead, read, onRead }: {
     return (
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
         <span>{refused ? COPY.CRM_KEY_REFUSED(crm.name) : COPY.CRM_FINISH(crm.name)}</span>
-        <Link href="/settings#crm" className="font-medium text-ink-2 underline underline-offset-2">{COPY.NAV_SETTINGS}</Link>
+        <Link href={CRM_SETUP_HREF} className="font-medium text-ink-2 underline underline-offset-2">{COPY.NAV_INTEGRATIONS}</Link>
       </p>
     );
   }

@@ -1,9 +1,9 @@
 'use client';
 
-// Settings, "CRM" (design-crm-connection, "Connecting"; design-hubspot-connection for HubSpot): pick the CRM, connect,
-// preview what is added to it, match the pipelines (HubSpot), the stages and the partners, then a summary. Every call
-// goes through a server action; the key is typed once and never comes back. Every text names the CRM picked or
-// connected; HubSpot's own steps are drawn by crm-hubspot.tsx.
+// A CRM's side panel on Integrations (design-crm-connection, "Connecting"; design-hubspot-connection for HubSpot):
+// connect, preview what is added to it, match the pipelines (HubSpot), the stages and the partners, then a summary.
+// Every call goes through a server action; the key is typed once and never comes back. Every text names the CRM picked
+// or connected; HubSpot's own steps are drawn by crm-hubspot.tsx.
 import { COPY, CRM_NAMES, crmUnreachable, DEAL_STAGE_CHOICE_LABELS } from '@partner-desk/copy';
 import type { CrmCandidates, CrmFirstRead } from '@partner-desk/commands';
 import type { CrmChoice, CrmCompany, CrmKind, CrmPipeline, CrmSetup } from '@partner-desk/core';

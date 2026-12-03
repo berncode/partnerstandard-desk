@@ -97,7 +97,8 @@ interface HubSpotProperty {
 }
 
 const main = (page: Page) => page.getByRole('main');
-const crmPanel = (page: Page) => page.getByRole('region', { name: COPY.CRM_TITLE, exact: true });
+/** HubSpot's side panel on Integrations (design issue 31). Exact: a question's dialog may name HubSpot too. */
+const crmPanel = (page: Page) => page.getByRole('dialog', { name: HUBSPOT, exact: true });
 /** The owner's Deals page: the registrations that wait, and the list. */
 const waiting = (page: Page) => main(page).getByRole('list', { name: COPY.REGISTRATIONS_WAITING, exact: true }).getByRole('listitem');
 const listed = (page: Page, name: string) => main(page).getByRole('list', { name: COPY.DEALS_LIST, exact: true }).getByRole('listitem').filter({ hasText: name });
@@ -106,11 +107,11 @@ const dealRow = (page: Page, name: string) => main(page).getByRole('region', { n
 /** A stage's match on the CRM panel: named with its pipeline's name (two pipelines may share a stage's name). */
 const stageMatch = (crm: Locator, pipeline: string, stage: string) => crm.getByRole('combobox', { name: `${pipeline} ${stage}`, exact: true });
 
-/** Settings, CRM: pick HubSpot, paste the test server's Service Key, Connect. */
+/** Integrations: HubSpot's own row opens its side panel; paste the test server's Service Key, Connect. */
 async function connectHubSpot(page: Page, hubspot: FakeHubSpot): Promise<Locator> {
-  await page.goto('/settings');
+  await page.goto('/integrations');
+  await main(page).getByRole('button', { name: COPY.INTEGRATION_ACTION_NAMED(COPY.INTEGRATION_CONNECT, HUBSPOT) }).click();
   const crm = crmPanel(page);
-  await crm.getByRole('radio', { name: HUBSPOT, exact: true }).check();
   await crm.getByLabel(COPY.HUBSPOT_KEY_LABEL).fill(hubspot.key);
   await crm.getByRole('button', { name: COPY.CRM_CONNECT, exact: true }).click();
   return crm;

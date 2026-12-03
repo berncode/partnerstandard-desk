@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { ScrollToHash } from './scroll-to-hash';
 
 /**
- * One panel of Settings: a region named by its heading. The section carries `id`, so a link such as `/settings#crm`
- * (the Deals page's "Match the partners", the key line's Settings) lands on it (final review, C3), also when the panel
- * streams in after the link has landed (`ScrollToHash`); `scroll-mt` keeps its heading clear of the top of the window.
+ * One panel of Settings: a region named by its heading. The section carries `id`, so a link such as `/settings#members`
+ * lands on it (final review, C3), also when the panel streams in after the link has landed (`ScrollToHash`); `scroll-mt`
+ * keeps its heading clear of the top of the window. The CRM's, the storage's and the agents' links go to Integrations.
  */
 export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
