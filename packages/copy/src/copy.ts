@@ -251,6 +251,20 @@ export const COPY = {
   INTEGRATION_STEP_ADD_CLAUDE: 'In Claude, open Customize, then Connectors, and add a custom connector with this address.',
   /** [builder's call] The menu words follow OpenAI's help page "Connecting custom MCP servers in ChatGPT" (help.openai.com/en/articles/12584461), read 2026-12-03: Plugins, the plus button, then Add custom MCP server (Business and Enterprise plans). Costs if wrong: this one step, until the owner's live check. */
   INTEGRATION_STEP_ADD_CHATGPT: 'In ChatGPT, open Plugins, then add a custom MCP server with this address.',
+  /** [builder's call] The menu words follow Google's help page "Connect & manage custom apps for Gemini Apps" (support.google.com/gemini/answer/17209137), read 2026-12-03: gemini.google.com, Settings, Connected Apps, then Add a custom app under Custom apps. Desk registers the client itself, so no credentials. Costs if wrong: this one step's words. */
+  INTEGRATION_STEP_ADD_GEMINI: 'In Gemini on the web, open Settings, then Connected Apps, and add a custom app with this address.',
+  /** [builder's call] The menu words follow xAI's page "Connectors" (docs.grok.com/grok/connectors), read 2026-12-03: grok.com/connectors, New Connector, then Custom. Costs if wrong: this one step's words. */
+  INTEGRATION_STEP_ADD_GROK: 'In Grok, open Connectors, click New Connector, then Custom, and paste this address.',
+  /** [builder's call] The menu words follow xAI's page "Use the computer and apps" (docs.grok.com/grok-bot/computer-and-apps), read 2026-12-03: in the desktop app, Connect apps, Add a custom connector, Type Remote HTTPS, Server URL. Costs if wrong: this one step's words. */
+  INTEGRATION_STEP_ADD_GROK_BOT: 'In the Grok Bot desktop app, open Connect apps, then Add a custom connector. Give it a name, pick Remote HTTPS, paste this address and click Add plugin.',
+  /**
+   * Who may add Desk, where the assistant's maker limits it (the same help pages, read 2026-12-03). [builder's call] One
+   * line in the panel, under the steps, so nobody follows steps their plan doesn't offer. Costs if wrong: a line that ages
+   * when a maker changes its plans.
+   */
+  INTEGRATION_WHO_CHATGPT: 'ChatGPT takes Desk on Business, Enterprise and Edu. On Business, only an admin or owner can add it. On Pro, it can only read Desk.',
+  INTEGRATION_WHO_GEMINI: 'Gemini takes Desk only on a personal Google account, not a work or school one. You must be 18 or over and in the US, with Gemini History on, and use Gemini in English.',
+  INTEGRATION_WHO_GROK: 'On Grok Business and Enterprise, an admin adds Desk for the team first.',
   INTEGRATION_STEP_ADD_OTHER: 'In your assistant, add a connector with this address. Some call it an MCP server.',
   INTEGRATION_STEP_ALLOW: 'A PartnerStandard Desk page opens. Pick what it may do, then click Allow.',
   INTEGRATION_SKILLS_CLAUDE: 'The Desk skills come with the connection. Claude loads them on its own.',
