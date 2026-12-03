@@ -115,7 +115,7 @@ function Part({ part }: { part: GuidePart }) {
             <tbody className="divide-y divide-line border-t border-line">
               {table.rows.map((row, i) => (
                 <tr key={i}>
-                  {/* A row name of one word, such as a job name, stays on one line: it would break only at its hyphens. */}
+                  {/* A row name of one word, such as a skill name, stays on one line: it would break only at its hyphens. */}
                   {row.map((cell, j) => (j === 0
                     ? <th key={j} scope="row" className={cn('px-3 py-2 align-top font-medium text-ink', !cell.includes(' ') && 'whitespace-nowrap')}><GuideText text={cell} /></th>
                     : <td key={j} className="px-3 py-2 align-top text-ink-2"><GuideText text={cell} /></td>))}

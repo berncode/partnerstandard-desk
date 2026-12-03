@@ -1,4 +1,5 @@
-// The five ready-made jobs for an agent (spec 5.5). One text each: the MCP server offers it as a prompt, and as a skill.
+// The five ready-made skills for an agent (spec 5.5). One text each: the MCP server offers it as a skill, and as a prompt.
+// The word people read is "skill", not "job" (owner, 2026-12-03).
 // Method content, so it lives here with the method's own license. Tool names in the texts are the agent tools' names.
 
 export type SkillLevel = 'read' | 'change' | 'propose';
@@ -8,7 +9,7 @@ export interface AgentSkill {
   title: string;
   /** What it does and when to use it; at most 1,024 characters. */
   description: string;
-  /** What its main job needs. */
+  /** What its main task needs. */
   level: SkillLevel;
   /** Tools above `level` the text names for "if you can propose" only. */
   optionalTools: readonly string[];
@@ -17,10 +18,10 @@ export interface AgentSkill {
   body: string;
 }
 
-/** The sentence that says which level a job needs, for the levels above read. */
+/** The sentence that says which level a skill needs, for the levels above read. */
 function needs(level: 'change' | 'propose'): string {
   const name = level === 'change' ? 'Read and change' : 'Read, change and propose';
-  return `This job needs the level "${name}". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.`;
+  return `This skill needs the level "${name}". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.`;
 }
 
 export const AGENT_SKILLS: ReadonlyArray<AgentSkill> = [
@@ -33,7 +34,7 @@ export const AGENT_SKILLS: ReadonlyArray<AgentSkill> = [
     args: [],
     body: [
       '# Weekly review',
-      'This job only reads: change nothing and propose nothing.',
+      'This skill only reads: change nothing and propose nothing.',
       [
         '1. Read This week with `this_week`.',
         '2. List what needs the person, most urgent first, one line each with what to do next: business reviews coming up, partnerships that need attention, MAP activities due, deal registrations waiting for an answer, partners waiting in recruitment, signed partners with no activity, and how many proposals wait.',

@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_SKILLS, skillMarkdown } from './agent-skills';
 
 const NEEDS = {
-  change: 'This job needs the level "Read and change". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.',
-  propose: 'This job needs the level "Read, change and propose". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.',
+  change: 'This skill needs the level "Read and change". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.',
+  propose: 'This skill needs the level "Read, change and propose". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.',
 };
 
-describe('the five jobs', () => {
+describe('the five skills', () => {
   it('are these five, in this order', () => {
     expect(AGENT_SKILLS.map((s) => s.name)).toEqual([
       'weekly-review', 'after-discovery-call', 'prepare-business-review', 'bring-in-deals', 'find-partners-with-orbit',
@@ -36,7 +36,7 @@ describe('the five jobs', () => {
   it('say the level they need, except the review that only reads', () => {
     for (const s of AGENT_SKILLS) {
       if (s.level === 'read') {
-        expect(s.body).not.toContain('This job needs the level');
+        expect(s.body).not.toContain('This skill needs the level');
       } else {
         expect(s.body).toContain(NEEDS[s.level]);
       }
@@ -44,14 +44,14 @@ describe('the five jobs', () => {
     expect(AGENT_SKILLS.map((s) => s.level)).toEqual(['read', 'change', 'change', 'propose', 'propose']);
   });
 
-  it('the Orbit job keeps the two proposals lists apart and never starts an Expand', () => {
+  it('the Orbit skill keeps the two proposals lists apart and never starts an Expand', () => {
     const orbit = AGENT_SKILLS.find((s) => s.name === 'find-partners-with-orbit')!;
     expect(orbit.body).toContain('PartnerStandard Desk\'s `list_proposals`');
     expect(orbit.body).toContain('Never start an Expand');
     expect(orbit.body).toContain('Don\'t send Orbit the partners you read in PartnerStandard Desk');
   });
 
-  it('the deal and Orbit jobs keep a waiting proposal, the deals job stops with a connected CRM, the prep keeps what is filled', () => {
+  it('the deal and Orbit skills keep a waiting proposal, the deals skill stops with a connected CRM, the prep keeps what is filled', () => {
     const body = (name: string) => AGENT_SKILLS.find((s) => s.name === name)!.body;
     for (const name of ['bring-in-deals', 'find-partners-with-orbit']) expect(body(name)).toContain('If one of yours waits for this');
     expect(body('bring-in-deals')).toContain('`get_overview`');

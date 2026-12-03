@@ -13,7 +13,7 @@ export const MCP_SERVER_NAME = 'partner-desk';
 /** A prompt's arguments: all optional text (`AgentPrompt.args`). */
 const argsSchema = (args: readonly string[]) => z.object(Object.fromEntries(args.map((a) => [a, z.string().max(200).optional()])));
 
-/** `skills` is the catalog of the ready-made jobs; `null` serves everything else without them. */
+/** `skills` is the catalog of the ready-made skills; `null` serves everything else without them. */
 export function buildMcpServer(ctx: AgentContext, skills: SkillCatalog | null): McpServer {
   const server = new McpServer({ name: MCP_SERVER_NAME, version: packageJson.version }, { instructions: AGENT_INSTRUCTIONS });
 
