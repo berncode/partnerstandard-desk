@@ -15,7 +15,7 @@ vi.mock('@/app/sign-in/actions', () => ({ continueWithGoogle: vi.fn() }));
 
 const { CompanyForm } = await import('./company-form');
 const { DeleteAccount } = await import('./delete-account');
-const { Storage } = await import('./storage-panel');
+const { Storage } = await import('../integrations/storage-panel');
 const { TimeZoneForm } = await import('./time-zone-form');
 const { EmailPreferences } = await import('./email-prefs');
 const { StorageProvider } = await import('@/storage-context');

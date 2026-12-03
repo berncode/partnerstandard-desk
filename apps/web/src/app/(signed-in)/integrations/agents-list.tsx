@@ -13,12 +13,14 @@ const nameOf = (agent: AgentGrant): string => agent.appName.trim() || COPY.AGENT
 
 /**
  * The apps the person allowed on the allow page, each with its level, its dates, how many of its proposals wait, and
- * Turn off (asked first). Only our rows go; Google's grant stays.
+ * Turn off (asked first). Only our rows go; Google's grant stays. `only` shows just the agents it accepts.
  */
-export function ConnectedAgents({ initial, timeZone, waiting }: {
-  initial: AgentGrant[]; timeZone: string; waiting: (agent: AgentGrant) => string[];
+export function ConnectedAgents({ initial, timeZone, waiting, only }: {
+  initial: AgentGrant[]; timeZone: string; waiting: (agent: AgentGrant) => string[]; only?: (agent: AgentGrant) => boolean;
 }) {
-  const [agents, setAgents] = useState(initial);
+  const [all, setAgents] = useState(initial);
+  // `only` narrows what is shown; Turn off answers with all of the person's agents, so the filter applies after it too.
+  const agents = only ? all.filter(only) : all;
   const [confirming, setConfirming] = useState<AgentGrant | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startPending] = useTransition();

@@ -1,6 +1,6 @@
 import { COPY, copyFor } from '@partner-desk/copy';
 import { ReconnectButton } from '@/problems/reconnect';
-import { SettingsConnectionsLine } from './google-connections';
+import { SettingsConnectionsLine } from '../settings/google-connections';
 import type { StorageKind } from '@/storage-kind';
 
 /** The connected storage with Reconnect Google, which asks for permission again. No Disconnect: it would need a revoke. */
