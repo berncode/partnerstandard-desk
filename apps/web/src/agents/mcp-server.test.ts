@@ -145,7 +145,7 @@ describe('the MCP server', () => {
     expect(weekly.messages[0]?.content).toMatchObject({ type: 'text', text: AGENT_PROMPTS.find((p) => p.name === 'weekly-review')!.text({}) });
 
     const { resources } = await client.listResources();
-    // The five skills are listed beside the method's resources, as `skill://<name>/SKILL.md`.
+    // The skills are listed beside the method's resources, as `skill://<name>/SKILL.md`.
     expect(resources.map((r) => r.uri).sort()).toEqual(
       [...AGENT_RESOURCES.map((r) => r.uri), ...AGENT_SKILLS.map((s) => `skill://${s.name}/SKILL.md`)].sort(),
     );
@@ -247,7 +247,7 @@ describe('the MCP server', () => {
     expect(value(await readMarket(deps, anna, { marketId })).value).toEqual(market);
     expect(deps.events.events.filter((e) => e.actorKind === 'agent')).toEqual([]);
   });
-  it.each(['read', 'change', 'propose'] as const)('at %s, the five skills are listed and read as the method writes them', async (level) => {
+  it.each(['read', 'change', 'propose'] as const)('at %s, every skill is listed and read as the method writes it', async (level) => {
     const { client } = await connect(level);
     const skills = new SkillsClient(client);
     expect(skills.supported).toBe(true);

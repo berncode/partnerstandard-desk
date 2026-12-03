@@ -49,7 +49,7 @@ describe('the seven skills', () => {
     const desk = AGENT_SKILLS.find((s) => s.name === 'desk-check')!;
     expect(desk.args).toEqual(['partner']);
     expect(desk.optionalTools).toEqual(['propose_4c_scores']);
-    for (const words of ['ask which one to check', 'say so and ask before you go on', 'If you can\'t search the web, say so', 'Never make up a fact', 'all four scores in one proposal', 'Don\'t move the partner\'s step']) {
+    for (const words of ['ask which one to check', 'say so and ask before you go on', 'If you can\'t search the web, say so', 'Never make up a fact', 'don\'t score it 0, because 0 means skip', 'the scores you have in one proposal', 'Don\'t move the partner\'s step']) {
       expect(desk.body, words).toContain(words);
     }
   });
@@ -58,7 +58,7 @@ describe('the seven skills', () => {
     const map = AGENT_SKILLS.find((s) => s.name === 'map-after-meeting')!;
     expect(map.args).toEqual(['partner']);
     expect(map.body.split('\n\n')[1]).toBe(NEEDS.change);
-    for (const words of ['The partner sees the MAP', 'only after their yes', 'Never delete an activity', 'read the MAP again', 'kind follow_up', 'Never make them up']) {
+    for (const words of ['The partner sees the MAP', 'only after their yes', 'Never delete an activity', 'read the MAP again', 'kind follow_up', 'Never make them up', 'has no MAP yet, say so and stop', 'keep what it said and add to it']) {
       expect(map.body, words).toContain(words);
     }
   });

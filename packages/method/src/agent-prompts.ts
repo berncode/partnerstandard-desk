@@ -1,4 +1,4 @@
-// What PartnerStandard Desk's MCP server tells an agent (spec 5.5): its instructions, five prompts and three resources. Method
+// What PartnerStandard Desk's MCP server tells an agent (spec 5.5): its instructions, one prompt per skill and three resources. Method
 // content, so it lives here with the method's own license. Tool names in the texts are the agent tools' names.
 import { CALL_GUIDE, TOPICS } from './call-guide';
 import { AGENT_SKILLS, type AgentSkill } from './agent-skills';
