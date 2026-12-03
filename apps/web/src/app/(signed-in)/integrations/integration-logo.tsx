@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, Database, FlaskConical, Globe, NotebookPen, Webhook, type LucideIcon } from 'lucide-react';
+import { Bot, BriefcaseBusiness, Database, FlaskConical, Globe, Webhook, type LucideIcon } from 'lucide-react';
 
 export type LogoName =
   | 'google' | 'googledrive' | 'claude' | 'openai' | 'hubspot' | 'twenty' | 'granola' | 'orbit'
@@ -12,13 +12,12 @@ export const FILE_LOGOS: Partial<Record<LogoName, string>> = {
   openai: 'openai.svg',
   hubspot: 'hubspot.svg',
   twenty: 'twenty.svg',
+  granola: 'granola.png',
   orbit: 'orbit.png',
 };
 
-// [builder's call] Granola publishes no logo file with clear terms, so it gets an icon. If the owner
-// gets a file from Granola, add it to FILE_LOGOS and drop this line. Costs: a generic icon until then.
+/** The rest draw an app icon: they are kinds of tools, not companies. */
 const ICONS: Partial<Record<LogoName, LucideIcon>> = {
-  granola: NotebookPen,
   database: Database,
   test: FlaskConical,
   assistant: Bot,

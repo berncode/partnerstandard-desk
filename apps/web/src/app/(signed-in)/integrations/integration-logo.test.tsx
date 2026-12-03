@@ -24,6 +24,7 @@ describe('IntegrationLogo', () => {
   it('has a file for every file logo', () => {
     const names = Object.keys(FILE_LOGOS);
     expect(names).toContain('orbit');
+    expect(names).toContain('granola');
     for (const file of Object.values(FILE_LOGOS)) {
       expect(fs.existsSync(path.join(__dirname, '../../../../public/logos', file)), file).toBe(true);
     }
