@@ -76,6 +76,7 @@ export function ThroughSheet({ tool, agents }: { tool: IntegrationTool; agents: 
         </div>
       </div>
       {skill && <p className="text-[13px] text-ink-2">{COPY.INTEGRATION_SKILL(skill.title)}</p>}
+      {/* [builder's call] What leaves Desk as a grey note under a rule, at the end, as the demo's footer note. Costs if wrong: a line. */}
       <p className="border-t border-line pt-3 text-xs text-ink-3">{tool.leaves}</p>
     </div>
   );

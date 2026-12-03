@@ -5,7 +5,8 @@ import type { StorageKind } from '@/storage-kind';
 
 /**
  * The connected storage with Reconnect Google, which asks for permission again and comes back to `next` (the page it
- * is on). No Disconnect: it would need a revoke.
+ * is on). No Disconnect: it would need a revoke. [builder's call] `next` is required, so no page forgets it; Settings
+ * passes /settings until its panel goes (task 7). Costs if wrong: one prop to pass.
  */
 export function Storage({ session, next }: { session: { email: string; storage: StorageKind }; next: string }) {
   if (session.storage === 'memory') return <p className="text-sm text-ink-2">{COPY.SETTINGS_STORAGE_TEST}</p>;

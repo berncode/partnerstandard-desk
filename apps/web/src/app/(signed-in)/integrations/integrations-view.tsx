@@ -2,7 +2,7 @@
 
 import { COPY, copyFor, CRM_NAMES, INTEGRATION_TOOLS } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import type { StorageKind } from '@/storage-kind';
 import { SidePanel, SidePanelContent } from '@/ui/side-panel';
 import type { AgentsPanelProps } from './agents-panel';
@@ -30,6 +30,8 @@ export interface IntegrationsViewProps {
 interface Row { id: RowId; logo: LogoName; name: string; text: string; status: RowStatus | null; action: string }
 interface Section { id: 'built-in' | 'assistants' | 'in-desk' | 'through'; title: string; line: string; rows: Row[] }
 
+// [builder's call] Always on in the brand tone, as Connected, for every built-in row, Test storage too (the plan names
+// the tone for Always on, not for test storage). Costs if wrong: a test account sees a green chip for memory storage.
 const ALWAYS_ON: RowStatus = { text: COPY.INTEGRATION_ALWAYS_ON, tone: 'brand' };
 const ASSISTANT_IDS: readonly AssistantId[] = ['claude', 'chatgpt', 'another-assistant'];
 
@@ -42,7 +44,11 @@ const STORAGE_ROW: Record<StorageKind, { name: string; text: string; logo: LogoN
 
 const TOOL_LOGO: Record<ToolId, LogoName> = { granola: 'granola', orbit: 'orbit', 'web-search': 'web', 'another-crm': 'crm' };
 
-/** The statuses with nothing to manage yet: the row offers Connect. Anything else (connected, half set up, off, a count) is Manage. */
+/**
+ * The statuses with nothing to manage yet: the row offers Connect. Anything else (connected, half set up, off, a count) is
+ * Manage. [builder's call] Told apart by the status's text, the model's own words, rather than a kind beside it in the
+ * model. Costs if wrong: a status reworded in the copy but not here would offer Manage where Connect fits.
+ */
 const NOTHING_YET: readonly string[] = [COPY.INTEGRATION_NOT_CONNECTED, COPY.INTEGRATION_NOT_SET_UP, COPY.INTEGRATION_UNAVAILABLE];
 const connectOrManage = (status: RowStatus): string => (NOTHING_YET.includes(status.text) ? COPY.INTEGRATION_CONNECT : COPY.INTEGRATION_MANAGE);
 
@@ -87,56 +93,59 @@ function sectionsOf({ storage, googleSignIn, agents, crm }: IntegrationsViewProp
 }
 
 const subscribeNothing = () => () => {};
-/** False on the server and while hydrating, true afterwards (guided-flow.tsx's way): the address is read only then. */
-const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
+/**
+ * The address's #hash: '' on the server and while hydrating, so hydration matches. On a link inside the app Next sets the
+ * address only while the page commits, so a render can still see the page before's; React reads it again once the page
+ * has committed and draws again when it changed (useSyncExternalStore's own check). [builder's call] Read this way
+ * rather than set into state from an effect, which the lint refuses. Costs if wrong: none known; a hash that changes
+ * later, by hand, is read on the next draw only.
+ */
+const useHash = () => useSyncExternalStore(subscribeNothing, () => window.location.hash, () => '');
 
 /**
  * The Integrations page (design issue 31): four sections of rows, one per tool, and one side panel at a time, opened by
  * a row. Everything that changes a connection happens in a side panel; when it closes, the page is read again, so the
- * statuses and lists are current. A link's #hash opens a row's panel or goes to the assistants, read once when the page
- * shows; opening and closing a panel leaves the address as it is.
+ * statuses and lists are current. A link's #hash opens a row's panel or goes to the assistants until the person opens
+ * or closes one; opening and closing a panel leaves the address as it is.
  */
 export function IntegrationsView(props: IntegrationsViewProps) {
-  // Read during the server's render, the hash would make the first render differ from it: the view starts again
-  // from the address once hydrated. A page opened from a link in the app renders hydrated from the start.
-  const hydrated = useHydrated();
-  return <View key={hydrated ? 'address' : 'first'} {...props} readHash={hydrated} />;
-}
-
-function View({ readHash, ...props }: IntegrationsViewProps & { readHash: boolean }) {
   const { storagePanel, signInPanel, agents, crm } = props;
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const sections = sectionsOf(props);
   const rows = sections.flatMap((section) => section.rows);
-  // A link's #hash: the old Settings links (#crm, #storage) and a row's own id. [builder's call] A row the page doesn't
-  // show (Google sign-in on a company server without it, Another CRM while a CRM is connected) opens nothing. Costs if
-  // wrong: such a link lands on the page with no panel open.
-  const [open, setOpen] = useState<RowId | null>(() => {
-    const target = readHash ? hashTarget(window.location.hash, crm.connection) : null;
-    return target && 'open' in target && rows.some((row) => row.id === target.open) ? target.open : null;
-  });
-  const current = rows.find((row) => row.id === open);
-
+  const hash = useHash();
+  const target = hashTarget(hash, crm.connection);
+  // The old Settings links (#crm, #storage) and a row's own id. [builder's call] A row the page doesn't show (Google
+  // sign-in on a company server without it, Another CRM while a CRM is connected) opens nothing. Costs if wrong: such a
+  // link lands on the page with no panel open.
+  const fromHash = target && 'open' in target && rows.some((row) => row.id === target.open) ? target.open : null;
+  /** The row the person opened, or null once they closed a panel; undefined until then, while the address decides. */
+  const [chosen, setChosen] = useState<RowId | null | undefined>(undefined);
+  const open = chosen === undefined ? fromHash : chosen;
   // #agents, the old Settings link to Agents and API: the AI assistants.
+  const scrollTo = target && 'scroll' in target ? target.scroll : null;
   useEffect(() => {
-    const target = readHash ? hashTarget(window.location.hash, crm.connection) : null;
-    if (target && 'scroll' in target) document.getElementById(target.scroll)?.scrollIntoView({ block: 'start' });
-    // Once: the address as the page opened, not after each new read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
+  }, [scrollTo]);
+
+  // [builder's call] A row opened while the page is read again (after a panel closed) shows its panel once that read is
+  // in: each panel starts from what it is given, so it would otherwise start from the read before and stay so. Costs if
+  // wrong: such a click opens its panel a moment later, the time of one read. Meanwhile the list says it is busy (aria-busy).
+  const current = refreshing ? undefined : rows.find((row) => row.id === open);
 
   const panelOf = (id: RowId): ReactNode => {
     if (id === 'google-sign-in') return signInPanel;
     if (id === 'storage') return storagePanel;
     if (id === 'claude' || id === 'chatgpt' || id === 'another-assistant') return <AssistantSheet id={id} agents={agents} />;
-    if (id === 'twenty' || id === 'hubspot') return <CrmSheet kind={id} crm={crm} onOpen={setOpen} />;
+    if (id === 'twenty' || id === 'hubspot') return <CrmSheet kind={id} crm={crm} onOpen={setChosen} />;
     if (id === 'api') return <ApiSheet agents={agents} />;
     const tool = INTEGRATION_TOOLS.find((t) => t.id === id);
     return tool ? <ThroughSheet tool={tool} agents={agents?.agents ?? null} /> : null;
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy={refreshing || undefined}>
       {sections.map((section) => (
         <section key={section.id} id={section.id} aria-labelledby={`${section.id}-heading`}
           className="scroll-mt-4 overflow-hidden rounded-lg border border-line bg-surface">
@@ -145,14 +154,14 @@ function View({ readHash, ...props }: IntegrationsViewProps & { readHash: boolea
             <p className="text-xs text-ink-3">{section.line}</p>
           </div>
           <ul className="divide-y divide-line">
-            {section.rows.map((row) => <IntegrationRow key={row.id} {...row} onOpen={() => setOpen(row.id)} />)}
+            {section.rows.map((row) => <IntegrationRow key={row.id} {...row} onOpen={() => setChosen(row.id)} />)}
           </ul>
         </section>
       ))}
       <SidePanel open={current !== undefined} onOpenChange={(next) => {
         if (next) return;
-        setOpen(null);
-        router.refresh();
+        setChosen(null);
+        startRefresh(() => router.refresh());
       }}>
         {current && (
           <SidePanelContent title={current.name}>

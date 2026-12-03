@@ -27,7 +27,11 @@ const ICONS: Partial<Record<LogoName, LucideIcon>> = {
   webhook: Webhook,
 };
 
-/** A 32 px white tile with a border; white in dark mode too, so black marks stay visible. */
+/**
+ * A 32 px white tile with a border; white in dark mode too, so black marks stay visible. [builder's call] The border is
+ * the app's line color, as the accepted demo has it (the theme has no `border` color: the text's would show, near black).
+ * Costs if wrong: a border a shade lighter or darker than wanted.
+ */
 export function IntegrationLogo({ logo }: { logo: LogoName }) {
   const file = FILE_LOGOS[logo];
   const Icon = ICONS[logo];

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { COPY, INTEGRATION_TOOLS } from '@partner-desk/copy';
 import type { AgentGrant, ApiKeyInfo } from '@partner-desk/platform';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useInsertionEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentsPanelProps } from './agents-panel';
 import type { CrmPanelConnection } from './crm-data';
@@ -42,6 +43,12 @@ const props = (over: Partial<Props> = {}): Props => ({
   storage: 'google', googleSignIn: true, storagePanel: <p>The storage lines</p>, signInPanel: <p>The sign-in lines</p>,
   agents: agentsData(), crm: { admin: true, connection: null }, ...over,
 });
+
+/** Sets the address during the commit, as Next's router does on a link inside the app (in a useInsertionEffect). */
+function SoftNavigation({ to }: { to: string }) {
+  useInsertionEffect(() => window.history.pushState(null, '', to), [to]);
+  return null;
+}
 
 /** Whether an element's text is cut: a truncate or line-clamp on it or on a parent, up to its row. */
 function cut(element: HTMLElement): boolean {
@@ -203,6 +210,12 @@ describe('IntegrationsView', () => {
     }
   });
 
+  it('opens the CRM from #crm also when the address gets it only during the commit, as on a link inside the app', async () => {
+    window.history.replaceState(null, '', '/deals');
+    render(<><IntegrationsView {...props()} /><SoftNavigation to="/integrations#crm" /></>);
+    expect(await screen.findByRole('dialog', { name: 'Twenty' })).toBeTruthy();
+  });
+
   it('opens a row from its own #id, and nothing for a row the page doesn’t show', async () => {
     window.history.replaceState(null, '', '/integrations#granola');
     const first = render(<IntegrationsView {...props()} />);
@@ -228,5 +241,24 @@ describe('IntegrationsView', () => {
     expect(within(screen.getByRole('dialog', { name: 'Google Drive' })).getByText('The storage lines')).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a row clicked while the page is read again once that read is in, from what it read', async () => {
+    let finish = () => {};
+    router.refresh.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const user = userEvent.setup();
+    const { rerender } = render(<IntegrationsView {...props()} />);
+    await user.click(screen.getByRole('button', { name: 'Connect Twenty' }));
+    // Twenty gets connected in its panel, then the panel closes: the page is read again.
+    await user.click(within(screen.getByRole('dialog', { name: 'Twenty' })).getByRole('button', { name: COPY.CLOSE }));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    // Opened again before the read is in: the panel waits for it, so it doesn't start from what the page had before.
+    await user.click(screen.getByRole('button', { name: 'Connect Twenty' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(<IntegrationsView {...props({ crm: { admin: true, connection: connection('twenty') } })} />);
+    await act(async () => finish());
+    const panel = await screen.findByRole('dialog', { name: 'Twenty' });
+    expect(within(panel).getByText(COPY.CRM_CONNECTED('Twenty'))).toBeTruthy();
+    expect(within(panel).queryByLabelText(COPY.CRM_ADDRESS_LABEL)).toBeNull();
   });
 });

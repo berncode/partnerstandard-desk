@@ -36,7 +36,7 @@ test('the sidebar opens Integrations, between Company facts and Settings, and it
   for (const tool of INTEGRATION_TOOLS) await expect(main(page).getByRole('button', { name: `Set up ${tool.name}` })).toBeVisible();
 });
 
-test('#crm opens Twenty’s panel with the Connect form', async ({ page }) => {
+test('#crm opens Twenty’s panel with the Connect form, and the row opens it again after a close', async ({ page }) => {
   await signIn(page, 'Integrations Admin', '/partners');
   await page.goto('/integrations#crm');
   const panel = page.getByRole('dialog', { name: 'Twenty' });
@@ -45,7 +45,9 @@ test('#crm opens Twenty’s panel with the Connect form', async ({ page }) => {
   await expect(panel).toBeHidden();
   // Closing reads the page again and leaves the address as it was.
   await expect(page).toHaveURL(/\/integrations#crm$/);
-  await expect(main(page).getByRole('button', { name: 'Connect Twenty' })).toBeVisible();
+  // Once that read is in, the row opens again.
+  await main(page).getByRole('button', { name: 'Connect Twenty' }).click();
+  await expect(panel.getByLabel(COPY.CRM_ADDRESS_LABEL)).toBeVisible();
 });
 
 test('Granola’s panel copies its prompt', async ({ page, context }) => {

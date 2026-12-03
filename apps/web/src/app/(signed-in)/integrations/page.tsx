@@ -14,7 +14,8 @@ import { IntegrationsView } from './integrations-view';
 import { Storage } from './storage-panel';
 
 export const metadata = { title: COPY.INTEGRATIONS_TITLE };
-// The side panels connect a CRM, make keys and turn agents off through server actions on this page, as Settings did.
+// [builder's call] The side panels connect a CRM, make keys and turn agents off through server actions on this page:
+// the same time limit as Settings, where they ran before. Costs if wrong: a slow CRM's first read stops at 60 seconds.
 export const maxDuration = 60;
 
 /** The tools that work with PartnerStandard Desk (design issue 31), inside the app frame. */
