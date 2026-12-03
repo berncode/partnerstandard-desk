@@ -46,7 +46,7 @@ function CrmPanelBody({ connection, kind }: { connection: CrmPanelConnection | n
   /** The CRM of this panel, fixed. Every text names it. */
   const name = CRM_NAMES[kind];
   const hub = kind === 'hubspot';
-  /** The CRM of the connection there is, refused or disconnected too: Disconnect and the line that it is off name it, whichever the form picks. */
+  /** The CRM of the connection there is, refused or disconnected too: Disconnect and the line that it is off name it. */
   const [connectedKind, setConnectedKind] = useState<CrmKind | null>(connection?.kind ?? null);
   const connectedName = CRM_NAMES[connectedKind ?? kind];
   /** Disconnected: the form says so, with the address filled, and connects again (the matches stay). */

@@ -535,7 +535,7 @@ describe('the guide after the joint pipeline, part 1', () => {
     expect(propose[1]).not.toMatch(/closing,/);
   });
 
-  it('agents: the Propose level names deals from another CRM, as the allow page and Settings do (final wave F5)', () => {
+  it('agents: the Propose level names deals from another CRM, as the allow page and Integrations do (final wave F5)', () => {
     const propose = section('agents').parts!.flatMap((p) => p.table?.rows ?? []).find((row) => row[0] === ui(COPY.AGENT_LEVEL_PROPOSE))!;
     expect(propose[1]).toBe('Also propose decisions: 4C scores, a partner’s step or stage, closing a partner, signing, new partners, the status of a '
       + 'hypothesis or a market, or deals from another CRM. Each one waits for you.');
@@ -751,12 +751,12 @@ describe('the guide after the HubSpot connection', () => {
         + 'In HubSpot, make a Service Key under Development, Keys, Service Keys, named PartnerStandard Desk, with read and write for deals, companies and deal properties, and read for owners.',
       'Paste it, let PartnerStandard Desk add the field Partner (or use your own), tick the pipelines that hold partner deals, and match the stages.',
     ]);
-    // The place and the rights read as the Settings hint does.
+    // The place and the rights read as the hint in HubSpot's panel on Integrations does.
     expect(COPY.HUBSPOT_KEY_HINT).toContain('under Development, Keys, Service Keys');
     expect(COPY.HUBSPOT_KEY_HINT).toContain('read and write for deals, companies and deal properties, and read for owners');
   });
 
-  it('Set up once says what the pipelines are for on Settings: the one for new deals, and a deal in a pipeline not ticked', () => {
+  it('Set up once says what the pipelines are for on Integrations: the one for new deals, and a deal in a pipeline not ticked', () => {
     expect(section('set-up').appDoes).toContain(
       'With HubSpot you tick the pipelines that hold partner deals and pick the one new deals go to. A partner deal in a pipeline you didn’t tick shows among the deals that need you.',
     );
@@ -917,8 +917,9 @@ describe('with or without a CRM (owner, 2026-12-03)', () => {
   });
 
   it('never says how often the CRM’s deals are read, on either edition: no minutes or hours in a line about the CRM, nor in the picture', () => {
-    // The new part leaves the timing out (owner, 2026-12-03); Settings' “every 15 minutes” and the Overview's “with the
-    // daily read” stay, where they answer when the deals show up and how fresh the totals are (owner, 2026-12-03).
+    // The new part leaves the timing out (owner, 2026-12-03); the CRM panel's “every 15 minutes” on Integrations and the
+    // Overview's “with the daily read” stay, where they answer when the deals show up and how fresh the totals are
+    // (owner, 2026-12-03).
     for (const storage of ['google', 'database'] as const) {
       const guide = guideFor(storage);
       const crm = [...guide.sections.flatMap((s) => [s.title, ...texts(s)]), ...guide.questions.flatMap((q) => [q.question, q.answer])]

@@ -163,8 +163,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `${ui(COPY.SETTINGS_DELETE)} removes your account, your company name, your list of files, your CRM connection with its key, your API keys, connected agents and webhooks from PartnerStandard Desk. `
         + 'Your spreadsheets stay in your Google Drive, and nothing in the CRM changes.',
       `${ui(COPY.FACTS_DEALS)} in ${ui(COPY.NAV_COMPANY_FACTS)} is what a person at your partner reads before they register a deal: how long it is protected, the one extension, how fast you answer, and why one is turned down.`,
-      // [builder's call] The guide has no Settings section: the line about Settings' pipelines is here, last, with what
-      // the app does. Costs if wrong: the place of a line.
+      // [builder's call] The guide has no Integrations section: the line about HubSpot's pipelines on Integrations is
+      // here, last, with what the app does. Costs if wrong: the place of a line.
       'With HubSpot you tick the pipelines that hold partner deals and pick the one new deals go to. A partner deal in a pipeline you didn’t tick shows among the deals that need you.',
     ],
   },

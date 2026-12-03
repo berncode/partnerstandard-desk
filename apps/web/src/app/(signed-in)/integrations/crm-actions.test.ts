@@ -67,7 +67,7 @@ describe('crmConnectAction', () => {
 });
 
 describe('crmSyncAction', () => {
-  it('Read now on Settings puts a partner added in Desk into HubSpot at once, not only with the daily pass (Ruling 4)', async () => {
+  it('Read now on Integrations puts a partner added in Desk into HubSpot at once, not only with the daily pass (Ruling 4)', async () => {
     await readPartners(state.deps, anna, { companyId: COMPANY });
     await partner('Kestrel Bakery');
     expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'hubspot', key: 'pat-eu1-key-1234' })).ok).toBe(true);
@@ -84,7 +84,7 @@ describe('crmSyncAction', () => {
     expect(await crmSyncAction()).toEqual({ ok: false, error: 'auth', message: COPY.SIGNED_OUT });
   });
 
-  it('Read now on Settings reads the CRM’s totals too, for the Overview (Ruling E)', async () => {
+  it('Read now on Integrations reads the CRM’s totals too, for the Overview (Ruling E)', async () => {
     await readPartners(state.deps, anna, { companyId: COMPANY });
     await partner('Kestrel Bakery');
     expect((await crmConnect(state.deps, anna, { companyId: COMPANY, kind: 'twenty', baseUrl: 'https://crm.example.com', key: 'twenty-key-1234' })).ok).toBe(true);

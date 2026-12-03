@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings, CRM, with HubSpot (design-hubspot-connection, "Connecting"): the key alone, the field, the pipelines, the
+// Integrations, HubSpot's panel (design-hubspot-connection, "Connecting"): the key alone, the field, the pipelines, the
 // stages of the ticked ones, and the partners by the step the field asks for.
 import { COPY } from '@partner-desk/copy';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';

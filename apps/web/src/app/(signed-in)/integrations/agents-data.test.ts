@@ -35,7 +35,7 @@ beforeEach(() => {
   state.keys = async () => [];
 });
 
-describe('agentsPanelData (Settings, "Agents and API")', () => {
+describe('agentsPanelData (Integrations, the AI assistants and Webhooks and API)', () => {
   it('reads the agents, keys and webhooks with their deliveries', async () => {
     const deps = makeTestDeps();
     await createWebhook(deps, actor, { url: 'https://hooks.example.com/in', events: ['partner.signed'] });
