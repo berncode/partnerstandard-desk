@@ -2,10 +2,13 @@ import { AGENT_TOOLS } from '@partner-desk/commands';
 import { COPY } from '@partner-desk/copy';
 import { AGENT_SKILLS } from '@partner-desk/method';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { agentSkillCatalog } from './skill-catalog';
 
 const RANK = { read: 0, calc: 0, change: 1, propose: 2 } as const;
 const toolsIn = (body: string) => [...body.matchAll(/`([a-z0-9]+(?:_[a-z0-9]+)+)`/g)].map((m) => m[1]!);
+/** The camelCase words of a body, such as whyItFits: the fields of a tool's input or answer. */
+const fieldsIn = (body: string) => [...new Set([...body.matchAll(/\b[a-z]+(?:[A-Z][a-z0-9]*)+\b/g)].map((m) => m[0]))];
 
 describe('the agent skill catalog', () => {
   it('loads strictly and holds the five skills, by name', async () => {
@@ -32,6 +35,21 @@ describe('the agent skill catalog', () => {
       const needed = Math.max(0, ...toolsIn(skill.body).filter((n) => !skill.optionalTools.includes(n)).map((n) => RANK[AGENT_TOOLS.find((t) => t.name === n)!.level]));
       expect(RANK[skill.level], `${skill.name} level equals what its tools need`).toBe(needed);
     }
+  });
+
+  it('every field a body names is in the input or the description of a tool the body names, so a renamed field fails here', () => {
+    for (const skill of AGENT_SKILLS) {
+      const tools = AGENT_TOOLS.filter((t) => toolsIn(skill.body).includes(t.name));
+      for (const field of fieldsIn(skill.body)) {
+        const named = tools.some((t) => t.description.includes(field)
+          || JSON.stringify(z.toJSONSchema(t.input, { unrepresentable: 'any' })).includes(`"${field}"`));
+        expect({ skill: skill.name, field, named }).toEqual({ skill: skill.name, field, named: true });
+      }
+    }
+    // The fields the texts name today, so the test can't pass by finding none.
+    expect(AGENT_SKILLS.flatMap((s) => fieldsIn(s.body)).sort()).toEqual(
+      ['alreadyPartners', 'crmId', 'expectedUpdatedAt', 'sourceDetail', 'updatedAt', 'whyItFits'],
+    );
   });
 
   it('each body above read names its level, in quotes, as the screen does', () => {
