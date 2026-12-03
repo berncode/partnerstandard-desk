@@ -62,7 +62,6 @@ const hubConnection = (over: Partial<{ status: 'active' | 'needs_key' | 'off'; m
 const selected = (name: string) => (screen.getByLabelText(name) as HTMLSelectElement).selectedOptions[0]?.textContent;
 
 async function pickHubSpotAndConnect(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('radio', { name: 'HubSpot' }));
   await user.type(screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL), KEY);
   await user.click(screen.getByRole('button', { name: COPY.CRM_CONNECT }));
 }
@@ -70,9 +69,8 @@ async function pickHubSpotAndConnect(user: ReturnType<typeof userEvent.setup>) {
 describe('CrmPanel with HubSpot', () => {
   it('connects HubSpot with a key and shows the field to add', async () => {
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
-    await user.click(screen.getByRole('radio', { name: 'HubSpot' }));
-    // HubSpot shows only its key, its hint and Connect: no address to type.
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
+      // HubSpot shows only its key, its hint and Connect: no address to type.
     expect(screen.queryByLabelText(COPY.CRM_ADDRESS_LABEL)).toBeNull();
     expect(screen.queryByText(COPY.CRM_KEY_HINT)).toBeNull();
     expect(screen.getByText(COPY.HUBSPOT_KEY_HINT)).toBeTruthy();
@@ -105,7 +103,7 @@ describe('CrmPanel with HubSpot', () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('present', OURS), matched: false });
     candidates.mockResolvedValue(found());
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     expect(await screen.findByText(COPY.HUBSPOT_PIPELINES_TITLE)).toBeTruthy();
     expect(screen.getByText(COPY.CRM_FIELD_THERE('HubSpot', 'Partner'))).toBeTruthy();
@@ -116,7 +114,7 @@ describe('CrmPanel with HubSpot', () => {
   it('offers Use this field or Make a new field for the account’s dropdown, and sends the name typed', async () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('theirs', THEIRS), matched: false });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     expect(await screen.findByText(COPY.HUBSPOT_FIELD_THEIRS)).toBeTruthy();
     const use = screen.getByRole('radio', { name: COPY.HUBSPOT_FIELD_USE }) as HTMLInputElement;
@@ -151,7 +149,7 @@ describe('CrmPanel with HubSpot', () => {
   it('a field named Partner of another kind: a new field, with the name typed; HubSpot’s refusals at the field or as a line', async () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('wrong_type', { name: 'partner', label: 'Partner', ours: false }), matched: false });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     expect(await screen.findByText(COPY.HUBSPOT_FIELD_OTHER_KIND)).toBeTruthy();
     expect(screen.queryByRole('radio', { name: COPY.HUBSPOT_FIELD_USE })).toBeNull();
@@ -173,7 +171,7 @@ describe('CrmPanel with HubSpot', () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('missing'), matched: false });
     setUp.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.HUBSPOT_NO_PARTNERS('Partner'), fieldErrors: { field: COPY.HUBSPOT_NO_PARTNERS('Partner') } });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     await user.click(await screen.findByRole('button', { name: COPY.CRM_SET_UP('HubSpot') }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', COPY.HUBSPOT_NO_PARTNERS('Partner'));
@@ -186,7 +184,7 @@ describe('CrmPanel with HubSpot', () => {
     candidates.mockResolvedValue(found({ field: dealSource }));
     match.mockResolvedValue({ ok: true, firstRead: { deals: 0, problems: 0 } });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     await user.click(await screen.findByRole('radio', { name: COPY.HUBSPOT_FIELD_MAKE }));
     await user.type(screen.getByLabelText(COPY.HUBSPOT_FIELD_NAME), 'Deal source');
@@ -205,7 +203,7 @@ describe('CrmPanel with HubSpot', () => {
     candidates.mockResolvedValue(found({ pipelines: { ticked: ['default'], forNew: 'default' } }));
     match.mockResolvedValue({ ok: true, firstRead: { deals: 1, problems: 0 } });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={hubConnection()} />);
+    render(<CrmPanel admin connection={hubConnection()} kind="hubspot" />);
     const pipelines = within(await screen.findByRole('region', { name: COPY.HUBSPOT_PIPELINES_TITLE }));
     expect(pipelines.getByText(COPY.HUBSPOT_PIPELINES_INTRO)).toBeTruthy();
     const sales = pipelines.getByRole('checkbox', { name: 'Sales Pipeline' }) as HTMLInputElement;
@@ -262,7 +260,7 @@ describe('CrmPanel with HubSpot', () => {
     candidates.mockResolvedValue(found());
     match.mockResolvedValue({ ok: false, error: 'invalid', message: COPY.HUBSPOT_PIPELINES_NONE, fieldErrors: { pipelines: COPY.HUBSPOT_PIPELINES_NONE } });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={hubConnection()} />);
+    render(<CrmPanel admin connection={hubConnection()} kind="hubspot" />);
     await user.click(await screen.findByRole('button', { name: COPY.CRM_STAGES_SAVE }));
     await user.click(await screen.findByRole('button', { name: COPY.CRM_PARTNERS_SAVE }));
     const pipelines = within(screen.getByRole('region', { name: COPY.HUBSPOT_PIPELINES_TITLE }));
@@ -283,7 +281,7 @@ describe('CrmPanel with HubSpot', () => {
       partnersNow: { ac_2: 'x2' },
     }));
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={hubConnection()} />);
+    render(<CrmPanel admin connection={hubConnection()} kind="hubspot" />);
     await user.click(await screen.findByRole('button', { name: COPY.CRM_STAGES_SAVE }));
     expect(await screen.findByText(COPY.HUBSPOT_PARTNERS_INTRO)).toBeTruthy();
     expect(screen.getByText(COPY.HUBSPOT_PARTNERS_SHARED)).toBeTruthy();
@@ -314,9 +312,8 @@ describe('CrmPanel with HubSpot', () => {
   });
 
   it('a key HubSpot no longer accepts: the form with HubSpot picked and its key empty, and Disconnect beside Connect', () => {
-    render(<CrmPanel admin connection={hubConnection({ status: 'needs_key', matched: true })} />);
+    render(<CrmPanel admin connection={hubConnection({ status: 'needs_key', matched: true })} kind="hubspot" />);
     expect(screen.getByText(COPY.CRM_KEY_REFUSED('HubSpot'))).toBeTruthy();
-    expect((screen.getByRole('radio', { name: 'HubSpot' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL) as HTMLInputElement).value).toBe('');
     expect(screen.queryByLabelText(COPY.CRM_ADDRESS_LABEL)).toBeNull();
     expect(screen.getByRole('button', { name: COPY.CRM_DISCONNECT })).toBeTruthy();
@@ -326,7 +323,7 @@ describe('CrmPanel with HubSpot', () => {
   it('a new key for the same account returns to the summary, with the home its Connect answered as the link', async () => {
     connect.mockResolvedValue({ ok: true, setup: hubSetup('present', OURS), matched: true, home: HOME });
     const user = userEvent.setup();
-    render(<CrmPanel admin connection={null} />);
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
     await pickHubSpotAndConnect(user);
     expect(await screen.findByText(COPY.CRM_CONNECTED('HubSpot'))).toBeTruthy();
     expect(screen.getByRole('link', { name: HOME }).getAttribute('href')).toBe(HOME);
@@ -334,28 +331,29 @@ describe('CrmPanel with HubSpot', () => {
     expect(candidates).not.toHaveBeenCalled();
   });
 
-  it('the other CRM picked on the form starts from its own fields: no HubSpot home as Twenty’s address, no key carried over', async () => {
-    const user = userEvent.setup();
-    render(<CrmPanel admin connection={hubConnection({ status: 'off', matched: true })} />);
+  it('on HubSpot’s own panel, the disconnected HubSpot says it is off and offers Connect again', () => {
+    render(<CrmPanel admin connection={hubConnection({ status: 'off', matched: true })} kind="hubspot" />);
     // HubSpot's own words: a Service Key of the same account, no address (fix wave F6).
     expect(screen.getByText(COPY.HUBSPOT_OFF)).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_OFF('HubSpot'))).toBeNull();
-    await user.type(screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL), KEY);
-    await user.click(screen.getByRole('radio', { name: 'Twenty' }));
-    expect((screen.getByLabelText(COPY.CRM_ADDRESS_LABEL) as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText(COPY.CRM_KEY_LABEL) as HTMLInputElement).value).toBe('');
-    await user.click(screen.getByRole('radio', { name: 'HubSpot' }));
+    expect(screen.queryByLabelText(COPY.CRM_ADDRESS_LABEL)).toBeNull();
     expect((screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL) as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: COPY.CRM_CONNECT_AGAIN })).toBeTruthy();
   });
 
+  it('has no choice of CRM: the HubSpot panel shows HubSpot’s key field', () => {
+    render(<CrmPanel admin connection={null} kind="hubspot" />);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByLabelText(COPY.HUBSPOT_KEY_LABEL)).toBeTruthy();
+  });
+
   it('an unavailable answer that isn’t HubSpot’s own text reads as too slow; HubSpot’s unreachable line stays', async () => {
     candidates.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: 'Something took too long.' });
-    const { unmount } = render(<CrmPanel admin connection={hubConnection()} />);
+    const { unmount } = render(<CrmPanel admin connection={hubConnection()} kind="hubspot" />);
     expect(await screen.findByText(COPY.CRM_TOO_SLOW('HubSpot'))).toBeTruthy();
     unmount();
     candidates.mockResolvedValueOnce({ ok: false, error: 'unavailable', message: COPY.HUBSPOT_UNREACHABLE });
-    render(<CrmPanel admin connection={hubConnection()} />);
+    render(<CrmPanel admin connection={hubConnection()} kind="hubspot" />);
     expect(await screen.findByText(COPY.HUBSPOT_UNREACHABLE)).toBeTruthy();
     expect(screen.queryByText(COPY.CRM_TOO_SLOW('HubSpot'))).toBeNull();
   });

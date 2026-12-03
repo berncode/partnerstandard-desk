@@ -115,7 +115,7 @@ async function Sections() {
           <Storage session={session} />
         </Panel>
         <Panel id="crm" title={COPY.CRM_TITLE}>
-          {!admin ? <CrmPanel admin={false} connection={null} /> : crm?.ok ? <CrmPanel admin connection={crm.connection} /> : <p className="text-sm text-danger">{COPY.SETTINGS_WRONG}</p>}
+          {!admin ? <CrmPanel admin={false} connection={null} kind="twenty" /> : crm?.ok ? <CrmPanel admin connection={crm.connection} kind={crm.connection?.kind ?? 'twenty'} /> : <p className="text-sm text-danger">{COPY.SETTINGS_WRONG}</p>}
         </Panel>
         <Panel id="agents" title={COPY.AGENTS_TITLE}>
           {agents ? <AgentsPanel {...agents} /> : <AgentsUnavailable />}

@@ -101,7 +101,6 @@ describe('the app’s words', () => {
 
   it('words HubSpot’s own texts', () => {
     expect(CRM_BIN_WORDS).toEqual({ twenty: 'trash', hubspot: 'recycling bin' });
-    expect(COPY.CRM_KIND_LABEL).toBe('Your CRM');
     expect(COPY.HUBSPOT_KEY_LABEL).toBe('Service Key');
     expect(COPY.HUBSPOT_KEY_HINT).toBe('Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.');
     expect(COPY.HUBSPOT_RIGHT_MISSING('crm.objects.deals.write')).toBe('This key lacks the right crm.objects.deals.write. Add it to the key in HubSpot, then connect again.');

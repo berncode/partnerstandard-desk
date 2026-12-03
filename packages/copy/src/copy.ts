@@ -111,7 +111,6 @@ export const COPY = {
   /** Settings, CRM panel (design-crm-connection, "Connecting"). */
   CRM_TITLE: 'CRM',
   CRM_INTRO: 'Connect your CRM, and the deals that name a partner there fill the Deals list by themselves. PartnerStandard Desk works without one.',
-  CRM_KIND_LABEL: 'Your CRM',
   /** HubSpot's own texts (design-hubspot-connection). */
   HUBSPOT_KEY_LABEL: 'Service Key',
   HUBSPOT_KEY_HINT: 'Make one in HubSpot under Development, Keys, Service Keys: Create service key, named PartnerStandard Desk. Tick read and write for deals, companies and deal properties, and read for owners.',
@@ -201,6 +200,10 @@ export const COPY = {
   /** Connecting at another address while the Deals file holds deals from the CRM at `address` (ruling F1): refused. */
   CRM_OTHER_ADDRESS: (crm: string, address: string) => `PartnerStandard Desk has deals from the ${crm} at ${address}. Connect that address again.`,
   CRM_CONNECT_AGAIN: 'Connect again',
+  /** Integrations: on a CRM's panel while the other CRM is connected. `crm`: the connected CRM's name (`CRM_NAMES`). */
+  INTEGRATION_ONE_CRM: (crm: string) => `PartnerStandard Desk connects one CRM at a time. ${crm} is connected now.`,
+  /** Integrations: opens a tool's panel. */
+  INTEGRATION_OPEN: (name: string) => `Open ${name}`,
   CRM_LOADING: (crm: string) => `Looking at ${crm}…`,
   /** Deals page and a partner's Deals tab, while a CRM is connected. `time` in the owner's time zone. */
   CRM_LAST_READ: (crm: string, time: string) => `Stages and values come from ${crm}, last read ${time}.`,
