@@ -94,6 +94,15 @@ test.describe('connecting Twenty', () => {
     await main(page).getByRole('link', { name: COPY.NAV_INTEGRATIONS, exact: true }).click();
     await expect(page).toHaveURL(/\/integrations#crm$/);
     await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
+    // Closed, then to Deals and back by the same link, all inside the app: Next shows the Integrations page it kept from
+    // this visit, and the link opens the panel again (final review, I1).
+    await crm.getByRole('button', { name: COPY.CLOSE }).click();
+    await expect(crm).toBeHidden();
+    await page.getByRole('complementary').getByRole('link', { name: COPY.NAV_DEALS, exact: true }).click();
+    await expect(page).toHaveURL(/\/deals$/);
+    await main(page).getByRole('link', { name: COPY.NAV_INTEGRATIONS, exact: true }).click();
+    await expect(page).toHaveURL(/\/integrations#crm$/);
+    await expect(crm.getByRole('heading', { name: COPY.CRM_STAGES_TITLE })).toBeVisible();
     // An old bookmark to Settings' CRM panel opens the same panel on Integrations.
     await page.goto('/settings#crm');
     await expect(page).toHaveURL(/\/integrations#crm$/);

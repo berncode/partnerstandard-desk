@@ -2,7 +2,7 @@
 
 import { COPY, copyFor, CRM_NAMES, INTEGRATION_TOOLS } from '@partner-desk/copy';
 import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import type { StorageKind } from '@/storage-kind';
 import { SidePanel, SidePanelContent } from '@/ui/side-panel';
 import type { AgentsPanelProps } from './agents-panel';
@@ -106,7 +106,7 @@ const useHash = () => useSyncExternalStore(subscribeNothing, () => window.locati
  * The Integrations page (design issue 31): four sections of rows, one per tool, and one side panel at a time, opened by
  * a row. Everything that changes a connection happens in a side panel; when it closes, the page is read again, so the
  * statuses and lists are current. A link's #hash opens a row's panel or goes to the assistants until the person opens
- * or closes one; opening and closing a panel leaves the address as it is.
+ * or closes one, and again once they come back to the page; opening and closing a panel leaves the address as it is.
  */
 export function IntegrationsView(props: IntegrationsViewProps) {
   const { storagePanel, signInPanel, agents, crm } = props;
@@ -122,6 +122,12 @@ export function IntegrationsView(props: IntegrationsViewProps) {
   const fromHash = target && 'open' in target && rows.some((row) => row.id === target.open) ? target.open : null;
   /** The row the person opened, or null once they closed a panel; undefined until then, while the address decides. */
   const [chosen, setChosen] = useState<RowId | null | undefined>(undefined);
+  // Next keeps a page the person left, hidden (React's <Activity>, with cacheComponents), and shows it again with its state
+  // on the way back: a closed panel's null would outweigh the link's #crm. So the choice ends when the page is hidden, as
+  // Next's guide does for a menu (preserving-ui-state.md), and the address decides again. [builder's call] A panel the
+  // person opened is closed on their way back too, unless the link names it (only Back or Forward leaves the page with a
+  // panel open). Costs if wrong: they click its row again, and what they typed there is gone.
+  useLayoutEffect(() => () => setChosen(undefined), []);
   const open = chosen === undefined ? fromHash : chosen;
   // #agents, the old Settings link to Agents and API: the AI assistants.
   const scrollTo = target && 'scroll' in target ? target.scroll : null;

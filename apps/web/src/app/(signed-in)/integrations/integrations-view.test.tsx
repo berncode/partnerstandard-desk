@@ -3,7 +3,7 @@ import { COPY, INTEGRATION_TOOLS } from '@partner-desk/copy';
 import type { AgentGrant, ApiKeyInfo } from '@partner-desk/platform';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useInsertionEffect } from 'react';
+import { Activity, useInsertionEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentsPanelProps } from './agents-panel';
 import type { CrmPanelConnection } from './crm-data';
@@ -213,6 +213,22 @@ describe('IntegrationsView', () => {
   it('opens the CRM from #crm also when the address gets it only during the commit, as on a link inside the app', async () => {
     window.history.replaceState(null, '', '/deals');
     render(<><IntegrationsView {...props()} /><SoftNavigation to="/integrations#crm" /></>);
+    expect(await screen.findByRole('dialog', { name: 'Twenty' })).toBeTruthy();
+  });
+
+  it('opens the CRM from #crm on a page kept from an earlier visit, after a panel was opened and closed there', async () => {
+    // Next keeps a page the person left, hidden in an <Activity>, and shows it again on the way back, its state kept.
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/integrations');
+    const { rerender } = render(<Activity mode="visible"><IntegrationsView {...props()} /></Activity>);
+    await user.click(screen.getByRole('button', { name: 'Connect Claude' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Claude' })).getByRole('button', { name: COPY.CLOSE }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // To Deals, and back by its link to the CRM's panel.
+    rerender(<Activity mode="hidden"><IntegrationsView {...props()} /></Activity>);
+    window.history.pushState(null, '', '/deals');
+    window.history.pushState(null, '', '/integrations#crm');
+    rerender(<Activity mode="visible"><IntegrationsView {...props()} /></Activity>);
     expect(await screen.findByRole('dialog', { name: 'Twenty' })).toBeTruthy();
   });
 
