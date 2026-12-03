@@ -73,4 +73,12 @@ describe('the guide on each edition (plan 13, task 13)', () => {
       + 'For example, you pick a partner type in the row, an admin follows the link to match a stage, or you set a missing close date in the CRM. '
       + 'The partner’s **Deals** tab lists most of those about its own deals.');
   });
+
+  it('says on a company server that an admin connects and disconnects the CRM', () => {
+    const answer = (storage: 'google' | 'database') => guideFor(storage).questions.find((q) => q.question === 'Do I need a CRM?')?.answer;
+    expect(answer('google')).toContain('connect it in **Settings**');
+    expect(answer('database')).toBe('No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+      + 'If your team uses Twenty or HubSpot, an admin connects it in **Settings** and the deals come from there. '
+      + 'An admin can disconnect it any time: the deals keep their last values, and you change them here again.');
+  });
 });

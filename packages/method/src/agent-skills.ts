@@ -1,5 +1,8 @@
-// The five ready-made jobs for an agent (spec 5.5). One text each: the MCP server offers it as a prompt, and as a skill.
+// The ready-made skills for an agent (spec 5.5; the last two: issue 29). One text each: the MCP server offers it as a skill, and as a prompt.
+// The word people read is "skill", not "job" (owner, 2026-12-03).
 // Method content, so it lives here with the method's own license. Tool names in the texts are the agent tools' names.
+
+import { STAGE_LABELS } from './stages';
 
 export type SkillLevel = 'read' | 'change' | 'propose';
 
@@ -8,7 +11,7 @@ export interface AgentSkill {
   title: string;
   /** What it does and when to use it; at most 1,024 characters. */
   description: string;
-  /** What its main job needs. */
+  /** What its main task needs. */
   level: SkillLevel;
   /** Tools above `level` the text names for "if you can propose" only. */
   optionalTools: readonly string[];
@@ -17,10 +20,10 @@ export interface AgentSkill {
   body: string;
 }
 
-/** The sentence that says which level a job needs, for the levels above read. */
+/** The sentence that says which level a skill needs, for the levels above read. */
 function needs(level: 'change' | 'propose'): string {
   const name = level === 'change' ? 'Read and change' : 'Read, change and propose';
-  return `This job needs the level "${name}". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.`;
+  return `This skill needs the level "${name}". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.`;
 }
 
 export const AGENT_SKILLS: ReadonlyArray<AgentSkill> = [
@@ -33,7 +36,7 @@ export const AGENT_SKILLS: ReadonlyArray<AgentSkill> = [
     args: [],
     body: [
       '# Weekly review',
-      'This job only reads: change nothing and propose nothing.',
+      'This skill only reads: change nothing and propose nothing.',
       [
         '1. Read This week with `this_week`.',
         '2. List what needs the person, most urgent first, one line each with what to do next: business reviews coming up, partnerships that need attention, MAP activities due, deal registrations waiting for an answer, partners waiting in recruitment, signed partners with no activity, and how many proposals wait.',
@@ -122,6 +125,50 @@ export const AGENT_SKILLS: ReadonlyArray<AgentSkill> = [
         '5. Only after the person\'s yes: read PartnerStandard Desk\'s `list_proposals` (Orbit has a tool of the same name). If one of yours waits for this market and hypothesis, say so and ask before you send: the new one replaces it, so add its companies to the chosen ones. Then send them with `propose_partners`, the reason in whyItFits and Orbit\'s sources in sourceDetail. alreadyPartners in the answer names the ones that are partners after all.',
         '6. Say that the companies wait in the market\'s Pipeline, and that nothing is added until the person picks them.',
       ].join('\n'),
+    ].join('\n\n'),
+  },
+  // Issue 29, approved 2026-12-03: works at every level; proposing is its last step, only when allowed.
+  {
+    name: 'desk-check',
+    title: 'Desk check of a new partner',
+    description: 'Do the desk check of a new partner in PartnerStandard Desk: research the company on the web and score the four Cs, each with its evidence, then propose the scores if the person allows it. Use when the person asks for a desk check, to research or qualify a new partner, or whether a company is worth a first call.',
+    level: 'read',
+    optionalTools: ['propose_4c_scores'],
+    args: ['partner'],
+    body: [
+      '# Desk check of a new partner',
+      'This skill reads and researches. It changes nothing in PartnerStandard Desk, and it proposes scores only if the person allowed proposing.',
+      [
+        '1. Find the partner with `list_partners` and read it with `get_partner`. If several fit, ask which one. If the company has more than one partner type, ask which one to check. If that type has desk check scores already, say so and ask before you go on.',
+        '2. If the partner has a market, read it with `get_market`: its must-haves, partner hypotheses and exclusions. The resource partnerdesk://method/four-cs says what each score from 0 to 3 means.',
+        '3. Research the company on the web: its website, customers and case studies, size, certifications, the vendors it works with, and recent news. If you can\'t search the web, say so and ask the person for links or notes. Never make up a fact.',
+        '4. Score the four Cs from 0 to 3: customer base, credibility, capability and commitment. Give each score one or two sentences of evidence and the links it rests on. Commitment is hard to see from outside. If the sources show nothing for a C, don\'t score it 0, because 0 means skip: leave it out and name it as a question for the discovery call. Then say whether the company fits the market\'s must-haves and hypothesis, and what the discovery call should find out.',
+        `5. If you can propose, read \`list_proposals\`, then propose the scores you have in one proposal with \`propose_4c_scores\`, each with its evidence and links. The person accepts or rejects them in PartnerStandard Desk. If you can't propose, show the scores: the person enters them on the partner's ${STAGE_LABELS.recruitment} tab.`,
+      ].join('\n'),
+      'Don\'t move the partner\'s step: the person decides that in PartnerStandard Desk.',
+    ].join('\n\n'),
+  },
+  // Issue 29: asks before every change, because the partner sees the MAP; never deletes.
+  {
+    name: 'map-after-meeting',
+    title: 'Update the MAP after a meeting',
+    description: 'Update a partner\'s Mutual Action Plan (MAP) in PartnerStandard Desk from a meeting\'s notes: mark what was done, add what was agreed and move dates, after the person\'s yes. Use after a meeting or call with a partner, or when the person has notes that change the plan.',
+    level: 'change',
+    optionalTools: [],
+    args: ['partner'],
+    body: [
+      '# Update the MAP after a meeting',
+      needs('change'),
+      'The partner sees the MAP. So show the person every change first, and make it only after their yes. Never delete an activity: one that is no longer needed gets the status na (N/A on screen), with the reason added to its note.',
+      [
+        '1. Find the partner\'s MAP with `list_maps` and read it with `get_map`: its activities, milestones and the people on both sides. If several fit, ask which one. If the partner has no MAP yet, say so and stop: the person starts one in PartnerStandard Desk.',
+        '2. Take the notes from the person, or from a notes app they connected, for example Granola. Without notes, ask. Never make them up.',
+        '3. Match the notes to the plan: activities that were done, activities with a new due date or owner, new activities that were agreed (with their side: us, partner or joint; an owner from the MAP\'s people; a due date; a milestone if one fits), and milestones reached or moved.',
+        '4. Show these changes as a short list and ask for a yes. Leave out what the notes don\'t say clearly, and say what you left out.',
+        '5. After the yes: change activities with `update_activity`, with the updatedAt you read as expectedUpdatedAt; add the new ones with `add_activity`; change milestones with `update_milestone`. A note you send replaces the old one: keep what it said and add to it. On a conflict, read the MAP again and check that the change still fits.',
+        '6. Say what you changed. If the meeting was a call, offer to log it with `log_call`, kind follow_up.',
+      ].join('\n'),
+      'Don\'t change the partner\'s stage and don\'t hold a business review: the person does those.',
     ].join('\n\n'),
   },
 ];

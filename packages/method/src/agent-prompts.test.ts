@@ -16,6 +16,10 @@ function texts(): string[] {
 }
 
 describe('the agent prompts, instructions and resources', () => {
+  it('every text an agent reads says skill, never job (owner, 2026-12-03)', () => {
+    for (const t of texts()) expect(/\bjobs?\b/i.test(t), t).toBe(false);
+  });
+
   it('AGENT_PROMPTS and AGENT_INSTRUCTIONS have no em dash and no "candidate"', () => {
     for (const t of texts()) {
       expect(t.includes('—'), t).toBe(false);
@@ -23,7 +27,7 @@ describe('the agent prompts, instructions and resources', () => {
     }
   });
 
-  it('are the five jobs, each using its arguments', () => {
+  it('are the seven skills, each using its arguments', () => {
     expect(AGENT_PROMPTS.map((p) => p.name)).toEqual(AGENT_SKILLS.map((s) => s.name));
     for (const p of AGENT_PROMPTS) {
       const text = p.text(Object.fromEntries(p.args.map((a) => [a, `<${a}>`])));
@@ -32,7 +36,7 @@ describe('the agent prompts, instructions and resources', () => {
     }
   });
 
-  it('a prompt is its job\'s text, with a line for each argument given', () => {
+  it('a prompt is its skill\'s text, with a line for each argument given', () => {
     for (const skill of AGENT_SKILLS) {
       const p = AGENT_PROMPTS.find((x) => x.name === skill.name)!;
       expect(p.args).toEqual([...skill.args]);
@@ -66,12 +70,13 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toMatch(/KPI/);
   });
 
-  it('the instructions name the five jobs and the deals from another CRM', () => {
+  it('the instructions name the seven skills and the deals from another CRM', () => {
     for (const s of AGENT_SKILLS) expect(AGENT_INSTRUCTIONS).toContain(s.name);
+    expect(AGENT_INSTRUCTIONS).toContain('Seven skills come with this server');
     expect(AGENT_INSTRUCTIONS).toContain('deals from another CRM');
   });
 
-  it('the instructions tell an app without skills or prompts where each job\'s text is: the address the server lists', () => {
+  it('the instructions tell an app without skills or prompts where each skill\'s text is: the address the server lists', () => {
     expect(AGENT_INSTRUCTIONS).toContain('skill://<name>/SKILL.md');
     expect(AGENT_INSTRUCTIONS).toContain(`skill://${AGENT_SKILLS[0]!.name}/SKILL.md`);
   });

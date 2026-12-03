@@ -1,4 +1,4 @@
-// What PartnerStandard Desk's MCP server tells an agent (spec 5.5): its instructions, five prompts and three resources. Method
+// What PartnerStandard Desk's MCP server tells an agent (spec 5.5): its instructions, one prompt per skill and three resources. Method
 // content, so it lives here with the method's own license. Tool names in the texts are the agent tools' names.
 import { CALL_GUIDE, TOPICS } from './call-guide';
 import { AGENT_SKILLS, type AgentSkill } from './agent-skills';
@@ -41,10 +41,11 @@ export const AGENT_INSTRUCTIONS = [
     + 'or rejects it in PartnerStandard Desk; nothing changes before. 4C scores are always desk check scores: the confirmed check and '
     + 'moving into Exit stay the person\'s alone. Read list_proposals before you propose again: a new proposal of yours for the '
     + 'same target replaces the one that waits.',
-  'Five jobs come with this server, each as a skill and as a prompt of the same name: weekly-review (what needs the person), '
+  'Seven skills come with this server, each also as a prompt of the same name: weekly-review (what needs the person), '
     + 'after-discovery-call (log a call and say what it means), prepare-business-review (fill a review\'s prep), bring-in-deals '
-    + '(deals from a CRM that isn\'t connected here) and find-partners-with-orbit (partners Orbit finds missing, proposed here). '
-    + 'Use the job when the person asks for what it does. If your app shows neither skills nor prompts, read the job\'s text '
+    + '(deals from a CRM that isn\'t connected here), find-partners-with-orbit (partners Orbit finds missing, proposed here), '
+    + 'desk-check (research a new partner and score the four Cs) and map-after-meeting (update a MAP from a meeting\'s notes). '
+    + 'Use the skill when the person asks for what it does. If your app shows neither skills nor prompts, read the skill\'s text '
     + 'as the resource skill://<name>/SKILL.md, for example skill://weekly-review/SKILL.md, and follow it.',
   'For the partnership method, guides and KPIs, use the PartnerStandard Knowledge Hub\'s own MCP server. The resources here hold '
     + 'only a partner\'s stage names, the four Cs and the discovery call\'s six topics.',
@@ -56,7 +57,7 @@ const ARG_LINES: Record<AgentSkill['args'][number], (value: string) => string> =
   market: (v) => `The market is ${v}.`,
 };
 
-/** One prompt for each job, of the same name: the lines of the arguments given, then the text. */
+/** One prompt for each skill, of the same name: the lines of the arguments given, then the text. */
 export const AGENT_PROMPTS: ReadonlyArray<AgentPrompt> = AGENT_SKILLS.map((skill) => ({
   name: skill.name,
   title: skill.title,

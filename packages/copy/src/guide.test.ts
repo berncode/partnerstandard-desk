@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COPY } from './copy';
 import {
+  GUIDE_DIAGRAMS,
   GUIDE_DIAGRAM_IDS,
   GUIDE_WIDE_DIAGRAMS,
   GUIDE_INTRO,
@@ -15,6 +16,7 @@ import {
   type GuideSection,
 } from './guide';
 import { AGENT_SKILLS, EVALUATION_LABEL, FOUR_C_LABELS, LINKS, MAP_LEARN_MORE, OPERATING_MODELS, STAGE_LABELS, STEP_LABELS, VIEW_LABELS } from '@partner-desk/method';
+import { guideFor } from './guide-editions';
 import { CLOSED_LABELS, CRM_NAMES, DEAL_LEAD_LABELS, DEAL_STAGE_LABELS, DEAL_STATUS_LABELS, HYPOTHESIS_STATUS_LABELS, MARKET_STATUS_LABELS, PARTNER_ACCESS_LABELS, PARTNER_VIEW_LABELS } from './option-labels';
 
 const strongs = (s: string) => [...s.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!);
@@ -211,12 +213,12 @@ describe('the How it works guide', () => {
     expect(names.has('Mark as signed')).toBe(false);
   });
 
-  it('Agents and the API is told in eight parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30; Jobs your assistant knows, 2026-12-03)', () => {
+  it('Agents and the API is told in eight parts with two wide pictures (owner, 2026-11-14; From another CRM, 2026-11-30; Skills your assistant knows, 2026-12-03)', () => {
     const agents = GUIDE_SECTIONS.find((s) => s.id === 'agents')!;
     expect(agents.why).toMatch(/^Desk Agent is not an AI inside PartnerStandard Desk\. It is how the Desk shows any assistant or tool you connect/);
     expect(agents.parts?.map((p) => p.heading)).toEqual([
       'The big picture', 'How you connect a helper', 'What a helper may do', 'The path of a proposal', 'Which name shows where', 'Turning a helper off',
-      'Jobs your assistant knows', 'From another CRM',
+      'Skills your assistant knows', 'From another CRM',
     ]);
     expect(agents.parts?.flatMap((p) => (p.diagram ? [p.diagram] : []))).toEqual(['agentsMap', 'proposalPath']);
     expect(GUIDE_WIDE_DIAGRAMS).toEqual(['agentsMap', 'proposalPath']);
@@ -259,8 +261,10 @@ describe('the guide after personal links and deal registration', () => {
     expect(steps[open + 1]).toBe('Connected to Twenty or HubSpot, the answer also shows what the CRM has at the customer’s website: the company and its open deals. '
       + `${ui(COPY.REGISTRATION_ACCEPT)} then creates the deal in the CRM, or links it to a deal there that names no partner yet.`);
     const does = section('deals').appDoes;
-    const read = does.findIndex((l) => l.startsWith('PartnerStandard Desk works without a CRM. Connected to Twenty or HubSpot'));
-    expect(does.slice(read + 1, read + 3)).toEqual([
+    // The line on reading the CRM moved to the part With or without a CRM (2026-12-03): Remove follows the partner's owner's line.
+    const before = does.findIndex((l) => l.startsWith('The deal’s owner on the partner’s side can change its next step'));
+    expect(before).toBeGreaterThan(-1);
+    expect(does.slice(before + 1, before + 3)).toEqual([
       `Connected to Twenty or HubSpot, ${ui(COPY.REMOVE)} on a deal from the CRM asks each time: delete it in the CRM too, which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.`,
       // The panel's own words, with the CRM in place of its name: its title, and the button that asks the CRM, which comes before Link.
       `Open deals you had before connecting show under “${COPY.EARLIER_TITLE('the CRM')}” on ${ui(COPY.NAV_DEALS)}: `
@@ -282,9 +286,9 @@ describe('the guide after personal links and deal registration', () => {
     expect(body).not.toContain('never this list');
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.registerDeals)} sees only their own registrations.`);
     expect(body).toContain(`A person with ${ui(PARTNER_ACCESS_LABELS.sharedDeals)} sees the whole list of their company, and the section says who.`);
-    // “Read only” belongs to what the CRM holds, and to nothing about what the partner sees.
-    expect(body.match(/read only/g)).toHaveLength(1);
-    expect(body).toContain('what the CRM holds is read only here: change it in the CRM.');
+    // Nothing about what the partner sees says “read only”: what the CRM holds is changed there (2026-12-03, With or without a CRM).
+    expect(body).not.toMatch(/read only/);
+    expect(body).toContain('close date and the owner on your side change in the CRM only.');
   });
 
   it('with both deal ticks, the registrations of their whole company take the place of their own: said in Deals and in What your partner sees', () => {
@@ -752,7 +756,9 @@ describe('the guide after the HubSpot connection', () => {
 
   it('Deals says Twenty or HubSpot where it said Twenty, the CRM where it said in Twenty, and HubSpot’s recycling bin', () => {
     const body = texts(section('deals')).join('\n');
-    expect(body.match(/Connected to Twenty or HubSpot,/g)).toHaveLength(3);
+    // Two, since the line on reading the CRM became the part With or without a CRM (2026-12-03).
+    expect(body.match(/Connected to Twenty or HubSpot,/g)).toHaveLength(2);
+    expect(body).toContain('With Twenty or HubSpot connected, the CRM is the deals’ home.');
     // Twenty is named only beside HubSpot: every other place says the CRM.
     expect(body.replaceAll('Twenty or HubSpot', '')).not.toMatch(/Twenty/);
     expect(body).not.toMatch(/in Twenty/);
@@ -798,8 +804,8 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
     expect(part.heading).toBe('From another CRM');
     // The first paragraph in two lines: a line holds 400 characters at most. The words are the plan's.
     expect(part.lines).toEqual([
-      'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
-      'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
+      'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the skill bring-in-deals, above.',
+      'If it doesn’t know the skill, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
         + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
       `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
     ]);
@@ -808,14 +814,14 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
     expect(part.diagram).toBeUndefined();
   });
 
-  it('Jobs your assistant knows: three lines, and a table with one row per skill, in order, with its level label', () => {
-    const part = section('agents').parts!.find((p) => p.heading === 'Jobs your assistant knows')!;
+  it('Skills your assistant knows: three lines, and a table with one row per skill, in order, with its level label', () => {
+    const part = section('agents').parts!.find((p) => p.heading === 'Skills your assistant knows')!;
     expect(part.lines).toEqual([
-      'Some jobs come with the connection: the Desk tells your assistant how to do them, step by step. Ask in your own words, or name the job.',
-      'Claude and Claude Code load them as skills, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
-      'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the job tells it to give Orbit company names and websites only.',
+      'Some skills come with the connection: the Desk tells your assistant how to do a task, step by step. Ask in your own words, or name the skill.',
+      'Claude and Claude Code load these skills on their own, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
+      'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the skill tells it to give Orbit company names and websites only.',
     ]);
-    expect(part.table?.head).toEqual(['Job', 'It can', 'Level', 'For example']);
+    expect(part.table?.head).toEqual(['Skill', 'It can', 'Level', 'For example']);
     const rows = part.table!.rows;
     expect(rows.map((r) => r[0])).toEqual(AGENT_SKILLS.map((k) => k.name));
     const label = { read: COPY.AGENT_LEVEL_READ, change: COPY.AGENT_LEVEL_CHANGE, propose: COPY.AGENT_LEVEL_PROPOSE } as const;
@@ -827,7 +833,12 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
       '“Prepare the business review for Tallis Cloud.”',
       '“Bring in our deals from Pipedrive.”',
       '“Which partners am I missing in Germany?”',
+      '“Do a desk check on Brightwater.”',
+      '“Update the plan with Tallis Cloud from today’s meeting.”',
     ]);
+    // Issue 29: the two skills' "It can", as the design has them.
+    expect(rows[5]![1]).toBe('Researches a new partner on the web and suggests its four C scores, each with its sources. At the top level it proposes them.');
+    expect(rows[6]![1]).toBe('Shows what your notes change in the plan: what was done, what you agreed, new dates. Changes it after your yes.');
   });
 
   it('What a helper may do says a helper adds no deal by itself: the deals it proposes wait for you', () => {
@@ -864,5 +875,48 @@ describe('the guide’s gaps closed (2026-12-02)', () => {
     expect(section('set-up').appDoes).toContain(`**Delete account** ${removes}. ${stays}`);
     expect(GUIDE_QUESTIONS.find((q) => q.question === 'What does Delete account remove?')!.answer)
       .toBe(`**Delete account** in **Settings** ${removes}, and every link you shared stops working. ${stays}`);
+  });
+});
+
+describe('with or without a CRM (owner, 2026-12-03)', () => {
+  const section = (id: string) => GUIDE_SECTIONS.find((s) => s.id === id)!;
+
+  it('Deals opens with the two ways, in words and in a picture, before its steps', () => {
+    const part = section('deals').parts?.[0];
+    expect(part?.heading).toBe('With or without a CRM');
+    expect(part?.lines).toEqual([
+      'Without a CRM, the list lives here: you add deals with **Add deal** or **Paste a table**, and you change every field here.',
+      'With Twenty or HubSpot connected, the CRM is the deals’ home. A deal there that names a partner soon shows up here. '
+        + 'Its customer, the customer’s website, name, value, stage, won or lost, close date and the owner on your side change in the CRM only. '
+        + 'You set who brought it, who leads, the partner’s owner and the next step here.',
+    ]);
+    expect(part?.diagram).toBe('withOrWithoutCrm');
+    expect(section('deals').parts).toHaveLength(1);
+    expect(section('deals').steps.length).toBeGreaterThan(0);
+  });
+
+  it('says it once: the old line in What the app does is gone', () => {
+    expect(section('deals').appDoes.some((l) => /works without a CRM/.test(l))).toBe(false);
+  });
+
+  it('answers Do I need a CRM?', () => {
+    expect(GUIDE_QUESTIONS.find((q) => q.question === 'Do I need a CRM?')?.answer).toBe(
+      'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+        + 'If your team uses Twenty or HubSpot, connect it in **Settings** and the deals come from there. '
+        + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
+    );
+  });
+
+  it('never says how often the CRM’s deals are read, on either edition: no minutes or hours in a line about the CRM, nor in the picture', () => {
+    // The new part leaves the timing out (owner, 2026-12-03); Settings' “every 15 minutes” and the Overview's “with the
+    // daily read” stay, where they answer when the deals show up and how fresh the totals are (owner, 2026-12-03).
+    for (const storage of ['google', 'database'] as const) {
+      const guide = guideFor(storage);
+      const crm = [...guide.sections.flatMap((s) => [s.title, ...texts(s)]), ...guide.questions.flatMap((q) => [q.question, q.answer])]
+        .filter((t) => /CRM|Twenty|HubSpot/.test(t));
+      const picture = Object.values(GUIDE_DIAGRAMS).flatMap((d) => [d.alt, ...Object.values(d.labels)]);
+      expect(crm.length).toBeGreaterThan(10);
+      for (const t of [...crm, ...picture]) expect(t, `${storage}: ${t.slice(0, 60)}`).not.toMatch(/\bminutes?\b|\bhours?\b|\bhourly\b|\bevery (few|\d+)/i);
+    }
   });
 });

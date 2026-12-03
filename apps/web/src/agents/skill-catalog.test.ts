@@ -1,8 +1,9 @@
 import { AGENT_TOOLS } from '@partner-desk/commands';
-import { COPY } from '@partner-desk/copy';
+import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
 import { AGENT_SKILLS } from '@partner-desk/method';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { PARTNER_TAB_LABELS } from '@/partner/partner-model';
 import { agentSkillCatalog } from './skill-catalog';
 
 const RANK = { read: 0, calc: 0, change: 1, propose: 2 } as const;
@@ -11,7 +12,7 @@ const toolsIn = (body: string) => [...body.matchAll(/`([a-z0-9]+(?:_[a-z0-9]+)+)
 const fieldsIn = (body: string) => [...new Set([...body.matchAll(/\b[a-z]+(?:[A-Z][a-z0-9]*)+\b/g)].map((m) => m[0]))];
 
 describe('the agent skill catalog', () => {
-  it('loads strictly and holds the five skills, by name', async () => {
+  it('loads strictly and holds every skill, by name', async () => {
     const catalog = await agentSkillCatalog();
     expect(catalog.entries.map((e) => e.frontmatter.name).sort()).toEqual(AGENT_SKILLS.map((s) => s.name).sort());
   });
@@ -48,7 +49,7 @@ describe('the agent skill catalog', () => {
     }
     // The fields the texts name today, so the test can't pass by finding none.
     expect(AGENT_SKILLS.flatMap((s) => fieldsIn(s.body)).sort()).toEqual(
-      ['alreadyPartners', 'crmId', 'expectedUpdatedAt', 'sourceDetail', 'updatedAt', 'whyItFits'],
+      ['alreadyPartners', 'crmId', 'expectedUpdatedAt', 'expectedUpdatedAt', 'sourceDetail', 'updatedAt', 'updatedAt', 'whyItFits'],
     );
   });
 
@@ -57,6 +58,12 @@ describe('the agent skill catalog', () => {
       if (skill.level === 'change') expect(skill.body).toContain(`"${COPY.AGENT_LEVEL_CHANGE}"`);
       if (skill.level === 'propose') expect(skill.body).toContain(`"${COPY.AGENT_LEVEL_PROPOSE}"`);
     }
+  });
+
+  it('the desk check names the partner tab and the MAP skill the status as the screen does (issue 29)', () => {
+    const body = (name: string) => AGENT_SKILLS.find((s) => s.name === name)!.body;
+    expect(body('desk-check')).toContain(`partner's ${PARTNER_TAB_LABELS.recruitment} tab`);
+    expect(body('map-after-meeting')).toContain(`(${MAP_ACTIVITY_STATUS_LABELS.na} on screen)`);
   });
 
   it('the Orbit body names the two button words the person sees', () => {

@@ -28,7 +28,7 @@ export const GUIDE_PLACES = {
 /** A name as the app shows it, marked for the guide's renderer (bold) and for the test that it is the app's. */
 export const ui = (label: string): string => `**${label}**`;
 
-export const GUIDE_DIAGRAM_IDS = ['journey', 'account', 'marketsFeedProgram', 'mapOverTime', 'howItEnds', 'agentsMap', 'proposalPath'] as const;
+export const GUIDE_DIAGRAM_IDS = ['journey', 'account', 'marketsFeedProgram', 'mapOverTime', 'howItEnds', 'agentsMap', 'proposalPath', 'withOrWithoutCrm'] as const;
 /** The pictures wider than a phone: each scrolls sideways inside its own frame, never the page. */
 export const GUIDE_WIDE_DIAGRAMS: readonly GuideDiagramId[] = ['agentsMap', 'proposalPath'];
 export type GuideDiagramId = (typeof GUIDE_DIAGRAM_IDS)[number];
@@ -467,6 +467,21 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       { page: '/partners', trail: [COPY.NAV_PARTNERS, P.partner, P.partnerType, COPY.NAV_DEALS, COPY.DEALS_AREA_TITLE] },
       { page: '/deals', trail: [COPY.NAV_DEALS] },
     ],
+    // The two ways a deal lives, before the steps, in words and a picture (owner, 2026-12-03). How often the CRM is read
+    // is never said: the owner doesn't give the number. [builder's call] "the owner on your side" for the field Our
+    // owner, so it isn't taken for the partner's owner. Costs if wrong: a few words.
+    parts: [
+      {
+        heading: 'With or without a CRM',
+        lines: [
+          `Without a CRM, the list lives here: you add deals with ${ui(COPY.ADD_DEAL)} or ${ui(COPY.DEALS_PASTE)}, and you change every field here.`,
+          'With Twenty or HubSpot connected, the CRM is the deals’ home. A deal there that names a partner soon shows up here. '
+            + 'Its customer, the customer’s website, name, value, stage, won or lost, close date and the owner on your side change in the CRM only. '
+            + 'You set who brought it, who leads, the partner’s owner and the next step here.',
+        ],
+        diagram: 'withOrWithoutCrm',
+      },
+    ],
     steps: [
       `Open the partner type of a signed partner. On the ${ui(COPY.NAV_DEALS)} tab, under ${ui(COPY.DEALS_AREA_TITLE)}, click ${ui(COPY.ADD_DEAL)}.`,
       `Fill in the ${ui(COPY.DEAL_FIELD_CUSTOMER)}. Only the customer is needed. Add the ${ui(COPY.DEAL_FIELD_NAME)}, its ${ui(COPY.DEAL_FIELD_VALUE)}, who it was ${ui(COPY.DEAL_FIELD_BROUGHT_BY)} and the ${ui(COPY.DEAL_FIELD_NEXT_STEP)} when you know them.`,
@@ -491,7 +506,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `Each open deal’s row on the partner’s ${ui(COPY.NAV_DEALS)} tab and its card on the ${ui(COPY.LAYOUT_BOARD)} show who leads its stage now. To handle one deal differently, pick another lead in its ${ui(COPY.DEAL_FIELD_LEAD)}: it shows “${COPY.DEAL_LEAD_CHANGED}” until the deal moves to another stage, then the agreement applies again.`,
       `A deal you add, paste or accept starts at ${ui(DS.registered)}, and so does a deal saved before deals had a stage. On the ${ui(COPY.NAV_DEALS)} tab, under each deal, “${LAST_UPDATED_BY}” says who changed it last.`,
       `The deal’s owner on the partner’s side can change its next step on their own page. On the ${ui(COPY.NAV_DEALS)} tab, that row then says who, with “${BY_LINK}” after the name.`,
-      'PartnerStandard Desk works without a CRM. Connected to Twenty or HubSpot, the deals there that name a partner fill this list every 15 minutes, and what the CRM holds is read only here: change it in the CRM. Who brought the deal, who leads, the partner’s owner and the next step stay yours to set here.',
       `Connected to Twenty or HubSpot, ${ui(COPY.REMOVE)} on a deal from the CRM asks each time: delete it in the CRM too, which moves it to the CRM’s trash (HubSpot: its recycling bin), or keep it there without a partner.`,
       // [builder's call] The plan's line names no button; the panel asks the CRM only after Look up (Task 7's review I1),
       // so the line says to press it first. The panel's title and button name the CRM connected; here they say the CRM,
@@ -757,33 +771,36 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         ],
       },
       {
-        // Agent skills, Task 4: the ready-made jobs, before "From another CRM", which points back to bring-in-deals. [builder's call]
-        // The table's column heads (Job, It can, Level, For example) and the level cells' words (the level labels): the owner worded neither.
-        // Costs if wrong: one head or one label. The job names come from the method package's AGENT_SKILLS, in its order.
-        heading: 'Jobs your assistant knows',
+        // Agent skills, Task 4: the ready-made skills, before "From another CRM", which points back to bring-in-deals. [builder's call]
+        // The table's column heads (Skill, It can, Level, For example) and the level cells' words (the level labels): the owner worded neither.
+        // Costs if wrong: one head or one label. The word is "skill", not "job" (owner, 2026-12-03). The skill names come from the method package's AGENT_SKILLS, in its order.
+        heading: 'Skills your assistant knows',
         lines: [
-          'Some jobs come with the connection: the Desk tells your assistant how to do them, step by step. Ask in your own words, or name the job.',
-          'Claude and Claude Code load them as skills, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
-          'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the job tells it to give Orbit company names and websites only.',
+          'Some skills come with the connection: the Desk tells your assistant how to do a task, step by step. Ask in your own words, or name the skill.',
+          'Claude and Claude Code load these skills on their own, a beta for now: on with Pro, Max and Ultra, and on Team once an admin allows it. Other assistants may show them as prompts, under the same names.',
+          'Orbit is PartnerStandard’s map of who works with whom. Connect it to the same assistant. The Desk and Orbit never talk to each other: your assistant asks Orbit, and the skill tells it to give Orbit company names and websites only.',
         ],
         table: {
-          head: ['Job', 'It can', 'Level', 'For example'],
+          head: ['Skill', 'It can', 'Level', 'For example'],
           rows: [
             ['weekly-review', 'Lists what needs you, most urgent first. Changes nothing.', ui(COPY.AGENT_LEVEL_READ), '“Run my weekly review.”'],
             ['after-discovery-call', 'Logs the call and suggests what it means for the partner hypothesis and the desk check. At the next level it proposes them.', ui(COPY.AGENT_LEVEL_CHANGE), '“Log my discovery call with Brightwater.”'],
             ['prepare-business-review', 'Reads the MAP, the business case, the deals and the last review, and fills the prep.', ui(COPY.AGENT_LEVEL_CHANGE), '“Prepare the business review for Tallis Cloud.”'],
             ['bring-in-deals', 'Proposes new deals from a CRM your assistant is connected to, and updates the ones on the list.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Bring in our deals from Pipedrive.”'],
             ['find-partners-with-orbit', 'Takes the companies Orbit finds missing, leaves out the ones you have, and proposes the ones you pick.', ui(COPY.AGENT_LEVEL_PROPOSE), '“Which partners am I missing in Germany?”'],
+            // Issue 29, approved 2026-12-03.
+            ['desk-check', 'Researches a new partner on the web and suggests its four C scores, each with its sources. At the top level it proposes them.', ui(COPY.AGENT_LEVEL_READ), '“Do a desk check on Brightwater.”'],
+            ['map-after-meeting', 'Shows what your notes change in the plan: what was done, what you agreed, new dates. Changes it after your yes.', ui(COPY.AGENT_LEVEL_CHANGE), '“Update the plan with Tallis Cloud from today’s meeting.”'],
           ],
         },
       },
       {
-        // CRM numbers, Task 9: the plan's paragraph, in two lines (a line holds 400 characters at most); agent skills, Task 4: the first line now points to the job. [builder's call]
+        // CRM numbers, Task 9: the plan's paragraph, in two lines (a line holds 400 characters at most); agent skills, Task 4: the first line now points to the skill. [builder's call]
         // The last part: a way to use what the parts before tell. Costs if wrong: its place.
         heading: 'From another CRM',
         lines: [
-          'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the job bring-in-deals, above.',
-          'If it doesn’t know the job, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
+          'Desk connects to Twenty and HubSpot. With another CRM, ask your assistant for the skill bring-in-deals, above.',
+          'If it doesn’t know the skill, ask: “Every Monday, read our deals with a partner in Pipedrive that changed last week. '
             + 'Propose the new ones to PartnerStandard Desk with propose_deals, one partner at a time, and update the ones it has with update_deal.”',
           `Without an assistant, export a table from your CRM and paste it on each partner’s ${ui(COPY.NAV_DEALS)} tab.`,
         ],
@@ -845,6 +862,12 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
     question: `Why doesn’t ${COPY.SETTINGS_DELETE} sign me out of Google?`,
     answer: 'All PartnerStandard tools share one Google sign-in, and PartnerStandard Desk never takes it away, so the other tools keep working. '
       + `To remove that access, use ${ui(COPY.GOOGLE_CONNECTIONS_LINK)}, linked in ${ui(COPY.NAV_SETTINGS)}. That signs you out of the other PartnerStandard tools too.`,
+  },
+  {
+    question: 'Do I need a CRM?',
+    answer: 'No. PartnerStandard Desk keeps the deals you work on with partners by itself. '
+      + `If your team uses Twenty or HubSpot, connect it in ${ui(COPY.NAV_SETTINGS)} and the deals come from there. `
+      + 'You can disconnect any time: the deals keep their last values, and you change them here again.',
   },
 ];
 
@@ -1013,6 +1036,30 @@ export const GUIDE_DIAGRAMS: Record<GuideDiagramId, { alt: string; labels: Recor
       expansion: S.expansion,
       markExited: COPY.MARK_EXITED,
       exit: S.exit,
+    },
+  },
+  withOrWithoutCrm: {
+    alt: `Two ways to keep the deals. Without a CRM, new deals start in PartnerStandard Desk, with ${COPY.ADD_DEAL} or ${COPY.DEALS_PASTE}, and you change every field there. `
+      + 'With Twenty or HubSpot, new deals start in the CRM and show up in PartnerStandard Desk. '
+      + `${COPY.REGISTRATION_ACCEPT} on a partner’s registration creates the deal in the CRM, or links it to one there. `
+      + 'The fields the CRM holds, like the customer, value, stage and close date, change in the CRM and are read only in PartnerStandard Desk. '
+      + 'You set who brought the deal, who leads, the partner’s owner and the next step in PartnerStandard Desk.',
+    labels: {
+      without: 'Without a CRM',
+      with: 'With Twenty or HubSpot',
+      desk: 'PartnerStandard Desk',
+      deskStarts: `New deals start here: ${COPY.ADD_DEAL} or ${COPY.DEALS_PASTE}`,
+      deskAll: 'You change every field here',
+      crm: 'Twenty or HubSpot',
+      crmStarts: 'New deals start here',
+      crmFields1: 'Change customer, value,',
+      crmFields2: 'stage, close date here',
+      deals: 'Deals',
+      accept: COPY.REGISTRATION_ACCEPT,
+      deskShown: 'CRM’s fields: read only',
+      deskYours1: 'Yours here: brought by,',
+      deskYours2: 'lead, partner’s owner,',
+      deskYours3: 'next step',
     },
   },
 };
