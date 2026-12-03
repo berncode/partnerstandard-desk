@@ -27,7 +27,7 @@ describe('the agent prompts, instructions and resources', () => {
     }
   });
 
-  it('are the five skills, each using its arguments', () => {
+  it('are the seven skills, each using its arguments', () => {
     expect(AGENT_PROMPTS.map((p) => p.name)).toEqual(AGENT_SKILLS.map((s) => s.name));
     for (const p of AGENT_PROMPTS) {
       const text = p.text(Object.fromEntries(p.args.map((a) => [a, `<${a}>`])));
@@ -70,8 +70,9 @@ describe('the agent prompts, instructions and resources', () => {
     expect(AGENT_INSTRUCTIONS).toMatch(/KPI/);
   });
 
-  it('the instructions name the five skills and the deals from another CRM', () => {
+  it('the instructions name the seven skills and the deals from another CRM', () => {
     for (const s of AGENT_SKILLS) expect(AGENT_INSTRUCTIONS).toContain(s.name);
+    expect(AGENT_INSTRUCTIONS).toContain('Seven skills come with this server');
     expect(AGENT_INSTRUCTIONS).toContain('deals from another CRM');
   });
 

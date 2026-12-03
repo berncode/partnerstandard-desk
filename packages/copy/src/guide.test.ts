@@ -827,7 +827,12 @@ describe('the guide after the CRM’s numbers (CRM numbers, Task 9)', () => {
       '“Prepare the business review for Tallis Cloud.”',
       '“Bring in our deals from Pipedrive.”',
       '“Which partners am I missing in Germany?”',
+      '“Do a desk check on Brightwater.”',
+      '“Update the plan with Tallis Cloud from today’s meeting.”',
     ]);
+    // Issue 29: the two skills' "It can", as the design has them.
+    expect(rows[5]![1]).toBe('Researches a new partner on the web and suggests its four C scores, each with its sources. At the top level it proposes them.');
+    expect(rows[6]![1]).toBe('Shows what your notes change in the plan: what was done, what you agreed, new dates. Changes it after your yes.');
   });
 
   it('What a helper may do says a helper adds no deal by itself: the deals it proposes wait for you', () => {

@@ -6,10 +6,11 @@ const NEEDS = {
   propose: 'This skill needs the level "Read, change and propose". Without it, say so first: the person removes PartnerStandard Desk in this app, adds it again and picks that level, or makes a new API key with it.',
 };
 
-describe('the five skills', () => {
-  it('are these five, in this order', () => {
+describe('the seven skills', () => {
+  it('are these seven, in this order (the last two: issue 29)', () => {
     expect(AGENT_SKILLS.map((s) => s.name)).toEqual([
       'weekly-review', 'after-discovery-call', 'prepare-business-review', 'bring-in-deals', 'find-partners-with-orbit',
+      'desk-check', 'map-after-meeting',
     ]);
   });
 
@@ -33,7 +34,7 @@ describe('the five skills', () => {
     }
   });
 
-  it('say the level they need, except the review that only reads', () => {
+  it('say the level they need, except the two that only read', () => {
     for (const s of AGENT_SKILLS) {
       if (s.level === 'read') {
         expect(s.body).not.toContain('This skill needs the level');
@@ -41,7 +42,25 @@ describe('the five skills', () => {
         expect(s.body).toContain(NEEDS[s.level]);
       }
     }
-    expect(AGENT_SKILLS.map((s) => s.level)).toEqual(['read', 'change', 'change', 'propose', 'propose']);
+    expect(AGENT_SKILLS.map((s) => s.level)).toEqual(['read', 'change', 'change', 'propose', 'propose', 'read', 'change']);
+  });
+
+  it('the desk check asks which partner type and before checking again, researches without inventing, and proposes all four at once', () => {
+    const desk = AGENT_SKILLS.find((s) => s.name === 'desk-check')!;
+    expect(desk.args).toEqual(['partner']);
+    expect(desk.optionalTools).toEqual(['propose_4c_scores']);
+    for (const words of ['ask which one to check', 'say so and ask before you go on', 'If you can\'t search the web, say so', 'Never make up a fact', 'all four scores in one proposal', 'Don\'t move the partner\'s step']) {
+      expect(desk.body, words).toContain(words);
+    }
+  });
+
+  it('the MAP after a meeting changes the plan only after a yes, never deletes, and reads again on a conflict', () => {
+    const map = AGENT_SKILLS.find((s) => s.name === 'map-after-meeting')!;
+    expect(map.args).toEqual(['partner']);
+    expect(map.body.split('\n\n')[1]).toBe(NEEDS.change);
+    for (const words of ['The partner sees the MAP', 'only after their yes', 'Never delete an activity', 'read the MAP again', 'kind follow_up', 'Never make them up']) {
+      expect(map.body, words).toContain(words);
+    }
   });
 
   it('the Orbit skill keeps the two proposals lists apart and never starts an Expand', () => {

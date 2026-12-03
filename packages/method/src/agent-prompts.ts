@@ -41,9 +41,10 @@ export const AGENT_INSTRUCTIONS = [
     + 'or rejects it in PartnerStandard Desk; nothing changes before. 4C scores are always desk check scores: the confirmed check and '
     + 'moving into Exit stay the person\'s alone. Read list_proposals before you propose again: a new proposal of yours for the '
     + 'same target replaces the one that waits.',
-  'Five skills come with this server, each also as a prompt of the same name: weekly-review (what needs the person), '
+  'Seven skills come with this server, each also as a prompt of the same name: weekly-review (what needs the person), '
     + 'after-discovery-call (log a call and say what it means), prepare-business-review (fill a review\'s prep), bring-in-deals '
-    + '(deals from a CRM that isn\'t connected here) and find-partners-with-orbit (partners Orbit finds missing, proposed here). '
+    + '(deals from a CRM that isn\'t connected here), find-partners-with-orbit (partners Orbit finds missing, proposed here), '
+    + 'desk-check (research a new partner and score the four Cs) and map-after-meeting (update a MAP from a meeting\'s notes). '
     + 'Use the skill when the person asks for what it does. If your app shows neither skills nor prompts, read the skill\'s text '
     + 'as the resource skill://<name>/SKILL.md, for example skill://weekly-review/SKILL.md, and follow it.',
   'For the partnership method, guides and KPIs, use the PartnerStandard Knowledge Hub\'s own MCP server. The resources here hold '
