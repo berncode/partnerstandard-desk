@@ -1,7 +1,7 @@
 import { COPY } from '@partner-desk/copy';
 import {
   BookOpen, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Compass, Handshake, LayoutDashboard, Layers, ListChecks, Phone,
-  Settings, Shapes, Store, Users, Workflow, type LucideIcon,
+  Plug, Settings, Shapes, Store, Users, Workflow, type LucideIcon,
 } from 'lucide-react';
 
 // The sidebar's links, apart from its components, so the part store and the switch read them without importing the
@@ -65,6 +65,8 @@ export const SHARED_GROUPS: NavGroup[] = [
   {
     items: [
       { href: '/company-facts', label: COPY.NAV_COMPANY_FACTS, Icon: Building2 },
+      // The tools that work with Desk (design issue 31, owner 2026-12-03: its own page, between Company facts and Settings).
+      { href: '/integrations', label: COPY.NAV_INTEGRATIONS, Icon: Plug },
       { href: '/settings', label: COPY.NAV_SETTINGS, Icon: Settings },
     ],
   },
@@ -73,7 +75,7 @@ export const SHARED_GROUPS: NavGroup[] = [
 /** A link is current on its own page and below it (/markets/abc is under /markets). */
 export const isCurrent = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 
-/** The part one of whose links is current on the page; null for a page in both (the guides, Company facts, Settings). */
+/** The part one of whose links is current on the page; null for a page in both (the guides, Company facts, Integrations, Settings). */
 export function partOfPath(pathname: string): NavPart | null {
   return NAV_PART_ORDER.find((part) => NAV_PARTS[part].items.some((item) => isCurrent(pathname, item.href))) ?? null;
 }

@@ -46,23 +46,32 @@ export function AgentsUnavailable() {
 }
 
 /**
+ * The connector address to copy, with its one line; or, when agents can't sign in here (plain http), the line that
+ * says so. Settings' "Agents and API" and each assistant's side panel on Integrations show it.
+ */
+export function ConnectorAddress({ connectorUrl }: { connectorUrl: string | null }) {
+  if (!connectorUrl) return <p className="text-sm text-ink-3">{COPY.AGENTS_CONNECT_NEEDS_HTTPS}</p>;
+  return (
+    <div>
+      <FieldRow label={COPY.AGENTS_ADDRESS}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <code className="min-w-0 rounded-md bg-surface-2 px-2 py-1 font-mono text-[13px] break-all">{connectorUrl}</code>
+          <CopyButton size="sm" text={connectorUrl}>{COPY.AGENTS_COPY_ADDRESS}</CopyButton>
+        </div>
+        <p className="mt-1 text-xs text-ink-3">{COPY.AGENTS_CONNECT_HINT}</p>
+      </FieldRow>
+    </div>
+  );
+}
+
+/**
  * Settings, "Agents and API" (agents spec 4.5, 7.1, 10): the connector address to copy, then the three lists the
  * person turns off: connected agents, API keys and webhooks. The lists live in their own files beside this one.
  */
 export function AgentsPanel({ connectorUrl, personName, timeZone, agents, keys, webhooks, proposalsWaiting, makerKeys, keyLevels }: AgentsPanelProps) {
   return (
     <div className="grid min-w-0 gap-3">
-      {connectorUrl ? (
-        <div>
-          <FieldRow label={COPY.AGENTS_ADDRESS}>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <code className="min-w-0 rounded-md bg-surface-2 px-2 py-1 font-mono text-[13px] break-all">{connectorUrl}</code>
-              <CopyButton size="sm" text={connectorUrl}>{COPY.AGENTS_COPY_ADDRESS}</CopyButton>
-            </div>
-            <p className="mt-1 text-xs text-ink-3">{COPY.AGENTS_CONNECT_HINT}</p>
-          </FieldRow>
-        </div>
-      ) : <p className="text-sm text-ink-3">{COPY.AGENTS_CONNECT_NEEDS_HTTPS}</p>}
+      <ConnectorAddress connectorUrl={connectorUrl} />
       <ConnectedAgents initial={agents} timeZone={timeZone} waiting={(agent) => waitingFact(proposalsWaiting, makerKeys.apps[agent.clientId])} />
       <ApiKeys initial={keys} personName={personName} timeZone={timeZone} waiting={(key) => waitingFact(proposalsWaiting, makerKeys.keys[key.id])}
         {...(keyLevels ? { levels: keyLevels } : {})} />

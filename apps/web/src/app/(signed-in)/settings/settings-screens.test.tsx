@@ -82,10 +82,12 @@ describe('DeleteAccount', () => {
 
 describe('Storage', () => {
   it('names the Google account and the folder, offers Reconnect Google, and says where access is removed (never by us)', () => {
-    render(<Storage session={{ email: 'anna@example.test', storage: 'google' }} />);
+    render(<Storage session={{ email: 'anna@example.test', storage: 'google' }} next="/integrations" />);
     expect(screen.getByText(COPY.SETTINGS_STORAGE_TEXT('anna@example.test'))).toBeVisible();
     expect(screen.getByText(/PartnerStandard \/ PartnerStandard Desk/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Reconnect Google' })).toBeVisible();
+    // Google's sign-in brings the person back to the page the panel is on.
+    expect(screen.getByRole('button', { name: 'Reconnect Google' }).closest('form')?.querySelector('input[name="next"]')).toHaveValue('/integrations');
     const link = screen.getByRole('link', { name: COPY.GOOGLE_CONNECTIONS_LINK });
     expect(link).toHaveAttribute('href', 'https://myaccount.google.com/connections');
     expect(link.parentElement).toHaveTextContent('other PartnerStandard tools');
@@ -93,13 +95,13 @@ describe('Storage', () => {
   });
 
   it('has nothing to connect for a test account', () => {
-    render(<Storage session={{ email: 'test@example.test', storage: 'memory' }} />);
+    render(<Storage session={{ email: 'test@example.test', storage: 'memory' }} next="/integrations" />);
     expect(screen.getByText(COPY.SETTINGS_STORAGE_TEST)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
   });
 
   it('says the work is in the company’s database on a company server, with nothing about Google (plan 13, task 12)', () => {
-    render(<Storage session={{ email: 'anna@example.test', storage: 'database' }} />);
+    render(<Storage session={{ email: 'anna@example.test', storage: 'database' }} next="/integrations" />);
     expect(screen.getByText(copyFor('database').SETTINGS_STORAGE_TEXT('anna@example.test'))).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Google|Drive/);

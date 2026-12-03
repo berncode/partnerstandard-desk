@@ -112,7 +112,7 @@ async function Sections() {
           <EmailPreferences email={session.email} mailConfigured={mailConfigured()} initial={emailTypes.map((type) => ({ type, on: !off.has(type) }))} />
         </Panel>
         <Panel id="storage" title={COPY.SETTINGS_STORAGE}>
-          <Storage session={session} />
+          <Storage session={session} next="/settings" />
         </Panel>
         <Panel id="crm" title={COPY.CRM_TITLE}>
           {!admin ? <CrmPanel admin={false} connection={null} kind="twenty" /> : crm?.ok ? <CrmPanel admin connection={crm.connection} kind={crm.connection?.kind ?? 'twenty'} /> : <p className="text-sm text-danger">{COPY.SETTINGS_WRONG}</p>}
