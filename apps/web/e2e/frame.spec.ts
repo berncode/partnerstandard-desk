@@ -19,6 +19,9 @@ test('moving keyboard focus keeps the current page marked, even with the menu sh
     await current.focus();
     await page.keyboard.press('Tab');
     await expect(next).toBeFocused();
+    await expect(next).toHaveCSS('outline-style', 'solid');
+    await expect(next).toHaveCSS('outline-width', '2px');
+    expect(await current.evaluate((el) => getComputedStyle(el, '::before').width)).toBe('3px');
     await expect(current).toHaveAttribute('aria-current', 'page');
     await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
   }
@@ -118,7 +121,9 @@ test('on a phone a top bar button opens the panel and Escape closes it, with no 
   const panel = page.getByRole('dialog', { name: 'Main menu' });
   await expect(panel).toBeVisible();
   for (const name of ['Partners', 'Call guide', 'Settings']) {
-    await expect(panel.getByRole('link', { name, exact: true })).toBeVisible();
+    const link = panel.getByRole('link', { name, exact: true });
+    await expect(link).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
