@@ -2,6 +2,7 @@ import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AppFrame } from '@/frame/app-frame';
+import { CompanyLabel } from '@/frame/company-label';
 import { WaitingCount } from '@/frame/waiting-count';
 import { AccountMenu } from '@/ui/account-menu';
 import { companyFor, currentOwner } from '@/server/runtime';
@@ -29,8 +30,14 @@ async function CompanyName() {
   if (!session) return null;
   // A company has no name until Settings gives it one: until then, the line links there.
   const name = (await companyFor(session)).name;
-  if (name) return name;
-  return <Link href="/settings" className="rounded font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-strong">{COPY.NAME_YOUR_COMPANY}</Link>;
+  if (name) return <CompanyLabel name={name} />;
+  return (
+    <CompanyLabel>
+      <Link href="/settings" className="rounded font-medium text-brand-strong underline-offset-2 outline-none hover:underline focus-visible:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-strong">
+        {COPY.NAME_YOUR_COMPANY}
+      </Link>
+    </CompanyLabel>
+  );
 }
 
 async function Account() {

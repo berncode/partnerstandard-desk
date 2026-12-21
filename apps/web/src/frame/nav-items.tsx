@@ -33,13 +33,13 @@ export function NavLink({ item: { href, label, Icon }, onNavigate, badge }: { it
       aria-current={current ? 'page' : undefined}
       onClick={onNavigate}
       className={cn(
-        'relative flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm outline-none transition-colors focus-visible:desk-focus md:min-h-8 md:text-[13.5px] group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0',
+        'relative flex min-h-11 items-center gap-2 rounded-md px-2 text-sm text-ink outline-none transition-colors focus-visible:desk-focus md:min-h-8 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0',
         current
-          ? 'bg-brand-soft font-semibold text-ink before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-brand-strong'
-          : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+          ? 'bg-surface font-medium shadow-xs before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-brand-strong'
+          : 'hover:bg-navigation-hover',
       )}
     >
-      <Icon className={cn('size-4 shrink-0', current ? 'text-brand-strong' : 'text-ink-3')} aria-hidden />
+      <Icon className={cn('size-4 shrink-0', current && 'text-brand-strong')} aria-hidden />
       <span className="truncate group-data-[collapsed=true]:hidden">{label}</span>
       {badge && <span id={badgeId} className="ml-auto flex group-data-[collapsed=true]:absolute group-data-[collapsed=true]:top-0 group-data-[collapsed=true]:right-0.5">{badge}</span>}
       <PendingDot alone={!badge} />
@@ -102,13 +102,13 @@ export function NavLinks({ onNavigate, proposalsWaiting }: { onNavigate?: () => 
   }, [pathname, preview]);
   const groups = [{ items: NAV_PARTS[part].items }, ...SHARED_GROUPS];
   return (
-    <nav aria-label={COPY.NAV_LABEL} className="flex flex-1 flex-col gap-2.5">
+    <nav aria-label={COPY.NAV_LABEL} className="flex flex-1 flex-col gap-3">
       <PartSwitch part={part} onNavigate={onNavigate} proposalsWaiting={part === 'strategy' ? proposalsWaiting : undefined} />
       {groups.map((group, index) => (
         // The last group (Settings) sits at the bottom of the sidebar.
-        <div key={group.label ?? index} className={cn('flex flex-col gap-0.5', index === groups.length - 1 && 'mt-auto border-t border-line pt-2.5')}>
+        <div key={group.label ?? index} className={cn('flex flex-col', index === groups.length - 1 && 'mt-auto border-t border-navigation-line pt-1')}>
           {group.label && (
-            <p className="px-3 pt-2 pb-0.5 text-[10.5px] font-semibold tracking-wider text-ink-3 uppercase group-data-[collapsed=true]:hidden">{group.label}</p>
+            <p className="flex min-h-8 items-center px-2 text-xs font-medium text-ink-2 group-data-[collapsed=true]:hidden">{group.label}</p>
           )}
           {group.items.map((item) => (
             <NavLink key={item.href} item={item} onNavigate={onNavigate} badge={item.href === WEEK_HREF ? proposalsWaiting : undefined} />

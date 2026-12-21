@@ -8,6 +8,108 @@ async function signIn(page: import('@playwright/test').Page, name = 'Anna') {
 
 const parts = (where: import('@playwright/test').Locator) => where.getByRole('group', { name: 'Part of the app' });
 
+test('page search works across parts, from the icon rail, and restores focus on Escape', async ({ page }) => {
+  await signIn(page);
+  const sidebar = page.getByRole('complementary');
+  const trail = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await expect(trail).toContainText('Operations');
+  await expect(trail).toContainText('Partners');
+  await sidebar.getByRole('button', { name: 'Shrink menu' }).click();
+  const find = sidebar.getByRole('button', { name: 'Find a page' });
+  await find.click();
+  const dialog = page.getByRole('dialog', { name: 'Find a page' });
+  const input = dialog.getByRole('combobox');
+  await expect(input).toBeFocused();
+  await input.fill('xyzzy');
+  await expect(dialog.getByText('No pages found.')).toBeVisible();
+  await input.press('Escape');
+  await expect(find).toBeFocused();
+
+  for (const shortcut of ['Control+k', 'Meta+k']) {
+    await page.keyboard.press(shortcut);
+    await expect(input).toBeFocused();
+    await input.press(shortcut);
+    await expect(find).toBeFocused();
+  }
+  await page.keyboard.press('Control+k');
+  await expect(input).toHaveValue('');
+  await input.fill('markets');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/markets$/);
+  await expect(dialog).toBeHidden();
+  await expect(trail).toContainText('Strategy');
+  await expect(trail).toContainText('Markets');
+  await expect(sidebar.getByRole('button', { name: 'Strategy' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('Meta+k');
+  await input.fill('guide');
+  await dialog.getByRole('option', { name: 'Call guide' }).click();
+  await expect(page).toHaveURL(/\/call-guide$/);
+  await expect(trail).toContainText('Guides');
+  await expect(sidebar.getByRole('button', { name: 'Strategy' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the finder does not interrupt editing or reopen on a history visit', async ({ page }) => {
+  await signIn(page, 'Finder Keeper');
+  const sidebar = page.getByRole('complementary');
+  await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
+  const name = page.getByLabel('Company name', { exact: true });
+  await name.fill('Still editing');
+  await name.press('Control+k');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Still editing');
+  const dialog = page.getByRole('dialog', { name: 'Find a page' });
+  await expect(dialog).toHaveCount(0);
+  await sidebar.getByRole('button', { name: 'Find a page' }).click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/partners$/);
+  await expect(dialog).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('Back closes the phone menu and finder even between views of the same page', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, 'Finder History');
+  const seeded = await page.request.post('/api/test-seed', { data: { fixture: 'sample' } });
+  expect(seeded.ok()).toBe(true);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Potential 6' }).click();
+  await expect(page).toHaveURL(/view=potential/);
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Find a page' }).click();
+  await expect(page.getByRole('combobox', { name: 'Find a page' })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Active 2' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('phone search closes the menu after a selection, and leaves other dialogs alone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await signIn(page);
+  await page.getByRole('main').getByRole('button', { name: 'Add a partner' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add a partner' });
+  await expect(add).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Find a page' })).toHaveCount(0);
+  await expect(add).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const panel = page.getByRole('dialog', { name: 'Main menu' });
+  const find = panel.getByRole('button', { name: 'Find a page' });
+  await find.click();
+  const search = page.getByRole('dialog', { name: 'Find a page' });
+  await search.getByRole('combobox').press('Escape');
+  await expect(find).toBeFocused();
+  await find.click();
+  await search.getByRole('option', { name: 'Overview' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('moving keyboard focus keeps the current page marked, even with the menu shrunk', async ({ page }) => {
   await signIn(page);
   await page.waitForLoadState('networkidle');
@@ -56,6 +158,8 @@ test('the sidebar shows the company and Operations’ pages, its switch opens St
   await sidebar.getByRole('button', { name: 'Shrink menu' }).click();
   await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
   await expect(sidebar.getByTestId('company-name')).toBeHidden();
+  const brand = (await sidebar.getByRole('link', { name: 'PartnerStandard Desk', exact: true }).boundingBox())!;
+  expect(brand.x + brand.width).toBeLessThanOrEqual((await sidebar.boundingBox())!.width);
   await expect(sidebar.getByRole('link', { name: 'Markets', exact: true })).toBeVisible();
   // The switch's two buttons stay, icons only, one above the other.
   const [operations, strategy] = [parts(sidebar).getByRole('button', { name: 'Operations' }), parts(sidebar).getByRole('button', { name: 'Strategy' })];
