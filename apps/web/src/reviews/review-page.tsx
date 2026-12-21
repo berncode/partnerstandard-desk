@@ -284,7 +284,7 @@ function PrepPage({
         <ResultsArea />
         <HypothesisArea />
         <ReviewDealsArea change={actions.changeDeal} />
-        <NextArea />
+        <NextArea rowKey={editor.rowKey} />
         <BlockersArea />
         <RelationshipArea />
 

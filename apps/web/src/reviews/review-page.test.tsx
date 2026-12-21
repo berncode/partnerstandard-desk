@@ -509,6 +509,33 @@ describe('the review page', () => {
     expect(screen.getAllByTestId(/^commitment-/)).toHaveLength(1);
   });
 
+  it('keeps a due date being typed when the new commitment gets its saved id', async () => {
+    const blocker = makeReviewItem({ id: 'ri_b1', reviewId: 'rv_1', kind: 'blocker', title: 'No demo account', side: 'partner' });
+    const plan = makeMapPlan({ reviews: [PREP], reviewItems: [blocker] });
+    const remote = localRemote(reviewSnapshot(plan, makeRecord()), 'Anna Keller');
+    let confirm!: () => void;
+    const pending = new Promise<void>((resolve) => { confirm = resolve; });
+    const { actions, user } = renderPage(plan, {}, async ({ change }) => {
+      await pending;
+      return remote(change);
+    });
+    await user.click(screen.getByRole('button', { name: 'Make it a commitment' }));
+    const row = screen.getByTestId(/^commitment-/);
+    const local = row.dataset.testid;
+    await user.click(within(row).getByRole('button', { name: /^Due date:/ }));
+    const input = within(row).getByLabelText('Due date');
+    fireEvent.change(input, { target: { value: '2026-12-01' } });
+    await act(async () => confirm());
+    const saved = screen.getByTestId(/^commitment-/);
+    expect(saved.dataset.testid).not.toBe(local);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('2026-12-01');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(actions.change).toHaveBeenLastCalledWith(expect.objectContaining({
+      change: expect.objectContaining({ kind: 'update', id: saved.dataset.testid!.slice('commitment-'.length), patch: { dueDate: '2026-12-01' } }),
+    })));
+  });
+
   it('answers a hypothesis; Changed links to it on its market, and the review never edits it', async () => {
     const question = makeReviewItem({ id: 'ri_h1', reviewId: 'rv_1', kind: 'hypothesis', refId: 'h_1', title: 'Agencies that build shops' });
     const { user } = renderPage(makeMapPlan({ reviews: [PREP], reviewItems: [question] }), {

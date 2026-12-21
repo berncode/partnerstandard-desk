@@ -160,6 +160,9 @@ describe('ThisWeekView', () => {
     expect(late).toHaveAttribute('href', '/plans/map_a/review');
     expect(late).toHaveTextContent('3 days overdue');
     expect(late).toHaveTextContent('Prep started');
+    expect(screen.getByText('3 days overdue')).toHaveClass('text-warn');
+    expect(soon!.querySelector('.text-warn')).toBeNull();
+    expect(unsent!.querySelector('.text-warn')).toBeNull();
     expect(soon).toHaveTextContent('Review on 10 Nov');
     expect(soon).toHaveTextContent('Not started');
     expect(unsent).toHaveAttribute('href', '/plans/map_c/review/rv_9');

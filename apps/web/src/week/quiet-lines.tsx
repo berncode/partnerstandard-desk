@@ -64,12 +64,12 @@ function QuietRow({ line, today, readOnly, busy, onStep, onReview, onExit }: {
   return (
     <li className="py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <AppLink href={plan} className="min-w-0 rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{line.name}</AppLink>
+        <AppLink href={plan} className="min-w-0 rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:desk-focus">{line.name}</AppLink>
         <span className="text-xs text-ink-3">{typeLabel}</span>
       </div>
       <p className="mt-0.5 text-xs break-words text-ink-3">{factsOf(line, today)}</p>
       {!readOnly && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5 *:min-h-9 md:*:min-h-7">
           {line.mapId === null ? (
             <AppLink href={plan} aria-label={COPY.WEEK_QUIET_START_MAP_FOR(line.name)} className={buttonVariants({ size: 'xs' })}>{COPY.WEEK_QUIET_START_MAP}</AppLink>
           ) : (

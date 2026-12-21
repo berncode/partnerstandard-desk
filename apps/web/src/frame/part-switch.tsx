@@ -61,13 +61,13 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
             disabled={inert}
             onClick={() => choose(value)}
             className={cn(
-              'relative flex h-6 flex-auto items-center justify-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-ink-3 outline-none',
-              'focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-xs',
-              'group-data-[collapsed=true]:h-7 group-data-[collapsed=true]:px-0',
+              'relative flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-sm px-2 text-[12.5px] font-medium text-ink-3 outline-none md:min-h-7',
+              'focus-visible:z-10 focus-visible:desk-focus aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-xs',
+              'group-data-[collapsed=true]:px-0',
               !inert && 'hover:text-ink',
             )}
           >
-            <Icon className="hidden h-3.5 w-3.5 shrink-0 group-data-[collapsed=true]:block" aria-hidden />
+            <Icon className="hidden size-4 shrink-0 group-data-[collapsed=true]:block" aria-hidden />
             <span className="whitespace-nowrap group-data-[collapsed=true]:hidden">{label}</span>
             {badge && (
               <span id={badgeId} ref={setBadgePlace}

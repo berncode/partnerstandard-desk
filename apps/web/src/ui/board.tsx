@@ -10,7 +10,7 @@ export function LayoutSwitch({ layout, onChange }: { layout: Layout; onChange: (
     <div role="group" aria-label={COPY.LAYOUT_LABEL} className="ml-auto inline-flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5">
       {([['list', COPY.LAYOUT_LIST], ['board', COPY.LAYOUT_BOARD]] as const).map(([value, label]) => (
         <button key={value} type="button" aria-pressed={layout === value} onClick={() => onChange(value)}
-          className="h-5.5 rounded-[4px] px-2 text-xs font-medium text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-xs">
+          className="min-h-8 rounded-sm px-2 text-xs font-medium text-ink-3 outline-none hover:text-ink focus-visible:desk-focus aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-xs md:min-h-6">
           {label}
         </button>
       ))}
