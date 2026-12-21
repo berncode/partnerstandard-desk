@@ -34,6 +34,8 @@ export interface PlanEditor {
   allowed: (change: MapChange) => boolean;
   /** The id an item has now: a new item's local id maps to the server's once the add is saved. */
   idFor: (id: string) => string;
+  /** React key only: keep the row mounted when an add gets its server id. */
+  rowKey: (id: string) => string;
 }
 
 export interface UsePlanEditorOptions {
@@ -91,6 +93,10 @@ export function usePlanEditor({
   const allowed = useCallback((change: MapChange) => canChangeMap(actor, change, plan).allowed, [actor, plan]);
 
   const idFor = useCallback((id: string) => state.idMap[id] ?? id, [state.idMap]);
+  const rowKey = useMemo(() => {
+    const localIds = new Map(Object.entries(state.idMap).map(([local, saved]) => [saved, local]));
+    return (id: string) => localIds.get(id) ?? id;
+  }, [state.idMap]);
 
-  return { plan, record, issues, lastEventAt: lastProgressAt, saveState, failures: state.failures, needsGoogle: state.needsGoogle, dispatch, allowed, idFor };
+  return { plan, record, issues, lastEventAt: lastProgressAt, saveState, failures: state.failures, needsGoogle: state.needsGoogle, dispatch, allowed, idFor, rowKey };
 }
