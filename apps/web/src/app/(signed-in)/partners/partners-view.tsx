@@ -82,7 +82,10 @@ export function PartnersView({ initial, markets, programs, programsListed, mapPa
   // once, and a second change made before React has caught up must not undo the first.
   const go = (change: (current: PartnerQuery) => PartnerQuery, how: 'push' | 'replace' = 'replace') => {
     const current = parseQuery(new URLSearchParams(window.location.search), initial.value.partners);
-    window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', queryString(change(current)));
+    const next = queryString(change(current));
+    // A tab can activate on both pointer down and focus before the new view renders.
+    if (how === 'push' && next === window.location.search) return;
+    window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', next);
   };
   const canAdd = !editor.readOnly;
   const maps: MapsListed = useMemo(() => new Set(mapPartnerIds), [mapPartnerIds]);

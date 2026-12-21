@@ -8,6 +8,7 @@ import type { IsoDate } from '@partner-desk/core';
 import { CircleUser } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { SidebarPreview } from '@/frame/sidebar';
+import { CompanyLabel } from '@/frame/company-label';
 import { ProposalsWaiting } from '@/frame/nav-items';
 import type { RemoteResult } from '@/maps/remote';
 import { PreviewProvider } from '@/ui/preview';
@@ -41,13 +42,13 @@ function SampleScreen({ clock }: { clock: Clock }) {
   const [week] = useState(() => sampleWeek(clock.today));
   return (
     <PreviewProvider pathname={PATH}>
-      <div className="flex min-h-[44rem] overflow-hidden rounded-xl border border-line bg-canvas shadow-sm">
+      <div className="flex min-h-[44rem] overflow-hidden rounded-xl border border-navigation-line bg-navigation shadow-sm">
         <SidebarPreview
-          company={SAMPLE_COMPANY}
+          company={<CompanyLabel name={SAMPLE_COMPANY} />}
           account={<Account />}
           proposalsWaiting={<ProposalsWaiting count={week.proposals.length} readAt="landing-sample" />}
         />
-        <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-4 bg-work-area px-4 py-6 sm:px-6">
+        <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-4 bg-work-area px-4 py-6 sm:px-6 md:my-2 md:mr-2 md:rounded-xl md:border md:border-navigation-line">
           <div className="min-w-0">
             <p className="text-xl font-semibold tracking-tight">{COPY.NAV_THIS_WEEK}</p>
             <p className="mt-1 text-sm text-ink-3">{COPY.WEEK_SUBTITLE}</p>

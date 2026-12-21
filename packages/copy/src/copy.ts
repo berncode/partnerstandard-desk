@@ -954,6 +954,13 @@ export const COPY = {
   FOOTER_HUB: 'Knowledge Hub',
   COMPANY_UNNAMED: 'Your company',
   NAV_LABEL: 'Main menu',
+  NAV_BREADCRUMB: 'Breadcrumb',
+  NAV_WORKSPACE: 'Workspace',
+  NAV_FIND_PAGE: 'Find a page',
+  NAV_NO_PAGES: 'No pages found.',
+  NAV_SEARCH_HELP: 'Use the arrow keys to choose a page. Press Enter to open it or Escape to go back.',
+  NAV_SHORTCUT: 'Ctrl K',
+  NAV_SHORTCUT_MAC: '⌘ K',
   NAV_PARTNERS: 'Partners',
   /** The sidebar's heading over the guides (owner, 2026-11-01). */
   NAV_GUIDES: 'Guides',
