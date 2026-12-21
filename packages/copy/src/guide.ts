@@ -127,6 +127,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       `The sidebar has two parts. ${ui(COPY.NAV_OPERATIONS)} is the work on one partner, again and again. `
         + `${ui(COPY.NAV_STRATEGY)} is the rules for all partners: ${ui(COPY.NAV_OVERVIEW)}, ${ui(COPY.NAV_MARKETS)}, ${ui(COPY.NAV_PROGRAMS)} and ${ui(COPY.NAV_OPERATING_MODELS)}. `
         + 'The switch at the top of the sidebar moves between them, and it follows the page you open.',
+      `Choose ${ui(COPY.NAV_FIND_PAGE)} in the sidebar, or press Ctrl+K (Command+K on a Mac). `
+        + 'Type a page name from either part and press Enter to open it. The trail at the top shows where you are.',
     ],
     diagram: 'account',
   },
