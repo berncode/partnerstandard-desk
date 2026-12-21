@@ -63,6 +63,7 @@ export const SHARED_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: COPY.NAV_WORKSPACE,
     items: [
       { href: '/company-facts', label: COPY.NAV_COMPANY_FACTS, Icon: Building2 },
       // The tools that work with Desk (design issue 31, owner 2026-12-03: its own page, between Company facts and Settings).
@@ -71,6 +72,9 @@ export const SHARED_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/** One directory for the breadcrumb and the finder. Shared pages occur only once. */
+export const PAGE_GROUPS = [...NAV_PART_ORDER.map((part) => NAV_PARTS[part]), ...SHARED_GROUPS];
 
 /** A link is current on its own page and below it (/markets/abc is under /markets). */
 export const isCurrent = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);

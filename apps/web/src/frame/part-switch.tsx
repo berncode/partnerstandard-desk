@@ -46,7 +46,7 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
     router.push(NAV_PARTS[next].home);
   };
   return (
-    <div role="group" aria-label={COPY.NAV_PART_LABEL} className="flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5 group-data-[collapsed=true]:flex-col">
+    <div role="group" aria-label={COPY.NAV_PART_LABEL} className="flex gap-0.5 rounded-lg border border-navigation-line bg-navigation-hover p-0.5 group-data-[collapsed=true]:flex-col">
       {NAV_PART_ORDER.map((value) => {
         const { label, Icon } = NAV_PARTS[value];
         const badge = value === 'operations' ? proposalsWaiting : undefined;
@@ -61,7 +61,7 @@ export function PartSwitch({ part, onNavigate, proposalsWaiting }: { part: NavPa
             disabled={inert}
             onClick={() => choose(value)}
             className={cn(
-              'relative flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-sm px-2 text-[12.5px] font-medium text-ink-3 outline-none md:min-h-7',
+              'relative flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink-2 outline-none md:min-h-7',
               'focus-visible:z-10 focus-visible:desk-focus aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-xs',
               'group-data-[collapsed=true]:px-0',
               !inert && 'hover:text-ink',

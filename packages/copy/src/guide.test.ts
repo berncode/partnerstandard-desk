@@ -473,6 +473,10 @@ describe('the guide after the Strategy overview', () => {
     );
   });
 
+  it('explains the page finder and both keyboard shortcuts', () => {
+    expect(lines('the-idea').join(' ')).toContain(`${ui(COPY.NAV_FIND_PAGE)} in the sidebar, or press Ctrl+K (Command+K on a Mac)`);
+  });
+
   it('says in Markets and in Programs, one line each, what To check says about them', () => {
     const about = (id: string) => lines(id).filter((l) => l.includes(ui(COPY.OVERVIEW_TO_CHECK)));
     expect(about('markets')).toEqual([
