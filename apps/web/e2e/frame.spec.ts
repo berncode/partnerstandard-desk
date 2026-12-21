@@ -84,6 +84,18 @@ test('Back closes the phone menu and finder even between views of the same page'
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Active 2' })).toHaveAttribute('aria-selected', 'true');
+
+  // Returning focus to a tab activates it. Back must not take us straight to Potential again.
+  await page.goForward();
+  const potential = page.getByRole('tab', { name: 'Potential 6' });
+  await expect(potential).toHaveAttribute('aria-selected', 'true');
+  await potential.press('Control+k');
+  await expect(page.getByRole('combobox', { name: 'Find a page' })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Active 2' })).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(potential).toHaveAttribute('aria-selected', 'true');
 });
 
 test('phone search closes the menu after a selection, and leaves other dialogs alone', async ({ page }) => {

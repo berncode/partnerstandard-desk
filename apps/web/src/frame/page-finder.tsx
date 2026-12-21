@@ -62,13 +62,17 @@ export function PageFinder({ from, close, onNavigate }: {
   onNavigate: () => void;
 }) {
   const router = useRouter();
+  // Mounted only when opened. Refocusing a tab after Back can activate it and erase Forward.
+  const [openedAt] = useState(() => window.location.href);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent data-page-finder="" title={COPY.NAV_FIND_PAGE} description={COPY.NAV_SEARCH_HELP}
         className="max-h-[85dvh] overflow-y-auto"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+          if (window.location.href === openedAt && from instanceof HTMLElement && from.isConnected) {
+            from.focus({ preventScroll: true });
+          }
         }}
       >
         <Command label={COPY.NAV_FIND_PAGE} loop vimBindings={false} className="mt-3">
