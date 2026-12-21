@@ -25,6 +25,33 @@ const select = (page: Page, label: string, option: string) => page.getByLabel(la
 const tab = (page: Page, name: string) => page.getByRole('tab', { name });
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
+test('a selected filter stands out until cleared, and keyboard focus highlights its partner row', async ({ page }) => {
+  await signInWithSample(page);
+  await expect(page.getByRole('tablist')).toHaveAttribute('tabindex', '0');
+  await page.getByRole('main').getByRole('button', { name: 'Add a partner' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(tab(page, 'Active 2')).toBeFocused();
+  await expect(tab(page, 'Active 2')).toHaveCSS('outline-style', 'solid');
+  await tab(page, 'Potential 6').click();
+  const market = page.getByLabel('Market', { exact: true });
+  const normal = await market.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await select(page, 'Market', 'Germany · Reseller');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(market).not.toHaveCSS('background-color', normal);
+  await page.mouse.move(0, 0);
+  const row = rows(page).first();
+  const resting = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.getByRole('tabpanel').focus();
+  await page.keyboard.press('Tab');
+  await expect(row.getByRole('link')).toBeFocused();
+  await expect(row).not.toHaveCSS('background-color', resting);
+  await select(page, 'Market', 'All markets');
+  await expect(market).toHaveCSS('background-color', normal);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(rows(page)).toHaveCount(6);
+  expect(await noSidewaysScroll(page)).toBe(true);
+});
+
 test('a new account sees an empty page with two ways to start, and Find partners goes to Markets', async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Partners' })).toBeVisible();

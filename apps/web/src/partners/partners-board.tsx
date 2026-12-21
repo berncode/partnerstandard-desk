@@ -6,6 +6,7 @@ import { PARTNER_TYPE_LABELS, type View } from '@partner-desk/method';
 import { COPY } from '@partner-desk/copy';
 import Link from 'next/link';
 import { Chip, type ChipTone } from '@/ui/chip';
+import { cn } from '@/ui/cn';
 import { BoardColumn, BoardColumns } from '@/ui/board';
 import { SavingName } from '@/ui/pieces';
 import { partnerHref } from '@/partner/partner-model';
@@ -43,7 +44,7 @@ export function PartnersBoard({ view, partners, book, markets, savedIdFor }: {
 function Card({ partner: p, name, names, href, view }: { partner: Partner; name: string; names: string[]; href: string | null; view: View }) {
   const recommendation = view === 'potential' ? (confirmedRecommendation(p.confirmed) ?? deskRecommendation(p.desk)) : null;
   return (
-    <li data-testid="partner-card" className="relative min-w-0 rounded-md border border-line bg-surface p-2.5 transition-colors focus-within:ring-2 focus-within:ring-brand hover:border-line-strong">
+    <li data-testid="partner-card" className={cn('relative min-w-0 rounded-md border border-line bg-surface p-2.5', href && 'transition-colors focus-within:desk-focus hover:border-line-strong')}>
       {href
         ? <Link href={href} className="block text-[13px] font-medium text-ink break-words outline-none after:absolute after:inset-0 after:rounded-md">{name}</Link>
         : <SavingName className="text-[13px] font-medium text-ink">{name}</SavingName>}
