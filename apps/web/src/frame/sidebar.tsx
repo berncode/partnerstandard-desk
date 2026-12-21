@@ -30,7 +30,7 @@ export interface SidebarSlots {
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   const ours = shownBrand() === 'partnerstandard';
   return (
-    <AppLink href="/" aria-label={ours ? COPY.APP_NAME : COPY.COMMUNITY_APP_NAME} onClick={onNavigate} className="flex min-w-0 items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand">
+    <AppLink href="/" aria-label={ours ? COPY.APP_NAME : COPY.COMMUNITY_APP_NAME} onClick={onNavigate} className="flex min-w-0 items-center gap-1.5 rounded-md outline-none focus-visible:desk-focus">
       {ours ? (
         <>
           <span className="group-data-[collapsed=true]:hidden"><Logo className="h-6 w-auto" /></span>
@@ -60,7 +60,7 @@ function SidebarBody({ company, account, proposalsWaiting, onNavigate, toggle }:
         {toggle}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2 py-2.5 group-data-[collapsed=true]:px-1.5">
-        <div className="truncate px-2 text-[12.5px] font-semibold text-ink group-data-[collapsed=true]:hidden"><span data-testid="company-name">{company}</span></div>
+        <div className="shrink-0 truncate px-3 text-[12.5px] font-semibold text-ink group-data-[collapsed=true]:hidden"><span data-testid="company-name">{company}</span></div>
         <NavLinks onNavigate={onNavigate} proposalsWaiting={proposalsWaiting} />
       </div>
       <div className="shrink-0 border-t border-line px-2 py-1.5 group-data-[collapsed=true]:px-1.5">{account}</div>
@@ -128,7 +128,7 @@ export function Sidebar({ company, account, proposalsWaiting }: SidebarSlots) {
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <header className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-line bg-sidebar/90 px-3 backdrop-blur md:hidden print:hidden">
           <Dialog.Trigger asChild>
-            <Button variant="ghost" size="icon" aria-label={COPY.NAV_OPEN}><MenuIcon className="h-4 w-4" aria-hidden /></Button>
+            <Button variant="ghost" size="icon" className="size-9" aria-label={COPY.NAV_OPEN}><MenuIcon size={16} aria-hidden /></Button>
           </Dialog.Trigger>
           <Brand />
         </header>
@@ -144,7 +144,7 @@ export function Sidebar({ company, account, proposalsWaiting }: SidebarSlots) {
               onNavigate={() => setOpen(false)}
               toggle={(
                 <Dialog.Close asChild>
-                  <Button variant="ghost" size="icon" aria-label={COPY.NAV_CLOSE}><X className="h-4 w-4" aria-hidden /></Button>
+                  <Button variant="ghost" size="icon" className="size-9" aria-label={COPY.NAV_CLOSE}><X size={16} aria-hidden /></Button>
                 </Dialog.Close>
               )}
             />

@@ -6,6 +6,7 @@
 @theme inline {
   --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
+  --color-work-area: var(--work-area);
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -43,6 +44,7 @@
 :root {
   color-scheme: light;
   --canvas: #ffffff;
+  --work-area: #f8f8f9;
   --sidebar: #fafafa;
   --surface: #ffffff;
   --surface-2: #f4f4f5;
@@ -83,6 +85,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --canvas: #0e100f;
+  --work-area: var(--canvas);
   --sidebar: #141615;
   --surface: #161918;
   --surface-2: #1e2120;
@@ -127,6 +130,12 @@ body {
   background: var(--brand-soft);
 }
 
+/* Keep keyboard focus distinct from selection. A real outline also survives forced colors. */
+@utility desk-focus {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
 /* Print is always light, also for dark-mode users: every color token gets its light (or print) value. */
 @media print {
   @page { margin: 14mm; }
@@ -136,6 +145,7 @@ body {
   :root[data-theme] {
     color-scheme: light;
     --canvas: #ffffff;
+    --work-area: var(--canvas);
     --sidebar: #fafafa;
     --surface: #ffffff;
     --surface-2: #f4f4f5;

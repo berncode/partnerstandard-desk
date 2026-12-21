@@ -15,7 +15,7 @@ export const metadata = { title: COPY.NAV_THIS_WEEK };
  */
 export default function ThisWeekPage() {
   return (
-    <div>
+    <div className="-mx-4 -my-5 min-h-[calc(100%+2.5rem)] bg-work-area px-4 py-5 sm:-mx-7 sm:px-7 print:m-0 print:min-h-0 print:p-0">
       <PageHeader
         icon={<CalendarDays className="h-3.5 w-3.5" />}
         title={COPY.NAV_THIS_WEEK}

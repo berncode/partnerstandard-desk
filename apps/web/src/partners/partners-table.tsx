@@ -6,12 +6,14 @@ import type { Partner, PartnerBook } from '@partner-desk/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { HealthBadge, NotSignedBadge } from '@/maps/badges';
+import { cn } from '@/ui/cn';
 import { SavingName } from '@/ui/pieces';
 import { partnerHref } from '@/partner/partner-model';
 import type { ProgramOption } from '@/programs/title';
 import { companyName, formatDate, mapHealthOf, marketNamesOf, programText, stageText, type MapsListed, type MarketOption } from './partners-model';
 
-const cell = 'block min-w-0 break-words px-4 py-1 before:mr-1.5 before:text-xs before:text-ink-3 before:content-[attr(data-label)] sm:px-7 md:table-cell md:px-3 md:py-2 md:align-middle md:first:pl-7 md:last:pr-7 md:before:hidden print:px-2 print:first:pl-0 print:last:pr-0';
+const cell = 'min-w-0 wrap-anywhere px-4 py-0.5 sm:px-7 md:table-cell md:px-3 md:py-2 md:align-middle md:first:pl-7 md:last:pr-7 print:px-2 print:first:pl-0 print:last:pr-0';
+const fact = `${cell} grid grid-cols-[6rem_minmax(0,1fr)] before:text-xs before:text-ink-3 before:content-[attr(data-label)] md:before:hidden`;
 
 /**
  * The list: a dense edge-to-edge table from a tablet up, and on a phone each partner is stacked cleanly, so nothing
@@ -37,7 +39,7 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
     <div className="overflow-x-auto bg-canvas">
       <table className="block w-full text-[13px] md:table">
         <thead className="sr-only md:not-sr-only md:table-header-group">
-          <tr className="border-b border-line bg-sidebar text-left text-[11.5px] font-medium text-ink-3">
+          <tr className="border-b border-line bg-work-area text-left text-xs text-ink-2">
             {columns.map((title, i) => (
               <th key={title} scope="col" className={`h-8 px-3 font-medium whitespace-nowrap md:first:pl-7 md:last:pr-7 ${i === columns.length - 1 ? 'md:text-right' : ''}`}>{title}</th>
             ))}
@@ -54,33 +56,33 @@ export function PartnersTable({ partners, book, markets, programs = [], programs
             const program = programText(p, programs, programsListed);
             return (
               <tr key={p.id} data-testid="partner-row"
-                className={`block border-b border-line py-2 md:table-row md:py-0 ${href ? 'cursor-pointer transition-colors hover:bg-surface-2/70' : ''}`}
+                className={cn('block border-b border-line py-2 md:table-row md:py-0', href && 'cursor-pointer transition-colors focus-within:bg-surface-2 hover:bg-surface-2')}
                 onClick={(e) => { if (href && !(e.target as HTMLElement).closest('a')) router.push(href); }}>
-                <td className={cell}>
+                <td className={`${cell} mb-1 block md:mb-0`}>
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     {href
-                      ? <Link href={href} className="font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{name}</Link>
-                      : <SavingName className="font-medium text-ink">{name}</SavingName>}
-                    {account?.website && <span className="text-[11.5px] break-words text-ink-3">{account.website}</span>}
+                      ? <Link href={href} className="rounded-sm text-sm font-semibold text-ink outline-none hover:underline focus-visible:desk-focus">{name}</Link>
+                      : <SavingName className="text-sm font-semibold text-ink">{name}</SavingName>}
+                    {account?.website && <span className="text-xs text-ink-3">{account.website}</span>}
                   </div>
                 </td>
-                <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_PARTNER_TYPE}>{PARTNER_TYPE_LABELS[p.partnerType]}</td>
-                <td className={cell} data-label={COPY.COLUMN_STAGE}>{stageText(p)}</td>
-                <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_MARKETS}>
+                <td className={`${fact} text-ink-2 md:wrap-normal`} data-label={COPY.COLUMN_PARTNER_TYPE}>{PARTNER_TYPE_LABELS[p.partnerType]}</td>
+                <td className={`${fact} md:wrap-normal min-[1152px]:whitespace-nowrap`} data-label={COPY.COLUMN_STAGE}>{stageText(p)}</td>
+                <td className={`${fact} text-ink-2`} data-label={COPY.COLUMN_MARKETS}>
                   {names.length > 0 ? names.join(' and ') : <span className="text-ink-3">{COPY.NO_MARKET}</span>}
                 </td>
                 {showProgram && (
-                  <td className={`${cell} text-ink-2`} data-label={COPY.COLUMN_PROGRAM}>
+                  <td className={`${fact} text-ink-2`} data-label={COPY.COLUMN_PROGRAM}>
                     {program ? <span className={program === COPY.PROGRAM_GONE ? 'text-ink-3' : undefined}>{program}</span>
                       : <span className="text-ink-3">{COPY.NO_PROGRAM}</span>}
                   </td>
                 )}
                 {mapHealth && (
-                  <td className={cell} data-label={COPY.COLUMN_MAP_HEALTH}>
+                  <td className={fact} data-label={COPY.COLUMN_MAP_HEALTH}>
                     <MapHealthCell partner={p} hasMap={maps?.has(p.id) ?? false} />
                   </td>
                 )}
-                <td className={`${cell} text-xs tabular-nums text-ink-3 md:text-right md:whitespace-nowrap`} data-label={COPY.COLUMN_UPDATED}>{formatDate(p.updatedAt)}</td>
+                <td className={`${fact} text-xs tabular-nums text-ink-3 md:text-right md:whitespace-nowrap`} data-label={COPY.COLUMN_UPDATED}>{formatDate(p.updatedAt)}</td>
               </tr>
             );
           })}

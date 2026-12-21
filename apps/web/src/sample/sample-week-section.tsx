@@ -47,7 +47,7 @@ function SampleScreen({ clock }: { clock: Clock }) {
           account={<Account />}
           proposalsWaiting={<ProposalsWaiting count={week.proposals.length} readAt="landing-sample" />}
         />
-        <div className="grid min-w-0 flex-1 content-start gap-4 px-4 py-6 sm:px-6">
+        <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-4 bg-work-area px-4 py-6 sm:px-6">
           <div className="min-w-0">
             <p className="text-xl font-semibold tracking-tight">{COPY.NAV_THIS_WEEK}</p>
             <p className="mt-1 text-sm text-ink-3">{COPY.WEEK_SUBTITLE}</p>

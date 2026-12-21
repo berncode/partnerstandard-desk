@@ -18,7 +18,7 @@ export function PageHeader({
   title: ReactNode;
   /** Quiet inline explanation shown beside the title on wider viewports. */
   subtitle?: ReactNode;
-  /** Small 14px leading icon beside the title. */
+  /** Leading icon beside the title. */
   icon?: ReactNode;
   /** Right-aligned primary CTA, period picker, or summary strip. */
   actions?: ReactNode;
@@ -37,12 +37,12 @@ export function PageHeader({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        {icon && <span aria-hidden className="inline-flex shrink-0 text-ink-3">{icon}</span>}
+        {icon && <span aria-hidden className="inline-flex shrink-0 text-brand-strong [&>svg]:size-4">{icon}</span>}
         {typeof title === 'string' ? (
           <h1
             id={headingId}
             tabIndex={headingId ? -1 : undefined}
-            className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink outline-none"
+            className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink outline-none"
           >
             {title}
           </h1>
@@ -50,7 +50,7 @@ export function PageHeader({
           title
         )}
         {subtitle && (
-          <p className="text-xs text-ink-3">{subtitle}</p>
+          <p className="text-[13px] text-ink-3">{subtitle}</p>
         )}
       </div>
       {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}

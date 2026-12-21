@@ -17,7 +17,7 @@ import { fieldUnit, numberLabel } from './review-model';
 import { ReviewQuestion } from './review-question';
 import { NumberField } from './scorecard-table';
 
-export function NextArea() {
+export function NextArea({ rowKey }: { rowKey: (id: string) => string }) {
   const { read, held, items, addItem } = useReview();
   const commitments = items('commitment');
   return (
@@ -30,7 +30,7 @@ export function NextArea() {
           <p className="text-sm text-ink-3">{COPY.REVIEW_COMMITMENTS_TEXT}</p>
           {commitments.length === 0 && <p className="mt-2 text-sm text-ink-3">{COPY.REVIEW_NO_COMMITMENTS}</p>}
           <ul className="mt-1 divide-y divide-line">
-            {commitments.map((c) => <Commitment key={c.id} item={c} />)}
+            {commitments.map((c) => <Commitment key={rowKey(c.id)} item={c} />)}
           </ul>
           {!held && (
             <AddInline label={COPY.REVIEW_ADD_COMMITMENT} placeholder={COPY.REVIEW_COMMITMENT_PLACEHOLDER} field="title"
