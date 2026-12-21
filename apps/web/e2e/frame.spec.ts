@@ -8,6 +8,22 @@ async function signIn(page: import('@playwright/test').Page, name = 'Anna') {
 
 const parts = (where: import('@playwright/test').Locator) => where.getByRole('group', { name: 'Part of the app' });
 
+test('moving keyboard focus keeps the current page marked, even with the menu shrunk', async ({ page }) => {
+  await signIn(page);
+  await page.waitForLoadState('networkidle');
+  const sidebar = page.getByRole('complementary');
+  const current = sidebar.getByRole('link', { name: 'Partners', exact: true });
+  const next = sidebar.getByRole('link', { name: 'Business cases', exact: true });
+  for (const collapsed of [false, true]) {
+    if (collapsed) await sidebar.getByRole('button', { name: 'Shrink menu' }).click();
+    await current.focus();
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
+  }
+});
+
 test('the sidebar shows the company and Operations’ pages, its switch opens Strategy, and it shrinks to icons', async ({ page }) => {
   await signIn(page);
   await page.waitForLoadState('networkidle');
