@@ -7,7 +7,7 @@ import type { WeekProposal, WeekRegistration } from '@partner-desk/commands';
 import type { Activity, IsoDate, ThisWeek } from '@partner-desk/core';
 import { PARTNER_TYPE_LABELS } from '@partner-desk/method';
 import { COPY, MAP_ACTIVITY_STATUS_LABELS } from '@partner-desk/copy';
-import { Check, ChevronRight } from 'lucide-react';
+import { CalendarCheck, Check, CircleAlert, Clock, Handshake, Hourglass, Inbox, ListChecks } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { mapChange } from '@/app/(signed-in)/actions/maps';
@@ -30,6 +30,7 @@ import { ProposalLines, type WeekAnswer } from './proposal-lines';
 import { describeNeed } from './reasons';
 import { RegistrationLines } from './registration-lines';
 import { Section } from './section';
+import { WeekLink } from './week-link';
 import { DEFAULT_TIME_ZONE } from '@/ui/dates';
 import type { StorageKind } from '@/storage-kind';
 
@@ -44,8 +45,6 @@ const SERVER_ANSWERS: ProposalAnswers = { accept: proposalAccept, reject: propos
 
 const PATH = '/this-week';
 
-const LINE = 'group -mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-[5px] px-2 py-2 text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand';
-
 function ReviewLines({ lines, today, limit }: { lines: ThisWeek['reviews']; today: IsoDate; limit: number }) {
   return (
     <ul className="divide-y divide-line">
@@ -53,19 +52,19 @@ function ReviewLines({ lines, today, limit }: { lines: ThisWeek['reviews']; toda
         const summaryOnly = line.daysLeft === null && line.daysLate === null;
         const when = summaryOnly
           ? COPY.REVIEW_HELD_ON(formatMapDate(line.date, today))
-          : line.daysLate !== null ? COPY.WEEK_OVERDUE_DAYS(line.daysLate) : COPY.REVIEW_ON(formatMapDate(line.date, today));
-        const parts = [when, summaryOnly ? null : line.prep ? COPY.REVIEW_PREP_STARTED : COPY.WEEK_PREP_NOT_STARTED, summaryOnly ? COPY.WEEK_SUMMARY_UNSENT : null];
+          : line.daysLate !== null
+            ? <span className="font-medium text-warn">{COPY.WEEK_OVERDUE_DAYS(line.daysLate)}</span>
+            : COPY.REVIEW_ON(formatMapDate(line.date, today));
+        const status = summaryOnly ? COPY.WEEK_SUMMARY_UNSENT : line.prep ? COPY.REVIEW_PREP_STARTED : COPY.WEEK_PREP_NOT_STARTED;
         return (
           <li key={line.mapId}>
-            <AppLink href={summaryOnly && line.heldReviewId ? reviewPath(line.mapId, line.heldReviewId) : reviewPath(line.mapId)} className={LINE}>
-              <span className="min-w-0 font-medium text-ink break-words">{line.displayName}</span>
-              <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-ink-3">
-                <span>{parts.filter(Boolean).join(' · ')}</span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-3/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-2" aria-hidden />
-              </span>
-            </AppLink>
+            <WeekLink
+              href={summaryOnly && line.heldReviewId ? reviewPath(line.mapId, line.heldReviewId) : reviewPath(line.mapId)}
+              name={line.displayName}
+              detail={<>{when} · {status}</>}
+            />
             {!summaryOnly && line.summaryUnsent && line.heldReviewId && (
-              <AppLink href={reviewPath(line.mapId, line.heldReviewId)} className="mb-1.5 inline-block rounded text-xs text-warn underline outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <AppLink href={reviewPath(line.mapId, line.heldReviewId)} className="mb-1.5 inline-block rounded text-xs text-warn underline outline-none focus-visible:desk-focus">
                 {COPY.WEEK_SUMMARY_UNSENT}
               </AppLink>
             )}
@@ -81,7 +80,7 @@ function NeedLines({ lines, titles, limit }: { lines: ThisWeek['needYou']; title
     <ul className="divide-y divide-line">
       {lines.slice(0, limit).map((line) => (
         <li key={line.mapId}>
-          <AppLink href={mapPath(line.mapId)} className="-mx-2 block rounded-[5px] px-2 py-2.5 text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand">
+          <AppLink href={mapPath(line.mapId)} className="-mx-2 block rounded-md px-2 py-2.5 text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:desk-focus">
             <span className="block font-medium text-ink break-words">{line.displayName}</span>
             {line.reasons.length === 0 ? (
               <span className="mt-0.5 block text-xs text-warn">{COPY.REVIEWS_CANT_OPEN}</span>
@@ -111,18 +110,18 @@ function DueLines({ groups, today, limit, onDone }: {
         if (shown.length === 0) return null;
         return (
           <div key={group.mapId}>
-            <h3 className="mb-1 text-[11.5px] font-semibold text-ink-3 break-words"><AppLink href={mapPath(group.mapId)} className="rounded outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">{group.displayName}</AppLink></h3>
+            <h3 className="mb-1 text-xs font-semibold text-ink-2 break-words"><AppLink href={mapPath(group.mapId)} className="rounded outline-none hover:text-ink focus-visible:desk-focus">{group.displayName}</AppLink></h3>
             <ul className="divide-y divide-line">
               {shown.map(({ activity, overdueDays }) => (
-                <li key={activity.id} className="-mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[5px] px-2 py-2 transition-colors hover:bg-surface-2">
+                <li key={activity.id} className="-mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors focus-within:bg-surface-2 hover:bg-surface-2">
                   <div className="min-w-0 flex-1">
-                    <AppLink href={`${mapPath(group.mapId)}#activity-${activity.id}`} className="rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand">{activity.title}</AppLink>
+                    <AppLink href={`${mapPath(group.mapId)}#activity-${activity.id}`} className="rounded text-[13px] font-medium text-ink break-words outline-none hover:underline focus-visible:desk-focus">{activity.title}</AppLink>
                     <p className={overdueDays > 0 ? 'mt-0.5 text-xs tabular-nums text-warn' : 'mt-0.5 text-xs tabular-nums text-ink-3'}>
                       {overdueDays > 0 ? COPY.WEEK_OVERDUE_DAYS(overdueDays) : COPY.WEEK_DUE_ON(formatMapDate(activity.dueDate!, today))}
                     </p>
                   </div>
                   {onDone && (
-                    <Button size="xs" aria-label={COPY.WEEK_MARK_DONE_FOR(activity.title)} onClick={() => onDone(group.mapId, activity)}>
+                    <Button size="xs" className="h-9 md:h-7" aria-label={COPY.WEEK_MARK_DONE_FOR(activity.title)} onClick={() => onDone(group.mapId, activity)}>
                       <Check className="h-3 w-3" aria-hidden />
                       {COPY.WEEK_MARK_DONE}
                     </Button>
@@ -142,13 +141,11 @@ function WaitingLines({ lines, limit }: { lines: ThisWeek['waiting']; limit: num
     <ul className="divide-y divide-line">
       {lines.slice(0, limit).map((line) => (
         <li key={line.partnerId}>
-          <AppLink href={partnerHref(line.accountId, line.partnerType, line.reason === 'mapNotAgreed' ? 'plan' : 'recruitment')} className={LINE}>
-            <span className="min-w-0 font-medium text-ink break-words">{line.name}</span>
-            <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-ink-3">
-              <span>{PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-3/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-2" aria-hidden />
-            </span>
-          </AppLink>
+          <WeekLink
+            href={partnerHref(line.accountId, line.partnerType, line.reason === 'mapNotAgreed' ? 'plan' : 'recruitment')}
+            name={line.name}
+            detail={<>{PARTNER_TYPE_LABELS[line.partnerType]} · {line.reason === 'mapNotAgreed' ? COPY.WEEK_WAITING_MAP_NOT_AGREED : COPY.WEEK_WAITING_STALLED(line.days)}</>}
+          />
         </li>
       ))}
     </ul>
@@ -299,17 +296,17 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
   };
 
   return (
-    <div className="grid max-w-[1360px] gap-7">
+    <div className="grid max-w-[1360px] grid-cols-1 gap-3 md:gap-4">
       {reconnect && <ReconnectBanner next={PATH} storage={storage} />}
       {(registrations.length > 0 || proposals.length > 0) && (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-4">
           {registrations.length > 0 && (
-            <Section title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
+            <Section icon={Handshake} title={COPY.WEEK_REGISTRATIONS} empty="" total={registrations.length}>
               {(limit) => <RegistrationLines lines={registrations} limit={limit} timeZone={timeZone} />}
             </Section>
           )}
           {proposals.length > 0 && (
-            <Section title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
+            <Section icon={Inbox} title={COPY.WEEK_PROPOSALS} empty="" total={proposals.length}>
               {(limit) => (
                 <ProposalLines proposals={proposals} limit={limit} answered={answered} busy={busy} showOnly={showOnly} readOnly={reconnect || viewer}
                   timeZone={timeZone} now={readAt} onAccept={accept} onReject={reject} />
@@ -318,16 +315,16 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
           )}
         </div>
       )}
-      <div className="grid items-start gap-x-11 gap-y-7 lg:grid-cols-2">
-        <div className="grid gap-7">
-          <Section title={COPY.WEEK_REVIEWS} empty={COPY.WEEK_REVIEWS_EMPTY} total={week.reviews.length}>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4">
+          <Section icon={CalendarCheck} title={COPY.WEEK_REVIEWS} empty={COPY.WEEK_REVIEWS_EMPTY} total={week.reviews.length}>
             {(limit) => <ReviewLines lines={week.reviews} today={today} limit={limit} />}
           </Section>
-          <Section title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
+          <Section icon={CircleAlert} title={COPY.WEEK_NEED} empty={COPY.WEEK_NEED_EMPTY} total={week.needYou.length}>
             {(limit) => <NeedLines lines={week.needYou} titles={titles} limit={limit} />}
           </Section>
           {quiet.length > 0 && (
-            <Section title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
+            <Section icon={Clock} title={COPY.WEEK_QUIET} empty="" total={quiet.length}>
               {(limit) => (
                 <QuietLines lines={quiet} today={today} limit={limit} readOnly={reconnect || viewer} change={change} partner={partner}
                   onGone={setQuietGoneOf} onReconnect={() => setReconnect(true)} refresh={refresh} />
@@ -335,11 +332,11 @@ export function ThisWeekView({ week, today, change = mapChange, partner = partne
             </Section>
           )}
         </div>
-        <div className="grid gap-7">
-          <Section title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
+        <div className="grid grid-cols-1 gap-4">
+          <Section icon={ListChecks} title={COPY.WEEK_DUE} empty={COPY.WEEK_DUE_EMPTY} total={dueTotal}>
             {(limit) => <DueLines groups={due} today={today} limit={limit} onDone={viewer ? null : markDone} />}
           </Section>
-          <Section title={COPY.WEEK_WAITING} empty={COPY.WEEK_WAITING_EMPTY} total={week.waiting.length}>
+          <Section icon={Hourglass} title={COPY.WEEK_WAITING} empty={COPY.WEEK_WAITING_EMPTY} total={week.waiting.length}>
             {(limit) => <WaitingLines lines={week.waiting} limit={limit} />}
           </Section>
         </div>
